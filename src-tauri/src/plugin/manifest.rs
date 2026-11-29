@@ -13,7 +13,7 @@ use super::settings_decl;
 
 pub use settings_decl::SettingDecl;
 
-pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 5);
+pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 6);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PluginApiVersion {

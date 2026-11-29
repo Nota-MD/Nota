@@ -1318,10 +1318,10 @@ added_at = "2026-09-25"
 ## 8. `NOTA_PLUGIN_API_VERSION`
 
 ```rust
-pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 5);
+pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 6);
 ```
 
-The current version is `v2.5`. Plugins must use the same major version and may
+The current version is `v2.6`. Plugins must use the same major version and may
 request an older or equal minor version. Legacy integer `api = 2` is read as
 `v2.0`.
 

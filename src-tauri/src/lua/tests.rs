@@ -143,7 +143,7 @@ fn slidev_person_document_need_is_that_theme_package() {
     );
     let pending = format!(
         "{}\nreturn {{ theme_from_text = theme_from_text, theme_package = theme_package, \
-         describe_probe = describe_probe }}\n",
+         theme_argument = theme_argument, describe_probe = describe_probe }}\n",
         &check_drop[..check_drop.len() - position_2.len()]
     );
     let table_2: mlua::Table = lua
@@ -243,6 +243,9 @@ fn slidev_person_document_need_is_that_theme_package() {
     let say: mlua::Function = table_2
         .get("describe_probe")
         .expect("\u{7ffb}\u{8bd1}\u{51fd}\u{6570}");
+    let choose_theme_arg: mlua::Function = table_2
+        .get("theme_argument")
+        .expect("theme argument selector");
 
     let probe_package = |state: &str, root: Option<&str>, marker: bool, need: Option<bool>| {
         let t = lua.create_table()?;
@@ -275,7 +278,7 @@ fn slidev_person_document_need_is_that_theme_package() {
     };
 
     let d = fan(
-        probe_package("ready", Some("/tmp/\u{7532}"), true, Some(false)).unwrap(),
+        probe_package("ready", Some("/tmp/\u{7532}"), false, Some(false)).unwrap(),
         need(None, "@slidev/theme-default").unwrap(),
     );
     assert_eq!(
@@ -286,12 +289,21 @@ fn slidev_person_document_need_is_that_theme_package() {
     let each_write_render: String = d.get("message").unwrap();
     let each_write_system: String = d.get("detail").unwrap();
 
-    assert!(each_write_render.contains("names no theme"), "\u{6ca1}\u{5199} `theme:` \u{7684}\u{6587}\u{6863}\u{8be5}\u{8bf4}\u{300c}\u{6ca1}\u{5199}\u{4e3b}\u{9898}\u{300d}\u{ff1a}{each_write_render}");
-    assert!(each_write_system.contains("theme: none"), "\u{8be5}\u{7ed9}\u{300c}\u{52a0}\u{4e09}\u{884c} frontmatter\u{300d}\u{8fd9}\u{6761}\u{7167}\u{7740}\u{505a}\u{5f97}\u{5230}\u{7684}\u{8def}\u{ff1a}{each_write_system}");
+    assert_eq!(d.get::<bool>("fallback").unwrap(), true);
+    assert!(each_write_render.contains("without a theme"), "theme-less fallback message: {each_write_render}");
+    assert!(each_write_system.contains("--theme=none"), "preview must use Slidev's no-theme override: {each_write_system}");
     assert!(
         each_write_system.contains("npm i"),
         "\u{88c5}\u{5305}\u{90a3}\u{6761}\u{8def}\u{4e5f}\u{5f97}\u{5728}\u{ff1a}{each_write_system}"
     );
+
+    let missing_default =
+        probe_package("ready", Some("/tmp/\u{7532}"), false, Some(false)).unwrap();
+    let default_name = need(None, "@slidev/theme-default").unwrap();
+    let selected: Option<String> = choose_theme_arg
+        .call((missing_default, default_name))
+        .expect("theme argument selector");
+    assert_eq!(selected.as_deref(), Some("--theme=none"));
 
     let d = fan(
         probe_package("ready", Some("/tmp/\u{7532}"), true, Some(false)).unwrap(),
@@ -304,6 +316,13 @@ fn slidev_person_document_need_is_that_theme_package() {
 
     assert!(write_system.contains("slidev-theme-"), "\u{5199}\u{4e86}\u{4e3b}\u{9898}\u{7684}\u{90a3}\u{652f}\u{8be5}\u{8bb2}\u{89e3}\u{6790}\u{987a}\u{5e8f}\u{ff1a}{write_system}");
     assert!(!each_write_system.contains("slidev-theme-"), "\u{6ca1}\u{5199}\u{4e3b}\u{9898}\u{7684}\u{90a3}\u{652f}\u{8bb2}\u{89e3}\u{6790}\u{987a}\u{5e8f}\u{662f}\u{5e9f}\u{8bdd}\u{ff1a}{each_write_system}");
+
+    let missing_named = probe_package("ready", Some("/tmp/\u{7532}"), true, Some(false)).unwrap();
+    let named_theme = need(Some("seriph"), "@slidev/theme-seriph").unwrap();
+    let selected: Option<String> = choose_theme_arg
+        .call((missing_named, named_theme))
+        .expect("theme argument selector");
+    assert_eq!(selected, None, "explicit themes must never be replaced");
 
     let d = fan(
         probe_package("ready", Some("/tmp/\u{7532}"), true, Some(true)).unwrap(),

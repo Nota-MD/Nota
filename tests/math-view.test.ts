@@ -693,6 +693,12 @@ await testCase("行内公式只有 `$` 弱化，源码保持强调色，预览�
     ),
     "公式表面继承了文档主题的字体度量或字距",
   );
+  assertion(
+    css.includes("body > .nota-math-preview.nota-math-preview-floating > .katex * {") &&
+      css.includes("letter-spacing: normal !important;") &&
+      css.includes("white-space: nowrap !important;"),
+    "KaTeX 内部节点仍会继承文档主题的字体间距",
+  );
   equal(
     JSON.stringify(inlinePreviewCenter({
       left: 100,

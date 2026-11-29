@@ -68,6 +68,8 @@ import { debugError, debugEvent } from "@/ui/debug-log";
 export const BUILTIN_DOC_THEMES: DocThemeInfo[] = [
   { id: "adwaita", name: "Adwaita", builtin: true },
   { id: "adwaita-dark", name: "Adwaita Dark", builtin: true },
+  { id: "github", name: "GitHub", builtin: true },
+  { id: "github-dark", name: "GitHub Dark", builtin: true },
 ];
 
 export interface StartActionWiring {

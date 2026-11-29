@@ -103,6 +103,8 @@ export const settingsTable: Record<string, string> = {
   "(Unrecognized: {0} — falling back to following the style)": "（认不出「{0}」，按跟随风格处理）",
   "Go back to the accent that the current style ships with.": "回到当前风格自带的强调色。",
   "GNOME native — flat, depth from shadows": "GNOME 原生，扁平、层级靠阴影",
+  "Writing-first desktop chrome — compact controls and a quiet canvas":
+    "写作优先的桌面外壳：紧凑控件与安静的画布",
   // ⚠️ 这里原来还有「Yaru Blue」那两条译文。2026-10-07 用户说「只需要 Yaru，
   // 不需要 Yaru Blue 了」，那一档连 id 一起从内置清单里删了——译文留着就是
   // 废键（`tools/i18n-check.sh` ③ 会 FAIL），所以同批删掉。

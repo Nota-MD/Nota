@@ -474,6 +474,12 @@ function draftContainsSelection(
   return selection.from <= draft.to && selection.to >= draft.from;
 }
 
+export function selectionInExplicitLinkDraft(state: EditorState): boolean {
+  return explicitLinkDrafts(state).some((draft) =>
+    draftContainsSelection(draft, state.selection),
+  );
+}
+
 const explicitLinkDraftKey = new PluginKey<DecorationSet>(
   "nota-explicit-link-draft",
 );

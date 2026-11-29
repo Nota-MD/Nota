@@ -614,7 +614,6 @@ export function EditorPane({
   }, [vimInput]);
 
 
-  const readMostNewTextLocal = () => latestRef.current;
   const writeFrontMatter = (body: string | null) =>
     handleRef.current?.runCommand("frontMatter", { frontMatter: body });
 
@@ -667,7 +666,6 @@ export function EditorPane({
       <FrontMatterBanner
         ref={horizontalWidthRef}
         show={mode === "wysiwyg"}
-        readText={readMostNewTextLocal}
         writeFrontMatter={writeFrontMatter}
       />
 

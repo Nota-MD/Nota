@@ -81,7 +81,7 @@ interface wiring {
   activeIdRef: { current: DocId | null };
   editorRef: { current: EditorPaneHandle | null };
 
-  reloadDoc: (id: DocId) => Promise<void>;
+  reloadDoc: (id: DocId) => Promise<boolean>;
   toast: (message: string, level?: Toast["level"]) => void;
 }
 
@@ -185,7 +185,8 @@ export function useExternalChanges(w: wiring): ExternalPartChangeActionOutputMou
 
 
 
-      await reloadDoc(id);
+      const reloaded = await reloadDoc(id);
+      if (!reloaded) return;
       setChangeAction((oldValue) => oldValue.filter((c) => c.id !== id));
 
 

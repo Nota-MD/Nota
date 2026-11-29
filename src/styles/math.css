@@ -497,6 +497,19 @@ body > .nota-math-preview.nota-math-preview-floating > .katex {
   word-spacing: normal !important;
 }
 
+.editor-mount .ProseMirror .nota-math-render .katex *,
+.editor-mount .ProseMirror .nota-math-preview .katex *,
+body > .nota-math-preview.nota-math-preview-floating > .katex * {
+  font-feature-settings: normal !important;
+  font-kerning: normal !important;
+  font-variant: normal !important;
+  font-variant-ligatures: normal !important;
+  letter-spacing: normal !important;
+  line-height: normal !important;
+  white-space: nowrap !important;
+  word-spacing: normal !important;
+}
+
 
 
 

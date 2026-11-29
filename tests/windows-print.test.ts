@@ -55,6 +55,20 @@ testCase("Ctrl+P 直接进入两端系统打印，不再打开自绘框", () => 
 testCase("Windows 使用 WebView2 原生打印，不再落回旧系统 HTML 查看器", () => {
   const exportSource = read("src/ui/useExport.ts");
   contains(exportSource, "if (await api.print.supported())", "打印入口没有检查后端");
+  const realExport = exportSource.slice(
+    exportSource.indexOf("const realExport"),
+    exportSource.indexOf("const exportAs"),
+  );
+  contains(
+    realExport,
+    'await api.print.backend()) === "browser"',
+    "PDF export ignores the Windows WebView2 print backend",
+  );
+  contains(
+    realExport,
+    "await openBrowserSystemPrint(html!)",
+    "PDF export still requires an external Edge or Chrome binary",
+  );
   const bridge = read("src/bridge/ipc.ts");
   contains(bridge, 'invoke<PrintBackend>("nota_print_backend")', "IPC 没有后端查询");
   const rust = read("src-tauri/src/commands/print.rs");

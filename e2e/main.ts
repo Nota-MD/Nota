@@ -1,6 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { EditorView } from "@codemirror/view";
-import { createElement } from "react";
+import { createElement, createRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
@@ -13,9 +13,15 @@ import { PanelMarkdown } from "@/ui/panel-markdown";
 import { TableToolbar } from "@/ui/TableToolbar";
 import { TabBar } from "@/ui/TabBar";
 import { ZoomHud } from "@/ui/ZoomHud";
+import {
+  FrontMatterBanner,
+  type FrontMatterBannerHandle,
+} from "@/ui/FrontMatterBanner";
 import { showZoomHud } from "@/ui/zoom-hud-state";
 import cathedralMarkdown from "../tests/fixtures/cathedral-bazaar/the-cathedral-and-the-bazaar.md?raw";
 import adwaitaThemeCss from "../src/styles/themes/adwaita/theme.css?raw";
+import githubThemeCss from "../src/styles/themes/github/theme.css?raw";
+import githubDarkCss from "../src/styles/themes/github/dark.css?raw";
 
 import "@/styles/theme.css";
 import "@/styles/app.css";
@@ -47,6 +53,9 @@ const nativeWaiters = new Map<string, () => void>();
 Object.assign(window, {
   __notaE2E: {
     signalNativeKey(name: string) {
+      nativeWaiters.get(name)?.();
+    },
+    signalNativePointer(name: string) {
       nativeWaiters.get(name)?.();
     },
   },
@@ -181,6 +190,16 @@ async function requestNativeKey(name: string): Promise<void> {
   delete document.documentElement.dataset.e2eNativeKey;
   await nextFrames();
   await sleep(150);
+}
+
+async function requestNativePointer(x: number, y: number): Promise<void> {
+  const requestId = `pointer:${x},${y}@${++nativeRequestSequence}`;
+  document.documentElement.dataset.e2eNativePointer = requestId;
+  await new Promise<void>((resolveSignal) => nativeWaiters.set(requestId, resolveSignal));
+  nativeWaiters.delete(requestId);
+  delete document.documentElement.dataset.e2eNativePointer;
+  await nextFrames();
+  await sleep(100);
 }
 
 async function openInlineMath(index = 0): Promise<HTMLInputElement> {
@@ -2359,6 +2378,41 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "Enter after a completed link source creates the next paragraph in display mode",
+    async run() {
+      await mount("", {
+        autoLinks: true,
+        autoPair: true,
+        keyboardExperience: true,
+      });
+      await typeText("[GFM](https://example.com)");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "[GFM](https://example.com)",
+        "completed link source changed before Enter",
+      );
+      await requestNativeKey("enter-after-completed-link");
+      await nextFrames(3);
+      assertEqual(
+        document.querySelector(".nota-link-source"),
+        null,
+        "Enter left the completed link in source mode",
+      );
+      assert(
+        document.querySelector('a[href="https://example.com"]') !== null,
+        "Enter did not return the completed link to display mode",
+      );
+      await typeText("paragraph");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "[GFM](https://example.com)\n\nparagraph",
+        "Enter after the link did not create a new paragraph",
+      );
+    },
+  },
+  {
     name: "Chinese text after an explicit link returns its source to display mode",
     async run() {
       const prose = await mount("", {
@@ -2459,14 +2513,77 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           clientY: rect.top + 8,
         }),
       );
+      await nextFrames(2);
+      assert(
+        diagram.closest(".nota-diagram")?.classList.contains("nota-diagram-editing"),
+        "clicking the rendered diagram did not enter source mode",
+      );
+      assert(
+        !diagram.querySelector(".nota-code-bootstrap-error"),
+        "the diagram source editor failed to load",
+      );
       const diagramText = await waitFor<HTMLElement>(
-        ".nota-diagram-editing .cm-content",
+        ".nota-diagram .cm-content",
+        15_000,
       );
       diagramText.focus();
       await nextFrames(4);
+      const diagramRoot = diagram.closest<HTMLElement>(".nota-diagram");
+      const active = document.activeElement as HTMLElement | null;
+      assert(
+        diagramRoot?.classList.contains("nota-diagram-editing"),
+        `focusing the Mermaid source collapsed its editing state; active=${active?.className ?? active?.tagName ?? "none"} in-diagram=${active ? diagramRoot?.contains(active) : false}`,
+      );
       assert(
         document.querySelector(".nota-link-source") !== null,
         "entering a Mermaid source editor collapsed the link source",
+      );
+    },
+  },
+  {
+    name: "pasting a URL inside an explicit link destination completes it without nesting a link",
+    async run() {
+      await mount("", {
+        autoLinks: true,
+        autoPair: true,
+        keyboardExperience: true,
+      });
+      await typeText("[github](");
+      assertEqual(serialized(), "[github]()", "auto-paired link destination");
+      await pasteText("https://github.com");
+      await nextFrames(3);
+      assertEqual(
+        serialized(),
+        "[github](https://github.com)",
+        "pasted destination was rewritten",
+      );
+      assertEqual(
+        document.querySelectorAll(".ProseMirror a").length,
+        0,
+        "pasted destination nested an auto-link inside the explicit link draft",
+      );
+      await clickOutsideEditor();
+      const link = await waitFor<HTMLAnchorElement>(
+        '.ProseMirror a[href="https://github.com"]',
+        2000,
+      );
+      assertEqual(link.textContent, "github", "completed pasted link label");
+      assertEqual(
+        document.querySelector(".nota-link-source"),
+        null,
+        "completed pasted link remained in source mode",
+      );
+      editor!.focus();
+      editor!.restoreSelection({
+        anchor: Number.MAX_SAFE_INTEGER,
+        head: Number.MAX_SAFE_INTEGER,
+      });
+      await typeText("after");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "[github](https://github.com)after",
+        "text after the pasted link was absorbed",
       );
     },
   },
@@ -4519,6 +4636,18 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           `inline LaTeX inherited document word spacing: ${previewStyle.wordSpacing}`,
         );
         assertEqual(previewStyle.lineHeight, "normal", "inline LaTeX inherited document line height");
+        for (const descendant of previewMath.querySelectorAll<HTMLElement>("*")) {
+          const descendantStyle = getComputedStyle(descendant);
+          assertEqual(
+            descendantStyle.letterSpacing,
+            "normal",
+            `KaTeX descendant ${descendant.className} inherited letter spacing`,
+          );
+          assert(
+            descendantStyle.wordSpacing === "normal" || descendantStyle.wordSpacing === "0px",
+            `KaTeX descendant ${descendant.className} inherited word spacing`,
+          );
+        }
         assert(preview.getBoundingClientRect().width > 0, "inline LaTeX preview has no visible width");
         assertEqual(delimiters.length, 2, "inline formula did not expose two delimiters");
         const left = delimiters[0]!.getBoundingClientRect();
@@ -4535,6 +4664,18 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         assert(
           Math.abs(source.width - rulerWidth) < 2,
           `source input width ${source.width.toFixed(2)}px drifted from its ruler ${rulerWidth.toFixed(2)}px`,
+        );
+        input.value = "\\LaTeX";
+        input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: "\\LaTeX" }));
+        await nextFrames(3);
+        const logoBox = previewMath.getBoundingClientRect();
+        assert(
+          logoBox.width < 100,
+          `the \\LaTeX logo still spreads across ${logoBox.width.toFixed(1)}px`,
+        );
+        assert(
+          logoBox.height < 40,
+          `the \\LaTeX logo still occupies ${logoBox.height.toFixed(1)}px of height`,
         );
         input.value = "";
         input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
@@ -4557,7 +4698,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "empty source mode keeps only its placeholder",
+    name: "source mode does not paint an active-line strip",
     async run() {
       editor?.destroy();
       editor = null;
@@ -4574,24 +4715,81 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         await nextFrames(3);
         const line = await waitFor<HTMLElement>(".cm-line");
         const placeholder = await waitFor<HTMLElement>(".cm-placeholder");
-        const active = await waitFor<HTMLElement>(".cm-activeLine");
         const lineBox = line.getBoundingClientRect();
         const placeholderBox = placeholder.getBoundingClientRect();
         assert(lineBox.height >= placeholderBox.height, `empty source line collapsed: ${lineBox.height}px`);
-        const activeStyle = getComputedStyle(active);
-        assert(
-          activeStyle.backgroundColor === "rgba(0, 0, 0, 0)" ||
-            activeStyle.backgroundColor === "transparent",
-          `empty source active line painted a strip: ${activeStyle.backgroundColor}`,
+        assertEqual(
+          document.querySelector(".cm-activeLine"),
+          null,
+          "empty source mode still tags an active line",
         );
-        assertEqual(activeStyle.borderBottomWidth, "0px", "empty source active line has a border");
-        assertEqual(activeStyle.boxShadow, "none", "empty source active line has a shadow");
         const placeholderStyle = getComputedStyle(placeholder);
         assertEqual(placeholderStyle.borderBottomWidth, "0px", "source placeholder has a border");
         assertEqual(placeholderStyle.boxShadow, "none", "source placeholder has a shadow");
+        source.setMarkdown("# Nota\n\nThis is a test.");
+        source.focusAtStart();
+        await nextFrames(3);
+        assertEqual(
+          document.querySelector(".cm-activeLine"),
+          null,
+          "non-empty source mode still paints an active-line strip",
+        );
       } finally {
         source.destroy();
         editorHost.replaceChildren();
+      }
+    },
+  },
+  {
+    name: "Typora shell and GitHub document themes expose their intended palettes",
+    async run() {
+      const html = document.documentElement;
+      const previousStyle = html.dataset.uiStyle;
+      const previousMode = html.dataset.uiMode;
+      try {
+        html.dataset.uiStyle = "typora";
+        html.dataset.uiMode = "light";
+        await nextFrames(2);
+        const lightShell = getComputedStyle(html);
+        assertEqual(lightShell.getPropertyValue("--toolbar-height").trim(), "34px", "Typora toolbar");
+        assertEqual(lightShell.getPropertyValue("--tabbar-height").trim(), "30px", "Typora tab strip");
+        assertEqual(lightShell.getPropertyValue("--accent").trim(), "#2f73b7", "Typora accent");
+        html.dataset.uiMode = "dark";
+        await nextFrames(2);
+        const darkShell = getComputedStyle(html);
+        assertEqual(darkShell.getPropertyValue("--bg").trim(), "#1f1f1f", "Typora dark shell");
+        assertEqual(darkShell.getPropertyValue("--accent").trim(), "#6fa8dc", "Typora dark accent");
+
+        applyDocTheme(githubThemeCss);
+        const prose = await mount("## GitHub\n\nA [link](https://example.com) and `code`.\n\n> quote");
+        const heading = await waitFor<HTMLElement>(".ProseMirror h2");
+        const link = await waitFor<HTMLAnchorElement>('.ProseMirror a[href="https://example.com"]');
+        const code = await waitFor<HTMLElement>(".ProseMirror code");
+        const quote = await waitFor<HTMLElement>(".ProseMirror blockquote");
+        assert(getComputedStyle(heading).borderBottomWidth === "1px", "GitHub heading rule");
+        assertEqual(getComputedStyle(link).color, "rgb(9, 105, 218)", "GitHub link color");
+        assert(
+          getComputedStyle(code).backgroundColor !== "rgba(0, 0, 0, 0)",
+          "GitHub inline code lost its surface",
+        );
+        assert(
+          Number.parseFloat(getComputedStyle(quote).borderLeftWidth) > 0,
+          "GitHub quote rule",
+        );
+        assert(prose.isConnected, "GitHub theme editor unmounted");
+
+        applyDocTheme(`${githubThemeCss}\n${githubDarkCss}`);
+        await nextFrames(3);
+        const pane = await waitFor<HTMLElement>(".editor-pane");
+        assertEqual(
+          getComputedStyle(pane).getPropertyValue("--doc-bg").trim(),
+          "#0d1117",
+          "GitHub dark document background",
+        );
+      } finally {
+        applyDocTheme(null);
+        html.dataset.uiStyle = previousStyle ?? "";
+        html.dataset.uiMode = previousMode ?? "";
       }
     },
   },
@@ -4629,16 +4827,142 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "smart punctuation converts dashes without breaking horizontal rules",
+    name: "smart punctuation waits for Enter before making a horizontal rule",
     async run() {
       await mount("");
       await typeText("a--b");
       assertEqual(serialized(), "a–b", "typed double dash did not become an en dash");
 
       const ruleProse = await mount("");
+      await typeText("Body");
+      await requestNativeKey("enter");
       await typeText("---");
+      assert(ruleProse.querySelector("hr") === null, "three dashes became a rule before Enter");
+      await requestNativeKey("enter");
       assert(ruleProse.querySelector("hr") !== null, "three dashes did not create a horizontal rule");
       assert(!editor!.getMarkdown().includes("–"), "horizontal-rule dashes were converted to a dash");
+    },
+  },
+  {
+    name: "three dashes at the start become front matter only after Enter",
+    async run() {
+      await mount("");
+      await typeText("---");
+      assert(
+        !editor!.getMarkdown().includes("---\n\n---"),
+        "front matter appeared before Enter",
+      );
+      await requestNativeKey("enter");
+      assertEqual(editor!.getMarkdown(), "---\n\n---\n\n", "empty YAML front matter");
+      assert(
+        document.querySelector(".editor-frontmatter-source .cm-editor") === null,
+        "the raw editor harness unexpectedly mounted the front matter UI",
+      );
+    },
+  },
+  {
+    name: "front matter is an editable YAML CodeMirror that scrolls with the document",
+    async run() {
+      const host = document.createElement("div");
+      host.className = "editor-pane";
+      host.style.height = "180px";
+      host.style.position = "fixed";
+      host.style.inset = "16px auto auto 16px";
+      host.style.width = "560px";
+      host.style.zIndex = "1000";
+      const mount = document.createElement("div");
+      const filler = document.createElement("div");
+      filler.style.height = "600px";
+      host.append(mount, filler);
+      document.body.append(host);
+      const root = createRoot(mount);
+      const bannerRef = createRef<FrontMatterBannerHandle>();
+      let written: string | null = null;
+      try {
+        flushSync(() => {
+          root.render(
+            createElement(FrontMatterBanner, {
+              show: true,
+              writeFrontMatter: (body) => {
+                written = body;
+              },
+              ref: bannerRef,
+            }),
+          );
+        });
+        flushSync(() => bannerRef.current?.sameStep("---\n\n---\n\nBody"));
+        const source = await waitFor<HTMLElement>(".editor-frontmatter .cm-editor");
+        const content = source.querySelector<HTMLElement>(".cm-content");
+        assert(content, "YAML front matter has no CodeMirror content");
+        assertEqual(
+          getComputedStyle(source.closest<HTMLElement>(".editor-frontmatter")!).position,
+          "relative",
+          "front matter still uses sticky positioning",
+        );
+        content.blur();
+        const contentRect = content.getBoundingClientRect();
+        await requestNativePointer(contentRect.left + 8, contentRect.top + 8);
+        await nextFrames();
+        const activeAfterClick = document.activeElement as HTMLElement | null;
+        assert(
+          document.activeElement === content || source.contains(document.activeElement),
+          `clicking the YAML surface did not focus CodeMirror; active=${activeAfterClick?.className ?? activeAfterClick?.tagName ?? "none"}`,
+        );
+        assert(source.classList.contains("cm-focused"), "YAML CodeMirror lacks its focus state");
+        const caret = source.querySelector<HTMLElement>(".cm-cursor-primary");
+        assert(caret, "YAML CodeMirror did not create a visible caret");
+        const caretLayer = source.querySelector<HTMLElement>(".cm-cursorLayer");
+        assert(caretLayer, "YAML CodeMirror did not create its caret layer");
+        assert(
+          getComputedStyle(caretLayer).animationName !== "none",
+          "YAML caret layer is not blinking",
+        );
+        assert(
+          Number.parseFloat(getComputedStyle(caretLayer).animationDuration) > 0,
+          "YAML caret animation has no duration",
+        );
+        const caretStyle = getComputedStyle(caret);
+        const caretBox = caret.getBoundingClientRect();
+        assert(caretStyle.display !== "none", "YAML caret is hidden");
+        assert(
+          Number.parseFloat(caretStyle.borderLeftWidth) >= 2,
+          "YAML caret has no visible border",
+        );
+        assert(caretBox.width > 0 && caretBox.height > 0, "YAML caret has no visible size");
+        assert(
+          caretStyle.borderLeftColor !== "rgba(0, 0, 0, 0)" &&
+            caretStyle.borderLeftColor !== "transparent",
+          "YAML caret is transparent",
+        );
+        content.focus();
+        document.execCommand("insertText", false, "title: Nota");
+        await nextFrames(3);
+        assertEqual(written, "title: Nota", "YAML edits were not written back");
+        const remove = source
+          .closest(".editor-frontmatter")
+          ?.querySelector<HTMLButtonElement>(".editor-frontmatter-del");
+        assert(remove, "front matter delete control is missing");
+        assert(
+          remove.scrollWidth <= remove.clientWidth,
+          "front matter delete label overflows its button",
+        );
+        remove.click();
+        await nextFrames();
+        assertEqual(remove.dataset.arming, "true", "first delete click did not arm");
+        remove.click();
+        await nextFrames();
+        assertEqual(written, null, "second delete click did not remove front matter");
+        const before = source.getBoundingClientRect().top;
+        host.scrollTop = 120;
+        await nextFrames(2);
+        assert(
+          source.getBoundingClientRect().top < before - 40,
+          "front matter did not scroll away with the document",
+        );
+      } finally {
+        flushSync(() => root.unmount());
+        host.remove();
+      }
     },
   },
   {
@@ -5193,6 +5517,9 @@ async function main(): Promise<void> {
 }
 
 if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
+  let frontMatterRoot: ReturnType<typeof createRoot> | null = null;
+  let frontMatterHost: HTMLElement | null = null;
+  let frontMatterBody = "";
   Object.assign(window, {
     __notaWebkitProbe: {
       async mount(markdown = "", options: Parameters<typeof mount>[1] = {}) {
@@ -5217,6 +5544,69 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
       setMarkdown: (markdown: string) => editor?.setMarkdown(markdown),
       focus: () => editor?.focus(),
       destroy: () => editor?.destroy(),
+      async mountFrontMatter(markdown = "") {
+        editor?.destroy();
+        editor = null;
+        editorHost.replaceChildren();
+        frontMatterRoot?.unmount();
+        frontMatterHost?.remove();
+        frontMatterBody = "";
+
+        frontMatterHost = document.createElement("div");
+        frontMatterHost.className = "editor-pane";
+        frontMatterHost.style.position = "fixed";
+        frontMatterHost.style.inset = "16px auto auto 16px";
+        frontMatterHost.style.width = "560px";
+        frontMatterHost.style.zIndex = "1000";
+        const mountPoint = document.createElement("div");
+        frontMatterHost.append(mountPoint);
+        document.body.append(frontMatterHost);
+
+        frontMatterRoot = createRoot(mountPoint);
+        const bannerRef = createRef<FrontMatterBannerHandle>();
+        flushSync(() => {
+          frontMatterRoot!.render(
+            createElement(FrontMatterBanner, {
+              show: true,
+              writeFrontMatter: (body) => {
+                frontMatterBody = body ?? "";
+              },
+              ref: bannerRef,
+            }),
+          );
+        });
+        flushSync(() => bannerRef.current?.sameStep(markdown));
+        await nextFrames(3);
+        return true;
+      },
+      frontMatterState() {
+        const source = document.querySelector<HTMLElement>(
+          ".editor-frontmatter .cm-editor",
+        );
+        const caret = source?.querySelector<HTMLElement>(".cm-cursor-primary");
+        const layer = source?.querySelector<HTMLElement>(".cm-cursorLayer");
+        const caretStyle = caret ? getComputedStyle(caret) : null;
+        const layerStyle = layer ? getComputedStyle(layer) : null;
+        const box = caret?.getBoundingClientRect();
+        return {
+          body: frontMatterBody,
+          focused: source?.classList.contains("cm-focused") === true,
+          active: document.activeElement?.className ?? document.activeElement?.tagName ?? "",
+          caret: Boolean(caret),
+          display: caretStyle?.display ?? "",
+          border: caretStyle?.borderLeftWidth ?? "",
+          color: caretStyle?.borderLeftColor ?? "",
+          animation: layerStyle?.animationName ?? "",
+          width: box?.width ?? 0,
+          height: box?.height ?? 0,
+        };
+      },
+      destroyFrontMatter() {
+        frontMatterRoot?.unmount();
+        frontMatterRoot = null;
+        frontMatterHost?.remove();
+        frontMatterHost = null;
+      },
     },
   });
 } else {

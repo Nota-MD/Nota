@@ -1,0 +1,112 @@
+/*
+ * A restrained desktop-editor shell inspired by Typora's focus on the page.
+ * It follows Typora's ergonomics rather than reproducing its bundled assets.
+ */
+
+[data-ui-style="typora"][data-ui-mode="light"] {
+  --bg: #f6f6f6;
+  --bg-subtle: #ededed;
+  --bg-raised: #ffffff;
+  --bg-hover: rgba(0, 0, 0, 0.055);
+  --bg-active: rgba(0, 0, 0, 0.09);
+
+  --fg: #303030;
+  --fg-muted: #6c6c6c;
+  --fg-faint: #8a8a8a;
+  --border: rgba(0, 0, 0, 0.13);
+  --border-strong: rgba(0, 0, 0, 0.23);
+
+  --accent: #2f73b7;
+  --accent-fg: #ffffff;
+  --link: var(--accent);
+  --switch-on: var(--accent);
+  --switch-off: rgba(0, 0, 0, 0.17);
+  --switch-knob-bg: #ffffff;
+
+  --btn-bg: transparent;
+  --btn-bg-hover: var(--bg-hover);
+  --btn-bg-active: var(--bg-active);
+  --btn-border: transparent;
+
+  --sidebar-surface: #f2f2f2;
+  --toolbar-surface: #fbfbfb;
+  --settings-window-bg: #f6f6f6;
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  --popup-shadow: 0 6px 22px rgba(0, 0, 0, 0.16);
+}
+
+[data-ui-style="typora"][data-ui-mode="dark"] {
+  --bg: #1f1f1f;
+  --bg-subtle: #272727;
+  --bg-raised: #2d2d2d;
+  --bg-hover: rgba(255, 255, 255, 0.07);
+  --bg-active: rgba(255, 255, 255, 0.11);
+
+  --fg: #d7d7d7;
+  --fg-muted: #a0a0a0;
+  --fg-faint: #7e7e7e;
+  --border: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.2);
+
+  --accent: #6fa8dc;
+  --accent-fg: #10151a;
+  --link: var(--accent);
+  --switch-on: var(--accent);
+  --switch-off: rgba(255, 255, 255, 0.17);
+  --switch-knob-bg: #f5f5f5;
+
+  --btn-bg: transparent;
+  --btn-bg-hover: var(--bg-hover);
+  --btn-bg-active: var(--bg-active);
+  --btn-border: transparent;
+
+  --sidebar-surface: #252525;
+  --toolbar-surface: #1c1c1c;
+  --settings-window-bg: #1f1f1f;
+  --shadow: 0 10px 32px rgba(0, 0, 0, 0.5);
+  --popup-shadow: 0 8px 26px rgba(0, 0, 0, 0.52);
+}
+
+[data-ui-style="typora"] {
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans",
+    "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "Cascadia Mono", "SFMono-Regular", Menlo, Consolas,
+    "Noto Sans Mono CJK SC", monospace;
+  --ui-font-size: 14px;
+
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --control-height: 28px;
+  --spacing: 7px;
+  --toolbar-height: 34px;
+  --tabbar-height: 30px;
+  --statusbar-height: 24px;
+  --btn-font-weight: 500;
+
+  --dialog-close-size: 22px;
+  --dialog-close-radius: 4px;
+
+  --switch-w: 36px;
+  --switch-h: 20px;
+  --switch-knob: 16px;
+  --switch-travel: 16px;
+
+  --sidebar-gutter: 0;
+  --sidebar-radius: 0;
+  --sidebar-shadow: none;
+  --toolbar-shadow: none;
+}
+
+[data-ui-style="typora"] .tab-active {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+[data-ui-style="typora"] .menu-title {
+  height: 22px;
+  padding-inline: 7px;
+}
+
+[data-ui-style="typora"] .format-bar {
+  border: 1px solid var(--border-strong);
+}

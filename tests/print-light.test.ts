@@ -41,11 +41,13 @@ testCase("CSS 颜色解析与亮度", () => {
 });
 
 testCase("内置浅色与深色文档主题走同一条判据", () => {
-  const dir = join(process.cwd(), "src/styles/themes/adwaita");
-  const light = readFileSync(join(dir, "theme.css"), "utf8");
-  const dark = readFileSync(join(dir, "dark.css"), "utf8");
-  assertValue(!documentThemeLooksDark(light), "Adwaita 浅色不应被拦截");
-  assertValue(documentThemeLooksDark(`${light}\n${dark}`), "Adwaita 深色应被拦截");
+  for (const id of ["adwaita", "github"]) {
+    const dir = join(process.cwd(), "src/styles/themes", id);
+    const light = readFileSync(join(dir, "theme.css"), "utf8");
+    const dark = readFileSync(join(dir, "dark.css"), "utf8");
+    assertValue(!documentThemeLooksDark(light), `${id} 浅色不应被拦截`);
+    assertValue(documentThemeLooksDark(`${light}\n${dark}`), `${id} 深色应被拦截`);
+  }
 });
 
 testCase("声明 color-scheme 深色的用户主题也会被拦截", () => {

@@ -11,6 +11,7 @@ import { paneWriter, type PaneProps } from "./props";
 
 const STYLE_ORDER: BuiltinUiStyle[] = [
   "adwaita",
+  "typora",
 ];
 
 
@@ -99,6 +100,7 @@ export function AppearancePane({
 
   const STYLES: Record<BuiltinUiStyle, { label: string; hint: string }> = {
     adwaita: { label: "Adwaita", hint: t("GNOME native — flat, depth from shadows") },
+    typora: { label: "Typora", hint: t("Writing-first desktop chrome — compact controls and a quiet canvas") },
   };
 
   const write = paneWriter(settings, onChange, "appearance");

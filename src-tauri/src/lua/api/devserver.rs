@@ -209,6 +209,16 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> NotaResult<Ta
                 .as_ref()
                 .and_then(|o| o.get::<Option<i64>>("doc").ok().flatten())
                 .map(|n| DocId(n as u64));
+            let mut vars = std::collections::BTreeMap::new();
+            if let Some(values) = opts
+                .as_ref()
+                .and_then(|o| o.get::<Option<Table>>("vars").ok().flatten())
+            {
+                for pair in values.pairs::<String, String>() {
+                    let (name, value) = pair?;
+                    vars.insert(name, value);
+                }
+            }
             let (dir, text, id) = item_document(&ctx2, doc).ok_or_else(|| {
                 mlua::Error::RuntimeError(
                     "No active document and no `doc` argument were provided".to_owned(),
@@ -216,7 +226,7 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> NotaResult<Ta
             })?;
 
             let state = status_2(&ctx2.app);
-            let info = devserver::start(&state, &plugin2, &spec2, dir, Some(id), &text)
+            let info = devserver::start(&state, &plugin2, &spec2, dir, Some(id), &text, &vars)
                 .map_err(lua_err)?;
             info_table(lua, &info)
         })

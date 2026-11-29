@@ -77,6 +77,7 @@ import {
   NormalizeLink,
   linkifiedPastedTextTransaction,
   pasteAboveUrlTransaction,
+  selectionInExplicitLinkDraft,
 } from "./url-link";
 import {
   determineSeparatorLine,
@@ -372,6 +373,19 @@ export function pastePastePlaceManage(autoLinks = true) {
           const plainText = plainTextData || (uriList.length === 1 ? (uriList[0] ?? "") : "");
           const html = numberEvidence.getData("text/html");
           const dollarNumberEvidence = numberEvidence.getData("vscode-editor-data");
+
+          // A URL pasted inside `[label](|)` is a link destination, not a
+          // standalone auto-link. Keep it as plain source so the explicit-link
+          // state machine can canonicalize and later return it to display mode.
+          if (
+            html.length === 0 &&
+            plainText.trim() !== "" &&
+            !/[\r\n]/.test(plainText) &&
+            selectionInExplicitLinkDraft(view.state)
+          ) {
+            view.dispatch(view.state.tr.insertText(plainText.trim()));
+            return true;
+          }
 
 
 

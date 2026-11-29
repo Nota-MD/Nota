@@ -1,333 +1,240 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { yaml } from "@codemirror/lang-yaml";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { EditorState } from "@codemirror/state";
+import {
+  EditorView,
+  drawSelection,
+  keymap,
+  placeholder as placeholderExtension,
+} from "@codemirror/view";
+import { tags } from "@lezer/highlight";
 
+import {
+  splitFrontMatter,
+  splitFrontMatterBody,
+  newFrontMatterTemplate,
+} from "@/editor/front-matter";
 import { useT } from "@/i18n";
 
+const removeConfirmMs = 4000;
 
+const yamlHighlight = HighlightStyle.define([
+  { tag: [tags.propertyName, tags.attributeName], color: "var(--code-keyword)" },
+  { tag: [tags.string, tags.special(tags.string)], color: "var(--code-string)" },
+  { tag: [tags.number, tags.bool, tags.null], color: "var(--code-number)" },
+  { tag: tags.comment, color: "var(--code-comment)", fontStyle: "italic" },
+  { tag: tags.punctuation, color: "var(--fg-muted)" },
+]);
 
+const yamlTheme = EditorView.theme({
+  "&": {
+    backgroundColor: "transparent",
+    color: "inherit",
+    fontSize: "0.88em",
+  },
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": {
+    fontFamily: "var(--font-mono)",
+    lineHeight: "1.6",
+    overflow: "auto",
+  },
+  ".cm-content": {
+    padding: "0",
+    minHeight: "1.6em",
+    caretColor: "var(--accent)",
+  },
+  ".cm-line": { padding: "0" },
+  ".cm-cursor": { borderLeftColor: "var(--accent)" },
+  ".cm-placeholder": { color: "var(--fg-muted)" },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection": {
+    backgroundColor: "color-mix(in srgb, var(--accent) 22%, transparent)",
+  },
+});
 
-import { splitFrontMatter, splitFrontMatterBody, replaceFrontMatter, newFrontMatterTemplate } from "@/editor/front-matter";
+function FrontMatterSource({
+  value,
+  onChange,
+  focusRequest,
+  label,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  focusRequest: number;
+  label: string;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const onChangeRef = useRef(onChange);
+  const initialValueRef = useRef(value);
+  onChangeRef.current = onChange;
 
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const view = new EditorView({
+      parent: host,
+      state: EditorState.create({
+        doc: initialValueRef.current,
+        extensions: [
+          history(),
+          yaml(),
+          syntaxHighlighting(yamlHighlight),
+          drawSelection(),
+          placeholderExtension(label),
+          EditorView.lineWrapping,
+          EditorView.contentAttributes.of({
+            "aria-label": label,
+            spellcheck: "false",
+          }),
+          keymap.of([...defaultKeymap, ...historyKeymap]),
+          yamlTheme,
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+          }),
+        ],
+      }),
+    });
+    viewRef.current = view;
+    const focusFromPointer = () => {
+      view.focus();
+    };
+    host.addEventListener("pointerdown", focusFromPointer, true);
+    host.addEventListener("mousedown", focusFromPointer, true);
+    return () => {
+      host.removeEventListener("pointerdown", focusFromPointer, true);
+      host.removeEventListener("mousedown", focusFromPointer, true);
+      viewRef.current = null;
+      view.destroy();
+    };
+  }, [label]);
 
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || view.state.doc.toString() === value) return;
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: value },
+    });
+  }, [value]);
 
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || focusRequest === 0) return;
+    requestAnimationFrame(() => {
+      if (viewRef.current !== view) return;
+      view.focus();
+      view.dispatch({
+        selection: { anchor: view.state.doc.length },
+        scrollIntoView: true,
+      });
+    });
+  }, [focusRequest]);
 
+  const focusAtEnd = (event: { target: EventTarget | null }) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".cm-editor")) return;
+    const view = viewRef.current;
+    if (!view) return;
+    view.focus();
+    view.dispatch({
+      selection: { anchor: view.state.doc.length },
+      scrollIntoView: true,
+    });
+  };
 
-
-
-
-
-
-
-
-const removeRemoveConfirmRecognizeMilliSeconds = 4000;
-
+  return (
+    <div
+      ref={hostRef}
+      className="editor-frontmatter-source"
+      onClick={focusAtEnd}
+    />
+  );
+}
 
 export interface FrontMatterBannerProps {
-
-
-
-
   show: boolean;
-
-  readText: () => string;
-
   writeFrontMatter: (body: string | null) => void;
 }
 
-
 export interface FrontMatterBannerHandle {
-
-
-
-
-
-
-
-
-
-  sameStep: (markdown: string, allowAllowExpand?: boolean) => void;
+  sameStep: (markdown: string, allowExpand?: boolean) => void;
 }
 
 export function FrontMatterBanner({
   show,
-  readText,
   writeFrontMatter,
   ref,
 }: FrontMatterBannerProps & { ref?: Ref<FrontMatterBannerHandle> }) {
   const t = useT();
-
-
-
-
-
-
-
-
   const [hasFrontMatter, setHasFrontMatter] = useState(false);
-
-
-
-
-
-
-
   const [frontMatterBody, setFrontMatterBody] = useState("");
-  const [frontMatterExpanded, setFrontMatterExpanded] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [removePending, setRemovePending] = useState(false);
+  const removeTimerRef = useRef<number | null>(null);
+  const previousBodyRef = useRef<string | null>(null);
 
-  const [removeFrontMatterPendingConfirmRecognize, setRemoveFrontMatterPendingConfirmRecognize] = useState(false);
-  const frontMatterBoxRef = useRef<HTMLTextAreaElement>(null);
-
-  const pendingConfirmRecognizeFixedTimeRef = useRef<number | null>(null);
-
-
-
-
-
-
-
-  const frontMatterBaselineRef = useRef<string | null>(null);
-
-
-
-
-
-
-  const aboveOnceBodyRef = useRef<string | null>(null);
-
-
-
-
-
-
-
-
-
-
-
-  const sameStep = (markdown: string, allowAllowExpand = true) => {
+  const sameStep = (markdown: string) => {
     const block = splitFrontMatter(markdown).frontMatter;
     const body = block === null ? null : splitFrontMatterBody(block);
-
-
-    const justEmergeResult = body !== null && aboveOnceBodyRef.current === null;
-    aboveOnceBodyRef.current = body;
+    const appeared = body !== null && previousBodyRef.current === null;
+    previousBodyRef.current = body;
     setHasFrontMatter(body !== null);
-    if (body === null) setFrontMatterExpanded(false);
-    if (body === frontMatterBaselineRef.current && !justEmergeResult) return;
-    frontMatterBaselineRef.current = body;
     setFrontMatterBody(body ?? "");
-
-
-
-
-    if (allowAllowExpand && justEmergeResult && body === newFrontMatterTemplate) setFrontMatterExpanded(true);
+    if (appeared && body === newFrontMatterTemplate) {
+      setFocusRequest((value) => value + 1);
+    }
   };
-
 
   useImperativeHandle(ref, () => ({ sameStep }), []);
 
-
-  const currentGetBody = (): string | null => {
-    const block = splitFrontMatter(readText()).frontMatter;
-    return block === null ? null : splitFrontMatterBody(block);
-  };
-
-
-
-
-
-
-
-  const openBox = () => {
-    const body = currentGetBody() ?? "";
-
-
-    frontMatterBaselineRef.current = body;
-    setFrontMatterBody(body);
-    setRemoveFrontMatterPendingConfirmRecognize(false);
-    setFrontMatterExpanded(true);
-  };
-
-
-  const closeBox = () => {
-    if (pendingConfirmRecognizeFixedTimeRef.current !== null) {
-      window.clearTimeout(pendingConfirmRecognizeFixedTimeRef.current);
-      pendingConfirmRecognizeFixedTimeRef.current = null;
+  const clearRemoveTimer = () => {
+    if (removeTimerRef.current !== null) {
+      window.clearTimeout(removeTimerRef.current);
+      removeTimerRef.current = null;
     }
-    setRemoveFrontMatterPendingConfirmRecognize(false);
-    setFrontMatterExpanded(false);
   };
 
-
-
-
-
-
-
-
-
-  const raiseHandoff = (body: string) => {
-
-
-    if (body.trim() === "") return;
-    const originalBlock = splitFrontMatter(readText()).frontMatter;
-    const newValueBlock = replaceFrontMatter(originalBlock, body);
-    if (newValueBlock === null || newValueBlock === originalBlock) return;
-
-
-    frontMatterBaselineRef.current = splitFrontMatterBody(newValueBlock);
-    writeFrontMatter(body);
-  };
-
-
-
-
-
-
-
-
-  const removeRemove = () => {
-    if (!removeFrontMatterPendingConfirmRecognize) {
-      if (pendingConfirmRecognizeFixedTimeRef.current !== null) window.clearTimeout(pendingConfirmRecognizeFixedTimeRef.current);
-      setRemoveFrontMatterPendingConfirmRecognize(true);
-      pendingConfirmRecognizeFixedTimeRef.current = window.setTimeout(() => {
-        pendingConfirmRecognizeFixedTimeRef.current = null;
-        setRemoveFrontMatterPendingConfirmRecognize(false);
-      }, removeRemoveConfirmRecognizeMilliSeconds);
+  const removeFrontMatter = () => {
+    if (!removePending) {
+      clearRemoveTimer();
+      setRemovePending(true);
+      removeTimerRef.current = window.setTimeout(() => {
+        removeTimerRef.current = null;
+        setRemovePending(false);
+      }, removeConfirmMs);
       return;
     }
-    closeBox();
-
-
-    frontMatterBaselineRef.current = null;
+    clearRemoveTimer();
+    setRemovePending(false);
+    previousBodyRef.current = null;
     writeFrontMatter(null);
   };
 
-
-
-
-  useEffect(() => {
-    if (!frontMatterExpanded) return;
-    const box2 = frontMatterBoxRef.current;
-    if (!box2) return;
-    box2.focus();
-    box2.setSelectionRange(box2.value.length, box2.value.length);
-  }, [frontMatterExpanded]);
-
-
-
-  useEffect(
-    () => () => {
-      if (pendingConfirmRecognizeFixedTimeRef.current !== null) window.clearTimeout(pendingConfirmRecognizeFixedTimeRef.current);
-    },
-    [],
-  );
-
-
-
-
-
-
+  useEffect(() => clearRemoveTimer, []);
 
   if (!show || !hasFrontMatter) return null;
 
   return (
-    <div className="editor-frontmatter" role="region" aria-label={t("Front matter")}>
-      <div className="editor-frontmatter-head">
-        <span className="editor-frontmatter-title">{t("Front matter")}</span>
-        {frontMatterExpanded ? (
-          <button type="button" className="editor-frontmatter-btn" onClick={closeBox}>
-            {t("Done")}
-          </button>
-        ) : (
-          <button type="button" className="editor-frontmatter-btn" onClick={openBox}>
-            {t("Edit")}
-          </button>
-        )}
-        {
-                                       }
-        <button
-          type="button"
-          className="editor-frontmatter-btn editor-frontmatter-del"
-          data-arming={removeFrontMatterPendingConfirmRecognize ? "true" : undefined}
-          title={t("The line itself goes away too — this one takes two clicks.")}
-          onClick={removeRemove}
-        >
-          {removeFrontMatterPendingConfirmRecognize ? t("Confirm delete") : t("Delete")}
-        </button>
-      </div>
-      {frontMatterExpanded && (
-
-
-
-
-
-        <textarea
-          ref={frontMatterBoxRef}
-          className="editor-frontmatter-text"
-          value={frontMatterBody}
-          spellCheck={false}
-          rows={Math.min(12, Math.max(2, frontMatterBody.split("\n").length + 1))}
-          onChange={(e) => {
-            setFrontMatterBody(e.target.value);
-            raiseHandoff(e.target.value);
-          }}
-          onKeyDown={(e) => {
-
-
-            if (e.key === "Escape") {
-              e.preventDefault();
-              closeBox();
-            }
-          }}
-        />
-      )}
-      <div className="editor-frontmatter-hint">
-        {frontMatterExpanded
-          ? t(
-              "Kept as-is at the very top of the file, outside the text you edit below — clearing this box will not delete it.",
-            )
-          : t(
-              "The lines wrapped in `---` at the top of the file. They are not part of the text below, and they are kept as-is when you save.",
-            )}
-      </div>
-    </div>
+    <section className="editor-frontmatter" role="region" aria-label={t("Front matter")}>
+      <FrontMatterSource
+        value={frontMatterBody}
+        focusRequest={focusRequest}
+        label={t("YAML front matter")}
+        onChange={(value) => {
+          setFrontMatterBody(value);
+          writeFrontMatter(value);
+        }}
+      />
+      <button
+        type="button"
+        className="editor-frontmatter-del"
+        data-arming={removePending ? "true" : undefined}
+        title={t("The line itself goes away too — this one takes two clicks.")}
+        onClick={removeFrontMatter}
+      >
+        {removePending ? t("Confirm delete") : t("Delete")}
+      </button>
+    </section>
   );
 }

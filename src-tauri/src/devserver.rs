@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
@@ -82,12 +82,13 @@ pub fn start(
     root: Option<PathBuf>,
     doc: Option<DocId>,
     text: &str,
+    vars: &BTreeMap<String, String>,
 ) -> Result<Info> {
     stop(state, plugin);
 
     let port = pick_port()?;
     let entry = write_entry(spec, plugin, root.as_deref(), doc, text)?;
-    let (child, log) = spawn(spec, entry.as_deref(), port)?;
+    let (child, log) = spawn(spec, entry.as_deref(), port, vars)?;
 
     let info = Info {
         plugin: plugin.to_owned(),
@@ -255,6 +256,7 @@ fn spawn(
     spec: &DevServerSpec,
     entry: Option<&Path>,
     port: u16,
+    vars: &BTreeMap<String, String>,
 ) -> Result<(Child, Arc<Mutex<Vec<String>>>)> {
     let cmd = spec.command();
 
@@ -262,10 +264,11 @@ fn spawn(
         split_command(&cmd).ok_or_else(|| NotaError::other("The startup command is empty"))?;
 
     let entry_str = entry.map(|p| p.to_string_lossy().into_owned());
-    args.extend(spec.args.iter().map(|a| {
-        a.replace("{port}", &port.to_string())
-            .replace("{entry}", entry_str.as_deref().unwrap_or(""))
-    }));
+    args.extend(
+        spec.args
+            .iter()
+            .filter_map(|arg| expand_arg(arg, port, entry_str.as_deref(), vars)),
+    );
 
     let log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
 
@@ -326,6 +329,33 @@ fn spawn(
     }
 
     Ok((child, log))
+}
+
+fn expand_arg(
+    template: &str,
+    port: u16,
+    entry: Option<&str>,
+    vars: &BTreeMap<String, String>,
+) -> Option<String> {
+    if let Some(name) = template
+        .strip_prefix('{')
+        .and_then(|value| value.strip_suffix('}'))
+        .filter(|name| !name.is_empty())
+    {
+        return match name {
+            "port" => Some(port.to_string()),
+            "entry" => Some(entry.unwrap_or_default().to_owned()),
+            _ => vars.get(name).cloned(),
+        };
+    }
+
+    let mut out = template
+        .replace("{port}", &port.to_string())
+        .replace("{entry}", entry.unwrap_or_default());
+    for (name, value) in vars {
+        out = out.replace(&format!("{{{name}}}"), value);
+    }
+    Some(out)
 }
 
 fn kill_tree(child: &mut Child) {
@@ -521,6 +551,30 @@ mod tests {
     fn start_dynamic_name_zero_replace_static_edit_two_select_button_has_thread() {
         let s = spec(None);
         assert_eq!(s.command(), "npx @slidev/cli");
+    }
+
+    #[test]
+    fn optional_start_argument_is_omitted_without_a_value() {
+        let vars = BTreeMap::new();
+        assert_eq!(
+            expand_arg("{entry}", 5173, Some("slides.md"), &vars),
+            Some("slides.md".into())
+        );
+        assert_eq!(expand_arg("{port}", 5173, None, &vars), Some("5173".into()));
+        assert_eq!(expand_arg("{theme_arg}", 5173, None, &vars), None);
+    }
+
+    #[test]
+    fn start_argument_variables_are_expanded_as_one_argument() {
+        let vars = BTreeMap::from([("theme_arg".to_owned(), "--theme=none".to_owned())]);
+        assert_eq!(
+            expand_arg("{theme_arg}", 5173, None, &vars),
+            Some("--theme=none".into())
+        );
+        assert_eq!(
+            expand_arg("--theme={theme_arg}", 5173, None, &vars),
+            Some("--theme=--theme=none".into())
+        );
     }
 
     #[test]

@@ -304,7 +304,103 @@ async function main() {
     assert.ok(Math.abs(metrics.literal.top - metrics.delimiter.top) <= 1);
     assert.ok(Math.abs(metrics.literal.bottom - metrics.delimiter.bottom) <= 1);
 
-    console.log("WebKit E2E: 21/21 passed");
+    await post(`${sessionPath}/execute/async`, {
+      script:
+        "const done=arguments[arguments.length-1];" +
+        "window.__notaWebkitProbe.mountFrontMatter(arguments[0]).then(done,e=>done(String(e)));",
+      args: ["---\n\n---\n\nBody"],
+    });
+    const frontMatterContent = await element(".editor-frontmatter .cm-content");
+    await post(`${sessionPath}/element/${frontMatterContent}/click`, {});
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    const frontMatterFocus = await execute(
+      "return window.__notaWebkitProbe.frontMatterState();",
+    );
+    assert.equal(frontMatterFocus.focused, true, JSON.stringify(frontMatterFocus));
+    assert.equal(frontMatterFocus.caret, true, JSON.stringify(frontMatterFocus));
+    assert.notEqual(frontMatterFocus.display, "none", JSON.stringify(frontMatterFocus));
+    assert.ok(Number.parseFloat(frontMatterFocus.border) > 0, JSON.stringify(frontMatterFocus));
+    assert.ok(frontMatterFocus.width > 0 && frontMatterFocus.height > 0, JSON.stringify(frontMatterFocus));
+    assert.notEqual(frontMatterFocus.animation, "none", JSON.stringify(frontMatterFocus));
+    await press(["和"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    const frontMatterEdit = await execute(
+      "return window.__notaWebkitProbe.frontMatterState();",
+    );
+    assert.equal(frontMatterEdit.body, "和");
+    assert.equal(
+      await execute(
+        "return Boolean(document.querySelector('.editor-frontmatter .cm-editor'));",
+      ),
+      true,
+    );
+    await execute("window.__notaWebkitProbe.destroyFrontMatter();");
+
+    editor = await mount("", {
+      autoLinks: true,
+      autoPair: true,
+      keyboardExperience: true,
+    });
+    await press(Array.from("[github]("));
+    await execute(
+      "const target=document.querySelector('.ProseMirror');" +
+        "const data=new DataTransfer();data.setData('text/plain','https://github.com');" +
+        "target.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));",
+    );
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    current = await state();
+    assert.equal(current.md, "[github](https://github.com)");
+    assert.equal(
+      await execute("return document.querySelectorAll('.ProseMirror a').length;"),
+      0,
+    );
+    await execute(
+      "document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));",
+    );
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    assert.equal(
+      await execute(
+        "return document.querySelector('.ProseMirror a[href=\"https://github.com\"]')?.textContent || null;",
+      ),
+      "github",
+    );
+
+    editor = await mount("", {
+      autoLinks: true,
+      autoPair: true,
+      keyboardExperience: true,
+    });
+    const longLink =
+      "[github.com](https://wx.mail.qq.com/home/index?sid=zQc1Z4xBT3oucDBoAIhkagAA#/list/1)";
+    await press(Array.from(longLink));
+    current = await state();
+    assert.equal(current.md, longLink);
+    await press([key.enter]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    current = await state();
+    assert.equal(
+      current.md,
+      "[github.com](https://wx.mail.qq.com/home/index?sid=zQc1Z4xBT3oucDBoAIhkagAA#/list/1)",
+    );
+    assert.equal(
+      await execute(
+        "return document.querySelector('.ProseMirror a[href=\"https://wx.mail.qq.com/home/index?sid=zQc1Z4xBT3oucDBoAIhkagAA#/list/1\"]')?.textContent || null;",
+      ),
+      "github.com",
+    );
+    assert.equal(
+      await execute("return document.querySelector('.nota-link-source') === null;"),
+      true,
+    );
+    await press(["p", "a", "r", "a", "g", "r", "a", "p", "h"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    current = await state();
+    assert.equal(
+      current.md,
+      "[github.com](https://wx.mail.qq.com/home/index?sid=zQc1Z4xBT3oucDBoAIhkagAA#/list/1)\n\nparagraph",
+    );
+
+    console.log("WebKit E2E: 24/24 passed");
   } finally {
     await request(sessionPath, { method: "DELETE" }).catch(() => undefined);
   }

@@ -352,25 +352,28 @@ export function useExport(w: exportWiring): exportApi {
         const pdf = format.id === "pdf";
         const printThemeCss = pdf ? await getPrintThemeCSS() : undefined;
         if (printThemeCss === null) return;
+        const html = pdf
+          ? await exportHtml(text, {
+              styled: true,
+              themeCss: printThemeCss ?? "",
+              lightOutput: true,
+              title: doc.title,
+            })
+          : null;
+        if (
+          pdf &&
+          (await api.print.supported()) &&
+          (await api.print.backend()) === "browser"
+        ) {
+          await openBrowserSystemPrint(html!);
+          return;
+        }
         const picked = await saveDialog({
           title: t("Export {0}", format.name),
           defaultPath: defaultDrop(defaultExportName(doc.title, format.extension), doc.path),
           filters: [{ name: format.name, extensions: [format.extension] }],
         });
         if (!picked) return;
-
-
-
-
-        const html =
-          pdf
-            ? await exportHtml(text, {
-                styled: true,
-                themeCss: printThemeCss,
-                lightOutput: true,
-                title: doc.title,
-              })
-            : null;
 
         const styleStyleParameter = exporter
           ? styleStyleTextItemParameter(exporter.format, exporter.style_file)

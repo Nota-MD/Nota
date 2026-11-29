@@ -465,15 +465,13 @@ testCase("`...` 收尾也算 front matter（YAML 的另一种闭栏）", () => {
   equal(article[0]!.line, 3, "跳过的是三行");
 });
 
-testCase("BUG-32 现场：两条 `---` 夹着散文——不算 front matter，标题一个不丢", () => {
-  // 现场是 `/tmp/nota-fixture/words.md`（第 1 行 `---`、第 5 行 `# 字数样张`、
-  // 第 11 行又一条 `---`）：中间是普通段落与空行，不满足"看起来像 YAML 映射"。
+testCase("a first-line fence keeps headings inside front matter until its closing fence", () => {
   const article = extractOutline(
     "---\n\n开头一段散文。\n\n# 字数样张\n\n中间又一页。\n\n---\n\n# 下一页\n",
     false,
   );
-  equal(article.length, 2, "两个标题都进大纲");
-  equal(article[0]!.text, "字数样张", "第一个标题没被吃掉");
+  equal(article.length, 1, "only the body heading enters the outline");
+  equal(article[0]!.text, "下一页", "front matter heading is excluded");
 });
 
 testCase("`---` 没闭合的残缺文件：不当 front matter，正文照常扫", () => {

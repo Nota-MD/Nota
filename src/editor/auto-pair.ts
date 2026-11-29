@@ -317,6 +317,35 @@ export const autoPair = (
   $prose(() => {
     let wrappedComposition: WrappedComposition | undefined;
     let compositionTimer: number | null = null;
+    const consumeTrackedCloser = (
+      view: EditorView,
+      from: number,
+      text: string,
+    ): boolean => {
+      if (text === ")") {
+        const explicitLink = explicitLinkAtClosingParenthesis(
+          view.state,
+          from,
+        );
+        if (explicitLink) {
+          view.dispatch(explicitLink);
+          return true;
+        }
+      }
+      const tracked = trackedPairAtClose(view.state, from);
+      if (
+        !tracked ||
+        (text !== tracked.closer &&
+          !(tracked.closer === "”" && text === '"') &&
+          !(tracked.closer === "’" && text === "'"))
+      ) {
+        return false;
+      }
+      const transaction = skipPairBoundaryTransaction(view.state, 1);
+      if (!transaction) return false;
+      view.dispatch(transaction);
+      return true;
+    };
     return new Plugin<PairRecord[]>({
       key: autoPairKey,
       state: {
@@ -351,26 +380,7 @@ export const autoPair = (
       props: {
         handleTextInput: (view: EditorView, from, to, text) => {
           if (!enabled || view.composing) return false;
-          const tracked = from === to ? trackedPairAtClose(view.state, from) : undefined;
-          if (
-            tracked &&
-            (text === tracked.closer ||
-              (tracked.closer === "”" && text === '"') ||
-              (tracked.closer === "’" && text === "'"))
-          ) {
-            const explicitLink =
-              text === ")"
-                ? explicitLinkAtClosingParenthesis(view.state, from)
-                : null;
-            if (explicitLink) {
-              view.dispatch(explicitLink);
-              return true;
-            }
-            const transaction = skipPairBoundaryTransaction(view.state, 1);
-            if (!transaction) return false;
-            view.dispatch(transaction);
-            return true;
-          }
+          if (from === to && consumeTrackedCloser(view, from, text)) return true;
           const transaction = pairedInputTransaction(
             view.state,
             from,
@@ -385,6 +395,14 @@ export const autoPair = (
         handleKeyDown: (view, event) => {
           if (!enabled || view.composing || event.ctrlKey || event.metaKey || event.altKey) {
             return false;
+          }
+          if (
+            event.key.length === 1 &&
+            view.state.selection.empty &&
+            consumeTrackedCloser(view, view.state.selection.from, event.key)
+          ) {
+            event.preventDefault();
+            return true;
           }
           if (event.key === "Backspace" && !event.shiftKey) {
             const transaction = deleteEmptyPairTransaction(view.state);

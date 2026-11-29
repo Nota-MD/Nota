@@ -172,7 +172,7 @@ export interface MeetingSpeech {
 
 
 
-export type BuiltinUiStyle = "adwaita";
+export type BuiltinUiStyle = "adwaita" | "typora";
 
 
 

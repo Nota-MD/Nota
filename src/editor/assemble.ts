@@ -55,6 +55,7 @@ import {
   emphasisStarInputRule,
   emphasisUnderscoreInputRule,
   inlineCodeInputRule,
+  insertHrInputRule,
   strongInputRule,
   strongKeymap,
   syncHeadingIdPlugin,
@@ -63,6 +64,7 @@ import {
 import { inlineMarkKeymap } from "./command-table";
 
 const removedCommonmarkPlugins = new Set<unknown>([
+  insertHrInputRule,
   strongKeymap,
   emphasisKeymap,
   syncHeadingIdPlugin,
@@ -244,6 +246,7 @@ import {
   headingSchemaWithIds,
 } from "./heading-id";
 import { markdownChangeListener } from "./markdown-change";
+import { blockEnterRule } from "./front-matter-enter";
 
 import { findPlugin } from "./find";
 import type { CreateOptions } from "./create-types";
@@ -285,6 +288,7 @@ export interface InstallConfigureParameter {
   onChange?: (markdown: string) => void;
 
   getFrontMatter: () => string | null;
+  onFrontMatterStart: () => void;
 
   options: Pick<
     CreateOptions,
@@ -455,6 +459,14 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
     .use(readOnly ? [] : [compositionPruneGuard, linuxImeEnterGuard])
     .use(readOnly ? [] : [literalInlineInput(autoPair)])
     .use(readOnly ? [] : [inlineMarkKeymap])
+    .use(
+      readOnly
+        ? []
+        : [blockEnterRule(
+            () => parameter.getFrontMatter() !== null,
+            parameter.onFrontMatterStart,
+          )],
+    )
     .use(
       commonmark.filter(
         (plugin) =>

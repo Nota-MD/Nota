@@ -101,32 +101,6 @@ const firstFenceLine = /^---[ \t]*(\r?\n)/;
 
 const closeBar = /^(?:---|\.\.\.)[ \t]*$/;
 
-const mapProjectItem = /^[^\s:][^:]*:(?:\s|$)/;
-
-
-
-
-
-
-
-
-function likeMapProject(rows: string[]): boolean {
-  const hasContent = rows.filter((line3) => line3.trim() !== "");
-
-
-  if (hasContent.length === 0) return false;
-  return hasContent.every((line3) => {
-    if (/^[ \t]/.test(line3)) return true;
-    if (line3.startsWith("#")) return true;
-    return mapProjectItem.test(line3);
-  });
-}
-
-
-
-
-
-
 function consumeRemoveEmptyLine(markdown: string, position2: number): number {
   while (position2 < markdown.length) {
     const replaceLinePlace = markdown.indexOf("\n", position2);
@@ -149,7 +123,6 @@ export function splitFrontMatter(markdown: string): SplitShareResult {
   const first = firstFenceLine.exec(markdown);
   if (!first) return notSplit;
 
-  const body3: string[] = [];
   let position2 = first[0].length;
   while (position2 <= markdown.length) {
     const replaceLinePlace = markdown.indexOf("\n", position2);
@@ -157,14 +130,10 @@ export function splitFrontMatter(markdown: string): SplitShareResult {
     const lineTail = replaceLinePlace === -1 ? markdown.length : replaceLinePlace + 1;
     const line3 = markdown.slice(position2, lineTail).replace(/\r?\n$/, "");
     if (closeBar.test(line3)) {
-      if (!likeMapProject(body3)) return notSplit;
-
-
       const head2 = consumeRemoveEmptyLine(markdown, lineTail);
       return { frontMatter: markdown.slice(0, head2), body2: markdown.slice(head2) };
     }
     if (replaceLinePlace === -1) return notSplit;
-    body3.push(line3);
     position2 = lineTail;
   }
   return notSplit;
@@ -254,7 +223,7 @@ export function replaceFrontMatterBody(originalBlock: string, body: string): str
 
 
 
-export const newFrontMatterTemplate = "title: ";
+export const newFrontMatterTemplate = "";
 
 
 
@@ -307,4 +276,18 @@ export function frontMatterLineCount(markdown: string): number {
 
 
   return head2.replace(/\r?\n$/, "").split(/\r?\n/).length;
+}
+
+export type BlockEnterAction = "front-matter" | "horizontal-rule" | null;
+
+export function blockEnterAction(
+  text: string,
+  atDocumentStart: boolean,
+  hasFrontMatter: boolean,
+): BlockEnterAction {
+  const source = text.trim();
+  if (source !== "---" && source !== "___" && source !== "***") return null;
+  return atDocumentStart && source === "---" && !hasFrontMatter
+    ? "front-matter"
+    : "horizontal-rule";
 }

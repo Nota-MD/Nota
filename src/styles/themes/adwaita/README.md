@@ -69,5 +69,6 @@ Use `/` in CSS paths on every platform or a correctly escaped relative URL. Do
 not hard-code local absolute paths such as `C:\...`. Third-party fonts and other
 assets must include their license beside the asset.
 
-`adwaita` and `adwaita-dark` are reserved IDs. User themes cannot override them.
+`adwaita`, `adwaita-dark`, `github` and `github-dark` are reserved IDs. User
+themes cannot override them.
 Interface styles belong in `themes/ui/`, not `themes/document/`.

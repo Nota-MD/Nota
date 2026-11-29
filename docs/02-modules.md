@@ -2557,7 +2557,7 @@ pandoc 失败、格式是 PDF、且 `pdf_print::available()` 时，改用自带�
 ## `src-tauri/src/lua/api/devserver.rs`（705 行）
 
 `nota.devserver`（2026-09-25，需 `process.devserver`）：
-`probe{}` / `probe{root=}` / `probe{force=true}` / `start{doc=}` / `status()` /
+`probe{}` / `probe{root=}` / `probe{force=true}` / `start{doc=, vars=}` / `status()` /
 `open_in_browser()` / `log()` / `stop()`。
 
 | Lua 侧 | 说明 |
@@ -2565,7 +2565,7 @@ pandoc 失败、格式是 PDF、且 `pdf_print::available()` 时，改用自带�
 | `probe{}` / `probe{root=, need=}` | 拿**已经探过的结论**，**不等**。有就回，没有就回一张 `state = "checking"` 并在后台开一条（探完宿主发 `nota:plugin-panel` 叫前端重拉那一页）。**不改任何状态**——所以它是**一次问话**，不是"预览的某个阶段"。⚠️ `need`（2026-09-26 补）多问一件事："这条相对路径在项目根或它的任一层父目录里有没有"，回报在 `need_found`（**三档**：没问 `nil` / 有 `true` / 没有 `false`）——`docs/13` §13.3b |
 | `probe{force=true}` | **当场探**（最多 20 秒）。用在"用户刚点了一下"的场合（`start` 与「重新检测」）：那一刻给的结论必须是**此刻的**。⚠️ 面板的 `render` 里**只能用不等那一路**，见下 |
 | `ProbeCache` | **这一节最要紧的一样东西**，见下 |
-| `start{doc=}` | 起会话并**等到端口通**。⚠️ **阻塞**（最长 180 秒），**不许在 `on_load` 里调** |
+| `start{doc=, vars=}` | Start a session and wait for its port. `vars` fills optional manifest argument placeholders; omitted values remove a whole placeholder-only argv item. **Blocking** for up to 180 seconds, so never call it from `on_load`. |
 | `status()` / `log()` | 查会话 / 取日志尾 |
 | `open_in_browser()` | **不收参数**——能打开的只有**这个插件自己这场会话**的地址。⚠️ 这不是 `nota.ui.open_url`（那条只放行 `https`，而且 URL 由插件给）：全屏演示、演讲者视图（双屏）只有真浏览器有，这条路是给它们的 |
 | `stop()` | 收摊 |
@@ -3097,9 +3097,9 @@ pub struct PluginPrompt {
 
 插件清单（`plugin.toml`）的解析与校验。文件头带着一份完整的清单样例与各栏的含义。
 
-### `pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 5);`
+### `pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 6);`
 
-The current host API is `v2.5`. API versions use `vMAJOR.MINOR`. Minor releases
+The current host API is `v2.6`. API versions use `vMAJOR.MINOR`. Minor releases
 are backward compatible; major releases are not. A plugin is accepted only when
 its major matches the host and its minor is not newer than the host minor.
 

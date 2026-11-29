@@ -26,7 +26,13 @@ import { TextSelection } from "@milkdown/kit/prose/state";
 
 
 
-import { splitFrontMatter, joinFrontMatter, replaceFrontMatter, newFrontMatterTemplate } from "@/editor/front-matter";
+import {
+  createFrontMatter,
+  joinFrontMatter,
+  newFrontMatterTemplate,
+  replaceFrontMatterBody,
+  splitFrontMatter,
+} from "@/editor/front-matter";
 
 
 
@@ -189,6 +195,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
 
 
     getFrontMatter: () => frontMatter,
+    onFrontMatterStart: () => writeFrontMatter(""),
     options,
     vimInput: options.vimInput,
   });
@@ -248,10 +255,13 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
 
   function writeFrontMatter(body: string | null | undefined): void {
     if (readOnly) return;
-    const newValueBlock =
-      body === undefined
-        ? frontMatter ?? replaceFrontMatter(null, newFrontMatterTemplate)
-        : replaceFrontMatter(frontMatter, body ?? "");
+    const newValueBlock = body === undefined
+      ? frontMatter ?? createFrontMatter(newFrontMatterTemplate)
+      : body === null
+        ? null
+        : frontMatter === null
+          ? createFrontMatter(body)
+          : replaceFrontMatterBody(frontMatter, body);
     if (newValueBlock === frontMatter) return;
     frontMatter = newValueBlock;
 

@@ -31,6 +31,20 @@ const BUILTIN: &[Builtin] = &[
             include_str!("../../src/styles/themes/adwaita/dark.css")
         ),
     },
+    Builtin {
+        id: "github",
+        name: "GitHub",
+        css: include_str!("../../src/styles/themes/github/theme.css"),
+    },
+    Builtin {
+        id: "github-dark",
+        name: "GitHub Dark",
+        css: concat!(
+            include_str!("../../src/styles/themes/github/theme.css"),
+            "\n",
+            include_str!("../../src/styles/themes/github/dark.css")
+        ),
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -273,8 +287,8 @@ mod tests {
         assert_eq!(ids.len(), n, "duplicate built-in id");
         assert_eq!(
             ids,
-            vec!["adwaita", "adwaita-dark"],
-            "the bundle should only include Adwaita"
+            vec!["adwaita", "adwaita-dark", "github", "github-dark"],
+            "bundled document themes changed without updating this contract"
         );
     }
 
@@ -365,8 +379,8 @@ mod tests {
     }
 
     #[test]
-    fn builtin_adwaita_is_read_only_and_cannot_be_overridden() {
-        for id in ["adwaita", "adwaita-dark"] {
+    fn all_builtin_themes_are_read_only_and_cannot_be_overridden() {
+        for id in ["adwaita", "adwaita-dark", "github", "github-dark"] {
             let css = css_of(id).unwrap();
             assert!(
                 css.contains("--doc-bg"),

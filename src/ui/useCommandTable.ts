@@ -75,7 +75,7 @@ export interface CommandTableInput {
 
   clearEmptyRecent: () => Promise<void>;
   openFolder: () => Promise<void>;
-  reloadDocument: (id: DocId) => Promise<void>;
+  reloadDocument: (id: DocId) => Promise<boolean>;
 
 
 

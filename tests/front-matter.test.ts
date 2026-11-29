@@ -65,6 +65,7 @@ import {
   replaceFrontMatter,
   frontMatterLineCount,
   newFrontMatterTemplate,
+  blockEnterAction,
 } from "../src/editor/front-matter";
 
 /* ── 一支极小的测试工装（与 `list-indent.test.ts` 同一套长相）── */
@@ -143,14 +144,15 @@ testCase("② 找不到闭栏 ⇒ 不认（残缺文件照旧能看能存）", (
   equal(r.frontMatter, null, "没有收尾那一行");
 });
 
-testCase("③ 中间那几行不像 YAML 映射 ⇒ 不认（一份散文不会被吃掉开头）", () => {
+testCase("content after a first-line fence stays in front matter until the closing fence", () => {
   const r = splitFrontMatter("---\n这是一段散文，不是键值对\n---\n正文\n");
-  equal(r.frontMatter, null, "看起来像正文就不认");
+  equal(r.frontMatter, "---\n这是一段散文，不是键值对\n---\n", "raw YAML content");
+  equal(r.body2, "正文\n", "body starts after the closing fence");
 });
 
-testCase("③ 一对**空**围栏 ⇒ 不认（退化成什么都不保留，比不认更糟）", () => {
+testCase("an empty fence pair at byte zero is an editable empty front matter", () => {
   const r = splitFrontMatter("---\n---\n正文\n");
-  equal(r.frontMatter, null, "`---\\n---` 更像一对分割线");
+  equal(r.frontMatter, "---\n---\n", "empty front matter");
 });
 
 testCase("③ 缩进行 / `#` 注释行都算「像映射」", () => {
@@ -158,9 +160,9 @@ testCase("③ 缩进行 / `#` 注释行都算「像映射」", () => {
   equal(r.frontMatter, "---\n# 注释\n  - 缩进\n主题: 昨天\n---\n", "注释与缩进都放行");
 });
 
-testCase("③ `https://x` 这类行**不**算映射项（冒号后不是空白）", () => {
+testCase("a scalar URL inside the opening and closing fences remains front matter", () => {
   const r = splitFrontMatter("---\nhttps://example.com\n---\n正文\n");
-  equal(r.frontMatter, null, "YAML 里 `键:值` 不是映射，所以它更像正文");
+  equal(r.frontMatter, "---\nhttps://example.com\n---\n", "scalar front matter");
 });
 
 /* ── 组二：拼回去必须**逐字节**相同（第 56 项那族病的根）────────────── */
@@ -255,14 +257,9 @@ testCase("⚠️ 空白 ＝ 删 是**模块这一层**的口径；「清空不�
   equal(createFrontMatter(""), "---\n\n---\n\n", "真的建出空围栏时是这样（谁都不该这么调）");
 });
 
-testCase("模板 `title: ` 照原样进得去（末尾那个空格是留给光标的，不做 trim）", () => {
-  equal(createFrontMatter(newFrontMatterTemplate), "---\ntitle: \n---\n\n", "那个空格没被吃掉");
-});
-
-testCase("模板的值是**空**的：标题照旧回退到第一个标题 / 文件名", () => {
-  // `document/title.rs::front_matter_title` 要求值非空，所以这里不许写死一个名字
-  // ——写上去就把标签页上的标题钉死了，而用户只是想"在这篇开头放一段 front matter"。
-  equal(newFrontMatterTemplate.split(":")[1], " ", "冒号后面只有那一个空格");
+testCase("the new front matter starts empty and keeps the cursor inside the YAML block", () => {
+  equal(newFrontMatterTemplate, "", "new front matter body");
+  equal(createFrontMatter(newFrontMatterTemplate), "---\n\n---\n\n", "empty block");
 });
 
 testCase("建/改/删三条路拼出来的东西**都还认得出来**（过得了自己那套判据）", () => {
@@ -291,6 +288,20 @@ testCase("不认的时候是 0（正文一个字都不跳）", () => {
 
 testCase("没带闭栏换行的那一份也数得对（切片末尾按换行切会多一个空尾巴）", () => {
   equal(frontMatterLineCount("---\na: 1\n---"), 3, "文件就停在闭栏那一行");
+});
+
+group("Enter turns a completed marker into the right block");
+
+testCase("`---` at the start creates front matter only before one exists", () => {
+  equal(blockEnterAction("---", true, false), "front-matter", "first block");
+  equal(blockEnterAction("---", true, true), "horizontal-rule", "existing front matter");
+  equal(blockEnterAction("---", false, false), "horizontal-rule", "body block");
+});
+
+testCase("other horizontal-rule markers wait for Enter and never become front matter", () => {
+  equal(blockEnterAction("___", true, false), "horizontal-rule", "underscores");
+  equal(blockEnterAction("***", true, false), "horizontal-rule", "stars");
+  equal(blockEnterAction("--", true, false), null, "two dashes");
 });
 
 /* ── 收尾 ─────────────────────────────────────────────────────────── */

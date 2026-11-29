@@ -57,7 +57,6 @@ import {
   Decoration,
   EditorView,
   drawSelection,
-  highlightActiveLine,
   keymap,
   placeholder,
 } from "@codemirror/view";
@@ -331,13 +330,6 @@ const notaTheme = EditorView.theme({
 
 
 
-  "& .cm-activeLine": { backgroundColor: "transparent" },
-  "&.cm-focused .cm-activeLine": {
-    backgroundColor: "color-mix(in srgb, var(--fg) 5%, transparent)",
-  },
-  "&.cm-focused:has(.cm-placeholder) .cm-activeLine": {
-    backgroundColor: "transparent",
-  },
   ".cm-gutters": {
     backgroundColor: "transparent",
     color: "var(--fg-faint)",
@@ -460,10 +452,6 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
     history(),
     drawSelection(),
     EditorView.lineWrapping,
-
-
-
-    highlightActiveLine(),
 
 
 

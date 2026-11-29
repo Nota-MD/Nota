@@ -4,6 +4,37 @@ Nota keeps short release-line notes. Full evidence, defect identifiers and
 historical details are in
 [`docs/07-feature-status.md`](docs/07-feature-status.md).
 
+## 0.19.3-beta
+
+- Added a built-in Typora-inspired interface style with compact desktop
+  controls, quiet surfaces and light/dark palettes.
+- Added GitHub and GitHub Dark document themes with independent heading, link,
+  quote, table, inline-code and syntax-highlighting palettes.
+- YAML front matter is now an inline YAML CodeMirror block aligned with the
+  document. It scrolls away with the page instead of remaining pinned to the
+  top. Typing `---` converts only after Enter: at the first document block it
+  opens front matter, while anywhere else it creates a horizontal rule.
+- Source mode no longer paints a residual active-line strip below the final
+  line.
+- Reloading an externally changed file now cancels queued editor
+  synchronization before applying the disk snapshot. Cancelled or failed
+  reloads keep the comparison and external-change notification visible.
+- Pasting a URL into an in-progress explicit link destination now inserts plain
+  source instead of nesting an automatic link. The completed GFM link renders
+  normally after the caret leaves it.
+- Typing the closing parenthesis of an auto-paired Markdown link no longer
+  leaves a duplicate `)` on WebKit. Pressing Enter at the completed link now
+  creates the next paragraph cleanly.
+- Formula surfaces now reset typography on every KaTeX descendant, not only
+  the root node. Theme letter spacing and line-height rules can no longer
+  stretch or wrap the `\LaTeX` logo.
+- Windows PDF export now opens the WebView2 native print dialog and lets the
+  user choose Save as PDF. It no longer depends on locating an external Edge or
+  Chrome executable.
+- Slidev documents without an explicit theme can start when Slidev's optional
+  default theme package is absent. Nota passes `--theme=none` to the temporary
+  preview only; the Markdown source is unchanged.
+
 ## 0.19.2-beta
 
 - Formula previews now keep KaTeX's own font metrics, normal letter spacing,

@@ -75,20 +75,33 @@ testCase("正文高亮色不继承深色界面主题", () => {
   assertValue(pane.includes("--mark-fg: #1a1a1a;"), "黄色高亮没有使用可读的深色文字");
 });
 
-testCase("front matter 编辑区使用外壳配色，不继承浅色文档主题", () => {
+testCase("front matter is an inline themed CodeMirror block, not a sticky banner", () => {
   const css = readFileSync("src/styles/editor.css", "utf8");
+  const component = readFileSync("src/ui/FrontMatterBanner.tsx", "utf8");
+  const assemble = readFileSync("src/editor/assemble.ts", "utf8");
+  const packageJson = JSON.parse(readFileSync("package.json", "utf8")) as {
+    dependencies?: Record<string, string>;
+  };
   const banner = /\.editor-frontmatter\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-  const text = /\.editor-frontmatter-text\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  const source = /\.editor-frontmatter-source\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
   const base = readFileSync("src/styles/theme/base.css", "utf8");
-  assertValue(banner.includes("background: color-mix(in srgb, CanvasText 6%, Canvas);"), "横幅仍使用文档底色");
-  assertValue(banner.includes("color: CanvasText;"), "横幅仍使用文档文字色");
+  assertValue(component.includes("new EditorView"), "front matter is not a CodeMirror editor");
+  assertValue(component.includes("yaml()"), "front matter has no YAML language mode");
+  assertValue(component.includes("syntaxHighlighting(yamlHighlight)"), "YAML uses fixed light colors");
   assertValue(
-    banner.includes("z-index: var(--z-editor-banner, 29);"),
-    "front matter banner is below editor widgets",
+    packageJson.dependencies?.["@codemirror/lang-yaml"] !== undefined,
+    "YAML CodeMirror mode is not declared",
   );
-  assertValue(text.includes("background: Canvas;"), "输入框仍使用文档底色");
-  assertValue(text.includes("color: CanvasText;"), "输入框仍使用文档文字色");
-  assertValue(text.includes("appearance: none;"), "输入框仍交给 GTK 绘制原生外观");
+  assertValue(assemble.includes("insertHrInputRule"), "Milkdown still converts three dashes before Enter");
+  assertValue(assemble.includes("blockEnterRule("), "Enter does not share the block rule handler");
+  assertValue(!banner.includes("position: sticky"), "front matter still sticks to the viewport");
+  assertValue(banner.includes("position: relative;"), "front matter is not in the document flow");
+  assertValue(banner.includes("color: CanvasText;"), "front matter does not follow the system theme");
+  assertValue(
+    source.includes("background: color-mix(in srgb, CanvasText 6%, Canvas);"),
+    "CodeMirror block does not use the system surface",
+  );
+  assertValue(source.includes("border-radius: max(6px, var(--radius));"), "source block is not themed");
   assertValue(base.includes("color-scheme: light;"), "浅色外壳没有声明 color-scheme");
   assertValue(base.includes("color-scheme: dark;"), "深色外壳没有声明 color-scheme");
 });

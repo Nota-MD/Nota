@@ -125,6 +125,21 @@ async function cdpClient(webSocketUrl) {
   const pending = new Map();
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(String(event.data));
+    if (message.method === "Runtime.exceptionThrown") {
+      const detail = message.params?.exceptionDetails;
+      console.error(
+        `Browser exception: ${detail?.exception?.description ?? detail?.text ?? "unknown"}`,
+      );
+    }
+    if (
+      message.method === "Runtime.consoleAPICalled" &&
+      ["error", "assert"].includes(message.params?.type)
+    ) {
+      const text = (message.params?.args ?? [])
+        .map((arg) => arg?.value ?? arg?.description ?? "")
+        .join(" ");
+      if (text) console.error(`Browser console: ${text}`);
+    }
     if (!message.id) return;
     const waiter = pending.get(message.id);
     if (!waiter) return;
@@ -148,6 +163,7 @@ async function cdpClient(webSocketUrl) {
 async function waitForReport(client) {
   const deadline = Date.now() + 300_000;
   let handledNativeRequest = "";
+  let handledPointerRequest = "";
   for (;;) {
     const evaluated = await client.send("Runtime.evaluate", {
       expression: `(() => {
@@ -158,7 +174,8 @@ async function waitForReport(client) {
           count: Number(report.dataset.count || "0"),
           report: report.dataset.report || "",
           text: report.textContent || "",
-          nativeKey: document.documentElement.dataset.e2eNativeKey || ""
+          nativeKey: document.documentElement.dataset.e2eNativeKey || "",
+          nativePointer: document.documentElement.dataset.e2eNativePointer || ""
         };
       })()`,
       returnByValue: true,
@@ -295,6 +312,39 @@ async function waitForReport(client) {
       });
       await client.send("Runtime.evaluate", {
         expression: `window.__notaE2E?.signalNativeKey(${JSON.stringify(state.nativeKey)})`,
+      });
+    } else if (state?.nativePointer && state.nativePointer !== handledPointerRequest) {
+      handledPointerRequest = state.nativePointer;
+      const coordinates = state.nativePointer.replace(/@\d+$/, "").replace(/^pointer:/, "");
+      const [rawX, rawY] = coordinates.split(",");
+      const x = Number(rawX);
+      const y = Number(rawY);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        throw new Error(`Invalid native pointer request: ${state.nativePointer}`);
+      }
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x,
+        y,
+      });
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x,
+        y,
+        button: "left",
+        buttons: 1,
+        clickCount: 1,
+      });
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x,
+        y,
+        button: "left",
+        buttons: 0,
+        clickCount: 1,
+      });
+      await client.send("Runtime.evaluate", {
+        expression: `window.__notaE2E?.signalNativePointer(${JSON.stringify(state.nativePointer)})`,
       });
     } else if (!state?.nativeKey) {
       handledNativeRequest = "";

@@ -1,0 +1,33 @@
+:root {
+  color-scheme: dark;
+  --doc-bg: #0d1117;
+  --doc-fg: #e6edf3;
+  --fg: #e6edf3;
+  --fg-muted: #8d96a0;
+  --fg-faint: #6e7681;
+  --border: #30363d;
+  --border-strong: #484f58;
+  --bg-subtle: #161b22;
+  --bg-raised: #1c2128;
+  --bg-hover: rgba(177, 186, 196, 0.12);
+  --bg-active: rgba(177, 186, 196, 0.2);
+  --accent: #4493f8;
+  --accent-fg: #ffffff;
+  --link: #4493f8;
+  --select-text-bg-color: #264f78;
+  --select-text-font-color: #f0f6fc;
+  --code-comment: #8b949e;
+  --code-keyword: #ff7b72;
+  --code-string: #a5d6ff;
+  --code-number: #79c0ff;
+  --code-function: #d2a8ff;
+  --code-attr: #ffa657;
+  --code-tag: #7ee787;
+  --github-heading: #f0f6fc;
+  --github-inline-code: rgba(110, 118, 129, 0.4);
+  --github-quote: #8d96a0;
+  --github-table-head: #161b22;
+  --github-table-stripe: #161b22;
+  --github-mark: #6a5a16;
+  --github-kbd-edge: inset 0 -1px 0 #484f58;
+}

@@ -186,10 +186,15 @@ testCase("LaTeX 数学区与 KaTeX 渲染都使用带中文衬线回退的数学
     /\.nota-math-ruler\s*\{[^}]*font-family:\s*var\(--font-mono\)/s.test(math),
     "公式源码宽度标尺应与源码框共用等宽字体",
   );
+  const mathWildcardBlocks = [...math.matchAll(/\.katex \*[^{]*\{([^}]*)\}/gs)];
   assertValue(
-    !codeBlock.includes(".nota-code-math-render .katex *") &&
-      !math.includes(".nota-math-render .katex *"),
-    "不要用通配符覆盖 KaTeX_Math 等数学专用字形",
+    mathWildcardBlocks.length > 0 &&
+      mathWildcardBlocks.every((block) => !/font-family\s*:/.test(block[1] ?? "")),
+    "KaTeX 通配符规则不得覆盖 KaTeX_Math 等数学专用字形",
+  );
+  assertValue(
+    !codeBlock.includes(".nota-code-math-render .katex *"),
+    "代码块不应新增无必要的 KaTeX 通配符字体规则",
   );
 });
 

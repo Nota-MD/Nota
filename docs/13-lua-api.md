@@ -162,7 +162,7 @@ local kit   = require("kit")         -- <插件目录>/kit/init.lua
 | 字段 | 类型 | 值 | 来源 |
 |---|---|---|---|
 | `nota.version` | string | **宿主应用**的版本，当前 `"0.1.0"` | `env!("CARGO_PKG_VERSION")`，编译期定死 |
-| `nota.api_version` | string | **API 版本**，当前 `"v2.5"` | `NOTA_PLUGIN_API_VERSION` |
+| `nota.api_version` | string | **API 版本**，当前 `"v2.6"` | `NOTA_PLUGIN_API_VERSION` |
 | `nota.plugin_id` | string | 清单里声明的 id **原样**（`"nota.git"`，**没有归一化**） | 清单 |
 
 ⚠️ 三个"版本"需要分清：清单里的 `api` 栏和 `nota.api_version` 是**同一件事**（ABI），
@@ -1611,7 +1611,7 @@ project_marker = "node_modules/@slidev/theme-"
 | `probe{root=}` | 目录 | 同上，并指定拿哪个目录当项目根 | 不等 |
 | `probe{need=}` | 相对路径 | 同上，并多问一件事："这个路径在项目根**或它的任一层父目录**里有没有"（§13.3b） | 不等 |
 | `probe{force=true}` | — | 这台机器**现在**能不能跑，**当场探** | 最多 20 秒 |
-| `start{doc=}` | 文档 id | 起服务器，**返回时端口一定通了** | 最多 180 秒 |
+| `start{doc=, vars=}` | 文档 id；optional manifest argument variables | Start the server and return only after its port is reachable. | At most 180 seconds |
 | `status()` | — | 现在这场会话（没在跑就是 `nil`） | 立刻 |
 | `open_in_browser()` | — | 把**这场会话**的地址交给系统浏览器 | 立刻 |
 | `log()` | — | 进程输出的最后 30 行 | 立刻 |
@@ -1621,6 +1621,12 @@ project_marker = "node_modules/@slidev/theme-"
 界面，所以等待被推给了前端轮询；现在这条路走插件命令，本来就在 `spawn_blocking`
 上，等得起，那条 500ms 轮询及其竞态一起没了）。**别在 `on_load` 里 `start`**——
 插件加载是同步走的，在那儿等 180 秒会把启动卡住。
+
+`vars` supplies values for manifest argument placeholders. A placeholder that
+occupies an entire `[devserver] args` item is omitted when its value is absent.
+For example, `args = ["--theme", "{theme_arg}"]` only passes the theme value
+when `start{vars={theme_arg="none"}}` is used. Values never pass through a
+shell and always remain one argv item.
 
 ### 13.3a `probe` 的两个档，与四档 `state`
 

@@ -216,7 +216,7 @@ export interface documentApi {
 
   closeDoc: (id: DocId) => Promise<void>;
 
-  reloadDoc: (id: DocId) => Promise<void>;
+  reloadDoc: (id: DocId) => Promise<boolean>;
 
   renameDoc: (id: DocId) => Promise<void>;
 
@@ -733,7 +733,7 @@ export function useDocuments(w: documentWiring): documentApi {
   const Wysiwyg = modePreference === "wysiwyg";
 
   const reloadDoc = useCallback(
-    async (id: DocId) => {
+    async (id: DocId): Promise<boolean> => {
 
 
 
@@ -766,19 +766,15 @@ export function useDocuments(w: documentWiring): documentApi {
           confirmLabel: t("Discard and Reload"),
           danger: true,
         });
-        if (answer !== "confirm") return;
+        if (answer !== "confirm") return false;
       }
       try {
         const fresh = await api.doc.reload(id);
 
         if (id === activeIdRef.current) {
           const editor = editorRef.current;
-          editor?.setMarkdown(fresh.text);
+          editor?.setMarkdownFromHost(fresh.text);
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-          // A pending editor change can arrive after the backend reload. Apply
-          // the disk snapshot once more and publish the actual editor text so
-          // stale callbacks cannot win the race.
-          editor?.setMarkdown(fresh.text);
           const actual = editor?.getMarkdown();
           if (actual !== undefined) {
             await api.doc.sync(id, actual);
@@ -811,8 +807,10 @@ export function useDocuments(w: documentWiring): documentApi {
           }
         }
         await refreshDocs();
+        return true;
       } catch (e) {
         toast(String(e), "error");
+        return false;
       }
     },
 

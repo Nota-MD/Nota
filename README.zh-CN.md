@@ -114,3 +114,9 @@ Nota 目前处于 Beta。功能完成度与缺陷状态以 [`docs/10-feature-mat
 ## 许可证
 
 Nota 使用 [BSD 2-Clause License](LICENSE)。第三方组件、字体、图标与其他资源的来源和许可证见 [`THIRD-PARTY.md`](THIRD-PARTY.md)。
+
+## 其他支持
+
+本项目认可并支持 [LINUX DO 社区](https://linux.do/)。
+
+感谢 LINUX DO 为开发者提供分享技术知识与开源工作的平台。

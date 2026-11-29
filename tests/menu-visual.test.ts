@@ -63,6 +63,21 @@ testCase("侧栏操作弹层有标题、关闭按钮、操作、视图、目录�
   }
 });
 
+testCase("侧栏操作弹层挂到窗口层并限制在安全边界内", () => {
+  assertValue(sideBarMenu.includes("createPortal("), "侧栏菜单仍被侧栏绘制容器裁剪");
+  assertValue(
+    sideBarMenu.includes("window.innerWidth - menu.offsetWidth - margin") &&
+      sideBarMenu.includes("window.innerHeight - menu.offsetHeight - margin"),
+    "侧栏菜单没有夹到窗口安全边界内",
+  );
+  const menu = sideBarcss.slice(
+    sideBarcss.indexOf(".sidebar-context-menu {"),
+    sideBarcss.indexOf(".sidebar-context-head"),
+  );
+  assertValue(menu.includes("max-height: calc(100vh - 16px)"), "菜单高度没有视口上限");
+  assertValue(menu.includes("overflow-y: auto"), "超高菜单无法内部滚动");
+});
+
 testCase("视图按钮显示当前模式，并带工具提示", () => {
   assertValue(sideBarMenu.includes('data-on={listMode}'), "列表态");
   assertValue(sideBarMenu.includes('data-on={!listMode}'), "树形态");

@@ -352,7 +352,7 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `ui/useForceFocus.ts` | **强制专注的接线**（2026-09-26，126 行）：订阅 `nota:focus-state` ＋ `get` / `start` / `stop` / `ack` 四条命令；另导出 `说时长(毫秒)`（`mm:ss` / `h:mm:ss`，`Math.max(0, …)`）。⚠️ 状态有**两档空**：`null`（还没拉回来）与 `running: false`（拉回来了但没在跑）——界面别把两者合成一个"没在跑" |
 | `ui/useLiveSelection.ts` | **实时选区快照的 UI 状态**（2026-11-01）：保存当前编辑器的 `SelectionSnapshot`，切文档时清空。状态栏用它显示选区词数；后端镜像仍由 `useCursorSnapshot` 单独去抖推送。 |
 | `ui/FocusMeter.tsx` | **状态栏那一格余额**（2026-09-26，75 行，**只读**）：只在 `state?.running` 时渲染（没在跑就**整格不在**，不是显一个 `0:00`）；三档阶段各有颜色与 `title` 说明。⚠️ 它每秒重画，这也是**设置页不许显示会话状态**的理由（同一个值两处显示 ＝ 两处每秒重画） |
-| `ui/FocusAlarmWindow.tsx` | **警报窗那一棵树**（2026-09-26，94 行，`focus-alarm.html` 的根）：整块红屏 ＋ 大白字 ＋ `I'm Back`。⚠️ **它不自己 `close()`**——"这个窗等着宿主来关"，收窗在 `focus/alarm.rs::对账`；⚠️ Esc 与按钮走同一条 `ack`；⚠️ 按钮按过就锁成「这就回去…」（防连点，也防"按下去了但其实没生效"那种错觉） |
+| `ui/FocusAlarmWindow.tsx` | **警报窗那一棵树**（2026-09-26，94 行，`windows/focus-alarm.html` 的根）：整块红屏 ＋ 大白字 ＋ `I'm Back`。⚠️ **它不自己 `close()`**——"这个窗等着宿主来关"，收窗在 `focus/alarm.rs::对账`；⚠️ Esc 与按钮走同一条 `ack`；⚠️ 按钮按过就锁成「这就回去…」（防连点，也防"按下去了但其实没生效"那种错觉） |
 | `ui/useFocusAlarmSound.ts` | **警报声（主路径）**（2026-09-26，165 行）：Web Audio 合成——方波（谐波最丰富，听起来"尖"）× 880 / 1245 Hz 来回跳，每 0.22 秒一跳、共 11 跳 ≈ 2.4 秒，⚠️ **不是一声"哔"**而是一段"停不下来"的东西；音量封顶 0.28（再大在笔记本内置喇叭上会削波，听着像坏掉而不是更响）。⚠️ WebKit 的自动播放策略会把没有用户手势的 `AudioContext` 摁住，所以开始专注那一下先 `预热音频()`；万一还是播不出来就转宿主兜底。⚠️ **只在主窗挂**（那条 emit 发给所有窗口，警报窗也挂就是同一段响两遍） |
 | `ui/useFocusIntro.ts` | **首次说明**（2026-09-26，111 行）：判据是 `settings.focus.introduced`（**要落盘**——只在内存里的话每次重启都拦一次，用户很快就学会闭眼点掉，那正好把这次说明的意义抵消掉）。⚠️ **取消 ＝ 不开始**，不是"关掉一个提示"（点确定/点取消都会开始的功能，等于没问）。⚠️ 同一份话在 `FocusPane.tsx` 末尾还有一个 `Note`，**改一处要改两处** |
 | `ui/focus-summary.ts` | **一轮专注的读数与那张卡**（2026-09-27 新增，265 行）：`记一笔` / `抽稀` / `造总结` / `专注率` / `说时刻` / `文件时刻` / `横刻度` / `造分享卡`。⚠️ **宿主一行没改、这是有意的**——计时线程每秒广播的那份快照里已经有这一轮的全部账目（`elapsed_ms` / `focused_ms` / `away_total_ms` / `alarms` / `balance_ms`），真正缺的只有一条曲线。⚠️ 三条判据：**采样上限 900（＝15 分钟）之后把间隔翻倍、相邻两点取余额大的那个**（保峰；代价是"扣到底"可能记成"还没到底"，所以卡片上另有**警报次数**当判据）· **专注率的分母是「专注＋离开」**（警报冻住那段账本不动，算进去等于因为"警报响了"而拉低专注率，而警报恰恰是他**回来过**的证据）· **分母为 0 时返回 `null` 而不是 0%**（画破折号；画 0% 是假话）。⚠️ 卡片右上的时刻走 `t()` 一条格式串（`{0}年{1}月{2}日 {3}`），不按语言写 `if`。⚠️ `subtitle` 是字面量 `"Focus Session"`、**不过 `t()`**（同写作统计那张卡）。用例 **34** 条在 `tests/focus-summary.test.ts`（跑它要 `--alias:@=./src`） |
@@ -2019,7 +2019,7 @@ entry, shows and focuses. A native close exits only that settings process.
 ### `nota_window_open_debug_log() -> Result<()>`
 
 永远启动新的 `nota --debug-log-window` 子进程。子进程只承载
-`debug-log.html`，不读取文档、不加载插件、不抢单实例 socket；辅助 WebView
+`windows/debug-log.html`，不读取文档、不加载插件、不抢单实例 socket；辅助 WebView
 因此与编辑器进程完全隔离，Windows/WebView2 上不会再把主窗口一起拖死。
 Linux 上它和主窗口一样，显示后调用 GTK `grab_focus()` 把键盘与输入法上下文交给
 WebView，并在 60ms 后再确认一次；只调 Tauri 的顶层 `set_focus()` 时，XWayland
@@ -4625,7 +4625,7 @@ fn 剥成_json(v: &mlua::Value, 层: usize) -> serde_json::Value  // 私有，�
 主窗在那些窗口**后面**。盖在主窗里的红布再大再红，他在别的应用上什么都看不见，
 只会听见声音却找不到是谁在叫。所以那是一个真的系统级窗口：
 `decorations(false)` ＋ `always_on_top(true)` ＋ `fullscreen(true)` ＋ `focused(true)`，
-标题 `Back to writing`，前端入口是独立的 `focus-alarm.html`（`src/main.tsx`
+标题 `Back to writing`，前端入口是独立的 `windows/focus-alarm.html`（`src/main.tsx`
 读取根元素的 `data-window="focus-alarm"` 后分叉）。
 
 ⚠️ **不给关闭按钮、不给最小化**：留一个"稍后再说"就等于留一个后门。
@@ -9241,7 +9241,7 @@ A/B 量到的 CPU 数在 `docs/07` §4。
 
 ## `src/ui/FocusAlarmWindow.tsx`（94 行）
 
-**警报窗那一棵树**（`focus-alarm.html` 的根，见 `src/main.tsx` 的分叉）：
+**警报窗那一棵树**（`windows/focus-alarm.html` 的根，见 `src/main.tsx` 的分叉）：
 整块红屏 ＋ 大白字 ＋ `I'm Back`。
 
 ⚠️ **它不自己 `close()`**：文件头写着"这个窗**等着宿主来关**，这里什么都不做，尤其**不要**

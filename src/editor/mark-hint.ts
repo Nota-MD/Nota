@@ -518,6 +518,20 @@ function syncInlineMarkers(
   return tr.docChanged || storedChanged ? tr : null;
 }
 
+function pinDomCaretAt(view: EditorView, position: number): void {
+  if (view.isDestroyed) return;
+  const point = view.domAtPos(position, 1);
+  window
+    .getSelection()
+    ?.setBaseAndExtent(point.node, point.offset, point.node, point.offset);
+}
+
+function pinDomCaretAfterInput(view: EditorView): void {
+  const position = view.state.selection.from;
+  queueMicrotask(() => pinDomCaretAt(view, position));
+  requestAnimationFrame(() => pinDomCaretAt(view, position));
+}
+
 
 
 
@@ -540,7 +554,10 @@ export function createMarkHintPlugin(
     const before = position2 > 0 ? markerAt(position2 - 1) : null;
     const after = markerAt(position2);
     const marker = before ?? after;
-    if (!marker?.parentNode) return;
+    if (!marker?.parentNode) {
+      pinDomCaretAt(view, position2);
+      return;
+    }
     const index = Array.prototype.indexOf.call(marker.parentNode.childNodes, marker);
     if (index < 0) return;
     const selection = window.getSelection();
@@ -832,6 +849,7 @@ export const literalInlineInput = (autoPair: boolean) => $prose(
               );
               if (tr) {
                 view.dispatch(tr.scrollIntoView());
+                pinDomCaretAfterInput(view);
                 return true;
               }
             }
@@ -852,10 +870,12 @@ export const literalInlineInput = (autoPair: boolean) => $prose(
             );
             if (tr) {
               view.dispatch(tr.scrollIntoView());
+              pinDomCaretAfterInput(view);
               return true;
             }
           }
           view.dispatch(view.state.tr.insertText(text4, from, to2).scrollIntoView());
+          pinDomCaretAfterInput(view);
           return true;
         },
       },

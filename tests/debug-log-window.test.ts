@@ -36,7 +36,7 @@ testCase("每 400ms 读取日志增量，并跟随到底部", () => {
 });
 
 testCase("日志页使用独立轻量入口，不再加载主应用", () => {
-  contains(read("debug-log.html"), 'src="/src/debug-log.tsx"', "独立日志入口");
+  contains(read("windows/debug-log.html"), 'src="/src/debug-log.tsx"', "独立日志入口");
   contains(read("src/debug-log.tsx"), "<DebugLogWindow />", "日志组件挂载");
   assertValue(!read("src/main.tsx").includes("DebugLogWindow"), "主入口仍引用日志窗口");
   assertValue(!read("src/main.tsx").includes('windowEntry === "debug-log"'), "主入口仍有日志分支");
@@ -67,8 +67,8 @@ testCase("日志窗口在独立进程启动，不再给主进程追加 WebView",
   const host = read("src-tauri/src/window_host.rs");
   const cli = read("src-tauri/src/cli.rs");
   const helper = read("src-tauri/src/debug_log.rs");
-  contains(read("debug-log.html"), 'data-window="debug-log"', "日志入口标记");
-  contains(read("debug-log.html"), 'src="/src/debug-log.tsx"', "日志页独立轻量入口");
+  contains(read("windows/debug-log.html"), 'data-window="debug-log"', "日志入口标记");
+  contains(read("windows/debug-log.html"), 'src="/src/debug-log.tsx"', "日志页独立轻量入口");
   contains(read("src/debug-log.tsx"), "<DebugLogWindow />", "独立日志入口挂载");
   contains(host, "WindowRole::DebugLog", "统一日志窗口角色");
   contains(rust, "window_host::launch(WindowRole::DebugLog", "独立日志进程");

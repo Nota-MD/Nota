@@ -59,11 +59,11 @@ export default defineConfig({
     modulePreload: false,
     rollupOptions: {
       input: {
-        main: fileURLToPath(new URL("./index.html", import.meta.url)),
-        about: fileURLToPath(new URL("./about.html", import.meta.url)),
-        settings: fileURLToPath(new URL("./settings.html", import.meta.url)),
-        debugLog: fileURLToPath(new URL("./debug-log.html", import.meta.url)),
-        focusAlarm: fileURLToPath(new URL("./focus-alarm.html", import.meta.url)),
+        main: fileURLToPath(new URL("./windows/index.html", import.meta.url)),
+        about: fileURLToPath(new URL("./windows/about.html", import.meta.url)),
+        settings: fileURLToPath(new URL("./windows/settings.html", import.meta.url)),
+        debugLog: fileURLToPath(new URL("./windows/debug-log.html", import.meta.url)),
+        focusAlarm: fileURLToPath(new URL("./windows/focus-alarm.html", import.meta.url)),
       },
     },
   },

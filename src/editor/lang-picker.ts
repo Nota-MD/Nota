@@ -55,6 +55,7 @@ const continueCarryOftoken = [
   "--bg-raised",
   "--bg-subtle",
   "--bg-hover",
+  "--bg-active",
   "--doc-bg",
   "--fg",
   "--fg-muted",
@@ -65,8 +66,11 @@ const continueCarryOftoken = [
   "--accent-fg",
   "--radius",
   "--radius-sm",
-  "--radius-lg",
   "--popup-shadow",
+  "--select-popup-bg",
+  "--select-popup-fg",
+  "--select-popup-border",
+  "--select-option-active-bg",
   "--font-ui",
 ] as const;
 

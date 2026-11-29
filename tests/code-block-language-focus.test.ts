@@ -24,6 +24,7 @@ function assertValue(value: unknown, message: string): asserts value {
 const picker = readFileSync("src/editor/lang-picker.ts", "utf8");
 const block = readFileSync("src/editor/code-block.ts", "utf8");
 const cm = readFileSync("src/editor/code-block-cm.ts", "utf8");
+const sharedCaret = readFileSync("src/editor/code-caret.ts", "utf8");
 const blocksCss = readFileSync("src/styles/editor-blocks.css", "utf8");
 const editorCss = readFileSync("src/styles/editor.css", "utf8");
 const chromeCss = readFileSync("src/styles/code-block.css", "utf8");
@@ -208,19 +209,27 @@ testCase("language picker follows theme tokens and gfm gets Markdown colors", ()
   assertValue(picker.includes('"--bg-hover"'), "picker does not inherit hover color");
   assertValue(picker.includes('"--border"'), "picker does not inherit document border");
   assertValue(picker.includes('"--fg-faint"'), "picker does not inherit faint text");
-  assertValue(picker.includes('"--radius-lg"'), "picker does not inherit theme radius");
+  assertValue(picker.includes('"--radius-sm"'), "picker does not inherit the menu radius");
+  assertValue(picker.includes('"--bg-active"'), "picker does not inherit the active row color");
+  assertValue(picker.includes('"--select-popup-bg"'), "picker does not inherit popup surface tokens");
   assertValue(picker.includes('"--popup-shadow"'), "picker does not inherit popup shadow");
   assertValue(
-    /\.nota-lang-popup\s*\{[\s\S]*?border-radius:\s*var\(--radius-lg,\s*var\(--radius,\s*9px\)\)/s.test(
+    /\.nota-lang-popup\s*\{[\s\S]*?border-radius:\s*var\(--radius-sm,\s*var\(--radius,\s*6px\)\)/s.test(
       chromeCss,
     ),
-    "popup still hard-codes a rounded corner",
+    "popup does not use the shared menu radius",
   );
   assertValue(
-    /\.nota-lang-opt-on,[\s\S]*?\{[^}]*box-shadow:\s*inset 2px 0 0 var\(--accent\)/s.test(
+    /\.nota-lang-popup\s*\{[\s\S]*?background:\s*var\(--select-popup-bg,\s*var\(--bg-raised\)\)/s.test(
       chromeCss,
     ),
-    "selected language does not use the theme accent",
+    "popup surface is still translucent",
+  );
+  assertValue(
+    /\.nota-lang-opt-on,[\s\S]*?\{[^}]*background:\s*var\(--select-option-active-bg,\s*var\(--bg-active\)\)/s.test(
+      chromeCss,
+    ),
+    "selected language does not use the opaque active surface",
   );
   assertValue(
     cm.includes('gfm: "markdown"') && cm.includes("languageAlias[language.toLowerCase()]"),
@@ -327,42 +336,33 @@ testCase("code blocks pair brackets and quotes while backticks stay literal", ()
   );
 });
 
-testCase("embedded code blocks bind the caret to real characters or empty lines", () => {
+testCase("embedded code blocks use the shared caret layer", () => {
   assertValue(!cm.includes("drawSelection()"), "code blocks still enable the CodeMirror caret layer");
-  assertValue(cm.includes("class CodeBlockCaret"), "code blocks have no custom caret overlay");
+  assertValue(cm.includes("sharedCodeMirrorCaret()"), "code blocks do not mount the shared caret layer");
   assertValue(
-    cm.includes("Decoration.mark({ class: caretAfterClass })") &&
-      cm.includes("Decoration.mark({ class: caretBeforeClass })") &&
-      cm.includes("Decoration.line({ class: emptyCaretClass })"),
-    "the code caret is not bound to a character or empty line",
+    sharedCaret.includes("acquireCaretOverlay()") &&
+      sharedCaret.includes("view.coordsAtPos(selection.head"),
+    "the shared caret layer does not use CodeMirror coordinates",
   );
   assertValue(
-    !cm.includes("Decoration.widget") && !cm.includes("WidgetType"),
-    "code blocks still use a WebKit-wrappable widget at line ends",
+    !cm.includes("class CodeBlockCaret") && !cm.includes("nota-code-caret-after"),
+    "the old decoration-based code caret is still mounted",
   );
   assertValue(
-    blocksCss.includes(".nota-code-caret-before") &&
-      blocksCss.includes(".nota-code-caret-after") &&
-      blocksCss.includes(".nota-code-empty-caret"),
-    "the code caret overlay has no styles",
-  );
-  assertValue(
-    /\.nota-code-caret-after::after\s*\{[^}]*left:\s*calc\(100% - 1px\)/s.test(
-      blocksCss,
-    ),
-    "the line-end caret is not bound to the previous character's right edge",
-  );
-  assertValue(
-    /:is\(\.nota-code-caret-before,\s*\.nota-code-empty-caret\)::before\s*\{[^}]*left:\s*-1px/s.test(
-      blocksCss,
-    ),
-    "line-start and empty-line carets are not bound to the character's left edge",
+    !blocksCss.includes(".nota-code-caret-before") &&
+      !blocksCss.includes(".nota-code-caret-after"),
+    "the old code-caret styles still compete with the shared layer",
   );
   assertValue(
     /\.editor-mount \.ProseMirror \.nota-code-cm \.cm-content,[\s\S]*?\.editor-mount \.ProseMirror \.nota-code-cm \.cm-line\s*\{[^}]*caret-color:\s*transparent\s*!important/s.test(
       editorCss,
     ),
     "generic native caret rules still override the code block's transparent caret",
+  );
+  assertValue(
+    editorCss.includes(".cm-editor.nota-shared-caret .cm-cursor") &&
+      editorCss.includes("visibility: hidden !important"),
+    "CodeMirror's native cursor remains visible beside the shared caret",
   );
   assertValue(
     cm.includes("inline-mark-v8") &&
@@ -388,9 +388,9 @@ testCase("code blocks hand control back to the native caret during IME compositi
     "code blocks do not switch caret ownership at composition boundaries",
   );
   assertValue(
-    /\.cm-content\.nota-ime-composing[\s\S]*?\.nota-code-caret-after::after\s*\{[\s\S]*?display:\s*none\s*!important/s.test(
-      editorCss,
-    ),
+    sharedCaret.includes("beginComposition") &&
+      sharedCaret.includes("this.caret.hide()") &&
+      editorCss.includes(".nota-shared-caret-composing .cm-cursor"),
     "code blocks can still show both carets during composition",
   );
 });

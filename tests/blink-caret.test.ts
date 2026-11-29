@@ -229,12 +229,13 @@ console.log("\n[Caret styles]");
 const css = readFileSync(`${process.cwd()}/src/styles/editor.css`, "utf8");
 const assemble = readFileSync(`${process.cwd()}/src/editor/assemble.ts`, "utf8");
 const blinkSource = readFileSync(`${process.cwd()}/src/editor/blink-caret.ts`, "utf8");
+const overlaySource = readFileSync(`${process.cwd()}/src/editor/caret-overlay.ts`, "utf8");
 
 testCase("the native caret is hidden and the overlay follows the accent color", () => {
   assertValue(css.includes("caret-color: transparent"), "the native caret is not hidden");
   assertValue(css.includes("background: var(--accent)"), "the caret does not follow the theme accent");
   assertValue(css.includes(".nota-blink-caret-dim"), "the low-power blink state is missing");
-  assertValue(blinkSource.includes("setInterval"), "the low-frequency blink timer is missing");
+  assertValue(overlaySource.includes("setInterval"), "the low-frequency blink timer is missing");
 });
 
 testCase("the overlay stays outside the body DOM and follows focus and selection", () => {
@@ -242,7 +243,10 @@ testCase("the overlay stays outside the body DOM and follows focus and selection
   assertValue(css.includes("position: fixed"), "the overlay is not fixed-positioned");
   assertValue(css.includes("display: none"), "the overlay is not hidden by default");
   assertValue(source.includes("view.hasFocus()"), "editor focus is not checked");
-  assertValue(source.includes("view.dom.parentElement"), "the overlay is not mounted outside the body DOM");
+  assertValue(
+    overlaySource.includes("document.body.append(cursor)"),
+    "the overlay is not mounted outside every editor",
+  );
   assertValue(!source.includes("Decoration.widget("), "ProseMirror widgets are still used");
   assertValue(!source.includes("decorations("), "ProseMirror decorations are still registered");
 });
@@ -305,7 +309,69 @@ testCase("the body overlay hides while inner editors draw their own caret", () =
 testCase("reduced motion keeps the caret statically visible", () => {
   const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
   assertValue(reduced.includes("opacity: 1"), "the caret is not kept fully visible");
+  assertValue(reduced.includes("transition: none"), "caret movement ignores reduced motion");
   assertValue(reduced.includes("opacity: 1"), "the static caret is invisible");
+});
+
+testCase("caret movement follows the smooth-caret setting", () => {
+  assertValue(
+    css.includes("--caret-motion-duration: 190ms") &&
+      css.includes("left var(--caret-motion-duration) var(--ease-out)") &&
+      css.includes("top var(--caret-motion-duration) var(--ease-out)"),
+    "the shared caret motion duration is missing",
+  );
+  assertValue(
+    css.includes('html[data-smooth-caret="on"] .nota-blink-caret') &&
+      css.includes("left var(--caret-motion-duration) var(--ease-out)"),
+    "the setting cannot enable smooth caret movement",
+  );
+  assertValue(
+    readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+      "acquireCaretOverlay()",
+    ) && css.includes(".cm-editor.nota-shared-caret .cm-cursor"),
+    "CodeMirror does not delegate its caret to the shared smooth-caret layer",
+  );
+  for (const file of [
+    "src/editor/source.ts",
+    "src/editor/code-block-cm.ts",
+    "src/ui/FrontMatterBanner.tsx",
+  ]) {
+    assertValue(
+      readFileSync(`${process.cwd()}/${file}`, "utf8").includes("sharedCodeMirrorCaret()"),
+      `${file} does not mount the shared CodeMirror caret`,
+    );
+  }
+  const appearance = readFileSync(
+    `${process.cwd()}/src/styles/applyTheme.ts`,
+    "utf8",
+  );
+  assertValue(
+    appearance.includes("root.dataset.smoothCaret") &&
+      appearance.includes("settings.editor.smooth_caret") &&
+      appearance.includes("settings.appearance.smooth_caret"),
+    "the editor settings layer does not publish the smooth-caret setting",
+  );
+  const pane = readFileSync(
+    `${process.cwd()}/src/ui/settings/panes/EditorPane.tsx`,
+    "utf8",
+  );
+  assertValue(
+    pane.includes("const smoothCaretEnabled = e.smooth_caret ?? settings.appearance.smooth_caret ?? true") &&
+      pane.includes("checked={smoothCaretEnabled}") &&
+      pane.includes("editor: { ...e, smooth_caret }") &&
+      pane.includes("appearance: { ...settings.appearance, smooth_caret }"),
+    "the smooth-caret setting has no editor Preferences control",
+  );
+});
+
+testCase("native startup surface is painted before the WebView appears", () => {
+  const config = JSON.parse(
+    readFileSync(`${process.cwd()}/src-tauri/tauri.conf.json`, "utf8"),
+  ) as { app?: { windows?: Array<{ backgroundColor?: string }> } };
+  assertValue(
+    config.app?.windows?.[0]?.backgroundColor === "#fafafb",
+    "the window has no neutral first-frame background",
+  );
 });
 
 testCase("only editable instances mount the blinking-caret plugin", () => {

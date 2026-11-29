@@ -11,7 +11,7 @@
 #   ③ 引用存在性 代码/AGENTS.md 里 docs/NN-*.md 的引用必须指到真文件
 #   ④ 编号存在性 代码里「docs/07 第 N 项」与「BUG-N」的编号必须在 docs/07 里存在
 #   ⑤ 文件已登记 每个源文件都要在 AGENTS.md §2 或 docs/09 §2 里出现过
-#   ⑥ 界面无衬线 界面那几份 .css 与 index.html 里不许出现衬线字体栈
+#   ⑥ 界面无衬线 界面那几份 .css 与 windows/index.html 里不许出现衬线字体栈
 #   ⑦ 风格 id 一致 内置界面风格的 id 三份抄本必须一致（⑦ 的来历见那一段注释）
 #   ⑧ 样式可解析  src/styles 下每份 .css 都要过一遍 PostCSS（⑧ 的来历见那一段注释）
 #
@@ -607,7 +607,7 @@ PAIRS=(
   "src-tauri/tauri.conf.json                      01,06"
   "vite.config.ts                                 06"
   "tsconfig.json                                  06"
-  "index.html                                     06"
+  "windows/index.html                             06"
   ".github/workflows/release.yml                  06"
   # ⚠️⚠️ 2026-09-28 一次性补齐的一段。这张表自称是 `docs/09` §2 的机读副本，
   # 可它**长期只是个手抄的片段**：`docs/09` §2 里已经按字面登记、而这里没有的行
@@ -828,7 +828,8 @@ done < <(find src-tauri/src src -type f \( -name '*.rs' -o -name '*.ts' -o -name
 # 用户 2026-09-24：「绝对不要用衬线字体做UI字体。」——原话就是这么绝对。
 #
 # 判据（是启发式，别当编译器）：`src/styles/` 下 `*.css`（**不含 `themes/`
-# 那个子目录**）与 `index.html`，只要出现 `serif` 而不带 `sans-`，就算 FAIL。
+# 那个子目录**）与 `windows/index.html`，只要出现 `serif` 而不带
+# `sans-`，就算 FAIL。
 #   · `themes/` 是**文档**主题，衬线是它的正当选择（`paper`、`pine` 要的就是纸感）；
 #   · 注释行（`*` / `/*` / `//` 开头）跳过——解释这条规矩的文字里必然会
 #     出现 `serif` 这个词，不跳过的话这条检查会被自己的说明文字绊倒；
@@ -856,7 +857,7 @@ scan_serif() {
   ' "$@"
 }
 
-BAD_FONT=$(scan_serif src/styles/*.css index.html 2>/dev/null || true)
+BAD_FONT=$(scan_serif src/styles/*.css windows/index.html 2>/dev/null || true)
 if [ -n "$BAD_FONT" ]; then
   while IFS= read -r line; do
     [ -n "$line" ] && fail "serif font found in interface styles: $line"

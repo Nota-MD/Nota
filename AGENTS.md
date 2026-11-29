@@ -171,7 +171,7 @@ Platform dependencies, headless window recipes and detailed test commands are in
 - Event names allow only alphanumerics and `-`, `/`, `:`, `_`.
 - Plugin IDs may contain dots, so event channel names must pass through
   `plugin::manifest::channel_id()`.
-- Keep CSP only in `tauri.conf.json`. Do not duplicate it in `index.html`.
+- Keep CSP only in `tauri.conf.json`. Do not duplicate it in `windows/index.html`.
 - The Tauri 2 bundle category is `Productivity`, not `Office`.
 
 ### Lua isolation

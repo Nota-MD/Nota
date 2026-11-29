@@ -14,8 +14,10 @@
       {
         "label": "main",
         "title": "Nota",
+        "url": "windows/index.html",
         "width": 1100,
         "height": 760,
+        "backgroundColor": "#fafafb",
         "minWidth": 720,
         "minHeight": 520,
         "resizable": true,

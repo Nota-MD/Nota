@@ -1470,7 +1470,7 @@ request an older or equal minor version. Legacy integer `api = 2` is read as
 | 应用 ID | `io.github.nota.Nota` | `src-tauri/tauri.conf.json` |
 | 版本 | `0.1.0` | **三处**：`src-tauri/Cargo.toml`、`package.json`、`src-tauri/tauri.conf.json`（第三处最容易漏） |
 | 窗口初始尺寸 | `1100 × 760`，最小 `560 × 400` | `tauri.conf.json` |
-| CSP | 只写在 `tauri.conf.json` 的 `app.security.csp` | ⚠️ **不要**再往 `index.html` 加 CSP meta，两条策略会同时生效并互相冲突 |
+| CSP | 只写在 `tauri.conf.json` 的 `app.security.csp` | ⚠️ **不要**再往 `windows/index.html` 加 CSP meta，两条策略会同时生效并互相冲突 |
 | 正文宽度 CSS 变量 | `--content-width`（**只有开着「限制正文宽度」才写**，1200 时会覆盖） | `EditorPane` 内联 style → `editor.css` 的 `.ProseMirror > *:not(hr)`（兜底 `none` ＝铺满）。⚠️ 2026-10-09 起**不写这个变量是常态**，所以那条规则要按 `var(--content-width, none)` 读 |
 
 ---

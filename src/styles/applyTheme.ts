@@ -67,6 +67,8 @@ export function applyTheme(settings: Settings): () => void {
   const paint = () => {
     root.dataset.uiStyle = resolveStyle(settings.ui_style);
     root.dataset.uiMode = resolveMode(settings.ui_mode);
+    const smoothCaret = settings.editor.smooth_caret ?? settings.appearance.smooth_caret ?? true;
+    root.dataset.smoothCaret = smoothCaret ? "on" : "off";
 
 
 

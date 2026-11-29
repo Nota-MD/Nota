@@ -29,6 +29,19 @@ function settings(partShare: Record<string, unknown>): Settings {
 
 console.log("\n【文档主题与界面明暗】");
 
+testCase("document background covers the full editor gutter", () => {
+  const editorCss = readFileSync("src/styles/editor.css", "utf8");
+  const appCss = readFileSync("src/styles/app.css", "utf8");
+  assertValue(
+    /\.editor-mount\s*\{[^}]*background:\s*var\(--doc-bg\)/s.test(editorCss),
+    "the editor mount leaves centered page gutters transparent",
+  );
+  assertValue(
+    /\.app-main\s*\{[^}]*background:\s*var\(--doc-bg,\s*var\(--bg\)\)/s.test(appCss),
+    "the main editor column can expose the WebView surface",
+  );
+});
+
 testCase("深色界面下选择 Adwaita 仍使用 Adwaita", () => {
   const s = settings({
     document_theme: "adwaita",

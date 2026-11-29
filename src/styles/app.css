@@ -255,6 +255,7 @@ button {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  background: var(--bg);
   --dock-active-width: var(--dock-width);
 }
 
@@ -287,6 +288,14 @@ button {
 
 
   position: relative;
+  background: var(--doc-bg, var(--bg));
+  transition:
+    margin-left var(--panel-motion-duration) var(--ease-out),
+    margin-right var(--panel-motion-duration) var(--ease-out);
+}
+
+body.resizing-col .app-main {
+  transition: none;
 }
 
 

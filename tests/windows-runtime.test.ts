@@ -31,21 +31,21 @@ console.log("\n[Windows runtime entry points]");
 
 testCase("Utility windows use dedicated HTML entries", () => {
   for (const [path, marker] of [
-    ["focus-alarm.html", 'data-window="focus-alarm"'],
+    ["windows/focus-alarm.html", 'data-window="focus-alarm"'],
   ]) {
     const html = read(path);
     contains(html, marker, path);
     contains(html, 'src="/src/main.tsx"', `${path} shared frontend entry`);
   }
-  const debugLog = read("debug-log.html");
+  const debugLog = read("windows/debug-log.html");
   contains(debugLog, 'data-window="debug-log"', "debug-log.html");
   contains(debugLog, 'src="/src/debug-log.tsx"', "lightweight debug-log entry");
   contains(read("src/debug-log.tsx"), "<DebugLogWindow />", "debug-log entry mount");
-  const settings = read("settings.html");
+  const settings = read("windows/settings.html");
   contains(settings, 'data-window="settings"', "settings.html");
   contains(settings, 'src="/src/settings-window.tsx"', "lightweight settings entry");
   contains(read("src/settings-window.tsx"), "<SettingsWindow />", "settings entry mount");
-  const about = read("about.html");
+  const about = read("windows/about.html");
   contains(about, 'data-window="about"', "about.html");
   contains(about, 'src="/src/about-window.tsx"', "lightweight About entry");
   contains(read("src/about-window.tsx"), "<AboutWindow />", "About entry mount");
@@ -138,7 +138,7 @@ testCase("Utility windows use dedicated HTML entries", () => {
   );
   contains(read("src-tauri/src/settings_watch.rs"), "settings reloaded from external window", "Settings changes do not synchronize back to the main process");
   const alarm = read("src-tauri/src/focus/alarm.rs");
-  contains(alarm, 'WebviewUrl::App("focus-alarm.html"', "the alarm window must not depend on a fragment");
+  contains(alarm, 'WebviewUrl::App("windows/focus-alarm.html"', "the alarm window must not depend on a fragment");
 });
 
 testCase("the main entry reads the HTML marker before the legacy hash", () => {

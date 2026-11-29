@@ -2,12 +2,12 @@ import type { EditorState } from "@milkdown/kit/prose/state";
 import { Plugin } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
+import {
+  acquireCaretOverlay,
+  type CaretOverlayHandle,
+} from "@/editor/caret-overlay";
 import { textCaretOwner } from "@/editor/caret-ownership";
-const cursorClass = "nota-blink-caret";
-const showClass = "nota-blink-caret-on";
-const dimClass = "nota-blink-caret-dim";
 const imeComposingClass = "nota-ime-composing";
-const blinkHalfPeriodMs = 530;
 
 /**
  * Keep carets inside a text line.
@@ -148,8 +148,8 @@ export function innerEditorOwnsCaret(
   return textCaretOwner(active) !== null;
 }
 
-function hideCursor(cursor: HTMLElement): void {
-  cursor.classList.remove(showClass);
+function hideCursor(cursor: CaretOverlayHandle): void {
+  cursor.hide();
 }
 
 function markerTextRect(
@@ -167,7 +167,7 @@ function markerTextRect(
 }
 
 function arrangeCursorAtRect(
-  cursor: HTMLElement,
+  cursor: CaretOverlayHandle,
   view: EditorView,
   rect: DOMRect,
   side: "before" | "after",
@@ -194,13 +194,14 @@ function arrangeCursorAtRect(
     editorArea.top,
     Math.min(top, editorArea.bottom - height),
   );
-  cursor.style.left = `${Math.round(side === "after" ? rect.right : rect.left)}px`;
-  cursor.style.top = `${Math.round(boundedTop)}px`;
-  cursor.style.height = `${height}px`;
-  cursor.classList.add(showClass);
+  cursor.show({
+    left: side === "after" ? rect.right : rect.left,
+    top: boundedTop,
+    height,
+  });
 }
 
-function arrangeCursor(cursor: HTMLElement, view: EditorView): void {
+function arrangeCursor(cursor: CaretOverlayHandle, view: EditorView): void {
   const active = view.dom.ownerDocument.activeElement;
   if (
     view.isDestroyed ||
@@ -232,10 +233,11 @@ function arrangeCursor(cursor: HTMLElement, view: EditorView): void {
         if (rect && rect.height > 0) {
           const baseFontSize = Number.parseFloat(getComputedStyle(element).fontSize);
           const height = caretHeightInLine("paragraph", rect.height, baseFontSize);
-          cursor.style.left = `${Math.round(mathBoundary.side === "after" ? rect.right : rect.left)}px`;
-          cursor.style.top = `${Math.round(rect.top)}px`;
-          cursor.style.height = `${height}px`;
-          cursor.classList.add(showClass);
+          cursor.show({
+            left: mathBoundary.side === "after" ? rect.right : rect.left,
+            top: rect.top,
+            height,
+          });
           return;
         }
       }
@@ -292,10 +294,11 @@ function arrangeCursor(cursor: HTMLElement, view: EditorView): void {
       editorArea.top,
       Math.min(top, editorArea.bottom - height),
     );
-    cursor.style.left = `${Math.round(coordinate.left)}px`;
-    cursor.style.top = `${Math.round(boundedTop)}px`;
-    cursor.style.height = `${height}px`;
-    cursor.classList.add(showClass);
+    cursor.show({
+      left: coordinate.left,
+      top: boundedTop,
+      height,
+    });
   } catch {
     hideCursor(cursor);
   }
@@ -311,33 +314,14 @@ function arrangeCursor(cursor: HTMLElement, view: EditorView): void {
 export function blinkingCaretPlugin(): Plugin {
   return new Plugin({
     view(view) {
-      const cursor = document.createElement("span");
-      cursor.className = cursorClass;
-      cursor.setAttribute("aria-hidden", "true");
-      const host2 = view.dom.parentElement ?? document.body;
-      host2.append(cursor);
+      const cursor = acquireCaretOverlay();
 
       let frame = 0;
-      let blinkTimer = 0;
       let scrollTimer = 0;
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const stopBlink = () => {
-        if (blinkTimer) window.clearInterval(blinkTimer);
-        blinkTimer = 0;
-        cursor.classList.remove(dimClass);
-      };
-      const restartBlink = () => {
-        stopBlink();
-        if (reducedMotion || !cursor.classList.contains(showClass)) return;
-        blinkTimer = window.setInterval(() => {
-          cursor.classList.toggle(dimClass);
-        }, blinkHalfPeriodMs);
-      };
       const refreshNewValue = () => {
         frame = 0;
         if (!view.isDestroyed) {
           arrangeCursor(cursor, view);
-          restartBlink();
         }
       };
       const safeArrange = () => {
@@ -357,7 +341,6 @@ export function blinkingCaretPlugin(): Plugin {
       };
       const windowBlur = () => {
         hideCursor(cursor);
-        stopBlink();
       };
       // The detached overlay cannot track IME preedits reliably. WebKit may
       // keep the DOM selection at composition start while candidates advance,
@@ -366,7 +349,6 @@ export function blinkingCaretPlugin(): Plugin {
       const beginComposition = () => {
         view.dom.classList.add(imeComposingClass);
         hideCursor(cursor);
-        stopBlink();
       };
       const endComposition = () => {
         if (frame) cancelAnimationFrame(frame);
@@ -382,7 +364,6 @@ export function blinkingCaretPlugin(): Plugin {
             }
             view.dom.classList.remove(imeComposingClass);
             arrangeCursor(cursor, view);
-            restartBlink();
           });
         };
         settle();
@@ -410,7 +391,6 @@ export function blinkingCaretPlugin(): Plugin {
         destroy() {
           if (frame) cancelAnimationFrame(frame);
           if (scrollTimer) window.clearTimeout(scrollTimer);
-          stopBlink();
           view.dom.removeEventListener("focusin", safeArrange);
           view.dom.removeEventListener("focusout", safeArrange);
           view.dom.removeEventListener("compositionstart", beginComposition);
@@ -424,7 +404,7 @@ export function blinkingCaretPlugin(): Plugin {
           window.removeEventListener("focus", safeArrange);
           document.removeEventListener("selectionchange", safeArrange);
           resizeObserver?.disconnect();
-          cursor.remove();
+          cursor.destroy();
         },
       };
     },

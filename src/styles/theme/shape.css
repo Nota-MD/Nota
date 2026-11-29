@@ -143,6 +143,20 @@
 
 
 
+[data-ui-style="typora"] {
+  --dialog-close-size: 22px;
+  --dialog-close-radius: 4px;
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --control-height: 28px;
+  --spacing: 7px;
+  --toolbar-height: 34px;
+  --tabbar-height: 30px;
+  --statusbar-height: 24px;
+  --btn-font-weight: 500;
+}
+
 [data-ui-style="plasma"] {
   --dialog-close-size: 28px;
   --dialog-close-radius: 999px;

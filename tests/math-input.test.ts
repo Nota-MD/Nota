@@ -651,6 +651,21 @@ testCase("`$$ `（尾上多一颗空格）也认——顺着老写法的肌肉�
   equal(view.state.doc.firstChild?.type.name, "math_block", "块类型");
 });
 
+testCase("自动补全把光标留在 `$$` 中间时，回车仍进入显示公式", () => {
+  const document = schema.nodes.doc.create(
+    null,
+    schema.nodes.paragraph.create(null, schema.text("$$")),
+  );
+  const state = EditorState.create({
+    schema,
+    doc: document,
+    selection: TextSelection.create(document, 2),
+  });
+  const view = FakeView(state);
+  equal(returnCarBecomeCommonStyleBlock(view, schema.nodes.math_block), true, "中间光标没有建块");
+  equal(view.state.doc.firstChild?.type.name, "math_block", "显示公式被回车拆成了两段");
+});
+
 testCase("⚠️ 不该抢的那几种：一段里还有别的字、光标不在行尾、只读", () => {
   equal(returnCarBecomeCommonStyleBlock(paragraphTail("$$abc"), schema.nodes.math_block), false, "`$$abc` 不是空块头");
   equal(returnCarBecomeCommonStyleBlock(paragraphTail("甲$$"), schema.nodes.math_block), false, "前面还有字");

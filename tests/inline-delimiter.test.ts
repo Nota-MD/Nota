@@ -39,6 +39,16 @@ function shape(source: string) {
 
 console.log("\n【行内分隔符解析】");
 
+testCase("literal display-math dollars keep the caret after the typed run", () => {
+  const one = parseInlineDelimiters("$");
+  equal(one.text, "$", "one literal dollar is preserved");
+  equal(one.sourceToText[1], 1, "the caret after one dollar stays after it");
+
+  const two = parseInlineDelimiters("$$");
+  equal(two.text, "$$", "two literal dollars are preserved");
+  equal(two.sourceToText[2], 2, "the caret after two dollars stays after both");
+});
+
 testCase("按 Typedown 最近闭合规则解析不规则的星号序列", () => {
   equal(shape("**Tauri 2*. Approach **Typora** spiritually."), {
     text: "Tauri 2*. Approach Typora** spiritually.",

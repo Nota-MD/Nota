@@ -78,7 +78,7 @@
 也改为运行期闸门：在「关于」连续点击版本号五次会把 `general.debug_mode` 落盘，并立即
 打开后端内部日志；只有开启后，设置左栏才出现「高级设置」。
 
-CSP **只写在 `src-tauri/tauri.conf.json`** 里，`index.html` 里不许再写一份
+CSP **只写在 `src-tauri/tauri.conf.json`** 里，`windows/index.html` 里不许再写一份
 （两个策略会同时生效并互相冲突）。现在的策略是：
 
 ```

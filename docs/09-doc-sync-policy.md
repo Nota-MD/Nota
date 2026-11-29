@@ -171,6 +171,8 @@
 | `src/editor/create.ts` | `05` | Milkdown 装配（所见即所得）。⚠️ 2026-09-26 起它也是 **front matter 那四个口子**所在地（建实例的初始文本 / `setMarkdown` / `getMarkdown` / `onChange`），见下一行。⚠️ `destroy()` 不得清空共享 `.editor-mount`；React StrictMode 的旧实例清理可能晚于新实例挂载 |
 | `src/editor/assemble.ts` | `05` | **装配一个编辑器实例**（2026-10-07 从 `create.ts` 整块搬出——那边那天 1006 行，第 89 项）：`.config()` 那一段 ＋ 整条 `.use()` 插件链（620 行）。⚠️ 切点按职责：`create.ts` 管"实例建好之后怎么用"，这里管**一次性地把一切装上去**（ctx 初值 / 序列化器 / 输入规则 / NodeView / 可选插件）。⚠️ 收**一个参数对象**（三个开关 ＋ 六个设置 ＋ 四个回调），不收位置参数。⚠️ **两样必须走回调不能传值**：`取前置块`（拼回去的必须是**这一刻**那一段）与 `记账列宽`（`setMarkdown` 要读活的那张表）。⚠️⚠️ **`.use()` 的顺序就是语义**（`$inputRule` 先中者赢 / schema 登记与解析转换器的先后 / `handlePaste` 按插件顺序问），搬的时候一字未改，动顺序前先把那条注释读完。⚠️ **`.nota-editor-root` 必须先接入页面再创建编辑器**，否则 WebKit 可能拿不到已挂载的 ProseMirror。📌 **2026-10-07 往那条链上加了一个 `.use(readOnly ? [] : [移动键位])`**（`Alt+↑`/`Alt+↓`）：⚠️ 它**必须自己接**（`baseKeymap` 已经绑了 `joinUp`/`joinDown`，见 `editor/move-block.ts` 与 `docs/06` §5.55 ④）；⚠️ **只给可编辑实例**（与 `markHint` 同一条） |
 | `src/editor/blink-caret.ts` | `05` `04` | **正文闪烁光标**：覆盖层在 `.ProseMirror` 之外，不进入文档 DOM。公式边界直接读取 math_inline NodeView 的 client rect，使用闭 `$` 右缘作为正文光标锚点，避免 LaTeX/CJK 主题把 `coordsAtPos` 推到段落底部。内部输入、CodeMirror 和公式编辑态仍会停绘。判据 `tests/blink-caret.test.ts` 15 条 |
+| `src/editor/caret-overlay.ts` | `05` `04` | Shared caret renderer used by ProseMirror and CodeMirror. It owns the single visible caret element, blink timing and delayed handoff between editors. |
+| `src/editor/code-caret.ts` | `05` `04` | CodeMirror adapter that submits caret coordinates to the shared overlay and hides native cursors while retaining native IME composition behavior. |
 | `src/editor/command-table.ts` | `05` | **命令白名单的实体**（2026-09-28 从 `create.ts` 搬出）：`Record<EditorCommand, …>` ＋ `跑命令`。⚠️ `h1`~`h6` 在 `跑命令` 里单独分流；📌 **2026-10-17 起同层标题是开关**：当前块已是 H1 时再点 H1 走 `turnIntoTextCommand`，H2 点 H1 仍改成 H1。派发只管命令、不管焦点。📌 **`undo` 先执行 `undoInputRule`**，没有输入规则可撤时才走普通 history；否则自动更正后的一次撤销会删掉整段刚输入的文字（BUG-80）。2026-10-07 的六个选择/移动命令仍在。 |
 | `src/editor/inline-caret.ts` | `02` `05` `06` | **行内原子边界的光标坐标唯一入口**（2026-11-01）：`exactTextSelection`、`textblockDepthFrom`、`adjacentSyntaxTarget`。⚠️ `TextSelection.near` 可能合法地吸进行内原子的 `text*` 内容；公式源码在节点前后退出、语法原子跨越必须使用精确坐标。新增行内 NodeView 的边界处理时应复用这里。 |
 | `src/editor/front-matter.ts` | `05` `07` `10` | **开头那段 YAML front matter 的拆分与拼回**（2026-09-26，BUG-39）：进编辑器前把那段**原文切片**切下来（`拆前置块`），出边界时原样拼回（`拼回前置块`）——**编辑器从头到尾看不见它**。⚠️ 病根是 **CommonMark 里 `---` 首先是分割线**，front matter 在文档树里根本不是节点，所以「打开再存盘」会把它毁掉（`---`/`theme: seriph`/`---` → `---` ＋ 空行 ＋ `## theme: seriph`，**静默丢数据**）。⚠️ 认它要**三条同时成立**（首行整行 `---` ＋ 找得到闭栏 `---`/`...` ＋ 中间几行像 YAML 映射），**判据保守**、已知误伤与"为什么两害相权取其轻"写在文件头。⚠️ 是**原文切片不是拼行**（CRLF / 行尾空格 / 缩进一个字节不变）；⚠️ **围栏后面那几行空行也算前置块**（不留住，正文开头那个空行会被编辑器规范化掉，第 56 项同族）。⚠️ `setMarkdown` 必须**重新切一次**（不然切模式会沿用上一份文档的 front matter）；⚠️ **只读实例也切**（分屏预览 / 导出只该画正文）；⚠️ **源码模式（CodeMirror）不经过这里**。⚠️ **没有**做成所见即所得里可编辑的节点——要不要做是 `07` 第 64 项，**待用户拍板** |
@@ -462,7 +464,7 @@
 | `src/ui/settings/panes/PluginSettingsPane.tsx` | `04` `11` | **「插件设置」页**：只按插件清单的 `[[settings]]` 画 `range` / `text` / `toggle`，不认插件 id，不写 `settings.toml` |
 | `src/ui/settings/panes/DebugPane.tsx` | `04` `07A` | **仅开发者模式显示的「开发者模式」页**：打开实时调试日志、设置文件目录、元素悬停检查、默认关闭的 Lua 拓展自刷新与关闭开发者模式；关闭开发者模式会同时关闭 Lua 自刷新。下载替换规则在通用页。 |
 | `src/ui/settings/panes/DebugPane.tsx` | `04` `07A` | **仅开发者模式显示的「开发者模式」页**：显示模式状态、诊断窗口入口与关闭按钮；与「高级设置」分开 |
-| `src/ui/DebugLogWindow.tsx` | `02` `04` | `debug-log.html` 独立窗口：每 400ms 拉日志增量并实时滚动。固定英文、黑底等宽、无主题继承、无翻译；支持全文复制与 `.log` 导出。 |
+| `src/ui/DebugLogWindow.tsx` | `02` `04` | `windows/debug-log.html` 独立窗口：每 400ms 拉日志增量并实时滚动。固定英文、黑底等宽、无主题继承、无翻译；支持全文复制与 `.log` 导出。 |
 | `src/ui/diagnostics-text.ts` | `02` `04` | 调试日志窗口的 `Show Diagnostics` 覆盖层：把编译、工具链和运行时信息排成固定英文文本；Windows 显示 WebView2，Linux 显示 GTK/WebKitGTK，不把另一平台字段混进来。 |
 | `src/styles/debug-log.css` | `04` | 调试日志窗口专用样式：只使用纯黑 `#000`、纯白 `#fff` 和白色边框，方角、等宽、不读取任何界面或文档主题变量。 |
 | `src-tauri/src/debug_log.rs` | `02` `04` | 纯 Rust 保底模式：把持久调试日志复制为临时 `.log` 并交系统默认查看器，不初始化 Tauri/WebView。 |
@@ -615,7 +617,7 @@
 | `src-tauri/Cargo.toml` / `package.json` | `06` `THIRD-PARTY.md` | 依赖与版本。⚠️ 加/删依赖就要同步第三方清单（它记了每个直接依赖的**许可证**） |
 | `src-tauri/tauri.conf.json` | `01` `06` | ⚠️ CSP 只在这儿写，见 `AGENTS.md` §4b。📌 `bundle.resources` 把字体版权与修改说明复制到安装包 `licenses/`；字体本体由前端 dist 打包。 |
 | `vite.config.ts` / `tsconfig.json` | `06` | ⚠️ `@/` 别名两处必须一致；Vite 使用相对基址、独立 HTML 入口并关闭 modulepreload 包装，兼容 Windows WebView2 的自定义协议 |
-| `index.html` | `06` | |
+| `windows/index.html` | `06` | |
 | `.github/workflows/release.yml` | `06` | 六格打包矩阵。⚠️ 平台/架构/`--bundles` 为什么是这么分的，`06` §2.4 有一整节，两边要一起改 |
 | `tools/*` | `06` `09`（工具自己改规则时） | |
 | `e2e/main.ts` / `e2e/index.html` | `02` `06` | 浏览器 E2E 页面：加载真实编辑器、CSS 与 NodeView，执行光标、公式、链接识别、括号配对、智能标点、自动更正、Emoji 与脚注场景。⚠️ 它是 Chromium 页面级验证，不替代 WebKitGTK / fcitx5 / 原生对话框的人工验收。 |
@@ -646,7 +648,7 @@
 | **③ 文档引用存在性** | 代码与 `AGENTS.md` 里 `docs/NN-*.md` 的引用，文件必须存在 | 报错，指出谁引用了不存在的文档 |
 | **④ backlog 编号存在性** | 代码里 `docs/07` 第 N 项的引用，编号必须在 `07` §3 表里存在 | 报错 |
 | **⑤ 源文件已被登记** | `src-tauri/src/**/*.rs` 与 `src/**/*.{ts,tsx,css}` 每个文件都要出现在 `AGENTS.md` §2 或本文 §2 里 | 警告，提示加一行 |
-| **⑥ 界面无衬线** | `src/styles/*.css`（**不含 `themes/` 那个子目录**）与 `index.html` 的每一行，出现 `serif` 而不带 `sans-` → 失败（**注释行**与**定义 `--font-doc` 的整条声明**豁免）；另有**一条间接判据**：`--font-doc` 只许出现在 `theme/`（2026-09-26 拆四份之前是 `theme.css` 一个文件名）/ `editor.css` / `themes/`（**注释里提到不算**） | 报错，指出文件与行号 |
+| **⑥ 界面无衬线** | `src/styles/*.css`（**不含 `themes/` 那个子目录**）与 `windows/index.html` 的每一行，出现 `serif` 而不带 `sans-` → 失败（**注释行**与**定义 `--font-doc` 的整条声明**豁免）；另有**一条间接判据**：`--font-doc` 只许出现在 `theme/`（2026-09-26 拆四份之前是 `theme.css` 一个文件名）/ `editor.css` / `themes/`（**注释里提到不算**） | 报错，指出文件与行号 |
 | **⑦ 界面风格 id 三份一致**（2026-09-26 新增） | 内置界面风格的 id 有**三份抄本**：`ui_styles.rs::BUILTIN_IDS`（权威）、`theme/shape.css` 里的 `[data-ui-style="…"]` 选择器、`AppearancePane.tsx` 的 `STYLE_ORDER`。两两比一遍，**三份必须完全一致**。⚠️ **`auto` 不算**——它是"跟随系统"这个伪 id，由 `resolveStyle()` 落成具体风格，自己**没有**形状段，`shape.css` 里找不到它是**对的**（这条判据第一次跑就报了它，遂加过滤） | 报错，指出是哪个 id 在哪一份里缺了 |
 | **⑧ 样式表可解析**（2026-09-26 新增） | `src/styles/**/*.css` 每份都过一遍 PostCSS 的 parse。⚠️ 这一条的**来历值得记住**：`theme.css` 拆四份那天，文件头注释中间夹了一个 `*/`，其后的注释没有起始符——PostCSS **拒收整份文件**，于是应用**整个样式表没了**（画面上是一张 vite 报错叠层），而 **①~⑦ 全绿**：它们数行数、查登记、比 id，**都不解析 CSS**。教训是"**这份文件是不是合法 CSS，只有解析器知道**" | 报错，指出文件与行列；⚠️ 依赖 `node` ＋ `node_modules/postcss`（仓库 devDependency 里本来就有），取不到时**跳过并说明**，不假装查过 |
 

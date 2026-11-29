@@ -140,6 +140,18 @@ fn match_only_webview_replace_store(app: &tauri::AppHandle) {
     }
 }
 
+fn apply_bundled_window_icon(app: &tauri::AppHandle) {
+    let Some(icon) = app.default_window_icon().cloned() else {
+        crate::debug_log!("[nota] bundled window icon is unavailable");
+        return;
+    };
+    for window in app.webview_windows().into_values() {
+        if let Err(error) = window.set_icon(icon.clone()) {
+            crate::debug_log!("[nota] could not apply bundled window icon: {error}");
+        }
+    }
+}
+
 #[cfg(not(target_os = "linux"))]
 fn match_only_webview_replace_store(_app: &tauri::AppHandle) {}
 
@@ -199,6 +211,7 @@ pub fn run() {
 
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
+            apply_bundled_window_icon(app.handle());
 
 
 

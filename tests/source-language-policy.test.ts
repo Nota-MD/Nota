@@ -93,7 +93,7 @@ testCase("root configuration and i18n wrapper remain ASCII", () => {
     ".github/workflows/platform.yml",
     ".github/workflows/release.yml",
     "CONTRIBUTORS.md",
-    "index.html",
+    "windows/index.html",
     "package.json",
     "src-tauri/Cargo.toml",
     "src-tauri/capabilities/default.json",

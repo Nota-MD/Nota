@@ -4,6 +4,28 @@ Nota keeps short release-line notes. Full evidence, defect identifiers and
 historical details are in
 [`docs/07-feature-status.md`](docs/07-feature-status.md).
 
+## Unreleased
+
+- Prevent side panels from flashing a black forced WebKit compositor layer.
+  The editor margin stays synchronized with the panel, and the app body has an
+  opaque theme background.
+- Sidebar context menus now render above the clipped sidebar layer and stay
+  inside the window, with internal scrolling when the viewport is short.
+- Enter now creates a display-math block even when dollar auto-pairing leaves
+  the caret between the two opening delimiters.
+- Vite window entry pages now live under `windows/`, keeping application-shell
+  HTML out of the repository root.
+- Code-language menus now use the shared theme radius and opaque popup/active
+  surface tokens instead of mixing independent radii and translucent colors.
+
+- Added an Editor preference for smooth caret movement, enabled by default.
+  ProseMirror and every CodeMirror surface now delegate their caret to one
+  shared overlay, so movement and editor-to-editor transitions stay continuous.
+- The main native window now paints a neutral first-frame background before the
+  WebView appears, avoiding the opening black flash.
+- Every Nota window now applies the bundled Nota icon explicitly, preventing the
+  desktop environment from falling back to its generic application icon.
+
 ## 0.19.3-beta
 
 - Added a built-in Typora-inspired interface style with compact desktop

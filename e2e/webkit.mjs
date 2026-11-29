@@ -400,7 +400,42 @@ async function main() {
       "[github.com](https://wx.mail.qq.com/home/index?sid=zQc1Z4xBT3oucDBoAIhkagAA#/list/1)\n\nparagraph",
     );
 
-    console.log("WebKit E2E: 24/24 passed");
+    editor = await mount("abcdefghijklmnopqrstuvwxyz".repeat(20));
+    const caretFrameRate = await post(`${sessionPath}/execute/async`, {
+      script:
+        "const done=arguments[arguments.length-1];" +
+        "const text=arguments[0];" +
+        "const frame=(count)=>new Promise(resolve=>{const step=()=>{count-=1;count<=0?resolve():requestAnimationFrame(step)};requestAnimationFrame(step)});" +
+        "const measure=(enabled)=>new Promise(resolve=>{" +
+        "document.documentElement.dataset.smoothCaret=enabled?'on':'off';" +
+        "window.__notaWebkitProbe.restoreSelection(1,1);" +
+        "setTimeout(()=>{const intervals=[],work=[];let last=performance.now(),index=0;" +
+        "const caret=document.querySelector('.nota-blink-caret');" +
+        "const tick=(now)=>{if(index>0)intervals.push(now-last);last=now;" +
+        "const workStarted=performance.now();" +
+        "const at=1+((index*3)%text.length);window.__notaWebkitProbe.restoreSelection(at,at);" +
+        "void caret?.offsetLeft;work.push(performance.now()-workStarted);" +
+        "index+=1;if(index>=121){" +
+        "const sorted=[...intervals].sort((a,b)=>a-b);" +
+        "const total=intervals.reduce((sum,value)=>sum+value,0);" +
+        "const workSorted=[...work].sort((a,b)=>a-b);" +
+        "const workAverage=work.reduce((sum,value)=>sum+value,0)/work.length;" +
+        "const workP95=workSorted[Math.min(workSorted.length-1,Math.floor(workSorted.length*.95))]||0;" +
+        "resolve({frames:intervals.length,fps:1000*intervals.length/total," +
+        "p95:sorted[Math.min(sorted.length-1,Math.floor(sorted.length*.95))]||0," +
+        "max:sorted[sorted.length-1]||0,over33ms:intervals.filter(value=>value>33.4).length," +
+        "workAverage,workP95,theoreticalFpsAverage:1000/workAverage,theoreticalFpsP95:1000/workP95});" +
+        "}else requestAnimationFrame(tick)};requestAnimationFrame(tick)},50)});" +
+        "(async()=>{const immediate=await measure(false);const smooth=await measure(true);" +
+        "done({immediate,smooth});})().catch(error=>done(String(error)));",
+      args: ["abcdefghijklmnopqrstuvwxyz".repeat(20)],
+    });
+    console.log(
+      `WebKit caret benchmark immediate=${JSON.stringify(caretFrameRate.immediate)} smooth=${JSON.stringify(caretFrameRate.smooth)}`,
+    );
+    assert.ok(caretFrameRate.smooth.fps >= 30);
+
+    console.log("WebKit E2E: 25/25 passed");
   } finally {
     await request(sessionPath, { method: "DELETE" }).catch(() => undefined);
   }

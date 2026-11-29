@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
 import { useT } from "@/i18n";
 import { Icon } from "@/ui/Icon";
 
@@ -24,6 +27,7 @@ interface Props {
 
 export function SidebarContextMenu(props: Props) {
   const t = useT();
+  const menuRef = useRef<HTMLDivElement>(null);
   const {
     x,
     y,
@@ -44,6 +48,7 @@ export function SidebarContextMenu(props: Props) {
     onReveal,
     onDelete,
   } = props;
+  const [position, setPosition] = useState({ left: x, top: y, ready: false });
 
   const closeThen = (action: () => void) => () => {
     onClose();
@@ -54,12 +59,30 @@ export function SidebarContextMenu(props: Props) {
     targetDirectory?.replaceAll("\\", "/").replace(/\/+$/, "").split("/").pop() ??
     itemRecordName;
 
-  return (
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    const margin = 8;
+    const right = Math.max(margin, window.innerWidth - menu.offsetWidth - margin);
+    const bottom = Math.max(margin, window.innerHeight - menu.offsetHeight - margin);
+    setPosition({
+      left: Math.max(margin, Math.min(x, right)),
+      top: Math.max(margin, Math.min(y, bottom)),
+      ready: true,
+    });
+  }, [x, y, targetDirectory, workspace, path, deletePath]);
+
+  return createPortal(
     <div
+      ref={menuRef}
       className="sidebar-context-menu"
       role="menu"
       aria-label={t("Operations")}
-      style={{ left: x, top: y }}
+      style={{
+        left: position.left,
+        top: position.top,
+        visibility: position.ready ? "visible" : "hidden",
+      }}
       onPointerDown={(event) => event.stopPropagation()}
     >
       <div className="sidebar-context-head">
@@ -193,6 +216,7 @@ export function SidebarContextMenu(props: Props) {
           {t("Delete…")}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

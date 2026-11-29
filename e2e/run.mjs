@@ -140,6 +140,15 @@ async function cdpClient(webSocketUrl) {
         .join(" ");
       if (text) console.error(`Browser console: ${text}`);
     }
+    if (
+      message.method === "Runtime.consoleAPICalled" &&
+      message.params?.type === "log"
+    ) {
+      const text = (message.params?.args ?? [])
+        .map((arg) => arg?.value ?? arg?.description ?? "")
+        .join(" ");
+      if (text.startsWith("[benchmark]")) console.log(text);
+    }
     if (!message.id) return;
     const waiter = pending.get(message.id);
     if (!waiter) return;

@@ -431,6 +431,34 @@ testCase("`# ` 只有前缀时退格只删除空格", () => {
   equal(next.doc.textContent, "#", "退格把整个标题前缀都删掉了");
 });
 
+testCase("multiple hashes delete one character per Backspace", () => {
+  for (const source of ["###", "### ", "###   "]) {
+    const document = schema.nodes.doc!.create(
+      null,
+      [schema.nodes.paragraph!.create(null, schema.text(source))],
+    );
+    const initial = EditorState.create({
+      schema,
+      doc: document,
+      selection: TextSelection.create(document, source.length + 1),
+    });
+    let next = initial;
+    const handled = lineFirstBackCell(false)(
+      initial,
+      (tr) => {
+        next = initial.apply(tr);
+      },
+      { editable: true } as never,
+    );
+    assertion(handled, `Backspace did not handle prefix ${JSON.stringify(source)}`);
+    equal(
+      next.doc.textContent,
+      source.slice(0, -1),
+      `Backspace removed more than one character from ${JSON.stringify(source)}`,
+    );
+  }
+});
+
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */
 
 console.log(`\n${"─".repeat(64)}`);

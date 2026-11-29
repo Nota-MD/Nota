@@ -80,6 +80,10 @@ export const settingsTable: Record<string, string> = {
   "Standard": "标准",
   "Strong": "强",
   "Stronger": "更强",
+  "Editor motion": "编辑区动效",
+  "Smooth caret movement": "光标平滑移动",
+  "Animate carets in the document and CodeMirror editors between text positions for about 190 milliseconds. Turn this off for immediate movement.":
+    "正文和 CodeMirror 编辑器中的光标都会在文本位置之间用约 190 毫秒平滑移动；关闭后立即跳到目标位置。",
   "Word count": "字数统计",
   "Reading speed": "阅读速度",
   "Dark mode": "深色模式",

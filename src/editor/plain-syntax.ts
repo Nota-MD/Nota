@@ -4,7 +4,7 @@ import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 /** Literal Markdown punctuation that has not become a syntax node yet. */
 export const syntaxTextClass = "nota-syntax-text";
 
-const syntaxPunctuationPattern = /([*_~=^`$])\1*/gu;
+const syntaxPunctuationPattern = /([*_~=^`])\1*/gu;
 
 /**
  * Find delimiter runs that need a deterministic font shaping path.

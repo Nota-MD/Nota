@@ -40,29 +40,50 @@ testCase("panel state is published on the app body", () => {
   );
 });
 
-testCase("left panel slides on the compositor", () => {
-  assert(/\.sidebar\s*\{[^}]*position:\s*absolute;/s.test(sidebarCss), "sidebar is still a flex sibling");
-  assert(/\.sidebar\s*\{[^}]*transform:\s*translate3d/s.test(sidebarCss), "sidebar has no transform layer");
+testCase("editor margins follow the panel motion", () => {
+  const main = /(?:^|\n)\.app-main\s*\{([\s\S]*?)\}/.exec(appCss)?.[1] ?? "";
   assert(
-    /\.sidebar-collapsed\s*\{[^}]*transform:\s*translate3d/s.test(sidebarCss),
-    "collapsed sidebar does not slide out",
+    /transition:\s*margin-left\s+var\(--panel-motion-duration\)\s+var\(--ease-out\)/s.test(main),
+    "the editor reveals an unpainted strip before the sidebar arrives",
   );
+  assert(
+    /margin-right\s+var\(--panel-motion-duration\)\s+var\(--ease-out\)/s.test(main),
+    "the editor reveals an unpainted strip before the dock arrives",
+  );
+  assert(
+    /\.app-body\s*\{[^}]*background:\s*var\(--bg\)/s.test(appCss),
+    "the panel reveal gap has no theme background",
+  );
+});
+
+testCase("left panel slides without a forced WebKit layer", () => {
+  assert(/\.sidebar\s*\{[^}]*position:\s*absolute;/s.test(sidebarCss), "sidebar is still a flex sibling");
+  assert(/\.sidebar\s*\{[^}]*transform:\s*translateX\(0\)/s.test(sidebarCss), "sidebar has no transform");
+  assert(!/\.sidebar\s*\{[^}]*will-change:\s*transform/s.test(sidebarCss), "sidebar manually promotes a WebKit layer");
+  assert(!/\.sidebar\s*\{[^}]*contain:\s*layout paint/s.test(sidebarCss), "sidebar paint containment clips or blackens the WebKit layer");
+  const collapsed = /\.sidebar-collapsed\s*\{([\s\S]*?)\}/.exec(sidebarCss)?.[1] ?? "";
+  assert(collapsed.includes("transform: translateX"), "collapsed sidebar does not slide out");
+  assert(!/\bopacity\s*:/.test(collapsed), "collapsed sidebar fades a newly initialized WebKit layer");
+  assert(!/\bvisibility\s*:/.test(collapsed), "collapsed sidebar hides its paint layer");
   assert(!/transition:\s*width\b/.test(sidebarCss), "sidebar still animates width");
 });
 
-testCase("right panel slides without collapsing its contents", () => {
+testCase("right panel slides without a forced WebKit layer", () => {
   assert(/\.plugin-dock\s*\{[^}]*position:\s*absolute;/s.test(dockCss), "dock is still a flex sibling");
-  assert(/\.plugin-dock\s*\{[^}]*transform:\s*translate3d/s.test(dockCss), "dock has no transform layer");
-  assert(
-    /\.plugin-dock\.plugin-dock-collapsed[\s\S]*?transform:\s*translate3d\(100%/s.test(dockCss),
-    "collapsed dock does not slide out",
-  );
+  assert(/\.plugin-dock\s*\{[^}]*transform:\s*translateX\(0\)/s.test(dockCss), "dock has no transform");
+  assert(!/\.plugin-dock\s*\{[^}]*will-change:\s*transform/s.test(dockCss), "dock manually promotes a WebKit layer");
+  assert(!/\.plugin-dock\s*\{[^}]*contain:\s*layout paint/s.test(dockCss), "dock paint containment clips or blackens the WebKit layer");
+  const collapsed =
+    /\.plugin-dock\.plugin-dock-collapsed,[\s\S]*?\{([\s\S]*?)\}/.exec(dockCss)?.[1] ?? "";
+  assert(collapsed.includes("transform: translateX(100%"), "collapsed dock does not slide out");
+  assert(!/\bopacity\s*:/.test(collapsed), "collapsed dock fades a newly initialized WebKit layer");
+  assert(!/\bvisibility\s*:/.test(collapsed), "collapsed dock hides its paint layer");
   assert(!/transition:\s*width\b/.test(dockCss), "dock still animates width");
 });
 
 testCase("reduced motion disables panel transitions", () => {
   assert(
-    /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\.sidebar,[\s\S]*?\.plugin-dock[\s\S]*?transition:\s*none/s.test(
+    /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\.sidebar,[\s\S]*?\.plugin-dock,[\s\S]*?\.app-main[\s\S]*?transition:\s*none/s.test(
       dockCss,
     ),
     "reduced motion leaves panel transitions enabled",

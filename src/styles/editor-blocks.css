@@ -206,62 +206,6 @@
   box-shadow: none !important;
 }
 
-.editor-mount .ProseMirror .nota-code-caret-before,
-.editor-mount .ProseMirror .nota-code-caret-after,
-.editor-mount .ProseMirror .nota-code-empty-caret {
-  position: relative;
-}
-
-.editor-mount
-  .ProseMirror
-  :is(.nota-code-caret-before, .nota-code-empty-caret)::before,
-.editor-mount
-  .ProseMirror
-  .nota-code-caret-after::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  width: 2px;
-  height: 1.2em;
-  background: var(--accent);
-  transform: translateY(-50%);
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
-  animation: nota-code-own-caret-blink 1.2s steps(1, end) infinite;
-}
-
-.editor-mount .ProseMirror .nota-code-caret-after::after {
-  left: calc(100% - 1px);
-}
-
-.editor-mount
-  .ProseMirror
-  :is(.nota-code-caret-before, .nota-code-empty-caret)::before {
-  left: -1px;
-}
-
-@keyframes nota-code-own-caret-blink {
-  0%,
-  49% {
-    opacity: 1;
-  }
-  50%,
-  100% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .editor-mount
-    .ProseMirror
-    :is(.nota-code-caret-before, .nota-code-empty-caret)::before,
-  .editor-mount .ProseMirror .nota-code-caret-after::after {
-    animation: none;
-    opacity: 1;
-  }
-}
-
 
 
 

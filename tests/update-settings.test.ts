@@ -177,7 +177,7 @@ testCase("Settings supports full-window, embedded and standalone presentation", 
   assertValue(windowCommand.includes("nota_window_prepare_about"), "About has no prewarm path");
   assertValue(
     read("src-tauri", "src", "window_host.rs").includes(
-      'Self::Settings => "settings.html"',
+      'Self::Settings => "windows/settings.html"',
     ),
     "the shared window host has no Settings page entry",
   );

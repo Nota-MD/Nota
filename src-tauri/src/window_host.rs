@@ -50,10 +50,10 @@ impl WindowRole {
 
     pub fn page(self) -> &'static str {
         match self {
-            Self::Editor => "index.html",
-            Self::Settings => "settings.html",
-            Self::About => "about.html",
-            Self::DebugLog => "debug-log.html",
+            Self::Editor => "windows/index.html",
+            Self::Settings => "windows/settings.html",
+            Self::About => "windows/about.html",
+            Self::DebugLog => "windows/debug-log.html",
         }
     }
 

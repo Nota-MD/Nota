@@ -1954,7 +1954,7 @@ CSS 在 `styles/app.css` 的「沉浸模式」一节；全屏/专注状态仍在
 
 ⚠️ **设置页一个字都不显示会话状态**（此刻余额多少、响过几次），理由见 §3.5 那一行。
 
-**警报窗（`ui/FocusAlarmWindow.tsx`，`focus-alarm.html`）**
+**警报窗（`ui/FocusAlarmWindow.tsx`，`windows/focus-alarm.html`）**
 
 ⚠️ 它是**第二个窗口**，不在 §1 那棵树里——`main.tsx` 读取独立 HTML 上的
 `data-window="focus-alarm"` 后分叉。帮助、日志和警报各有独立入口，避免 Windows
@@ -2563,7 +2563,7 @@ Adwaita 的 headerbar 是 44px、Yaru 的是 40px。它现在**默认值仍在 `
 
 `tools/doc-sync-check.sh` 的**第 ⑥ 项**就是查这个，两条路都堵：
 
-1. **直接写** `serif`：扫 `src/styles/*.css` 与 `index.html` 里所有
+1. **直接写** `serif`：扫 `src/styles/*.css` 与 `windows/index.html` 里所有
    "含 `serif` 但不是 `sans-serif`"的行（注释行与 `--font-doc` 那行本身豁免——
    `--font-doc` **可以是**衬线，它是给正文用的）。
 2. **绕道** `var(--font-doc)`：查 `src/styles` 下除了 `theme.css` / `editor.css`

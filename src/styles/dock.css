@@ -65,28 +65,14 @@
   min-height: 0;
 
   box-sizing: border-box;
-  contain: layout paint style;
-  transform: translate3d(0, 0, 0);
-  visibility: visible;
-  will-change: transform;
-  transition:
-    transform var(--panel-motion-duration) var(--ease-out),
-    opacity calc(var(--panel-motion-duration) * 0.72) var(--ease-out),
-    visibility 0s linear;
-  animation: dock-enter var(--panel-motion-duration) var(--ease-out);
+  transform: translateX(0);
+  transition: transform var(--panel-motion-duration) var(--ease-out);
 }
 
 .plugin-dock.plugin-dock-collapsed,
 .plugin-dock.plugin-dock-collapsed[data-wide="true"] {
-  opacity: 0;
   pointer-events: none;
-  transform: translate3d(100%, 0, 0);
-  visibility: hidden;
-  animation: none;
-  transition:
-    transform var(--panel-motion-duration) var(--ease-out),
-    opacity calc(var(--panel-motion-duration) * 0.72) var(--ease-out),
-    visibility 0s linear var(--panel-motion-duration);
+  transform: translateX(100%);
 }
 
 .plugin-dock-collapsed .dock-resizer {
@@ -113,23 +99,10 @@ body.dock-collapse-armed::after {
   pointer-events: none;
 }
 
-@keyframes dock-enter {
-  from {
-    transform: translate3d(100%, 0, 0);
-    opacity: 0;
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-}
-
-
-
 @media (prefers-reduced-motion: reduce) {
   .sidebar,
-  .plugin-dock {
-    animation: none;
+  .plugin-dock,
+  .app-main {
     transition: none;
   }
 }

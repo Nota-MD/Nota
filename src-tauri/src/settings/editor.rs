@@ -27,6 +27,8 @@ pub struct Editor {
 
     pub keyboard_experience: bool,
 
+    pub smooth_caret: bool,
+
     pub emoji_autocomplete: bool,
 
     pub line_ending: LineEnding,
@@ -45,6 +47,7 @@ impl Default for Editor {
             paragraph_indent_chars: 2,
             auto_pair: false,
             keyboard_experience: false,
+            smooth_caret: true,
             emoji_autocomplete: true,
             line_ending: LineEnding::default(),
             spellcheck: true,
@@ -102,6 +105,29 @@ mod tests {
             back.keyboard_experience,
             "toggle did not survive a TOML round trip"
         );
+    }
+
+    #[test]
+    fn smooth_caret_defaults_on_and_roundtrips() {
+        assert!(Editor::default().smooth_caret);
+        let disabled = Editor {
+            smooth_caret: false,
+            ..Default::default()
+        };
+        let text = toml::to_string_pretty(&disabled).unwrap();
+        assert!(text.contains("smooth_caret = false"), "unexpected TOML:\n{text}");
+        assert!(!toml::from_str::<Editor>(&text).unwrap().smooth_caret);
+    }
+
+    #[test]
+    fn enabled_smooth_caret_roundtrips() {
+        let enabled = Editor {
+            smooth_caret: true,
+            ..Default::default()
+        };
+        let text = toml::to_string_pretty(&enabled).unwrap();
+        assert!(text.contains("smooth_caret = true"), "unexpected TOML:\n{text}");
+        assert!(toml::from_str::<Editor>(&text).unwrap().smooth_caret);
     }
 
     #[test]

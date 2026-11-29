@@ -140,17 +140,24 @@ impl Settings {
 
     pub fn load_from(path: &Path) -> Result<Self> {
         match std::fs::read_to_string(path) {
-            Ok(text) => toml::from_str(&text).map_err(|e| {
-                let passive_part = stream_one_part_passive_part(path);
-                let position_handle = match &passive_part {
-                    Some(b) => format!("(the original file was saved as {})", b.display()),
-                    None => String::new(),
-                };
-                NotaError::Config(format!(
-                    "Could not parse {}: {e}{position_handle}",
-                    path.display()
-                ))
-            }),
+            Ok(text) => toml::from_str::<Self>(&text)
+                .map(|mut settings| {
+                    if settings.appearance.legacy_smooth_caret {
+                        settings.editor.smooth_caret = true;
+                    }
+                    settings
+                })
+                .map_err(|e| {
+                    let passive_part = stream_one_part_passive_part(path);
+                    let position_handle = match &passive_part {
+                        Some(b) => format!("(the original file was saved as {})", b.display()),
+                        None => String::new(),
+                    };
+                    NotaError::Config(format!(
+                        "Could not parse {}: {e}{position_handle}",
+                        path.display()
+                    ))
+                }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(NotaError::Read {
                 path: path.to_path_buf(),
@@ -476,5 +483,22 @@ enable_physics = true
         assert_eq!(s.editor, Editor::default());
         assert_eq!(s.files, Files::default());
         assert_eq!(s.appearance, Appearance::default());
+    }
+
+    #[test]
+    fn legacy_appearance_smooth_caret_moves_to_editor_on_load() {
+        let dir = std::env::temp_dir().join("nota-smooth-caret-migration-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.toml");
+        std::fs::write(&path, "[appearance]\nsmooth_caret = true\n").unwrap();
+
+        let settings = Settings::load_from(&path).unwrap();
+        assert!(settings.editor.smooth_caret);
+        let saved = toml::to_string_pretty(&settings).unwrap();
+        assert!(saved.contains("smooth_caret = true"));
+        assert!(!saved.contains("[appearance]\nsmooth_caret"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

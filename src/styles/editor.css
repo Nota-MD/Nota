@@ -276,10 +276,14 @@
   height: 100%;
   display: flex;
   flex-direction: column;
+  background: var(--doc-bg);
 }
 
 
 
+.editor-mount {
+  background: var(--doc-bg);
+}
 
 .editor-pane-source .editor-mount {
   height: 100%;
@@ -437,27 +441,12 @@
   caret-color: var(--accent) !important;
 }
 
-/* Embedded code editors draw their own glyph-height caret. Keep the generic
-   CodeMirror caret rule above for source mode and formula inputs, but hide the
-   native WebView2 caret here; otherwise it overlays the custom caret at the
-   full line-height and the custom positioning appears to have no effect. */
+/* Code blocks keep the content caret transparent. The shared Nota caret layer
+   paints the visible caret with the same geometry and motion as prose. */
 .editor-mount .ProseMirror .nota-code-cm .cm-content,
 .editor-mount .ProseMirror .nota-code-cm .cm-line {
   caret-color: transparent !important;
   forced-color-adjust: none;
-}
-
-.editor-mount
-  .ProseMirror
-  .nota-code-cm
-  .cm-content.nota-ime-composing
-  :is(.nota-code-caret-before, .nota-code-caret-after, .nota-code-empty-caret)::before,
-.editor-mount
-  .ProseMirror
-  .nota-code-cm
-  .cm-content.nota-ime-composing
-  .nota-code-caret-after::after {
-  display: none !important;
 }
 
 .editor-mount .ProseMirror * {
@@ -499,6 +488,11 @@
 
 
 
+:root {
+  --caret-motion-duration: 190ms;
+  --caret-size-motion-duration: 120ms;
+}
+
 .nota-blink-caret {
   position: fixed;
   z-index: 20;
@@ -511,6 +505,22 @@
   transform: translateZ(0);
 }
 
+html[data-smooth-caret="on"] .nota-blink-caret {
+  transition:
+    left var(--caret-motion-duration) var(--ease-out),
+    top var(--caret-motion-duration) var(--ease-out),
+    height var(--caret-size-motion-duration) var(--ease-out);
+  will-change: opacity, left, top, height;
+}
+
+.cm-editor.nota-shared-caret .cm-cursor {
+  visibility: hidden !important;
+}
+
+.cm-editor.nota-shared-caret.nota-shared-caret-composing .cm-cursor {
+  visibility: visible !important;
+}
+
 .nota-blink-caret.nota-blink-caret-on {
   display: block;
 }
@@ -520,6 +530,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .nota-blink-caret {
+    transition: none;
+  }
+
   .nota-blink-caret.nota-blink-caret-on {
     opacity: 1;
   }

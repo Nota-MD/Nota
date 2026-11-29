@@ -402,15 +402,12 @@ export const lineFirstBackCell =
 
     if (block.type.name !== "paragraph") return false;
     const text = block.textContent;
-    if (
-      /^#{1,6}[ \u00a0]+$/.test(text) &&
-      $from.parentOffset === text.length
-    ) {
+    if (/^#{1,6}[ \t\u00a0]*$/.test(text) && $from.parentOffset === text.length) {
       if (!dispatch) return true;
       const start5 = $from.start($from.depth);
-      const space = start5 + text.length - 1;
-      const tr = state.tr.delete(space, space + 1);
-      tr.setSelection(TextSelection.create(tr.doc, space));
+      const last = start5 + text.length - 1;
+      const tr = state.tr.delete(last, last + 1);
+      tr.setSelection(TextSelection.create(tr.doc, last));
       dispatch(tr);
       return true;
     }

@@ -30,7 +30,7 @@ pub fn open_window(app: &tauri::AppHandle) {
     let result = tauri::WebviewWindowBuilder::new(
         app,
         ALARM_LABEL,
-        tauri::WebviewUrl::App("focus-alarm.html".into()),
+        tauri::WebviewUrl::App("windows/focus-alarm.html".into()),
     )
     .title(alarm_title(
         &app.state::<crate::state::AppState>().app_language,

@@ -89,6 +89,7 @@ import { refractor } from "refractor";
 import { ensureFullLanguageTable } from "./refractor-runtime";
 import { isMathCodeLanguage } from "./math-code";
 import { CodeMirrorVimController } from "./code-vim";
+import { sharedCodeMirrorCaret } from "./code-caret";
 import type { VimInputConfig, VimInputHooks } from "./plugin-vim-types";
 
 
@@ -362,65 +363,6 @@ const shareColorPlugin = ViewPlugin.fromClass(
   },
   { decorations: (v) => v.decorations },
 );
-
-const caretBeforeClass = "nota-code-caret-before";
-const caretAfterClass = "nota-code-caret-after";
-const emptyCaretClass = "nota-code-empty-caret";
-
-/**
- * Bind the caret to a real character in CodeMirror's text flow.
- *
- * A widget at the exact end position is ambiguous in WebKit: CodeMirror accepts
- * it, but the browser can lay the zero-width box out on the following visual
- * line. Mark decorations have no such ambiguity. The caret bar is painted from
- * the neighbouring character, while an empty line uses a line decoration.
- */
-class CodeBlockCaret {
-  decorations: DecorationSet;
-
-  constructor(readonly view: EditorView) {
-    this.decorations = this.build(view);
-  }
-
-  update(update: ViewUpdate): void {
-    if (
-      update.focusChanged ||
-      update.selectionSet ||
-      update.docChanged ||
-      update.viewportChanged
-    ) {
-      this.decorations = this.build(update.view);
-    }
-  }
-
-  private build(view: EditorView): DecorationSet {
-    const selection = view.state.selection.main;
-    if (!view.hasFocus || !selection.empty || view.composing) {
-      return Decoration.none;
-    }
-    const line = view.state.doc.lineAt(selection.head);
-    if (line.length === 0) {
-      return Decoration.set([
-        Decoration.line({ class: emptyCaretClass }).range(line.from),
-      ]);
-    }
-    if (selection.head === line.to) {
-      return Decoration.set([
-        Decoration.mark({ class: caretAfterClass }).range(line.to - 1, line.to),
-      ]);
-    }
-    return Decoration.set([
-      Decoration.mark({ class: caretBeforeClass }).range(
-        selection.head,
-        selection.head + 1,
-      ),
-    ]);
-  }
-}
-
-const codeBlockCaret = ViewPlugin.fromClass(CodeBlockCaret, {
-  decorations: (value) => value.decorations,
-});
 
 const transparentCaret = "rgba(0, 0, 0, 0)";
 const imeComposingClass = "nota-ime-composing";
@@ -884,7 +826,7 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
         replaceLineCabin.of(wantReplaceLine() ? EditorView.lineWrapping : []),
         theme,
         imeNativeCaret,
-        codeBlockCaret,
+        sharedCodeMirrorCaret(),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
             option.textChangeConvert(

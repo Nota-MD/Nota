@@ -3491,6 +3491,54 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "typing a new display math block keeps the formula",
+    async run() {
+      const prose = await mount("");
+      editor!.focusAtStart();
+      await typeText("$");
+      await typeText("$");
+      const beforeEnter = serialized();
+      assertEqual(beforeEnter, "$$", "typing the double-dollar opener did not reach one paragraph");
+      assert(
+        !press(prose, "Enter"),
+        `display-math Enter was not consumed: text=${JSON.stringify(prose.textContent)}, ` +
+          `html=${prose.innerHTML}`,
+      );
+      await sleep(500);
+      const content = document.querySelector<HTMLElement>(
+        ".nota-math-source-shell .cm-content, .nota-math-source",
+      );
+      assert(
+        content,
+        `display math source did not open: serialized=${JSON.stringify(serialized())}, ` +
+          `math=${document.querySelectorAll(".nota-math").length}, ` +
+          `blocks=${document.querySelectorAll(".nota-math-block").length}`,
+      );
+      await nextFrames();
+      const view =
+        content.matches(".cm-content") ? EditorView.findFromDOM(content) : null;
+      if (view) {
+        view.dispatch({
+          changes: { from: 0, insert: "x^2+y^2=z^2" },
+          selection: { anchor: "x^2+y^2=z^2".length },
+        });
+        view.focus();
+      } else {
+        content.focus();
+        await typeText("x^2+y^2=z^2");
+      }
+      await sleep(300);
+      assert(
+        !!document.querySelector(".nota-math-block"),
+        "the display math node disappeared while typing",
+      );
+      assert(
+        serialized().includes("x^2+y^2=z^2"),
+        `display math source was lost: ${serialized()}`,
+      );
+    },
+  },
+  {
     name: "clicking a rendered math fence enters its source editor",
     async run() {
       await mount("```math\nx^2\n```");
@@ -4473,6 +4521,21 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "Backspace removes one hash at a time before heading text",
+    async run() {
+      const prose = await mount("");
+      await typeText("###");
+      assertEqual(serialized(), "###", "multiple hashes were not preserved");
+      await requestNativeKey("backspace");
+      assertEqual(serialized(), "##", "Backspace removed the whole hash prefix");
+      await typeText(" ");
+      assertEqual(serialized(), "## ", "Space was not inserted once into the pending heading");
+      await requestNativeKey("backspace");
+      assertEqual(serialized(), "##", "Backspace removed the hash along with the heading space");
+      assertEqual(prose.textContent, "##", "the editor DOM and Markdown disagree");
+    },
+  },
+  {
     name: "Inline math delimiters share the prose line box",
     async run() {
       const fontProperties = [
@@ -4790,6 +4853,106 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         applyDocTheme(null);
         html.dataset.uiStyle = previousStyle ?? "";
         html.dataset.uiMode = previousMode ?? "";
+      }
+    },
+  },
+  {
+    name: "smooth caret movement follows the editor setting",
+    async run() {
+      await mount("alpha beta");
+      editor!.restoreSelection({ anchor: 2, head: 2 });
+      const caret = await waitFor<HTMLElement>(".nota-blink-caret");
+      const previous = document.documentElement.dataset.smoothCaret;
+      try {
+        document.documentElement.dataset.smoothCaret = "on";
+        await nextFrames(2);
+        assert(
+          getComputedStyle(caret).transitionDuration.includes("0.19s"),
+          "smooth caret mode has no bounded movement transition",
+        );
+        document.documentElement.dataset.smoothCaret = "off";
+        await nextFrames(2);
+        const disabled = getComputedStyle(caret);
+        assert(
+          disabled.transitionProperty === "none" ||
+            disabled.transitionDuration === "0s",
+          "disabling smooth caret mode still animates movement",
+        );
+      } finally {
+        if (previous === undefined) delete document.documentElement.dataset.smoothCaret;
+        else document.documentElement.dataset.smoothCaret = previous;
+      }
+    },
+  },
+  {
+    name: "caret movement frame-rate diagnostic",
+    async run() {
+      const text = "abcdefghijklmnopqrstuvwxyz".repeat(20);
+      await mount(text);
+      const caret = await waitFor<HTMLElement>(".nota-blink-caret");
+      const html = document.documentElement;
+      const previous = html.dataset.smoothCaret;
+      const measure = async (enabled: boolean) => {
+        html.dataset.smoothCaret = enabled ? "on" : "off";
+        editor!.restoreSelection({ anchor: 1, head: 1 });
+        await nextFrames(3);
+        const intervals: number[] = [];
+        const work: number[] = [];
+        await new Promise<void>((resolve) => {
+          let last = performance.now();
+          let frame = 0;
+          const tick = (now: number) => {
+            if (frame > 0) intervals.push(now - last);
+            last = now;
+            const workStarted = performance.now();
+            editor!.restoreSelection({
+              anchor: 1 + ((frame * 3) % text.length),
+              head: 1 + ((frame * 3) % text.length),
+            });
+            void caret.offsetLeft;
+            work.push(performance.now() - workStarted);
+            frame += 1;
+            if (frame >= 121) resolve();
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+        const sorted = [...intervals].sort((a, b) => a - b);
+        const total = intervals.reduce((sum, value) => sum + value, 0);
+        const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0;
+        const workSorted = [...work].sort((a, b) => a - b);
+        const workAverage = work.reduce((sum, value) => sum + value, 0) / work.length;
+        const workP95 =
+          workSorted[Math.min(workSorted.length - 1, Math.floor(workSorted.length * 0.95))] ?? 0;
+        return {
+          frames: intervals.length,
+          fps: intervals.length ? (1000 * intervals.length) / total : 0,
+          p95,
+          max: sorted.at(-1) ?? 0,
+          over33ms: intervals.filter((value) => value > 33.4).length,
+          workAverage,
+          workP95,
+          theoreticalFpsAverage: 1000 / workAverage,
+          theoreticalFpsP95: 1000 / workP95,
+        };
+      };
+      try {
+        const immediate = await measure(false);
+        const smooth = await measure(true);
+        console.log(
+          `[benchmark] caret immediate=${JSON.stringify(immediate)} smooth=${JSON.stringify(smooth)}`,
+        );
+        assert(
+          getComputedStyle(caret).transitionDuration.includes("0.19s"),
+          "caret diagnostic did not leave smooth mode enabled",
+        );
+        assert(
+          smooth.fps >= 45,
+          `smooth caret frame rate fell below 45 FPS: ${smooth.fps.toFixed(1)}`,
+        );
+      } finally {
+        if (previous === undefined) delete html.dataset.smoothCaret;
+        else html.dataset.smoothCaret = previous;
       }
     },
   },
@@ -5529,6 +5692,8 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
       markdown: serialized,
       html: () => document.querySelector(".ProseMirror")?.innerHTML ?? "",
       selectionRange: () => editor?.selectionRange() ?? null,
+      restoreSelection: (anchor: number, head: number) =>
+        editor?.restoreSelection({ anchor, head }),
       domSelection: () => {
         const selection = window.getSelection();
         return selection

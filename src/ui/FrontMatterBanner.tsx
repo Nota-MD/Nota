@@ -16,6 +16,7 @@ import {
   splitFrontMatterBody,
   newFrontMatterTemplate,
 } from "@/editor/front-matter";
+import { sharedCodeMirrorCaret } from "@/editor/code-caret";
 import { useT } from "@/i18n";
 
 const removeConfirmMs = 4000;
@@ -82,6 +83,7 @@ function FrontMatterSource({
           yaml(),
           syntaxHighlighting(yamlHighlight),
           drawSelection(),
+          sharedCodeMirrorCaret(),
           placeholderExtension(label),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({

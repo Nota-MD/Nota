@@ -58,7 +58,7 @@ testCase("主窗口保留设置页与编辑区所需的最小尺寸", () => {
 });
 
 testCase("入口不再绘制 Nota 加载动画", () => {
-  const html = readFileSync(join(process.cwd(), "index.html"), "utf8");
+  const html = readFileSync(join(process.cwd(), "windows/index.html"), "utf8");
   assertValue(!html.includes('id="nota-boot"'), "仍有启动文字层");
   assertValue(!html.includes("html:not([data-booted]) #root"), "应用内容仍被启动层遮住");
 });

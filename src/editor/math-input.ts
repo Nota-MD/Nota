@@ -439,7 +439,10 @@ export function returnCarBecomeCommonStyleBlock(view: EditorView, blockType: Nod
   if (!emptyBlockHeader.test(paragraph2.textContent)) return false;
 
 
-  if ($from.parentOffset !== paragraph2.content.size) return false;
+  const atEnd = $from.parentOffset === paragraph2.content.size;
+  const betweenDoubleDollar =
+    paragraph2.textContent === "$$" && $from.parentOffset === 1;
+  if (!atEnd && !betweenDoubleDollar) return false;
 
   const emptyBlock = blockType.createAndFill({ value: "" });
   if (!emptyBlock) return false;

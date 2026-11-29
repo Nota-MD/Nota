@@ -68,6 +68,7 @@ import { tags } from "@lezer/highlight";
 
 
 import type { SelectionSnapshot } from "@/editor/caret-snapshot";
+import { sharedCodeMirrorCaret } from "@/editor/code-caret";
 
 
 import { collideCarKeyPosition } from "@/editor/key-conflicts";
@@ -451,6 +452,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
   const extensions: Extension[] = [
     history(),
     drawSelection(),
+    sharedCodeMirrorCaret(),
     EditorView.lineWrapping,
 
 

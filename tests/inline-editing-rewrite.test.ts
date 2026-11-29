@@ -446,6 +446,39 @@ testCase("输入反斜杠不会把两侧美元原子化，公式输入规则仍�
   equal(next.selection.from, 3, "caret did not stay inside the dollar pair");
 });
 
+testCase("literal dollar input keeps the caret after the typed character", () => {
+  const state = literal("", 1);
+  const first = inputInlineDelimiter(
+    state,
+    syntax,
+    state.selection.from,
+    state.selection.to,
+    "$",
+    undefined,
+    false,
+    false,
+  );
+  assertion(first, "the first dollar produced no transaction");
+  const afterFirst = state.apply(first);
+  equal(afterFirst.doc.firstChild?.textContent, "$", "the first dollar was not inserted");
+  equal(afterFirst.selection.from, 2, "the first dollar left the caret before itself");
+
+  const second = inputInlineDelimiter(
+    afterFirst,
+    syntax,
+    afterFirst.selection.from,
+    afterFirst.selection.to,
+    "$",
+    undefined,
+    false,
+    false,
+  );
+  assertion(second, "the second dollar produced no transaction");
+  const afterSecond = afterFirst.apply(second);
+  equal(afterSecond.doc.firstChild?.textContent, "$$", "the second dollar was not appended");
+  equal(afterSecond.selection.from, 3, "the second dollar left the caret between delimiters");
+});
+
 testCase("空 Markdown 对在一次退格或 Delete 中整对消失", () => {
   equal(
     JSON.stringify(emptyInlinePairEdit("**", 1, "backward")),

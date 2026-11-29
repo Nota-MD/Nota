@@ -105,6 +105,8 @@ export interface EditorSettings {
 
   keyboard_experience: boolean;
 
+  smooth_caret: boolean;
+
   emoji_autocomplete: boolean;
   line_ending: LineEnding;
 
@@ -537,6 +539,9 @@ export interface AppearanceSettings {
 
 
   focus_mode_dim: FocusModeDim;
+
+  /** Legacy bridge field kept while an older debug backend can still be running. */
+  smooth_caret?: boolean;
 
 
 

@@ -101,6 +101,9 @@ pub struct Appearance {
 
     pub focus_mode_dim: FocusDim,
 
+    #[serde(rename = "smooth_caret", default, skip_serializing)]
+    pub(crate) legacy_smooth_caret: bool,
+
     pub show_filename_in_titlebar: bool,
 
     pub focus_after_window_transfer: bool,
@@ -137,6 +140,8 @@ impl Default for Appearance {
             dock_width: 260,
 
             focus_mode_dim: FocusDim::Standard,
+
+            legacy_smooth_caret: false,
 
             show_filename_in_titlebar: true,
             focus_after_window_transfer: true,
@@ -221,6 +226,15 @@ mod tests {
             let back: Appearance = toml::from_str(&text).expect("settings should load");
             assert_eq!(back.settings_window_style, style);
         }
+    }
+
+    #[test]
+    fn legacy_smooth_caret_is_read_but_not_written_back() {
+        let legacy: Appearance =
+            toml::from_str("smooth_caret = true").expect("legacy settings must still load");
+        assert!(legacy.legacy_smooth_caret);
+        let text = toml::to_string_pretty(&legacy).expect("appearance settings should serialize");
+        assert!(!text.contains("smooth_caret"));
     }
 
     #[test]

@@ -1,0 +1,93 @@
+import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+
+import { acquireCaretOverlay, type CaretOverlayHandle } from "@/editor/caret-overlay";
+
+const sharedCaretClass = "nota-shared-caret";
+const composingClass = "nota-shared-caret-composing";
+
+function drawCaret(caret: CaretOverlayHandle, view: EditorView): void {
+  const selection = view.state.selection.main;
+  if (!view.hasFocus || view.composing || !selection.empty) {
+    caret.hide();
+    return;
+  }
+  const coordinate = view.coordsAtPos(selection.head, selection.assoc || 1);
+  if (!coordinate) {
+    caret.hide();
+    return;
+  }
+  const editor = view.dom.getBoundingClientRect();
+  if (coordinate.bottom < editor.top || coordinate.top > editor.bottom) {
+    caret.hide();
+    return;
+  }
+  const height = Math.max(1, coordinate.bottom - coordinate.top);
+  const top = Math.max(editor.top, Math.min(coordinate.top, editor.bottom - height));
+  const left = Math.max(editor.left, Math.min(coordinate.left, editor.right - 1));
+  caret.show({ left, top, height });
+}
+
+export function sharedCodeMirrorCaret() {
+  return ViewPlugin.fromClass(
+    class {
+      private readonly caret = acquireCaretOverlay();
+      private frame = 0;
+      private hideResume = 0;
+
+      constructor(private readonly view: EditorView) {
+        view.dom.classList.add(sharedCaretClass);
+        view.dom.addEventListener("focusin", this.schedule);
+        view.dom.addEventListener("focusout", this.schedule);
+        view.dom.addEventListener("compositionstart", this.beginComposition);
+        view.dom.addEventListener("compositionend", this.endComposition);
+        view.scrollDOM.addEventListener("scroll", this.whileScrolling, { passive: true });
+        window.addEventListener("resize", this.schedule);
+        this.schedule();
+      }
+
+      update(update: ViewUpdate): void {
+        if (update.selectionSet || update.docChanged || update.geometryChanged) this.schedule();
+      }
+
+      private readonly schedule = (): void => {
+        if (this.frame) return;
+        this.frame = requestAnimationFrame(() => {
+          this.frame = 0;
+          if (!this.view.dom.isConnected) return;
+          drawCaret(this.caret, this.view);
+        });
+      };
+
+      private readonly whileScrolling = (): void => {
+        this.caret.hide();
+        if (this.hideResume) window.clearTimeout(this.hideResume);
+        this.hideResume = window.setTimeout(this.schedule, 80);
+      };
+
+      private readonly beginComposition = (): void => {
+        this.view.dom.classList.add(composingClass);
+        this.caret.hide();
+      };
+
+      private readonly endComposition = (): void => {
+        window.setTimeout(() => {
+          this.view.dom.classList.remove(composingClass);
+          this.schedule();
+        }, 0);
+      };
+
+      destroy(): void {
+        if (this.frame) cancelAnimationFrame(this.frame);
+        if (this.hideResume) window.clearTimeout(this.hideResume);
+        this.view.dom.classList.remove(sharedCaretClass, composingClass);
+        this.view.dom.removeEventListener("focusin", this.schedule);
+        this.view.dom.removeEventListener("focusout", this.schedule);
+        this.view.dom.removeEventListener("compositionstart", this.beginComposition);
+        this.view.dom.removeEventListener("compositionend", this.endComposition);
+        this.view.scrollDOM.removeEventListener("scroll", this.whileScrolling);
+        window.removeEventListener("resize", this.schedule);
+        this.caret.destroy();
+      }
+    },
+  );
+}

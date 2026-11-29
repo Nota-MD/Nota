@@ -146,11 +146,9 @@
   min-width: 0;
   max-width: min(340px, calc(100vw - 16px));
   padding: 6px;
-  border: 1px solid var(--border);
-  border-color: color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: var(--radius-lg, var(--radius, 9px));
-  background: var(--bg-raised);
-  background: color-mix(in srgb, var(--bg-raised) 96%, transparent);
+  border: 1px solid var(--select-popup-border, var(--border));
+  border-radius: var(--radius-sm, var(--radius, 6px));
+  background: var(--select-popup-bg, var(--bg-raised));
   color-scheme: inherit;
 
 
@@ -161,7 +159,7 @@
   );
   font-family: var(--font-ui, inherit);
   font-size: 0.8667rem;
-  color: var(--fg);
+  color: var(--select-popup-fg, var(--fg));
 }
 
 .nota-lang-opt {
@@ -203,10 +201,10 @@
 
 .nota-lang-opt-on,
 .nota-lang-opt-on:hover {
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg-hover));
+  background: var(--select-option-active-bg, var(--bg-active));
   color: var(--fg);
   font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: none;
 }
 
 /* The wrapper only positions the single editable language field below the
@@ -262,13 +260,13 @@ html[data-code-lang-picker="off"] .nota-code-lang-wrap {
   max-width: min(280px, calc(100vw - 16px));
   overflow-y: auto;
   padding: 5px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-raised);
+  border: 1px solid var(--select-popup-border, var(--border));
+  border-radius: var(--radius-sm, var(--radius, 6px));
+  background: var(--select-popup-bg, var(--bg-raised));
   box-shadow:
     0 10px 30px rgb(0 0 0 / 14%),
     0 2px 8px rgb(0 0 0 / 8%);
-  color: var(--fg);
+  color: var(--select-popup-fg, var(--fg));
   font-family: var(--font-ui, inherit);
   font-size: 0.8667rem;
 }
@@ -279,14 +277,18 @@ html[data-code-lang-picker="off"] .nota-code-lang-wrap {
   gap: 10px;
   min-height: 32px;
   padding: 0 10px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm, 5px);
   white-space: nowrap;
   cursor: pointer;
 }
 
-.nota-fence-lang-option:hover,
-.nota-fence-lang-on {
+.nota-fence-lang-option:hover {
   background: var(--bg-hover);
+}
+
+.nota-fence-lang-on,
+.nota-fence-lang-on:hover {
+  background: var(--select-option-active-bg, var(--bg-active));
 }
 
 .nota-fence-lang-option .nota-lang-icon {

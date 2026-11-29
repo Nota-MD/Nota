@@ -40,6 +40,7 @@ export function EditorPane({ settings, onChange }: PaneProps) {
   const t = useT();
   const write = paneWriter(settings, onChange, "editor");
   const e = settings.editor;
+  const smoothCaretEnabled = e.smooth_caret ?? settings.appearance.smooth_caret ?? true;
 
 
 
@@ -107,6 +108,25 @@ export function EditorPane({ settings, onChange }: PaneProps) {
       <SettingsGroup title={t("Auto pair")}>
         <SettingRow label={t("Pair brackets, quotes and Markdown markers while typing")}>
           <Toggle checked={e.auto_pair} onChange={(auto_pair) => write({ auto_pair })} />
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup title={t("Editor motion")}>
+        <SettingRow
+          label={t("Smooth caret movement")}
+          help={t(
+            "Animate carets in the document and CodeMirror editors between text positions for about 190 milliseconds. Turn this off for immediate movement.",
+          )}
+        >
+          <Toggle
+            checked={smoothCaretEnabled}
+            onChange={(smooth_caret) =>
+              onChange({
+                editor: { ...e, smooth_caret },
+                appearance: { ...settings.appearance, smooth_caret },
+              })
+            }
+          />
         </SettingRow>
       </SettingsGroup>
 

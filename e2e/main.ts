@@ -50,6 +50,9 @@ const resultReport = report;
 
 let nativeRequestSequence = 0;
 const nativeWaiters = new Map<string, () => void>();
+const imagePreviewReads: string[] = [];
+const imagePreviewDataUrl =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z8WQAAAAASUVORK5CYII=";
 Object.assign(window, {
   __notaE2E: {
     signalNativeKey(name: string) {
@@ -62,10 +65,18 @@ Object.assign(window, {
 });
 
 let editor: EditorHandle | null = null;
-mockIPC((command) => {
+mockIPC((command, arguments2) => {
   if (command === "nota_spell_check") return [];
   if (command === "nota_debug_log_write") return undefined;
   if (command === "nota_spell_suggest") return [];
+  if (command === "nota_image_data_url") {
+    const path = (arguments2 as { path?: unknown } | undefined)?.path;
+    if (typeof path === "string") {
+      imagePreviewReads.push(path);
+      if (path.includes("%20")) throw new Error("escaped path is absent");
+    }
+    return imagePreviewDataUrl;
+  }
   return null;
 });
 
@@ -4253,6 +4264,31 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "URL-escaped local images retry the decoded path",
+    async run() {
+      imagePreviewReads.length = 0;
+      const source = "/tmp/nota%20preview.png";
+      await mount(`![encoded](${source})`);
+      const rendered = await waitFor<HTMLImageElement>(".nota-image img");
+      await sleep(50);
+      assertEqual(
+        rendered.getAttribute("src"),
+        imagePreviewDataUrl,
+        "decoded image path was not rendered",
+      );
+      assertEqual(
+        JSON.stringify(imagePreviewReads),
+        JSON.stringify([source, "/tmp/nota preview.png"]),
+        "preview did not retry the decoded path after the original failed",
+      );
+      assertEqual(
+        serialized(),
+        `![encoded](${source})`,
+        "preview fallback changed the Markdown source",
+      );
+    },
+  },
+  {
     name: "Typora regression: typing an auto-paired image destination creates an image node",
     async run() {
       await mount("", {
@@ -5709,6 +5745,10 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
       setMarkdown: (markdown: string) => editor?.setMarkdown(markdown),
       focus: () => editor?.focus(),
       destroy: () => editor?.destroy(),
+      resetImagePreviewReads: () => {
+        imagePreviewReads.length = 0;
+      },
+      imagePreviewReads: () => [...imagePreviewReads],
       async mountFrontMatter(markdown = "") {
         editor?.destroy();
         editor = null;

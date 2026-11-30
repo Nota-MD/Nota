@@ -17,6 +17,7 @@ const key = {
 async function request(path, init = {}) {
   const response = await fetch(`${driver}${path}`, {
     ...init,
+    signal: AbortSignal.timeout(600_000),
     headers: {
       "content-type": "application/json",
       ...(init.headers ?? {}),
@@ -148,6 +149,21 @@ async function main() {
     current = await state();
     assert.equal(current.md, "# nota");
     assert.ok(!current.html.includes("nota-syntax-marker"));
+
+    await execute("window.__notaWebkitProbe.resetImagePreviewReads();");
+    editor = await mount("![encoded](/tmp/nota%20preview.png)");
+    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+    const escapedImage = await execute(
+      "const image=document.querySelector('.nota-image img');" +
+        "return {src:image?.getAttribute('src')||'',reads:window.__notaWebkitProbe.imagePreviewReads()," +
+        "md:window.__notaWebkitProbe.markdown()};",
+    );
+    assert.match(escapedImage.src, /^data:image\/png;base64,/);
+    assert.deepEqual(escapedImage.reads, [
+      "/tmp/nota%20preview.png",
+      "/tmp/nota preview.png",
+    ]);
+    assert.equal(escapedImage.md, "![encoded](/tmp/nota%20preview.png)");
 
     editor = await mount("", {
       autoPair: true,

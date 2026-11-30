@@ -22,13 +22,16 @@ import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { Plugin } from "@milkdown/kit/prose/state";
 import { $prose, $view } from "@milkdown/kit/utils";
 
-import { api } from "@/bridge/ipc";
 import { t } from "@/i18n";
 import { debugEvent } from "@/ui/debug-log";
 import type { codeBlockEditor } from "./code-block-cm";
 import { blockHTMLSpec, isNoteRelease } from "./html-block";
 import { shouldHydrateNearViewport } from "./large-doc";
-import { localLocalImageSliceAbsoluteCorrectPath } from "./video-view";
+import {
+  type LocalImagePreviewPaths,
+  readLocalImagePreview,
+  resolveLocalImagePreviewPaths,
+} from "./video-view";
 import { observeNearViewport } from "./viewport-visibility";
 
 export {
@@ -45,7 +48,7 @@ interface BlockAttribute {
 
 interface PendingReadImageSlice {
   element: HTMLImageElement;
-  path: string;
+  paths: LocalImagePreviewPaths;
 }
 
 const remoteHtmlImageLimit = 32;
@@ -175,18 +178,17 @@ function removeOutputLocalLocalImageSlice(root: DocumentFragment, documentPath: 
   for (const element of Array.from(root.querySelectorAll("img[src]"))) {
     if (!(element instanceof HTMLImageElement)) continue;
     const originalAddress = element.getAttribute("src") ?? "";
-    const path = localLocalImageSliceAbsoluteCorrectPath(originalAddress, documentPath);
-    if (!path) continue;
+    const paths = resolveLocalImagePreviewPaths(originalAddress, documentPath);
+    if (!paths) continue;
     element.removeAttribute("src");
     element.setAttribute("data-nota-local-image", "true");
-    result2.push({ element, path });
+    result2.push({ element, paths });
   }
   return result2;
 }
 
-function writeImageSlice(imageSlice: PendingReadImageSlice, path: string, afterWrite: () => boolean): void {
-  void api.image
-    .dataUrl(path)
+function writeImageSlice(imageSlice: PendingReadImageSlice, afterWrite: () => boolean): void {
+  void readLocalImagePreview(imageSlice.paths)
     .then((address) => {
       if (!afterWrite()) return;
       imageSlice.element.setAttribute("src", address);
@@ -341,7 +343,7 @@ export function blockHTMLView(documentPath: string | null = null) {
                   );
                 }
               }
-              for (const oneImage of imageSlice) writeImageSlice(oneImage, oneImage.path, activeActive);
+              for (const oneImage of imageSlice) writeImageSlice(oneImage, activeActive);
             })
             .catch((error: unknown) => {
               if (!activeActive()) return;

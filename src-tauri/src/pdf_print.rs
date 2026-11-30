@@ -229,7 +229,6 @@ mod linux {
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         let webview = webkit2gtk::WebView::new();
         window.add(&webview);
-        window.realize();
 
         INFER_REFRESH_MIDDLE.with(|c| {
             let _ = c.borrow_mut().replace(RenderSession {
@@ -249,6 +248,14 @@ mod linux {
         } else {
             (layout_2.width_number_mi, layout_2.height_number_mi)
         };
+        let printable_width_mm = (width - 2.0 * layout_2.edit_sentence_number_mi).max(40.0);
+        let printable_height_mm = (height - 2.0 * layout_2.edit_sentence_number_mi).max(40.0);
+        let css_width = (printable_width_mm * 96.0 / 25.4).round().max(320.0) as i32;
+        let css_height = (printable_height_mm * 96.0 / 25.4).round().max(480.0) as i32;
+        window.set_default_size(css_width, css_height);
+        webview.set_size_request(css_width, css_height);
+        window.realize();
+        window.size_allocate(&gtk::Allocation::new(0, 0, css_width, css_height));
         let only_2 = gtk::PaperSize::new_custom("nota-print", "Nota", width, height, gtk::Unit::Mm);
         let page_surface = gtk::PageSetup::new();
         page_surface.set_paper_size(&only_2);

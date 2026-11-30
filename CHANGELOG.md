@@ -4,7 +4,7 @@ Nota keeps short release-line notes. Full evidence, defect identifiers and
 historical details are in
 [`docs/07-feature-status.md`](docs/07-feature-status.md).
 
-## Unreleased
+## 0.19.4-beta
 
 - Prevent side panels from flashing a black forced WebKit compositor layer.
   The editor margin stays synchronized with the panel, and the app body has an
@@ -17,7 +17,6 @@ historical details are in
   HTML out of the repository root.
 - Code-language menus now use the shared theme radius and opaque popup/active
   surface tokens instead of mixing independent radii and translucent colors.
-
 - Added an Editor preference for smooth caret movement, enabled by default.
   ProseMirror and every CodeMirror surface now delegate their caret to one
   shared overlay, so movement and editor-to-editor transitions stay continuous.
@@ -25,6 +24,29 @@ historical details are in
   WebView appears, avoiding the opening black flash.
 - Every Nota window now applies the bundled Nota icon explicitly, preventing the
   desktop environment from falling back to its generic application icon.
+- Smooth carets now animate only within one text line. Cross-line movement jumps
+  directly to the destination instead of passing through the empty space
+  between lines.
+- Every customized clipboard path now records one undoable paste transaction.
+  Auto-links, Markdown, tables, code blocks and image URLs can be undone with a
+  single `Ctrl+Z`.
+- IME composition now owns key handling and caret placement in formula, diagram,
+  HTML, image-source and video-source editors, preventing split composition and
+  lost candidate windows.
+- GitHub Actions now publishes both source-built `nota-md` and prebuilt
+  `nota-md-bin` packages to the AUR after a GitHub release is published.
+- Linux print output now resets editor-only flex and scrolling layout, keeps
+  all pages, repeats table headers, wraps long code and removes Chromium page
+  headers and footers.
+- GFM tables now follow cmark-gfm row rules: short rows are padded, long rows
+  are truncated and header-only tables remain valid.
+- Tight and loose GFM lists now have distinct spacing, task lists export as
+  semantic checkboxes and fenced code preserves its complete info string.
+- Standalone images are centered by default. Export now includes image/video
+  styles, preserves HTML alignment containers and keeps the README hero at its
+  authored width.
+- CodeMirror carets now follow scrolling from the outer editor or window, and
+  the first Left at a link tail lands after the closing `)`.
 
 ## 0.19.3-beta
 

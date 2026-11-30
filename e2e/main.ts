@@ -19,6 +19,7 @@ import {
 } from "@/ui/FrontMatterBanner";
 import { showZoomHud } from "@/ui/zoom-hud-state";
 import cathedralMarkdown from "../tests/fixtures/cathedral-bazaar/the-cathedral-and-the-bazaar.md?raw";
+import readmeMarkdown from "../README.md?raw";
 import adwaitaThemeCss from "../src/styles/themes/adwaita/theme.css?raw";
 import githubThemeCss from "../src/styles/themes/github/theme.css?raw";
 import githubDarkCss from "../src/styles/themes/github/dark.css?raw";
@@ -32,6 +33,7 @@ import "@/styles/code-block.css";
 import "@/styles/marks.css";
 import "@/styles/diagram.css";
 import "@/styles/math.css";
+import "@/styles/video.css";
 import "@/styles/github-alert.css";
 import "@/styles/tabs-status.css";
 import "katex/dist/katex.min.css";
@@ -1958,7 +1960,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "first Left at a link tail enters before the closing parenthesis",
+    name: "first Left at a link tail stops after the closing parenthesis",
     async run() {
       await mount("[github](https://github.com)你", {
         keyboardExperience: true,
@@ -1973,35 +1975,27 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       );
       await requestNativeKey("arrow-left-to-link-tail");
       await nextFrames();
-      const beforeTailType = {
-        selection: editor!.selectionRange(),
-        markdown: serialized(),
-        source: document.querySelector(".nota-link-source")?.textContent ?? null,
-      };
-      await typeText("X");
-      await nextFrames();
+      const source = await waitFor<HTMLElement>(".nota-link-source");
       assertEqual(
-        serialized(),
-        "[github](https://github.comX)你",
-        `first Left did not enter the link source before its closing parenthesis: ${JSON.stringify(beforeTailType)}`,
+        source.textContent,
+        "[github](https://github.com)",
+        "first Left did not reveal the full link source",
       );
-      const trace: Array<Record<string, unknown>> = [
-        {
-          step: "after X",
-          selection: editor!.selectionRange(),
-          source: document.querySelector(".nota-link-source") !== null,
-        },
-      ];
-      await requestNativeKey("backspace-after-link-tail");
-      trace.push({
-        step: "after Backspace",
-        selection: editor!.selectionRange(),
-        source: document.querySelector(".nota-link-source") !== null,
-      });
+      const range = document.createRange();
+      range.selectNodeContents(source);
+      const closing = Array.from(range.getClientRects()).at(-1);
+      const caret = document
+        .querySelector<HTMLElement>(".nota-blink-caret-on")
+        ?.getBoundingClientRect();
+      assert(
+        closing && caret && caret.left >= closing.right - 1,
+        `first Left placed the caret before the closing parenthesis: ` +
+          `caret=${caret?.left ?? "missing"}, closing=${closing?.right ?? "missing"}`,
+      );
       assertEqual(
         serialized(),
         "[github](https://github.com)你",
-        `backspace at the revealed link tail changed the link: ${JSON.stringify(trace)}`,
+        "revealing the link tail changed the Markdown source",
       );
     },
   },
@@ -2648,6 +2642,28 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         document.querySelector('a[href="mailto:mixed@example.com"]') !== null,
         "email inside pasted prose was not linked",
       );
+    },
+  },
+  {
+    name: "customized paste paths are undoable in one step",
+    async run() {
+      const cases = [
+        "See https://a.example and https://b.example",
+        "# Pasted heading\n\n- pasted item",
+        "name\tvalue\none\t1\ntwo\t2",
+        "export const first = 1;\nexport const second = 2;",
+      ];
+      for (const source of cases) {
+        const prose = await mount("before");
+        editor!.restoreSelection({ anchor: 7, head: 7 });
+        const before = serialized();
+        await pasteText(source);
+        const after = serialized();
+        assert(after !== before, `paste special case did not change the document: ${source}`);
+        press(prose, "z", { ctrlKey: true, code: "KeyZ" });
+        await nextFrames(2);
+        assertEqual(serialized(), before, `one Ctrl+Z did not undo paste: ${source}`);
+      }
     },
   },
   {
@@ -4241,6 +4257,22 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       await mount(`<p align="center"><img src="${image}" alt="sized" width="92" /></p>`);
       const rendered = await waitFor<HTMLImageElement>(".nota-image img");
       assertEqual(rendered.getAttribute("width"), "92", "HTML image width was discarded");
+      const wrapper = rendered.closest<HTMLElement>(".nota-image");
+      const editorBox = document.querySelector<HTMLElement>(".ProseMirror")?.getBoundingClientRect();
+      const wrapperBox = wrapper?.getBoundingClientRect();
+      assert(
+        editorBox &&
+          wrapperBox &&
+          Math.abs(
+            wrapperBox.left + wrapperBox.width / 2 -
+              (editorBox.left + editorBox.width / 2),
+          ) <= 2,
+        "standalone images are not centered in the document column: " +
+          `editor=${JSON.stringify(editorBox?.toJSON())}, ` +
+          `wrapper=${JSON.stringify(wrapperBox?.toJSON())}, ` +
+          `display=${wrapper ? getComputedStyle(wrapper).display : "missing"}, ` +
+          `margin=${wrapper ? getComputedStyle(wrapper).marginInline : "missing"}`,
+      );
       const box = rendered.getBoundingClientRect();
       assert(
         Math.abs(box.width - 92) <= 1 && Math.abs(box.height - 92) <= 1,
@@ -4777,7 +4809,27 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         source.focusAtStart();
         await nextFrames(3);
         const line = await waitFor<HTMLElement>(".cm-line");
+        const content = await waitFor<HTMLElement>(".cm-content");
         const placeholder = await waitFor<HTMLElement>(".cm-placeholder");
+        const nativeCaret = getComputedStyle(content).caretColor;
+        assert(
+          nativeCaret === "transparent" ||
+            /^rgba\([^)]*,\s*0\)$/.test(nativeCaret),
+          `source mode keeps a second native caret: ${nativeCaret}`,
+        );
+        assertEqual(
+          getComputedStyle(
+            await waitFor<HTMLElement>(".cm-cursor"),
+          ).visibility,
+          "hidden",
+          "source mode keeps the CodeMirror caret visible beside the shared caret: " +
+            JSON.stringify({
+              editor: content.closest(".cm-editor")?.className ?? "",
+              cursor:
+                document.querySelector<HTMLElement>(".cm-cursor")?.outerHTML ??
+                "",
+            }),
+        );
         const lineBox = line.getBoundingClientRect();
         const placeholderBox = placeholder.getBoundingClientRect();
         assert(lineBox.height >= placeholderBox.height, `empty source line collapsed: ${lineBox.height}px`);
@@ -4859,7 +4911,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
   {
     name: "smooth caret movement follows the editor setting",
     async run() {
-      await mount("alpha beta");
+      await mount("abcdefghijklmnopqrstuvwxyz");
       editor!.restoreSelection({ anchor: 2, head: 2 });
       const caret = await waitFor<HTMLElement>(".nota-blink-caret");
       const previous = document.documentElement.dataset.smoothCaret;
@@ -4869,6 +4921,26 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         assert(
           getComputedStyle(caret).transitionDuration.includes("0.19s"),
           "smooth caret mode has no bounded movement transition",
+        );
+        await sleep(250);
+        const startLeft = caret.getBoundingClientRect().left;
+        editor!.restoreSelection({ anchor: 12, head: 12 });
+        await nextFrames(2);
+        await sleep(60);
+        const movingLeft = caret.getBoundingClientRect().left;
+        await sleep(250);
+        const targetLeft = caret.getBoundingClientRect().left;
+        assert(
+          targetLeft > startLeft + 20,
+          `smooth caret did not move far enough: ${startLeft} -> ${targetLeft}`,
+        );
+        assert(
+          movingLeft > startLeft + 1 && movingLeft < targetLeft - 1,
+          `smooth caret jumped instead of animating: ${startLeft} -> ${movingLeft} -> ${targetLeft}`,
+        );
+        assert(
+          !caret.classList.contains("nota-blink-caret-jump"),
+          "cross-line motion guard remained active during same-line movement",
         );
         document.documentElement.dataset.smoothCaret = "off";
         await nextFrames(2);
@@ -4882,6 +4954,178 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         if (previous === undefined) delete document.documentElement.dataset.smoothCaret;
         else document.documentElement.dataset.smoothCaret = previous;
       }
+    },
+  },
+  {
+    name: "smooth caret uses Bezier timing on a straight path between text lines",
+    async run() {
+      await mount("# 链接\n\n0123456789 仓库");
+      const headingPosition = editor!.selectionRange().head;
+      const body = await waitFor<HTMLElement>(".ProseMirror p");
+      const bodyText = document.createRange();
+      bodyText.selectNodeContents(body);
+      const bodyRect = bodyText.getBoundingClientRect();
+      await requestNativePointer(
+        bodyRect.right - 4,
+        bodyRect.top + bodyRect.height / 2,
+      );
+      const bodyPosition = editor!.selectionRange().head;
+      const caret = await waitFor<HTMLElement>(".nota-blink-caret");
+      const previous = document.documentElement.dataset.smoothCaret;
+      try {
+        document.documentElement.dataset.smoothCaret = "on";
+        editor!.restoreSelection({ anchor: headingPosition, head: headingPosition });
+        await sleep(250);
+        const startBox = caret.getBoundingClientRect();
+        editor!.restoreSelection({ anchor: bodyPosition, head: bodyPosition });
+        await nextFrames(1);
+        const textRect = bodyText.getBoundingClientRect();
+        await sleep(60);
+        const movingBox = caret.getBoundingClientRect();
+        await sleep(250);
+        const targetBox = caret.getBoundingClientRect();
+        const horizontalProgress =
+          (movingBox.left - startBox.left) / (targetBox.left - startBox.left);
+        const verticalProgress =
+          (movingBox.top - startBox.top) / (targetBox.top - startBox.top);
+        assert(
+          movingBox.left > startBox.left + 1 &&
+            movingBox.left < targetBox.left - 1,
+          "cross-line caret did not animate horizontally: " +
+            `${startBox.left} -> ${movingBox.left} -> ${targetBox.left}`,
+        );
+        assert(
+          targetBox.top >= textRect.top - 1 &&
+            targetBox.bottom <= textRect.bottom + 1,
+          "cross-line caret did not finish inside the target text line: " +
+            `text=${JSON.stringify(textRect.toJSON())}, ` +
+            `caret=${JSON.stringify(targetBox.toJSON())}`,
+        );
+        assert(
+          movingBox.top > startBox.top + 1 &&
+            movingBox.top < targetBox.top - 1,
+          "cross-line caret jumped vertically instead of gliding between lines: " +
+            `${startBox.top} -> ${movingBox.top} -> ${targetBox.top}`,
+        );
+        assert(
+          Math.abs(horizontalProgress - verticalProgress) < 0.08,
+          "cross-line caret left the straight path between its endpoints: " +
+            `horizontal=${horizontalProgress.toFixed(3)}, ` +
+            `vertical=${verticalProgress.toFixed(3)}`,
+        );
+      } finally {
+        if (previous === undefined) delete document.documentElement.dataset.smoothCaret;
+        else document.documentElement.dataset.smoothCaret = previous;
+      }
+    },
+  },
+  {
+    name: "smooth caret crosses between the document and a code block",
+    async run() {
+      await mount("before\n\n```js\nconst value = 1;\n```");
+      editor!.restoreSelection({ anchor: 7, head: 7 });
+      const caret = await waitFor<HTMLElement>(".nota-blink-caret");
+      const previous = document.documentElement.dataset.smoothCaret;
+      try {
+        document.documentElement.dataset.smoothCaret = "on";
+        await sleep(250);
+        const start = caret.getBoundingClientRect();
+        const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content");
+        content.focus();
+        await nextFrames(1);
+        await sleep(60);
+        const moving = caret.getBoundingClientRect();
+        await sleep(250);
+        const target = caret.getBoundingClientRect();
+        assert(
+          moving.left > start.left + 1 || moving.left < start.left - 1 ||
+            moving.top > start.top + 1 || moving.top < start.top - 1,
+          "caret did not leave the document position when entering a code block",
+        );
+        assert(
+          (moving.left > Math.min(start.left, target.left) - 1 &&
+            moving.left < Math.max(start.left, target.left) + 1) ||
+            (moving.top > Math.min(start.top, target.top) - 1 &&
+              moving.top < Math.max(start.top, target.top) + 1),
+          "caret jumped instead of animating across the editor boundary",
+        );
+        assert(
+          Math.abs(moving.left - target.left) > 1 ||
+            Math.abs(moving.top - target.top) > 1,
+          "caret reached the code-block destination immediately instead of animating",
+        );
+        editor!.restoreSelection({ anchor: 7, head: 7 });
+        await nextFrames(1);
+        await sleep(60);
+        const returning = caret.getBoundingClientRect();
+        await sleep(250);
+        const returned = caret.getBoundingClientRect();
+        assert(
+          Math.abs(returning.left - returned.left) > 1 ||
+            Math.abs(returning.top - returned.top) > 1,
+          "caret jumped instead of animating from the code block back to the document",
+        );
+      } finally {
+        if (previous === undefined) delete document.documentElement.dataset.smoothCaret;
+        else document.documentElement.dataset.smoothCaret = previous;
+      }
+    },
+  },
+  {
+    name: "code-block caret follows the outer editor scroll",
+    async run() {
+      await mount(
+        `Paragraph before\n\n\`\`\`html\n<p>First line</p>\n<p>Second line</p>\n\`\`\`\n\n${Array.from(
+          { length: 24 },
+          (_, index) => `Paragraph ${index + 1}`,
+        ).join("\n\n")}`,
+      );
+      const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content");
+      content.focus();
+      await sleep(250);
+      const caret = await waitFor<HTMLElement>(".nota-blink-caret");
+      const before = caret.getBoundingClientRect().top;
+      const previousScroll = window.scrollY;
+      try {
+        window.scrollTo(0, previousScroll + 40);
+        window.dispatchEvent(new Event("scroll"));
+        await sleep(220);
+        const after = caret.getBoundingClientRect().top;
+        assert(
+          before - after > 20,
+          `code-block caret ignored outer scrolling: ${before} -> ${after}`,
+        );
+      } finally {
+        window.scrollTo(0, previousScroll);
+      }
+    },
+  },
+  {
+    name: "caret follows editor scrolling without sticking to old coordinates",
+    async run() {
+      await mount(
+        Array.from({ length: 80 }, (_, index) => `Paragraph ${index + 1}`).join(
+          "\n\n",
+        ),
+      );
+      const pane = await waitFor<HTMLElement>(".editor-pane");
+      const caret = await waitFor<HTMLElement>(".nota-blink-caret");
+      editor!.restoreSelection({ anchor: 2, head: 2 });
+      await sleep(250);
+      const before = caret.getBoundingClientRect().top;
+      pane.scrollTop = 40;
+      pane.dispatchEvent(new Event("scroll"));
+      await sleep(220);
+      const after = caret.getBoundingClientRect().top;
+      assert(
+        before - after > 20,
+        `caret remained at its pre-scroll coordinate: ${before} -> ${after}`,
+      );
+      assert(
+        after >= pane.getBoundingClientRect().top - 1 &&
+          after <= pane.getBoundingClientRect().bottom,
+        `caret was repositioned outside the editor after scrolling: ${after}`,
+      );
     },
   },
   {
@@ -5348,6 +5592,143 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "print export waits for block HTML rendering",
+    async run() {
+      const { exportHtml } = await import("@/editor/export");
+      const html = await exportHtml("<div><strong>Ready HTML</strong></div>\n", {
+        styled: true,
+        title: "HTML export",
+        lightOutput: true,
+      });
+      assert(
+        html.includes("Ready HTML"),
+        "print export lost the rendered block HTML content",
+      );
+      assert(
+        !html.includes("Rendering HTML"),
+        "print export captured the asynchronous HTML placeholder",
+      );
+      assert(
+        !html.includes("data-nota-local-image"),
+        "print export captured an unresolved local image placeholder",
+      );
+    },
+  },
+  {
+    name: "README print export preserves image size and HTML centering",
+    async run() {
+      const { exportHtml } = await import("@/editor/export");
+      const exported = new DOMParser().parseFromString(
+        await exportHtml(readmeMarkdown, {
+          styled: true,
+          title: "README print export",
+          lightOutput: true,
+        }),
+        "text/html",
+      );
+      const icon = exported.querySelector<HTMLImageElement>(
+        'img[alt="Nota icon"]',
+      );
+      assert(icon, "README print export lost the Nota icon");
+      assertEqual(icon.getAttribute("width"), "92", "README icon width was discarded");
+      assertEqual(icon.style.width, "92px", "README icon did not pin its width for printing");
+      assertEqual(icon.style.maxWidth, "100%", "README icon can exceed the printable width");
+      assert(
+        icon.closest(".nota-image") !== null,
+        "README icon lost its centered Markdown image container",
+      );
+      assert(
+        exported.querySelector('.nota-html-render [align="center"]') !== null,
+        "README HTML centering was flattened during export",
+      );
+    },
+  },
+  {
+    name: "GFM tables normalize short rows, long rows and empty bodies",
+    async run() {
+      await mount("| a | b |\n| --- | --- |\n| x |");
+      let cells = document.querySelectorAll(".ProseMirror table tbody td");
+      assertEqual(cells.length, 2, "a short body row was not padded");
+      assertEqual(cells[1]?.textContent, "", "the padded table cell is not empty");
+
+      await mount("| a | b |\n| --- | --- |\n| x | y | z |");
+      cells = document.querySelectorAll(".ProseMirror table tbody td");
+      assertEqual(cells.length, 2, "a long body row was not truncated to the header width");
+
+      await mount("| a | b |\n| --- | --- |");
+      const rows = document.querySelectorAll(".ProseMirror table tr");
+      assertEqual(rows.length, 1, "a header-only GFM table gained a fake body row");
+    },
+  },
+  {
+    name: "GFM tight and loose lists have distinct spacing",
+    async run() {
+      const gap = async (markdown: string) => {
+        await mount(markdown);
+        const items = document.querySelectorAll<HTMLElement>(".ProseMirror li");
+        assert(items.length >= 2, "list fixture lost an item");
+        return {
+          gap:
+            items[1]!.getBoundingClientRect().top -
+            items[0]!.getBoundingClientRect().bottom,
+          margin: Number.parseFloat(getComputedStyle(items[1]!).marginTop),
+        };
+      };
+      const tight = await gap("- a\n- b");
+      const loose = await gap("- a\n\n- b");
+      assert(
+        loose.margin > tight.margin + 5,
+        `loose list spacing is indistinguishable from tight spacing: ${JSON.stringify({ tight, loose })}; ` +
+          (document.querySelector(".ProseMirror")?.innerHTML ?? ""),
+      );
+    },
+  },
+  {
+    name: "task-list export uses semantic checkboxes",
+    async run() {
+      const { exportHtml } = await import("@/editor/export");
+      const html = await exportHtml("- [x] done\n- [ ] todo\n", {
+        styled: true,
+        title: "Task export",
+        lightOutput: true,
+      });
+      const exported = new DOMParser().parseFromString(html, "text/html");
+      const checkboxes = exported.querySelectorAll<HTMLInputElement>(
+        'li.task-list-item > input[type="checkbox"]',
+      );
+      assertEqual(checkboxes.length, 2, "exported task list lost its checkbox elements");
+      assertEqual(checkboxes[0]?.checked, true, "completed task was exported unchecked");
+      assertEqual(checkboxes[1]?.checked, false, "incomplete task was exported checked");
+      assertEqual(
+        exported.querySelectorAll("[data-item-type='task']").length,
+        0,
+        "editor-only task markers leaked into exported HTML",
+      );
+    },
+  },
+  {
+    name: "code fences preserve the full GFM info string",
+    async run() {
+      const source = "```ruby some <extra>\nmodule Foo\n```";
+      await mount(source);
+      assertEqual(serialized(), source, "code fence metadata changed during editing");
+      const { exportHtml } = await import("@/editor/export");
+      const exported = new DOMParser().parseFromString(
+        await exportHtml(source, {
+          styled: true,
+          title: "Code metadata",
+          lightOutput: true,
+        }),
+        "text/html",
+      );
+      assertEqual(
+        exported.querySelector("code")?.getAttribute("data-meta"),
+        "some <extra>",
+        "exported code lost its metadata",
+      );
+    },
+  },
+  {
     name: "Typora math dollars, live TOC, callouts, and GFM code colors render",
     async run() {
       await mount([
@@ -5410,6 +5791,27 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       const markdown = serialized();
       assert(markdown.includes("[TOC]"), "live TOC changed the Markdown source");
       assert(markdown.includes("> [!abstract]"), "callout alias gained an escape on save");
+      const { exportHtml } = await import("@/editor/export");
+      const exported = new DOMParser().parseFromString(
+        await exportHtml(markdown, {
+          styled: true,
+          title: "TOC export",
+          lightOutput: true,
+        }),
+        "text/html",
+      );
+      assert(
+        exported.querySelector(".nota-live-toc") !== null,
+        "export removed the rendered live TOC",
+      );
+      assert(
+        exported.querySelectorAll(".nota-live-toc-item").length >= 1,
+        "export flattened the live TOC items",
+      );
+      assert(
+        exported.body.textContent?.includes("[TOC]") === false,
+        "export left the [TOC] source marker visible beside the rendered TOC",
+      );
     },
   },
   {

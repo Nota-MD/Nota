@@ -393,7 +393,7 @@ export function blockHTMLView(documentPath: string | null = null) {
         });
 
         source2.addEventListener("keydown", (event) => {
-          if (event.isComposing) return;
+          if (event.isComposing || event.keyCode === 229) return;
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();

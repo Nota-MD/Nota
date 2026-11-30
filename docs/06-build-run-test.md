@@ -475,6 +475,22 @@ CI 仍是签名与 arm64 的权威出处；本地 gnu 包用于功能验收和�
 
 ---
 
+### 2.5 AUR packages
+
+Arch Linux packages are generated from the reviewed templates under
+`packaging/aur/`. `nota-md` builds from the tagged source archive. `nota-md-bin`
+extracts the official Debian data payload, including `nota`,
+`nota-gtk4-dialogs`, the desktop entry and icons.
+
+The package names are intentionally not `nota`: that AUR package belongs to an
+unrelated project. Both Nota packages therefore declare a conflict with the
+existing `/usr/bin/nota` owner.
+
+After a GitHub release is published, `.github/workflows/aur.yml` regenerates
+checksums and `.SRCINFO`, validates the PKGBUILDs and pushes `nota-md` followed
+by `nota-md-bin`. AUR authentication uses the `AUR_SSH_PRIVATE_KEY` Actions
+secret and the pinned host key in `packaging/aur/known_hosts`.
+
 ## 3. 调试旋钮
 
 ### 3.1 后端打出来的那几行

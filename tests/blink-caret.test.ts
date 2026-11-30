@@ -273,6 +273,26 @@ testCase("IME composition restores the native caret and pauses the overlay", () 
     "later refreshes can redraw the overlay during composition",
   );
   assertValue(
+    blinkSource.includes("cursor.hideNow()"),
+    "composition does not hide the overlay caret immediately",
+  );
+  assertValue(
+    blinkSource.includes("const afterScroll = () => {\n        safeArrange();"),
+    "scrolling does not retarget the overlay caret on the next frame",
+  );
+  assertValue(
+    readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+      "this.schedule();",
+    ),
+    "CodeMirror scrolling does not retarget the shared caret",
+  );
+  assertValue(
+    readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+      'window.addEventListener("scroll", this.schedule, true)',
+    ),
+    "CodeMirror caret ignores scrolling from its outer editor",
+  );
+  assertValue(
     blinkSource.includes("view.composing && attempts < 5"),
     "compositionend does not wait for ProseMirror to receive the committed text",
   );
@@ -321,6 +341,16 @@ testCase("caret movement follows the smooth-caret setting", () => {
     "the shared caret motion duration is missing",
   );
   assertValue(
+    css.includes(".nota-blink-caret.nota-blink-caret-jump") &&
+      overlaySource.includes("const jumpClass") &&
+      overlaySource.includes("Math.abs(box.top - this.box.top) > 1") &&
+      overlaySource.includes("animateStraightPath(") &&
+      overlaySource.includes("cubicBezierEase(") &&
+      overlaySource.includes("ownerChanged || lineChanged") &&
+      overlaySource.includes("motionDistance > maximumMotionDistance"),
+    "the smooth caret cannot cross editor or line boundaries on a straight path",
+  );
+  assertValue(
     css.includes('html[data-smooth-caret="on"] .nota-blink-caret') &&
       css.includes("left var(--caret-motion-duration) var(--ease-out)"),
     "the setting cannot enable smooth caret movement",
@@ -328,7 +358,13 @@ testCase("caret movement follows the smooth-caret setting", () => {
   assertValue(
     readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
       "acquireCaretOverlay()",
-    ) && css.includes(".cm-editor.nota-shared-caret .cm-cursor"),
+    ) &&
+      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+        "EditorView.editorAttributes.of({ class: sharedCaretClass })",
+      ) &&
+      css.includes(".cm-editor.nota-shared-caret .cm-cursor") &&
+      css.includes(".cm-editor.nota-shared-caret .cm-content") &&
+      css.includes("caret-color: transparent !important"),
     "CodeMirror does not delegate its caret to the shared smooth-caret layer",
   );
   for (const file of [

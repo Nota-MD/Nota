@@ -381,6 +381,15 @@ testCase("粘贴分流顺序：Markdown 表格 → 其他 Markdown → 代码", 
   }
 });
 
+testCase("custom paste transforms enter ProseMirror paste history", () => {
+  const source3 = read("src/editor/paste.ts");
+  contains(source3, 'transaction.setMeta("paste", true)', "paste transaction marker");
+  const dispatchCount = (source3.match(/dispatchPaste\(view/g) ?? []).length;
+  if (dispatchCount < 7) {
+    throw new Error(`only ${dispatchCount} custom paste paths are marked as paste history`);
+  }
+});
+
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */
 
 console.log(`\n${"─".repeat(64)}`);

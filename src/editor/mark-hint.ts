@@ -104,6 +104,8 @@ import {
   type MarkHintState,
 } from "./inline-edit";
 
+const composingEditors = new WeakSet<EditorView>();
+
 export {
   findActiveMarkRange,
   inlineSyntaxNodePlugins,
@@ -519,7 +521,7 @@ function syncInlineMarkers(
 }
 
 function pinDomCaretAt(view: EditorView, position: number): void {
-  if (view.isDestroyed) return;
+  if (view.isDestroyed || view.composing || composingEditors.has(view)) return;
   const point = view.domAtPos(position, 1);
   window
     .getSelection()
@@ -695,6 +697,7 @@ export function createMarkHintPlugin(
             return true;
           },
           compositionstart: (view) => {
+            composingEditors.add(view);
             compositionAnchor = inlineCompositionAnchor(view.state, syntaxType);
             // Do not move the DOM selection here. WebKitGTK anchors the IME
             // candidate window before dispatching compositionstart; changing
@@ -704,6 +707,7 @@ export function createMarkHintPlugin(
             return false;
           },
           compositionend: (view, event) => {
+            composingEditors.delete(view);
             const anchor = compositionAnchor;
             const committed = event.data ?? "";
             compositionAnchor = null;

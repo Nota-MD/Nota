@@ -23,7 +23,7 @@
 
 
 
-import { codeBlockSchema } from "@milkdown/kit/preset/commonmark";
+import { codeBlockSchemaWithMeta } from "./code-block-meta";
 import { katexOptionsCtx } from "./math-schema";
 import { redo, undo } from "@milkdown/kit/prose/history";
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
@@ -271,7 +271,7 @@ export const codeBlockView = $view(
 
 
 
-  codeBlockSchema.node,
+  codeBlockSchemaWithMeta.node,
   (ctx) => {
     let numberLearnOption: KatexOptions = {};
     try {
@@ -773,9 +773,13 @@ export const codeBlockView = $view(
 
       const syncChrome = (node: PMNode) => {
         const lang = languageOf(node);
+        const meta =
+          typeof node.attrs.meta === "string" ? node.attrs.meta : "";
 
         if (lang) pre.dataset.language = lang;
         else delete pre.dataset.language;
+        if (meta) pre.dataset.meta = meta;
+        else delete pre.dataset.meta;
 
 
 

@@ -367,6 +367,11 @@ html[data-code-wrap="off"] .editor-mount .ProseMirror pre {
   position: relative;
 }
 
+.editor-mount .ProseMirror :is(ul, ol)[data-spread="true"] > li + li,
+.editor-mount .ProseMirror li[data-spread="true"] > * + * {
+  margin-top: 0.75em;
+}
+
 .editor-mount .ProseMirror ul > li:not([data-item-type="task"])::before {
   content: "";
   position: absolute;

@@ -175,6 +175,8 @@ export function explicitImageTyping() {
         },
         handleKeyDown(editorView: EditorView, event: KeyboardEvent) {
           if (
+            event.isComposing ||
+            event.keyCode === 229 ||
             event.key !== ")" ||
             event.ctrlKey ||
             event.metaKey ||

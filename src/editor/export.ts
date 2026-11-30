@@ -242,7 +242,9 @@ async function equalExceptionStepRender(pm: Element): Promise<void> {
       !pm.querySelector('.nota-diagram-preview[data-state="loading"]') &&
       !pm.querySelector('.nota-math-render[data-state="loading"]') &&
       !pm.querySelector('.nota-math-preview[data-state="loading"]') &&
-      !pm.querySelector('.nota-code-math-preview[data-state="loading"]')
+      !pm.querySelector('.nota-code-math-preview[data-state="loading"]') &&
+      !pm.querySelector('.nota-html-render[data-state="loading"]') &&
+      !pm.querySelector('img[data-nota-local-image="true"]')
     ) {
       return;
     }
@@ -257,6 +259,38 @@ async function equalExceptionStepRender(pm: Element): Promise<void> {
 
 
 
+
+function makeTaskListsSemantic(pm: Element): void {
+  for (const item of pm.querySelectorAll<HTMLElement>(
+    'li[data-item-type="task"]',
+  )) {
+    const checked = item.dataset.checked === "true";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.disabled = true;
+    if (checked) checkbox.setAttribute("checked", "");
+    item.classList.add("task-list-item");
+    if (checked) item.classList.add("task-list-item-checked");
+    item.prepend(checkbox, document.createTextNode(" "));
+    item.removeAttribute("data-item-type");
+    item.removeAttribute("data-checked");
+  }
+}
+
+function pinExportedImageSizes(pm: Element): void {
+  for (const image of pm.querySelectorAll<HTMLImageElement>("img[width]")) {
+    const width = image.getAttribute("width")?.trim();
+    if (!width) continue;
+    image.style.width = /^\d+(?:\.\d+)?$/.test(width) ? `${width}px` : width;
+    image.style.maxWidth = "100%";
+    const height = image.getAttribute("height")?.trim();
+    image.style.height = height
+      ? /^\d+(?:\.\d+)?$/.test(height)
+        ? `${height}px`
+        : height
+      : "auto";
+  }
+}
 
 async function removeBody(markdown: string, includeHtmlPreviews = false): Promise<string> {
   const root = document.createElement("div");
@@ -289,6 +323,8 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
 
       await equalExceptionStepRender(pm);
       applyGithubDocsToExport(pm);
+      makeTaskListsSemantic(pm);
+      pinExportedImageSizes(pm);
 
 
 
@@ -356,7 +392,10 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
           continue;
         }
         if (language) code.setAttribute("class", `language-${language}`);
+        const meta = pre.getAttribute("data-meta");
+        if (meta) code.setAttribute("data-meta", meta);
         pre.removeAttribute("data-language");
+        pre.removeAttribute("data-meta");
         code.removeAttribute("style");
         code.removeAttribute("aria-hidden");
 
@@ -404,11 +443,24 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
 
       for (const br of pm.querySelectorAll("br.ProseMirror-trailingBreak")) br.remove();
 
+      for (const slot of pm.querySelectorAll(".nota-live-toc-slot")) {
+        for (const child of Array.from(slot.childNodes)) {
+          if (
+            child instanceof Element &&
+            child.classList.contains("nota-live-toc")
+          ) {
+            continue;
+          }
+          child.remove();
+        }
+      }
+
       const exportRetainedClass = new Set([
         "nota-diagram",
         "nota-diagram-preview",
         "nota-diagram-note",
         "nota-diagram-note-title",
+        "nota-html-render",
     "nota-diagram-note-detail",
     "nota-github-alert",
     "nota-github-alert-note",
@@ -442,6 +494,16 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
     "nota-github-alert-marker-bug",
     "nota-github-alert-marker-example",
     "nota-github-alert-marker-quote",
+    "nota-image",
+    "nota-video",
+    "nota-live-toc",
+    "nota-live-toc-title",
+    "nota-live-toc-list",
+    "nota-live-toc-item",
+    "nota-live-toc-slot",
+    "nota-smart-hide",
+    "task-list-item",
+    "task-list-item-checked",
         ...(includeHtmlPreviews ? ["nota-code-preview", "nota-code-preview-frame"] : []),
       ]);
       for (const n of [pm, ...pm.querySelectorAll("*")]) {
@@ -481,13 +543,78 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
 const exportBaseStyles = [
   "html, body { margin: 0; }",
   'body { background: var(--doc-bg, #fff); color: var(--doc-fg, #1a1a1a); }',
-
-
   ".editor-pane { overflow: visible; }",
-
-
-  "@media print { body { background: #fff; color: #000; } }",
+  `@media print {
+    html, body {
+      width: auto !important;
+      height: auto !important;
+      min-height: 0 !important;
+      overflow: visible !important;
+      background: #fff !important;
+      color: #000 !important;
+    }
+    body.editor-pane,
+    .editor-mount,
+    .editor-mount .milkdown,
+    .editor-mount .ProseMirror {
+      display: block !important;
+      position: static !important;
+      flex: none !important;
+      width: auto !important;
+      max-width: none !important;
+      height: auto !important;
+      min-height: 0 !important;
+      overflow: visible !important;
+    }
+    .editor-mount .milkdown,
+    .editor-mount .ProseMirror {
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    p, li { orphans: 3; widows: 3; }
+    .editor-mount .ProseMirror ul {
+      list-style: disc outside !important;
+      padding-inline-start: 1.5em !important;
+    }
+    .editor-mount .ProseMirror ol {
+      list-style: decimal outside !important;
+      padding-inline-start: 1.5em !important;
+    }
+    .editor-mount .ProseMirror li:not(.task-list-item)::before {
+      content: none !important;
+      display: none !important;
+    }
+    .editor-mount .ProseMirror li.task-list-item {
+      list-style: none !important;
+    }
+    .editor-mount .ProseMirror .nota-image {
+      display: flex !important;
+      margin-inline: auto !important;
+    }
+    .editor-mount .ProseMirror .nota-image > img {
+      margin-inline: auto;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      break-after: avoid-page;
+      page-break-after: avoid;
+    }
+    img, svg, video, .nota-diagram-preview, .nota-math-block {
+      break-inside: avoid-page;
+      page-break-inside: avoid;
+    }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid-page; page-break-inside: avoid; }
+    pre {
+      overflow: visible !important;
+      white-space: pre-wrap !important;
+      overflow-wrap: anywhere;
+    }
+    pre code { white-space: inherit !important; }
+  }`,
   ".md-math-code { margin: 30px 0; padding: 22px 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-subtle); overflow-x: auto; text-align: center; }",
+  "li.task-list-item { list-style: none; }",
+  "li.task-list-item > input[type='checkbox'] { margin: 0 0.45em 0 -1.35em; vertical-align: middle; }",
+  "li.task-list-item-checked > p:first-child { color: var(--fg-muted); text-decoration: line-through; }",
   ".md-math-code .katex-display { margin: 0; }",
   ".nota-diagram-preview { text-align: center; }",
   ".nota-diagram-preview svg { display: block; margin: 0 auto; }",
@@ -540,13 +667,14 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
 
 
 
-    const [themeBase, editorArea, inlineLayer, blockLevelLayer, alertLayer, imageTable, commonStyle] = await Promise.all([
+    const [themeBase, editorArea, inlineLayer, blockLevelLayer, alertLayer, diagramStyle, videoStyle, commonStyle] = await Promise.all([
       import("@/styles/theme/base.css?inline"),
       import("@/styles/editor.css?inline"),
       import("@/styles/editor-inline.css?inline"),
       import("@/styles/editor-blocks.css?inline"),
       import("@/styles/github-alert.css?inline"),
       import("@/styles/diagram.css?inline"),
+      import("@/styles/video.css?inline"),
       import("katex/dist/katex.min.css?inline"),
     ]);
     styleStyleBlock.push(
@@ -555,7 +683,8 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
       inlineLayer.default,
       blockLevelLayer.default,
       alertLayer.default,
-      imageTable.default,
+      diagramStyle.default,
+      videoStyle.default,
       await inlineCssAssets(commonStyle.default),
     );
     if (opts.themeCss) {

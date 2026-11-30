@@ -532,6 +532,7 @@ export function visionFrequencyView(documentPath: string | null = null) {
 
       function bindSourceBodyEvents(source: HTMLTextAreaElement): void {
         source.addEventListener("keydown", (event) => {
+          if (event.isComposing || event.keyCode === 229) return;
           if (event.key === "Enter") {
             event.preventDefault();
             commitSource(true);

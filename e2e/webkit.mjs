@@ -17,6 +17,7 @@ const key = {
 async function request(path, init = {}) {
   const response = await fetch(`${driver}${path}`, {
     ...init,
+    signal: AbortSignal.timeout(600_000),
     headers: {
       "content-type": "application/json",
       ...(init.headers ?? {}),
@@ -109,7 +110,44 @@ async function main() {
           "dom:window.__notaWebkitProbe.domSelection()};",
       );
 
-    let editor = await element(".ProseMirror");
+    let editor = await mount("abcdefghijklmnopqrstuvwxyz");
+    const previousSmoothCaret = await execute(
+      "return document.documentElement.dataset.smoothCaret ?? null;",
+    );
+    await execute(
+      "document.documentElement.dataset.smoothCaret='on';" +
+        "window.__notaWebkitProbe.restoreSelection(2,2);",
+    );
+    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+    const smoothStart = await execute(
+      "return document.querySelector('.nota-blink-caret').getBoundingClientRect().left;",
+    );
+    await execute("window.__notaWebkitProbe.restoreSelection(12,12);");
+    await new Promise((resolveWait) => setTimeout(resolveWait, 60));
+    const smoothMoving = await execute(
+      "const caret=document.querySelector('.nota-blink-caret');" +
+        "return {left:caret.getBoundingClientRect().left," +
+        "jump:caret.classList.contains('nota-blink-caret-jump')," +
+        "duration:getComputedStyle(caret).transitionDuration};",
+    );
+    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+    const smoothTarget = await execute(
+      "return document.querySelector('.nota-blink-caret').getBoundingClientRect().left;",
+    );
+    assert.ok(smoothTarget > smoothStart + 20, JSON.stringify({ smoothStart, smoothTarget }));
+    assert.ok(
+      smoothMoving.left > smoothStart + 1 && smoothMoving.left < smoothTarget - 1,
+      JSON.stringify({ smoothStart, smoothMoving, smoothTarget }),
+    );
+    assert.equal(smoothMoving.jump, false);
+    assert.ok(smoothMoving.duration.includes("0.19s"), JSON.stringify(smoothMoving));
+    await execute(
+      previousSmoothCaret === null
+        ? "delete document.documentElement.dataset.smoothCaret;"
+        : `document.documentElement.dataset.smoothCaret=${JSON.stringify(previousSmoothCaret)};`,
+    );
+    editor = await mount("");
+
     await press(["#"]);
     let current = await state();
     assert.equal(current.dom.focus, 1, JSON.stringify(current));

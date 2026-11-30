@@ -254,6 +254,8 @@
 | `src/editor/math-render-target.ts` | `05` `02` | KaTeX 目标写入的竞态保护：单调版本只允许最新一次源码设置 `ok` / `error`，供正文格和悬浮预览共用 |
 | `src/editor/math-view-source.ts` | `05` `02` | 公式源码的纯读写层：行内节点从内容读取、块节点从 `attrs.value` 读取，写回时按节点类型选择替换内容或节点属性；另提供只读上游 DOM 与错误文本。不持有 NodeView 状态，由 `math-view.ts` 调用 |
 | `src/editor/code-block.ts` | `05` `04` `10` | 代码块 NodeView：语言选择器 / 复制 / 折叠。📌 **2026-10-31**：CodeMirror、HTML 预览、KaTeX 数学预览和完整语言表全部按需；只有代码块进入视口或获得焦点时才加载 CodeMirror，远处代码块保留可输入 textarea。代码框开头 Backspace 仍通过 `code-block-lift.ts` 拆回正文。📌 **2026-11-04**：只有源码绝对开头 `←` / `↑`、绝对末尾 `→` / `↓` 越块；中间位置由内部编辑器消费。点击/聚焦 math 围栏会启动 KaTeX 预览 |
+| `src/editor/code-block-meta.ts` | `05` `02` `10` | Extends the CommonMark code node with the complete fence info string. `lang` remains the selector language and `meta` preserves the remaining GFM info string through editing, Markdown serialization and exported `data-meta` |
+| `src/editor/gfm-table.ts` | `05` `02` `10` | Normalizes GFM table rows before they enter the ProseMirror table schema. Header width is authoritative: short rows gain empty cells, long rows are truncated, and header-only tables remain valid without a synthetic body row |
 | `src/editor/code-block-change.ts` | `05` `02` | 代码块 PM→CM 文本同步的最小改动算法：前后缀、UTF-16 代理对和前后缀重叠；单独成薄模块让主包无需加载 CodeMirror。`code-block-cm.ts` 原样转出供旧测试使用 |
 | `src/editor/code-block-boundary.ts` | `05` `02` `06` | **源码块首尾的光标退出事务**（2026-11-03）：只有源码偏移 0 的 `←` / `↑` 与源码末尾的 `→` / `↓` 越块；普通代码、LaTeX/Math 围栏、Mermaid 和 `$$…$$` 公式块共用，CodeMirror 与加载前 textarea 使用同一规则。没有相邻文本块时插入空段落。中间位置始终留在内部编辑器 |
 | `src/ui/useSelectableUiText.ts` | `03` `04` | **开发者界面文字选择桥**（2026-11-04）：`debug_mode && select_ui_text` 时给根元素写 `data-ui-text-selectable="true"`，关闭后写回 `"false"`；生产默认外壳不可选。正文、CodeMirror、输入框不受开关影响 |

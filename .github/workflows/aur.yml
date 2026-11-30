@@ -1,0 +1,64 @@
+name: Publish AUR packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example v0.19.4-beta
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Install Arch packaging tools
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm base-devel curl git namcap nodejs npm openssh
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Validate release version
+        run: bash tools/check-version.sh "$TAG"
+
+      - name: Prepare AUR package sources
+        run: node tools/prepare-aur-release.mjs --tag "$TAG" --output /tmp/nota-aur
+
+      - name: Generate and validate AUR metadata
+        run: |
+          useradd --create-home --shell /bin/bash builder
+          chown -R builder:builder /tmp/nota-aur
+          for package in nota-md nota-md-bin; do
+            runuser -u builder -- bash -eu -o pipefail -c "
+              cd /tmp/nota-aur/$package
+              makepkg --printsrcinfo > .SRCINFO
+              makepkg --verifysource --nodeps
+              namcap PKGBUILD
+            "
+          done
+
+      - name: Publish both AUR repositories
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          test -n "$AUR_SSH_PRIVATE_KEY" || {
+            echo "AUR_SSH_PRIVATE_KEY is not configured" >&2
+            exit 1
+          }
+          install -d -m 700 /root/.ssh
+          install -m 600 /dev/null /root/.ssh/nota-aur
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > /root/.ssh/nota-aur
+          export AUR_SSH_PRIVATE_KEY_FILE=/root/.ssh/nota-aur
+          for package in nota-md nota-md-bin; do
+            bash tools/publish-aur.sh "/tmp/nota-aur/$package"
+          done

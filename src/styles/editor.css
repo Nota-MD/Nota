@@ -513,8 +513,19 @@ html[data-smooth-caret="on"] .nota-blink-caret {
   will-change: opacity, left, top, height;
 }
 
+/* Smooth motion is useful only along one text line. A cross-line transition
+   briefly paints the caret between paragraphs and makes it look misplaced. */
+.nota-blink-caret.nota-blink-caret-jump {
+  transition: none !important;
+}
+
 .cm-editor.nota-shared-caret .cm-cursor {
   visibility: hidden !important;
+}
+
+.cm-editor.nota-shared-caret .cm-content,
+.cm-editor.nota-shared-caret .cm-line {
+  caret-color: transparent !important;
 }
 
 .cm-editor.nota-shared-caret.nota-shared-caret-composing .cm-cursor {

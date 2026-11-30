@@ -1,4 +1,8 @@
-import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import {
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+} from "@codemirror/view";
 
 import { acquireCaretOverlay, type CaretOverlayHandle } from "@/editor/caret-overlay";
 
@@ -28,66 +32,70 @@ function drawCaret(caret: CaretOverlayHandle, view: EditorView): void {
 }
 
 export function sharedCodeMirrorCaret() {
-  return ViewPlugin.fromClass(
-    class {
-      private readonly caret = acquireCaretOverlay();
-      private frame = 0;
-      private hideResume = 0;
+  return [
+    EditorView.editorAttributes.of({ class: sharedCaretClass }),
+    ViewPlugin.fromClass(
+      class {
+        private readonly caret = acquireCaretOverlay();
+        private frame = 0;
 
-      constructor(private readonly view: EditorView) {
-        view.dom.classList.add(sharedCaretClass);
-        view.dom.addEventListener("focusin", this.schedule);
-        view.dom.addEventListener("focusout", this.schedule);
-        view.dom.addEventListener("compositionstart", this.beginComposition);
-        view.dom.addEventListener("compositionend", this.endComposition);
-        view.scrollDOM.addEventListener("scroll", this.whileScrolling, { passive: true });
-        window.addEventListener("resize", this.schedule);
-        this.schedule();
-      }
-
-      update(update: ViewUpdate): void {
-        if (update.selectionSet || update.docChanged || update.geometryChanged) this.schedule();
-      }
-
-      private readonly schedule = (): void => {
-        if (this.frame) return;
-        this.frame = requestAnimationFrame(() => {
-          this.frame = 0;
-          if (!this.view.dom.isConnected) return;
-          drawCaret(this.caret, this.view);
-        });
-      };
-
-      private readonly whileScrolling = (): void => {
-        this.caret.hide();
-        if (this.hideResume) window.clearTimeout(this.hideResume);
-        this.hideResume = window.setTimeout(this.schedule, 80);
-      };
-
-      private readonly beginComposition = (): void => {
-        this.view.dom.classList.add(composingClass);
-        this.caret.hide();
-      };
-
-      private readonly endComposition = (): void => {
-        window.setTimeout(() => {
-          this.view.dom.classList.remove(composingClass);
+        constructor(private readonly view: EditorView) {
+          view.dom.addEventListener("focusin", this.schedule);
+          view.dom.addEventListener("focusout", this.schedule);
+          view.dom.addEventListener("compositionstart", this.beginComposition);
+          view.dom.addEventListener("compositionend", this.endComposition);
+          view.scrollDOM.addEventListener("scroll", this.whileScrolling, {
+            passive: true,
+          });
+          window.addEventListener("scroll", this.schedule, true);
+          window.addEventListener("resize", this.schedule);
           this.schedule();
-        }, 0);
-      };
+        }
 
-      destroy(): void {
-        if (this.frame) cancelAnimationFrame(this.frame);
-        if (this.hideResume) window.clearTimeout(this.hideResume);
-        this.view.dom.classList.remove(sharedCaretClass, composingClass);
-        this.view.dom.removeEventListener("focusin", this.schedule);
-        this.view.dom.removeEventListener("focusout", this.schedule);
-        this.view.dom.removeEventListener("compositionstart", this.beginComposition);
-        this.view.dom.removeEventListener("compositionend", this.endComposition);
-        this.view.scrollDOM.removeEventListener("scroll", this.whileScrolling);
-        window.removeEventListener("resize", this.schedule);
-        this.caret.destroy();
-      }
-    },
-  );
+        update(update: ViewUpdate): void {
+          if (update.selectionSet || update.docChanged || update.geometryChanged) {
+            this.schedule();
+          }
+        }
+
+        private readonly schedule = (): void => {
+          if (this.frame) return;
+          this.frame = requestAnimationFrame(() => {
+            this.frame = 0;
+            if (!this.view.dom.isConnected) return;
+            drawCaret(this.caret, this.view);
+          });
+        };
+
+        private readonly whileScrolling = (): void => {
+          this.schedule();
+        };
+
+        private readonly beginComposition = (): void => {
+          this.view.dom.classList.add(composingClass);
+          this.caret.hide();
+        };
+
+        private readonly endComposition = (): void => {
+          window.setTimeout(() => {
+            this.view.dom.classList.remove(composingClass);
+            this.schedule();
+          }, 0);
+        };
+
+        destroy(): void {
+          if (this.frame) cancelAnimationFrame(this.frame);
+          this.view.dom.classList.remove(composingClass);
+          this.view.dom.removeEventListener("focusin", this.schedule);
+          this.view.dom.removeEventListener("focusout", this.schedule);
+          this.view.dom.removeEventListener("compositionstart", this.beginComposition);
+          this.view.dom.removeEventListener("compositionend", this.endComposition);
+          this.view.scrollDOM.removeEventListener("scroll", this.whileScrolling);
+          window.removeEventListener("scroll", this.schedule, true);
+          window.removeEventListener("resize", this.schedule);
+          this.caret.destroy();
+        }
+      },
+    ),
+  ];
 }

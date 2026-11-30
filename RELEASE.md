@@ -52,7 +52,24 @@ Full verification includes:
   release must exercise UI changes and retain screenshots or recordings.
 - Review known limitations and rollback instructions in the release notes.
 
-## 5. Rollback
+## 5. AUR publication
+
+Publishing a GitHub release triggers `.github/workflows/aur.yml`. The job
+updates two independent AUR package bases:
+
+- `nota-md` builds from the release source archive.
+- `nota-md-bin` repackages the official x86_64 and aarch64 Debian bundles.
+
+The AUR account uses SSH authentication. Register the public key from a
+dedicated deployment key in the AUR account, then store its private key as the
+repository secret `AUR_SSH_PRIVATE_KEY`. The workflow pins the AUR host key in
+`packaging/aur/known_hosts` and never accepts an unverified host.
+
+The workflow can also be dispatched manually with an existing release tag. It
+validates both PKGBUILDs, regenerates `.SRCINFO`, verifies every source hash and
+then pushes each package to its AUR repository.
+
+## 6. Rollback
 
 Release notes must identify the previous stable version. If a problem is found:
 

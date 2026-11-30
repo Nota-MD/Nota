@@ -181,7 +181,7 @@ function revealRun(
     caret <= run.from
       ? run.from
       : caretAtSourceEnd && caret >= run.to
-        ? run.from + node.nodeSize - 2
+        ? run.from + node.nodeSize
         : caret >= run.to
         ? run.from + node.nodeSize
         : run.from + 1 + caretInSource(label, source, caret - run.from);

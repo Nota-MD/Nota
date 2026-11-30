@@ -98,6 +98,7 @@ import { taskList } from "./task-list";
 
 
 import { tableInputRule, tableInput } from "./table-input";
+import { gfmTable } from "./gfm-table";
 import { blockContainerKeypress } from "./block-keys";
 
 
@@ -106,6 +107,7 @@ import { paragraphWithoutBlankLine, documentMustNotExportEmptyRoot } from "./emp
 
 
 import { codeBlockKeyboardEntry, codeBlockView } from "./code-block";
+import { codeBlockSchemaWithMeta } from "./code-block-meta";
 import { encloseBarLanguageFillAll } from "./fence-lang";
 
 
@@ -515,6 +517,8 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
     )
     .use(inlineMarkInputRuleRule(inlineExtensions))
     .use(gfm)
+    .use(gfmTable)
+    .use(codeBlockSchemaWithMeta)
     .use(gitHubNoticePlugin)
 
 

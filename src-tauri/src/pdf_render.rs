@@ -194,7 +194,7 @@ fn wai_not_render_start(
             "--disable-dev-shm-usage".to_string(),
             format!("--user-data-dir={}", profile.to_string_lossy()),
             format!("--print-to-pdf={target_text}"),
-            "--print-to-pdf-no-header".to_string(),
+            "--no-pdf-header-footer".to_string(),
             file_text.clone(),
         ]);
         match run_checked(&stream_panel_start, &args_2, Duration::from_secs(60)) {

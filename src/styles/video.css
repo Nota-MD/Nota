@@ -39,9 +39,11 @@
 
 .editor-mount .ProseMirror .nota-image {
   position: relative;
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  width: fit-content;
+  margin-inline: auto;
   max-width: 100%;
   vertical-align: top;
   user-select: none;
@@ -50,7 +52,8 @@
 
 .editor-mount .ProseMirror .nota-video {
   position: relative;
-  display: inline-flex;
+  display: flex;
+  margin-inline: auto;
   max-width: 100%;
 }
 

@@ -268,10 +268,12 @@ debug-log.tsx
 distribution.ts
 editor/block-keys.ts
 editor/caret-commander.ts
+editor/code-block-meta.ts
 editor/create-types.ts
 editor/document-audit.ts
 editor/github-alert-edit.ts
 editor/github-docs.ts
+editor/gfm-table.ts
 editor/image-kind.ts
 editor/ime-guard.ts
 editor/inline-escape.ts

@@ -89,6 +89,10 @@ import {
 
 export const pastePasteKey = new PluginKey("notaPaste");
 
+function dispatchPaste(view: EditorView, transaction = view.state.tr): void {
+  view.dispatch(transaction.setMeta("paste", true).scrollIntoView());
+}
+
 
 
 
@@ -277,7 +281,7 @@ function pasteBecomeTable(
   const tr = view.state.tr.replaceSelectionWith(node);
   const firstData = insertAt + 1 + headerRow.nodeSize + 3;
   tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(firstData, tr.doc.content.size - 1))));
-  view.dispatch(tr.scrollIntoView());
+  dispatchPaste(view, tr);
   return true;
 }
 
@@ -299,7 +303,7 @@ function pasteBecomeCodeBlock(view: EditorView, text2: string): boolean {
   if (!codeBlock) return false;
   const language = guessCodeLanguage(text2);
   const node = codeBlock.create({ language: language }, text2 === "" ? undefined : schema.text(text2));
-  view.dispatch(view.state.tr.replaceSelectionWith(node).scrollIntoView());
+  dispatchPaste(view, view.state.tr.replaceSelectionWith(node));
   return true;
 }
 
@@ -309,7 +313,7 @@ function pasteBecomeMarkdown(view: EditorView, parse: (markdown: string) => PMNo
   if (!parsed || parsed.type.name !== "doc") return false;
   const slice = new Slice(parsed.content, 0, 0);
   try {
-    view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
+    dispatchPaste(view, view.state.tr.replaceSelection(slice));
     return true;
   } catch {
     return false;
@@ -326,7 +330,7 @@ function pasteBecomeImage(view: EditorView, address: string): boolean {
     alt: automaticImageName(address),
     title: "",
   });
-  view.dispatch(view.state.tr.replaceSelectionWith(node).scrollIntoView());
+  dispatchPaste(view, view.state.tr.replaceSelectionWith(node));
   return true;
 }
 
@@ -383,7 +387,7 @@ export function pastePastePlaceManage(autoLinks = true) {
             !/[\r\n]/.test(plainText) &&
             selectionInExplicitLinkDraft(view.state)
           ) {
-            view.dispatch(view.state.tr.insertText(plainText.trim()));
+            dispatchPaste(view, view.state.tr.insertText(plainText.trim()));
             return true;
           }
 
@@ -399,12 +403,12 @@ export function pastePastePlaceManage(autoLinks = true) {
           if (autoLinks && html.length === 0) {
             const transaction = pasteAboveUrlTransaction(view.state, plainText);
             if (transaction) {
-              view.dispatch(transaction.scrollIntoView());
+              dispatchPaste(view, transaction);
               return true;
             }
           }
           if (!autoLinks && html.length === 0 && NormalizeLink(plainText)) {
-            view.dispatch(view.state.tr.insertText(plainText.trim()));
+            dispatchPaste(view, view.state.tr.insertText(plainText.trim()));
             return true;
           }
 
@@ -428,7 +432,7 @@ export function pastePastePlaceManage(autoLinks = true) {
           if (autoLinks && html.length === 0) {
             const linkified = linkifiedPastedTextTransaction(view.state, plainText);
             if (linkified) {
-              view.dispatch(linkified.scrollIntoView());
+              dispatchPaste(view, linkified);
               return true;
             }
           }

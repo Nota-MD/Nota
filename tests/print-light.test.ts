@@ -74,5 +74,29 @@ testCase("提示文案明确要求用户选择浅色主题", () => {
   assertValue(translations.includes("请选择一个浅色主题进行打印"), "中文提示未翻译");
 });
 
+testCase("打印布局恢复普通文档流并保留分页规则", () => {
+  const source = readFileSync(join(process.cwd(), "src/editor/export.ts"), "utf8");
+  assertValue(source.includes("display: block !important"), "打印时仍保留 flex 编辑器布局");
+  assertValue(source.includes("height: auto !important"), "打印时仍限制为视口高度");
+  assertValue(source.includes("overflow: visible !important"), "打印内容仍可能被滚动容器裁掉");
+  assertValue(source.includes("padding: 0 !important"), "编辑器内边距仍进入打印版式");
+  assertValue(source.includes("page-break-after: avoid"), "标题后可能留下孤立标题");
+  assertValue(source.includes("display: table-header-group"), "跨页表格没有重复表头");
+  assertValue(source.includes("white-space: pre-wrap !important"), "长代码行仍会被裁切");
+  assertValue(source.includes("pinExportedImageSizes(pm)"), "导出图片没有固定作者指定宽度");
+  assertValue(source.includes("list-style: disc outside !important"), "打印列表没有退回原生圆点");
+  assertValue(source.includes("list-style: decimal outside !important"), "打印有序列表没有退回原生编号");
+  assertValue(source.includes("li:not(.task-list-item)::before"), "打印列表仍会绘制遮罩伪元素");
+  const browser = readFileSync(join(process.cwd(), "src-tauri/src/pdf_render.rs"), "utf8");
+  assertValue(
+    browser.includes("--no-pdf-header-footer"),
+    "Chromium print-to-PDF still adds browser headers and footers",
+  );
+  assertValue(
+    !browser.includes("--print-to-pdf-no-header"),
+    "the obsolete header flag is still used",
+  );
+});
+
 console.log(`\n通过 ${pass} 条，失败 ${fail} 条`);
 if (fail > 0) process.exitCode = 1;

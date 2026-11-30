@@ -349,6 +349,9 @@ function createFullCommonStyleView(
             t("Math Source (LaTeX)"),
           );
           editor.view.dom.addEventListener("keydown", (event) => {
+            if (event.isComposing || event.keyCode === 229 || editor.view.composing) {
+              return;
+            }
             if (createProposal.keypress(event.key).consume) {
               event.preventDefault();
               event.stopPropagation();

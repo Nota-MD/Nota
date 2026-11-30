@@ -495,6 +495,7 @@ function createFullDiagramView(
       sourceBootstrap.addEventListener("input", () => convertSource(sourceBootstrap.value));
       sourceBootstrap.addEventListener("focusin", () => ensureDiagramEditor());
       sourceBootstrap.addEventListener("keydown", (event) => {
+        if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape") {
           event.preventDefault();
           firstDispatch();
@@ -551,6 +552,9 @@ function createFullDiagramView(
             sourceBox.replaceChildren(editor.view.dom);
             editor.view.contentDOM.setAttribute("aria-label", t("Diagram source"));
             editor.view.dom.addEventListener("keydown", (event) => {
+              if (event.isComposing || event.keyCode === 229 || editor.view.composing) {
+                return;
+              }
               if (event.key !== "Escape") return;
               event.preventDefault();
               firstDispatch();

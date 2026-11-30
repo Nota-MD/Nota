@@ -317,7 +317,6 @@ export function blinkingCaretPlugin(): Plugin {
       const cursor = acquireCaretOverlay();
 
       let frame = 0;
-      let scrollTimer = 0;
       const refreshNewValue = () => {
         frame = 0;
         if (!view.isDestroyed) {
@@ -328,16 +327,7 @@ export function blinkingCaretPlugin(): Plugin {
         if (!frame) frame = requestAnimationFrame(refreshNewValue);
       };
       const afterScroll = () => {
-        if (frame) {
-          cancelAnimationFrame(frame);
-          frame = 0;
-        }
-        hideCursor(cursor);
-        if (scrollTimer) window.clearTimeout(scrollTimer);
-        scrollTimer = window.setTimeout(() => {
-          scrollTimer = 0;
-          if (!view.isDestroyed) safeArrange();
-        }, 80);
+        safeArrange();
       };
       const windowBlur = () => {
         hideCursor(cursor);
@@ -348,7 +338,7 @@ export function blinkingCaretPlugin(): Plugin {
       // commits, then resume the stable overlay for ordinary typing.
       const beginComposition = () => {
         view.dom.classList.add(imeComposingClass);
-        hideCursor(cursor);
+        cursor.hideNow();
       };
       const endComposition = () => {
         if (frame) cancelAnimationFrame(frame);
@@ -390,7 +380,6 @@ export function blinkingCaretPlugin(): Plugin {
         update: safeArrange,
         destroy() {
           if (frame) cancelAnimationFrame(frame);
-          if (scrollTimer) window.clearTimeout(scrollTimer);
           view.dom.removeEventListener("focusin", safeArrange);
           view.dom.removeEventListener("focusout", safeArrange);
           view.dom.removeEventListener("compositionstart", beginComposition);

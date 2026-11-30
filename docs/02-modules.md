@@ -156,10 +156,12 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `editor/plain-syntax.ts` | **未完成 Markdown 标点段的字形稳定层**（2026-10-31 新建）：`plainSyntaxRanges` 识别当前文本块里未被转义的连续 `*` / `_` / `~` / `=` / `^` / 反引号 / `$`，`inlineSyntaxDecorations` 只发临时 inline decoration。CSS 对 `.nota-syntax-text` 与已确认的 `.nota-syntax-marker` 关闭 `font-variant-ligatures` / `font-kerning`，避免 WebKitGTK 对相邻标点采用不同上下文字形与 LCD 栅格化相位。不改文档、不改变语义，代码与链接内容明确跳过 |
 | `editor/atx.ts` | **「什么算标题」的唯一判据**（宽松/严格两套正则 ＋ `atxPrefix()` 这个给文本用的入口）。⚠️ 所有调用点都往这儿问（大纲、源码模式、标签页标题、正文装饰、回车成块），**别处不许自己数井号**（前缀长度是现算的）。📌 **2026-09-30 起正文那两处也走它**——宽松档 `#你好` 因此和 `# 你好` 并成一条路，见 `docs/05` §4.9c |
 | `editor/heading-on-enter.ts` | **标题四态**（照 Typora）：`##` 未加空格时是普通实体；空格出现后 `## ` 前缀变半透明、正文用 `.nota-heading-pending` 暂定加粗；光标离开该段时整段按 `.nota-heading-rendered-block[data-heading-level]` 和主题的 `--doc-h*` 变量渲染为标题并隐藏前缀；回车后转成真 `heading` 并新开一段。Pending previews explicitly skip table cells, keeping `#ffffff` literal. A plugin state caches pending ranges; ordinary single-step edits rescan only the changed range instead of walking the entire document on every keystroke. |
-| `editor/export.ts` | **HTML 导出**：另起一个屏外只读 Milkdown 实例**摘它渲染出来的 DOM**（不是再写一遍序列化——那样宽松标题的显示、任务框都会在导出里丢掉），加外壳 + 限域主题 CSS。⚠️ **2026-09-27 起多两段**：① 摘掉 `data-type="html-block"` 里那对**目录标记**（`is 目录标记`）——`innerHTML` 会把标记里的 `<` 转义成 `&lt;`，留着的话导出文件里会出现**看得见的** `<!-- nota:toc -->`；② 给 `h1..h6` 补 `id`（用 `editor/toc.ts` 的 `锚点()`，与目录里那些 `#锚点` **同一份判据**），否则导出的目录点了不跳。⚠️ 用 `?inline` 复用编辑器自己那三份 CSS（`theme/base.css` ＋ `editor.css` ＋ `katex.min.css`），不是第二套样式表。⚠️ 摘零件**分两半**（2026-09-27）：装饰按 `nota-` 前缀洗掉，**容器要逐个登记**进 `整块删掉`——漏了就会跟着导出走。⚠️ 2026-09-25 起 `导出选项.title` 那段注释把 **「导出」与「另存为」的分界**写死了：导出产出的是一份**别的文件**，当前文档一个字节都不动 |
+| `editor/export.ts` | **HTML 导出**：另起一个屏外只读 Milkdown 实例**摘它渲染出来的 DOM**（不是再写一遍序列化——那样宽松标题的显示、任务框都会在导出里丢掉），加外壳 + 限域主题 CSS。⚠️ **2026-09-27 起多两段**：① 摘掉 `data-type="html-block"` 里那对**目录标记**（`is 目录标记`）——`innerHTML` 会把标记里的 `<` 转义成 `&lt;`，留着的话导出文件里会出现**看得见的** `<!-- nota:toc -->`；② 给 `h1..h6` 补 `id`（用 `editor/toc.ts` 的 `锚点()`，与目录里那些 `#锚点` **同一份判据**），否则导出的目录点了不跳。⚠️ 用 `?inline` 复用编辑器的完整 CSS 层，包含 `video.css`、`diagram.css` 与 `katex.min.css`，不是第二套样式表。⚠️ 摘零件**分两半**（2026-09-27）：装饰按 `nota-` 前缀洗掉，**容器要逐个登记**进 `整块删掉`——漏了就会跟着导出走。HTML render/image containers are retained so `align="center"` and authored image widths survive export. ⚠️ 2026-09-25 起 `导出选项.title` 那段注释把 **「导出」与「另存为」的分界**写死了：导出产出的是一份**别的文件**，当前文档一个字节都不动 |
 | `editor/lax-heading.ts` | 宽松模式认的 `#标题` 在**序列化层**的处理：**不给井号加反斜杠**（不加的话 `#你好` 存盘会变成 `\#你好`，那就是"自动修复"）。⚠️ **2026-09-26 显示那半边被删过一次**（用户原话「应该作为标识符的 `#` 不要变换位置和大小」），📌 **2026-09-29 用户改口要它按标题排**，装饰于是回来了——**但搬进了 `heading-on-enter.ts`**；📌 **2026-09-30 那份长相又被推翻一次**（用户要的是"和 `# 你好` 一样，回车才成块"，"按该级字号排"当天删掉，见 `docs/05` §4.9c）。⚠️ **本文件只剩 `不转义行首井号` 一个导出**（`create.ts` 引它进序列化扩展，`tests/math-view.test.ts` 第七组盖它）。⚠️ 文件本身**不能删**，删了 `#你好` 存盘就会被加上反斜杠 |
 | `editor/task-list.ts` | 任务项复选框：`- [x]` 画方框、点它勾上、回车切出来的新项**不继承勾** |
 | `editor/code-block.ts` | Code-block NodeView. In long documents, viewport entry creates only the lightweight language chrome, preview and syntax highlight. CodeMirror is created only when the block receives focus, a click, or a document selection. Long-tail language tables remain on demand. |
+| `editor/code-block-meta.ts` | Extends the code-block schema with the full GFM fence info string. The first token remains `language`; the rest is preserved as `meta`, round-trips through Markdown and exports as `data-meta`. |
+| `editor/gfm-table.ts` | Normalizes GFM table bodies before ProseMirror conversion: rows are padded or truncated to the header width and header-only tables do not gain a synthetic body row. |
 | `editor/code-block-change.ts` | PM→CM 文本同步的最小改动算法，独立薄模块，避免主包为了使用该算法而静态引入 CodeMirror |
 | `editor/code-block-boundary.ts` | **代码块首尾的文档光标落点**（2026-11-03）：只有源码绝对开头按 `←` / `↑`、绝对末尾按 `→` / `↓` 才移到块外；中间位置始终留给内部编辑器移动光标。若代码块本身是父容器的首块或末块，会插入一个空段落作为真实落点。普通代码、LaTeX/Math、Mermaid 与 `$$` 公式块共用 |
 | `editor/code-block-lift.ts` | 代码框开头 Backspace 的纯节点转换：把 `code_block` 按换行拆成 `paragraph[]`，空行也保留；不碰 `EditorView`，NodeView 与无 DOM 测试共用 |
@@ -2328,6 +2330,20 @@ WebKitGTK 2.52 **没有导出 PDF 的 API**（实测：`webkit2gtk` 那个 crate
    的普通窗口"——它照样算有屏幕可画，用户眼前又不会闪一下。
 3. **`WebKitPrintOperation` 不是 `Gtk.PrintOperation` 的子类**，所以
    `set_export_filename` 那条路不通（那是另一套 API 上的方法）。
+
+### Print pagination contract
+
+The exported HTML carries the live editor shell, whose `editor-mount`,
+`milkdown` and `ProseMirror` nodes are nested flex containers. Browsers do not
+fragment flex items reliably across printed pages, which can leave only the
+first page visible. The print media block in `src/editor/export.ts` therefore
+restores block flow, automatic height, visible overflow and zero editor padding.
+It also keeps headings with following content, repeats table headers, avoids
+splitting media, and wraps long code lines.
+
+The hidden WebKitGTK window receives a CSS-pixel content size derived from the
+printable paper area. Chromium uses `--no-pdf-header-footer`; the older
+`--print-to-pdf-no-header` flag is ignored by current Chromium releases.
 
 ### ⚠️ 两个必须记住的坑
 

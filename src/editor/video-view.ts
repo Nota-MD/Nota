@@ -108,7 +108,14 @@ function isExternalPartAddress(address: string): boolean {
 
 
 export function localLocalImageSliceAbsoluteCorrectPath(address: string, documentPath: string | null): string | null {
-  const original = address.trim();
+  return resolveLocalImagePath(address.trim(), documentPath);
+}
+
+function resolveLocalImagePath(
+  original: string,
+  documentPath: string | null,
+  source = original,
+): string | null {
   if (!original || isExternalPartAddress(original)) return null;
   if (original.toLowerCase().startsWith("file://")) {
     try {
@@ -127,14 +134,14 @@ export function localLocalImageSliceAbsoluteCorrectPath(address: string, documen
   const windowsAbsoluteCorrect = /^[a-zA-Z]:[\\/]/.test(original);
   const unixAbsoluteCorrect = original.startsWith("/");
   const UNC = original.startsWith("\\\\");
-  if (windowsAbsoluteCorrect || unixAbsoluteCorrect || UNC) return original;
+  if (windowsAbsoluteCorrect || unixAbsoluteCorrect || UNC) return source;
   if (!documentPath) return null;
 
   const slantBar = documentPath.includes("\\") ? "\\" : "/";
   const split = documentPath.lastIndexOf(slantBar);
   if (split < 0) return null;
   const itemRecord = documentPath.slice(0, split);
-  const paragraph2 = `${itemRecord}${slantBar}${original}`.split(/[\\/]+/);
+  const paragraph2 = `${itemRecord}${slantBar}${source}`.split(/[\\/]+/);
   const returnAnd: string[] = [];
   for (const value of paragraph2) {
     if (!value || value === ".") continue;
@@ -149,6 +156,49 @@ export function localLocalImageSliceAbsoluteCorrectPath(address: string, documen
   return documentPath.startsWith("/") ? `/${body2}` : body2;
 }
 
+
+function decodeLocalImageAddress(address: string): string {
+  return address.replace(/[^\\/]+/g, (segment) => {
+    if (!segment.includes("%")) return segment;
+    try {
+      const decoded = decodeURIComponent(segment);
+      // Decode filename characters while keeping path boundaries intact.
+      if (decoded === "." || decoded === ".." || /[\\/:]|\x00/.test(decoded)) return segment;
+      return decoded;
+    } catch {
+      return segment;
+    }
+  });
+}
+
+export interface LocalImagePreviewPaths {
+  path: string;
+  decodedPath?: string;
+}
+
+export function resolveLocalImagePreviewPaths(
+  address: string,
+  documentPath: string | null,
+): LocalImagePreviewPaths | null {
+  const original = address.trim();
+  const path = resolveLocalImagePath(original, documentPath);
+  if (!path) return null;
+  if (original.toLowerCase().startsWith("file://")) return { path };
+
+  const decoded = decodeLocalImageAddress(original);
+  if (decoded === original) return { path };
+  const decodedPath = resolveLocalImagePath(original, documentPath, decoded);
+  return decodedPath ? { path, decodedPath } : { path };
+}
+
+export function readLocalImagePreview({
+  path,
+  decodedPath,
+}: LocalImagePreviewPaths): Promise<string> {
+  const image = api.image.dataUrl(path);
+  if (!decodedPath) return image;
+  return image.catch(() => api.image.dataUrl(decodedPath));
+}
 
 interface viewItem {
 
@@ -278,13 +328,13 @@ function writeAttribute(
     String(Number.isFinite(zoom) && zoom > 0 ? zoom / 100 : 1),
   );
 
-  const localLocal = localLocalImageSliceAbsoluteCorrectPath(src, documentPath);
   if (!loadMedia) {
     item3.represent += 1;
     item3.mediaBody.removeAttribute("src");
     return;
   }
-  if (!localLocal) {
+  const localImage = resolveLocalImagePreviewPaths(src, documentPath);
+  if (!localImage) {
     setMediaError(item3, null);
     item3.mediaBody.setAttribute("src", src);
   } else {
@@ -292,8 +342,7 @@ function writeAttribute(
 
     item3.mediaBody.removeAttribute("src");
     setMediaError(item3, null);
-    void api.image
-      .dataUrl(localLocal)
+    void readLocalImagePreview(localImage)
       .then((address) => {
         if (item3.represent === represent) item3.mediaBody.setAttribute("src", address);
       })

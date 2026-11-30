@@ -44,6 +44,10 @@ Download the package for your platform from [GitHub Releases](https://github.com
 
 The macOS packages are currently unsigned and not notarized. If Gatekeeper blocks the first launch, first verify `SHA256SUMS.txt` from the release page, then follow the release notes to remove the quarantine attribute.
 
+### Arch Linux (AUR)
+
+Arch Linux users can install the prebuilt package from [AUR `nota-md-bin`](https://aur.archlinux.org/packages/nota-md-bin), or build from source with [AUR `nota-md`](https://aur.archlinux.org/packages/nota-md). Install only one of them.
+
 ## What Nota is
 
 Nota is a free and open-source Markdown editor built with Tauri and released under the [BSD 2-Clause](LICENSE) license. It is designed for people accustomed to the Typora workflow, with a local-first, WYSIWYG writing experience.

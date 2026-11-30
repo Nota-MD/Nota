@@ -44,6 +44,10 @@
 
 macOS 安装包目前未签名，也未经过公证。首次启动若被 Gatekeeper 拦截，请先核对发布页提供的 `SHA256SUMS.txt`，再按发布说明解除隔离。
 
+### Arch Linux（AUR）
+
+Arch Linux 用户可以安装预编译的 [AUR `nota-md-bin`](https://aur.archlinux.org/packages/nota-md-bin)，或使用 [AUR `nota-md`](https://aur.archlinux.org/packages/nota-md) 从源码构建。二者只需安装一个。
+
 ## Nota 是什么
 
 Nota 是一个基于 Tauri 构建的自由、开源 Markdown 编辑器，采用 [BSD 2-Clause](LICENSE) 许可证。它面向习惯 Typora 工作流的用户，提供本地优先、所见即所得的写作体验。

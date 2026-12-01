@@ -33,7 +33,9 @@
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans CJK SC",
     "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas,
-    "Noto Sans Mono CJK SC", "Adwaita Mono", monospace;
+    "Noto Sans Mono CJK SC", "Adwaita Mono", var(--font-cjk-ui), monospace;
+  --font-cjk-ui: "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC",
+    "Microsoft YaHei UI", "Microsoft YaHei";
 
 
 

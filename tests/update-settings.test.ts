@@ -205,10 +205,10 @@ testCase("source mode forces a monospace font", () => {
   const css = read("src", "styles", "editor.css");
   const source = read("src", "editor", "source.ts");
   assertValue(
-    /\.editor-pane-source \.editor-mount \.cm-scroller[\s\S]*?font-family:\s*var\(--font-mono\)\s*!important/s.test(
+    /\.editor-pane-source \.editor-mount \.cm-scroller[\s\S]*?font-family:\s*var\(--font-mono\),\s*var\(--font-cjk-ui\)\s*!important/s.test(
       css,
     ),
-    "source mode can still inherit a serif document font",
+    "source mode can still lose its monospace or CJK fallback",
   );
   assertValue(source.includes("EditorView.lineWrapping"), "source mode still produces a horizontal scroller");
   assertValue(
@@ -216,6 +216,12 @@ testCase("source mode forces a monospace font", () => {
       css,
     ),
     "source mode does not hide the horizontal scrollbar",
+  );
+  assertValue(
+    /\.editor-pane-source \.editor-mount \.cm-content\s*\{[^}]*font-synthesis:\s*weight style\s*!important/s.test(
+      css,
+    ),
+    "source-mode bold text cannot synthesize a missing bold face",
   );
 });
 

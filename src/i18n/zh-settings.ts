@@ -399,6 +399,10 @@ export const settingsTable: Record<string, string> = {
   "Play the alarm": "响警报",
   "Charge per minute away": "离开 1 分钟扣多少",
   "Auto pair": "自动配对",
+  "Focus mode": "专注模式",
+  "Focus range": "专注范围",
+  "Paragraph keeps the whole current block bright. Sentence dims the rest of the paragraph and follows punctuation boundaries.":
+    "段落模式保持当前整段清晰；句子模式压暗段落其余内容，并按标点划分句子。",
   "Keyboard experience optimization": "键盘体验优化",
   "Enable WebView default shortcuts": "启用 WebView 默认快捷键",
   "Allows WebView-native reload, find-next, download, view-source and developer-tools shortcuts. Effective only while developer mode is enabled.":

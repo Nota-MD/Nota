@@ -1073,6 +1073,7 @@ ProseMirror 把它渲染成一个真的 `<span>`，所以 `ContextMenu.tsx` 那�
 | 装载后的认领 | 无文案 | `EditorPane` 在 `focus()` 之后调一次 `api.doc.settle(id, text)` | ✅ 修 BUG-12 的那一步，见 `docs/03` §4.2 |
 | 查找高亮 | 无文案（命中底色 `--find-hit` / 当前命中 `--find-current`） | `editor/find.ts`（所见即所得）与 `source.ts`（源码）的**装饰**，两种模式都有；命令来自上方的 `FindBar` | ✅（2026-09-24），见 `docs/05` §4.3。⚠️ **底色画在哪一颗字上**现有判据（2026-10-06，`tests/find.test.ts` **53 条**：`doc.textBetween(命中)` 必须等于查询串——BUG-67 那个"向后位移一位"就是这条抓的）；**屏幕上真有没有颜色**仍是开窗目检 |
 | 压暗兄弟块 | 无文案（`opacity: var(--focus-dim)`，标准档 `0.32`） | 专注模式，`editor/writing-modes.ts` 的**装饰**；不改文档、不进撤销栈。⚠️ 这只是专注模式的**一半**——另一半是把外壳收起来，见 §2.10。📌 **2026-10-04（第 45 项）那个数改成可配的三档**（`appearance.focus_mode_dim`，`ui/useFocusDim.ts` 写 `<html data-focus-dim>`，两条压暗选择器——所见即所得的 `.nota-dim` 与源码模式的 `.cm-editor.nota-focus …`——**共读同一个变量**，各写一个数的症状是"拨了开关只有一半跟着变"） | ✅（2026-09-24），见 `docs/05` §4.4 |
+| 专注范围 | `editor.focus_scope = "paragraph" / "sentence"`，默认 `paragraph` | Settings > Editor exposes two choices. Paragraph keeps the current block bright. Sentence keeps the sentence around the caret bright and dims other text in the same block; terminal punctuation includes `。！？!?…；;` and sentence-ending periods while decimal points and domains stay intact. Both WYSIWYG and source mode use `editor/focus-scope.ts`. | Needs real-window retest |
 | 当前行标记 | 无文案（源码模式下其余行压暗） | 打字机模式的 `Decoration.line`（源码那边只有**一颗**装饰） | ✅（2026-09-24） |
 | 空态（`Home`） | 「新建文档」+「Ctrl+N」 | `onNew` → `newDoc()` | ✅ |
 | 空态（`Home`） | 「打开文件」+「Ctrl+O」 | `onOpen` → `openViaDialog()` | ✅ |
@@ -1196,6 +1197,12 @@ remains a current rendering limitation.
 📌 **2026-11-01**：状态栏主计数格在存在非空文字选区时改为「已选 N 词」，
 悬停同时显示选区字符数；空光标或只选中原子节点时继续显示全文统计。
 文档编码名追加在统计悬停提示末尾，便于确认 GBK / UTF-8 等实际编码。
+
+📌 **Live count source**: the editor publishes debounced word, character, line
+and reading-time counts directly for the active document. The StatusBar uses
+those values immediately; the backend mirror remains a fallback, not the update
+clock for visible counts. This prevents the number from freezing when document
+mirror refreshes lag or are skipped.
 
 ⚠️⚠️ **这一格的规格 2026-09-30 整个换过**。用户拿了三张 Typora 的截图 ＋ 一句话：
 「修改下栏逻辑。其中左边圆圈是显示/隐藏侧边栏；第二个是切换代码/所见即所得模式。
@@ -2890,7 +2897,7 @@ WebKitGTK 静默忽略 `backdrop-filter`**——实测：透明度 0.55 时后�
 | 编辑器那一节·自动配对 | **可选功能，默认关闭**：设置组「自动配对」里的开关控制半角/常用全角括号、直引号与智能弯引号、`*` `_` `$` `~` 等 Markdown 定界符。开启后覆盖补闭符、只跨插件插入的闭符、空对退格、选区包裹和 Tab/Shift+Tab 跨越；代码、链接、URL 与 IME 组字不介入。反引号始终按单字符字面输入，不自动补成行内代码。关闭时每个按键严格只写入用户按下的字符。字段为 `editor.auto_pair`。 |
 | 外观·设置窗口呈现 | **三档，默认内嵌**：`full` 铺满菜单下方区域，`embedded` 保留居中卡片，`external` opens native Preferences. Linux and macOS reuse a hidden in-process WebView; Windows always launches a dedicated `--settings-window` process using the console-free process launcher. The child uses a separate WebView2 data directory, bypasses single-instance, restores its taskbar entry, shows/focuses after navigation, and native close exits only that process. |
 | 导出·自定义导出器 | 预设九项与新增项都可修改 `base_args`；`--from`、`--to`、输出路径仍由 Nota 提供。模板选择器使用自绘菜单。导入器的同类自定义应作为独立导入方向实现，不能直接复用导出器数组 |
-| 源码模式字体 | **强制等宽**：`.editor-pane-source` 下的 CodeMirror 根、scroller、content、line 与 gutter 都使用 `--font-mono !important`；正文主题只能调整等宽字族变量，不能把源码切回衬线字体。源码启用自动换行并隐藏横向滚动条 |
+| 源码模式布局与字体 | **占满编辑区**：`.editor-pane-source` uses a vertical flex column; the mount consumes the remaining height, and CodeMirror owns vertical scrolling, so no lower boundary or uncovered strip remains. CodeMirror roots, scrollers, content, lines and gutters use `--font-mono` followed by `--font-cjk-ui !important`. The CJK fallback maps missing Windows glyphs to Microsoft YaHei instead of a Song-style system fallback without replacing the theme's Latin monospace face. Source content enables `font-synthesis: weight style`, so Markdown `**strong**` and `*emphasis*` remain visible when the selected monospace face has no matching weight or style. Source mode wraps lines and hides the horizontal scrollbar. |
 | 编辑器那一节·键盘体验优化 | **可选功能，默认关闭**：开关字段 `editor.keyboard_experience`。开启后，光标在链接内部或左右端点时显示 `[` 与 `](地址)`，图片在 NodeSelection 或相邻空光标时显示 Markdown 源码框；普通点击链接留在编辑器，不打开链接设置框。只读预览与导出不挂该交互。 |
 
 📌 **2026-11-01（BUG-81）**：数学公式设置本身没有新增控件；修复发生在编辑器解析层。

@@ -14,6 +14,19 @@ impl Default for LineEnding {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FocusScope {
+    Paragraph,
+    Sentence,
+}
+
+impl Default for FocusScope {
+    fn default() -> Self {
+        Self::Paragraph
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Editor {
@@ -28,6 +41,8 @@ pub struct Editor {
     pub keyboard_experience: bool,
 
     pub smooth_caret: bool,
+
+    pub focus_scope: FocusScope,
 
     pub emoji_autocomplete: bool,
 
@@ -48,6 +63,7 @@ impl Default for Editor {
             auto_pair: false,
             keyboard_experience: false,
             smooth_caret: true,
+            focus_scope: FocusScope::Paragraph,
             emoji_autocomplete: true,
             line_ending: LineEnding::default(),
             spellcheck: true,
@@ -117,6 +133,21 @@ mod tests {
         let text = toml::to_string_pretty(&disabled).unwrap();
         assert!(text.contains("smooth_caret = false"), "unexpected TOML:\n{text}");
         assert!(!toml::from_str::<Editor>(&text).unwrap().smooth_caret);
+    }
+
+    #[test]
+    fn focus_scope_defaults_to_paragraph_and_roundtrips_sentence() {
+        assert_eq!(Editor::default().focus_scope, FocusScope::Paragraph);
+        let sentence = Editor {
+            focus_scope: FocusScope::Sentence,
+            ..Default::default()
+        };
+        let text = toml::to_string_pretty(&sentence).unwrap();
+        assert!(text.contains(r#"focus_scope = "sentence""#), "unexpected TOML:\n{text}");
+        assert_eq!(
+            toml::from_str::<Editor>(&text).unwrap().focus_scope,
+            FocusScope::Sentence
+        );
     }
 
     #[test]

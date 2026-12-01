@@ -110,7 +110,7 @@
 .editor-frontmatter-source .cm-scroller,
 .editor-frontmatter-source .cm-content,
 .editor-frontmatter-source .cm-line {
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
 }
 
 .editor-frontmatter-source .cm-scroller {
@@ -285,9 +285,26 @@
   background: var(--doc-bg);
 }
 
+.editor-pane-source {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .editor-pane-source .editor-mount {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.editor-pane-source .editor-mount .cm-editor {
   height: 100%;
   min-height: 0;
+}
+
+.editor-pane-source .editor-mount .cm-content {
+  font-synthesis: weight style !important;
 }
 
 /* Source mode is code and must not inherit a document theme's serif face. */
@@ -296,10 +313,11 @@
 .editor-pane-source .editor-mount .cm-content,
 .editor-pane-source .editor-mount .cm-line,
 .editor-pane-source .editor-mount .cm-gutters {
-  font-family: var(--font-mono) !important;
+  font-family: var(--font-mono), var(--font-cjk-ui) !important;
 }
 
 .editor-pane-source .editor-mount .cm-scroller {
+  min-height: 0;
   overflow-x: hidden !important;
 }
 
@@ -703,10 +721,20 @@ html[data-focus-dim="stronger"] {
 }
 
 .cm-editor.nota-focus .cm-line:not(.nota-focus-on) {
-  opacity: var(--focus-dim);
+  opacity: var(--focus-dim) !important;
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 
+.editor-mount .ProseMirror.nota-focus-sentence .nota-focus-sentence-off,
+.cm-editor.nota-focus.nota-focus-sentence .nota-focus-sentence-off {
+  opacity: var(--focus-dim) !important;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.cm-editor.nota-focus.nota-focus-sentence .cm-line {
+  opacity: 1 !important;
+}
+
 .nota-focus-on {
-  opacity: 1;
+  opacity: 1 !important;
 }

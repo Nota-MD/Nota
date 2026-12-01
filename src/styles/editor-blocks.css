@@ -83,7 +83,7 @@
   background: color-mix(in srgb, var(--bg-subtle) 76%, var(--doc-bg));
   box-shadow: none;
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--doc-bg) 46%, transparent);
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
   font-size: 0.88em;
   line-height: 1.6;
 }
@@ -112,9 +112,13 @@
 .editor-mount .ProseMirror .nota-source-surface .cm-content,
 .editor-mount .ProseMirror .nota-source-surface .cm-line,
 .editor-mount .ProseMirror .nota-source-surface .cm-editor * {
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
   font-size: inherit;
   line-height: inherit;
+}
+
+.editor-mount .ProseMirror .nota-source-surface .cm-content {
+  font-synthesis: weight style !important;
 }
 
 /* Keep code ligatures when a document theme disables them for prose. */
@@ -146,7 +150,7 @@
   background: transparent;
   color: var(--fg-muted);
   opacity: 0.62;
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
 }
 
 /* WebKitGTK can collapse CodeMirror's generated scroller display rule under a
@@ -183,7 +187,7 @@
 .editor-mount .ProseMirror .nota-source-surface .token.prolog,
 .editor-mount .ProseMirror .nota-source-surface .token.doctype,
 .editor-mount .ProseMirror .nota-source-surface .token.cdata {
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
   font-synthesis: none;
   font-style: normal;
 }

@@ -74,7 +74,7 @@
   display: block;
   box-sizing: content-box;
   padding-right: 0.5em;
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
 
 
 

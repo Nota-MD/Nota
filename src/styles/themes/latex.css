@@ -76,7 +76,7 @@
     "Source Han Serif SC", "Noto Serif CJK SC", serif;
   --font-mono: "Nota CMU Typewriter", "CMU Typewriter Text",
     "New Computer Modern Mono", "Latin Modern Mono", "JuliaMono", "Courier New",
-    monospace;
+    "Noto Sans Mono CJK SC", var(--font-cjk-ui), monospace;
   --doc-font-size: 1em;
 
 

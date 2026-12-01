@@ -40,6 +40,7 @@ import type { FocusState } from "@/bridge/types";
 import type { StatusMetric } from "@/bridge/types-settings";
 import type { SelectionSnapshot } from "@/editor/caret-snapshot";
 import { StatusBar } from "@/ui/StatusBar";
+import type { Counts } from "@/ui/outline";
 
 
 type BarOfprops = ComponentProps<typeof StatusBar>;
@@ -77,6 +78,7 @@ export function useStatusBar(wiring: {
 
   cursor: CommandState | null;
   selection: SelectionSnapshot | null;
+  liveCounts: Counts | null;
 
 
 
@@ -97,6 +99,7 @@ export function useStatusBar(wiring: {
     setUi,
     cursor,
     selection,
+    liveCounts,
     pluginDock,
   } = wiring;
 
@@ -104,6 +107,7 @@ export function useStatusBar(wiring: {
     doc,
     cursor,
     selection,
+    liveCounts,
     pluginDock,
     mode: viewMode,
     sidebarOpen,

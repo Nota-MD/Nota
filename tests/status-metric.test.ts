@@ -235,6 +235,23 @@ testCase("默认项是 `words`", () => {
   equal(rustDefault(), "words", "默认统计量");
 });
 
+testCase("live editor counts bypass the mirrored document refresh", () => {
+  const pane = readFileSync(join("src", "ui", "EditorPane.tsx"), "utf8");
+  if (
+    !pane.includes("onTextCounts") ||
+    !pane.includes("countText(markdown, readingSpeedRef.current)") ||
+    !pane.includes("scheduleCounts")
+  ) {
+    throw new Error("the editor does not publish live text counts");
+  }
+  if (
+    !wiringSource.includes("liveCounts: Counts | null") ||
+    !stateBarSource.includes("const counts = liveCounts ?? mirroredCounts")
+  ) {
+    throw new Error("the status bar still waits exclusively for the mirrored document");
+  }
+});
+
 /* ── 三、菜单里四项齐全 ─────────────────────────────────────────────── */
 
 group("三、菜单里四项一个不少");

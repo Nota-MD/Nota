@@ -799,6 +799,20 @@ ctx.update(editorViewOptionsCtx, (prev) => ({
 ⚠️ 只压**块级**兄弟（`child.isText` / `isInline` 跳过）：段落里的文本节点之间
 没有"兄弟块"可言，而 `Decoration.node` 的语义就是"给一个节点加属性"。
 
+**Focus scope extends the same path model**:
+
+- `paragraph` keeps the existing behavior: the current block path stays bright
+  and sibling blocks dim.
+- `sentence` additionally dims text before and after the sentence around the
+  caret inside the current text block. The range comes from the pure
+  `editor/focus-scope.ts` helper. Chinese and English terminal punctuation,
+  closing marks and trailing whitespace are included; decimal points and domain
+  names are not treated as sentence ends.
+- Source mode uses mark decorations for the same ranges. Its sentence root class
+  disables the old whole-line dim rule and lets the marks dim everything outside
+  the current sentence, including sentences spanning wrapped or soft-wrapped
+  lines.
+
 **打字机模式把光标那一行滚到容器正中**：
 
 - 容器**不写死选择器**（`找滚动容器`，**2026-09-25 起住在 `scroll-into-view.ts`**：
@@ -812,9 +826,9 @@ ctx.update(editorViewOptionsCtx, (prev) => ({
 ⚠️ **拨开关不重建实例**（`setWritingModes` 走事务元）：重建会丢撤销栈和光标，
 而这两个开关正是"写到一半才想去拨"的东西。
 
-⚠️ **源码模式那边的装饰只有一颗**。CodeMirror 里内容是**平的行**（`.cm-line`），
-没有块级父子，所以那边改成"根节点挂 `nota-focus`、当前行挂 `nota-focus-on`"，
-压暗交给 CSS 的 `:not()`——装饰数**不随文档长度增长**，这是刻意的。
+Paragraph mode keeps one line decoration in source mode. Sentence mode adds at
+most two mark ranges around the current sentence; both modes remain linear in
+document size and do not generate one decoration per sentence.
 
 ---
 
@@ -3647,7 +3661,17 @@ div.nota-code-wrap          ← 新套的一层，自己不画任何东西
   把引用整体替换为普通段落；前面已有引用正文时，仅把这条空行移到引用外，
   已写正文保持引用。
 - **CodeMirror 光标/字体**：代码块聚焦后显式显示 2px 强调色光标；CM 内的内容、
-  行、token 后代统一继承 `--font-mono`、字号与行高，避免聚焦前后跳字体。
+  行、token 后代统一继承 `--font-mono`、`--font-cjk-ui`、字号与行高，避免聚焦
+  前后跳字体，也避免 Windows 在主题等宽字体缺少 CJK 字形时落到宋体。源码
+  内容显式允许字重与字形合成，因此 Markdown 的 `**strong**` 内文仍显示为粗体，
+  `*emphasis*` 内文仍显示为斜体，即使所选等宽字体只提供 Regular。
+- **滚动中的光标**：正文和 CodeMirror 的滚动事件会把共享光标层切到同步跟随
+  模式，位置直接落到当前文本坐标，不播放跨行缓动；滚动停止后再恢复普通光标
+  移动动画。光标越过编辑区上下边界时按视口裁剪并随文本滑出，不把坐标夹在
+  顶边或底边。这样文本与光标在同一帧移动，不出现光标追赶或钉在边界上的现象。
+- **源码模式高度**：源码面板使用纵向 Flex，挂载区以 `flex: 1 1 0` 占满菜单栏
+  与状态栏之间的剩余高度；纵向滚动归 CodeMirror scroller，外层不保留额外滚动条
+  或内容下边界。
 - **图片删除和失败告警**：图片/视频节点悬停或选中时出现直接删除按钮；
   本地读取或浏览器加载失败时在媒体下方显示就地告警。两个控件都是编辑期元素，
   导出时整块删除。
@@ -4104,6 +4128,12 @@ export interface Counts {
 | `words` | 先按**空白**切块；块内 **CJK 字符逐字算一个词**，非 CJK 用 `/[\p{L}\p{N}'’-]/u` 攒成一个词，遇标点收词 | 纯按空白切会把整段中文算成 1 个词（显然不对）；这是中英混排下最贴近直觉的口径 |
 | `lines` | `markdown === "" ? 0 : markdown.split("\n").length` | 空文档是 0 行，不是 1 行 |
 | `readingMinutes` | `max(1, round(words / 阅读速度))`，**除数由第二个参数给**（`settings.appearance.reading_speed`，默认 382） | ⚠️ 这个除数**曾经是写死的 250**（"200 是英文、300 更贴中文，取折中"），而设置里那一项自己的说明写着"只用于把总字数换算成状态栏里的「约几分钟读完」"——它当时**没有任何读取者**（`docs/10` §11.2）。2026-09-25 接线后两边是同一个数；低于 1 一律按 382 算（手改设置文件写进 0 会得到「约 Infinity 分钟」） |
+
+The active `EditorPane` debounces a frontend count snapshot and publishes it to
+the StatusBar together with the document id. StatusBar accepts the snapshot only
+for the active document and otherwise falls back to the mirrored document. This
+keeps counts responsive without retaining a second full document copy or
+counting on every keystroke.
 
 `isCjk(cp)` 的覆盖区间（含全角标点所在的日文假名块）：`0x3040–0x30FF`（假名）、
 `0x3400–0x4DBF`（扩展 A）、`0x4E00–0x9FFF`（基本汉字）、`0xF900–0xFAFF`（兼容汉字）、

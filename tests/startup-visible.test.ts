@@ -178,11 +178,26 @@ testCase("窗口真正显示后重新把焦点交给正文", () => {
   );
 });
 
-testCase("源码模式挂载点有确定高度，CodeMirror 不会收成空白", () => {
+testCase("source mode fills the editor viewport without a lower boundary", () => {
   const css = readFileSync(join(process.cwd(), "src/styles/editor.css"), "utf8");
+  const paneRule = /\.editor-pane-source\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
   const rule = /\.editor-pane-source\s+\.editor-mount\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
-  assertValue(rule.includes("height: 100%;"), "源码模式挂载点没有占满编辑区");
-  assertValue(rule.includes("min-height: 0;"), "源码模式挂载点缺少可收缩高度");
+  const editorRule =
+    /\.editor-pane-source\s+\.editor-mount\s+\.cm-editor\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
+  assertValue(paneRule.includes("display: flex;"), "source mode is not a flex column");
+  assertValue(
+    paneRule.includes("flex-direction: column;"),
+    "source mode does not stack its editor vertically",
+  );
+  assertValue(
+    paneRule.includes("overflow: hidden;"),
+    "source mode still scrolls outside CodeMirror",
+  );
+  assertValue(rule.includes("flex: 1 1 0;"), "source mount does not consume remaining height");
+  assertValue(rule.includes("height: auto;"), "source mount still depends on percentage height");
+  assertValue(rule.includes("min-height: 0;"), "source mount cannot shrink inside the pane");
+  assertValue(editorRule.includes("height: 100%;"), "CodeMirror root does not fill the source mount");
+  assertValue(editorRule.includes("min-height: 0;"), "CodeMirror root cannot shrink inside the mount");
 });
 
 testCase("揭幕动作是显示原生窗口，而不是播放网页动画", () => {

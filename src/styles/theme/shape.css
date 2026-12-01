@@ -34,7 +34,8 @@
   --dialog-close-radius: 999px;
   --font-ui: "Adwaita Sans", "Noto Sans CJK SC", "Source Han Sans SC",
     "PingFang SC", "Microsoft YaHei", sans-serif;
-  --font-mono: "Adwaita Mono", "Noto Sans Mono CJK SC", monospace;
+  --font-mono: "Adwaita Mono", "Noto Sans Mono CJK SC", var(--font-cjk-ui),
+    monospace;
   --radius-sm: 6px;
 
   --radius: 8px;

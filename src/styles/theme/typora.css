@@ -71,7 +71,7 @@
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans",
     "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: "Cascadia Mono", "SFMono-Regular", Menlo, Consolas,
-    "Noto Sans Mono CJK SC", monospace;
+    "Noto Sans Mono CJK SC", var(--font-cjk-ui), monospace;
   --ui-font-size: 14px;
 
   --radius-sm: 4px;

@@ -8,8 +8,10 @@ import {
 
 import {
   api,
+  type DocId,
   type Document,
   type DocumentSettings,
+  type FocusScope,
   type MarkdownSettings,
   type PluginReviewDiff,
   type ViewMode,
@@ -30,6 +32,7 @@ import {
 import { FrontMatterBanner, type FrontMatterBannerHandle } from "@/ui/FrontMatterBanner";
 import type { CommandState } from "@/editor/command-state";
 import type { SelectionSnapshot } from "@/editor/caret-snapshot";
+import { countText, type Counts } from "@/ui/outline";
 
 
 import { useEditorSettings } from "@/ui/useEditorSettings";
@@ -116,6 +119,7 @@ interface Props {
 
 
   focusMode: boolean;
+  focusScope: FocusScope;
   typewriter: boolean;
                                   onlyReadMode: boolean;
 
@@ -140,6 +144,8 @@ interface Props {
 
 
   documentTypography?: DocumentSettings;
+  readingSpeed: number;
+  onTextCounts?: (docId: DocId, counts: Counts) => void;
 
 
   onCommandState: (state: CommandState | null) => void;
@@ -185,6 +191,7 @@ export function EditorPane({
   defaultIndent,
   markdown,
   focusMode,
+  focusScope,
   typewriter,
   onlyReadMode,
   vimInput = null,
@@ -195,6 +202,8 @@ export function EditorPane({
   limitTextWidth,
   combineWriteLanguage,
   documentTypography,
+  readingSpeed,
+  onTextCounts,
   onCommandState,
   onSelectionSnapshot,
   onFindStatus,
@@ -231,6 +240,10 @@ export function EditorPane({
   commandStateRef.current = onCommandState;
   const selectionSnapshotRef = useRef(onSelectionSnapshot);
   selectionSnapshotRef.current = onSelectionSnapshot;
+  const textCountsRef = useRef(onTextCounts);
+  textCountsRef.current = onTextCounts;
+  const readingSpeedRef = useRef(readingSpeed);
+  readingSpeedRef.current = readingSpeed;
 
   const findStatusRef = useRef(onFindStatus);
   findStatusRef.current = onFindStatus;
@@ -268,6 +281,10 @@ export function EditorPane({
     sourceSnapshotRef.current?.cancel();
   };
 
+  useEffect(() => {
+    textCountsRef.current?.(doc.id, countText(latestRef.current, readingSpeed));
+  }, [doc.id, readingSpeed]);
+
 
   const splitReplaceScrollRatioRef = useRef<number | null>(null);
   const scrollRatioReporterRef = useRef(onScroll);
@@ -284,8 +301,8 @@ export function EditorPane({
   } = useEditorSettings(markdown, autoPair, defaultIndent);
 
 
-  const writingModeRef = useRef<WritingMode>({ focus: focusMode, typewriter });
-  writingModeRef.current = { focus: focusMode, typewriter };
+  const writingModeRef = useRef<WritingMode>({ focus: focusMode, typewriter, focusScope });
+  writingModeRef.current = { focus: focusMode, typewriter, focusScope };
 
 
   useEffect(() => {
@@ -298,7 +315,7 @@ export function EditorPane({
       } else {
         pane.style.removeProperty(typewriterPaddingCssProperty);
       }
-      handleRef.current?.setWritingModes({ focus: focusMode, typewriter });
+      handleRef.current?.setWritingModes({ focus: focusMode, typewriter, focusScope });
     };
     applyMode();
     if (!typewriter) return;
@@ -315,7 +332,7 @@ export function EditorPane({
       observer?.disconnect();
       window.removeEventListener("resize", resize);
     };
-  }, [focusMode, typewriter]);
+  }, [focusMode, focusScope, typewriter]);
 
 
   useEffect(() => {
@@ -360,6 +377,20 @@ export function EditorPane({
     let disposed = false;
     let handle: EditorHandle | SourceHandle | null = null;
     let preview: EditorHandle | null = null;
+    let countTimer: number | null = null;
+
+    const scheduleCounts = (read: () => string | null) => {
+      if (countTimer !== null) window.clearTimeout(countTimer);
+      countTimer = window.setTimeout(() => {
+        countTimer = null;
+        const markdown = read();
+        if (markdown === null || disposed) return;
+        textCountsRef.current?.(
+          doc.id,
+          countText(markdown, readingSpeedRef.current),
+        );
+      }, largeTextItemRef.current ? 300 : 100);
+    };
 
 
     const pushPreview = (markdown: string) => {
@@ -415,6 +446,7 @@ export function EditorPane({
       activityRef.current();
       horizontalWidthRef.current?.sameStep(markdown);
       if (mode === "split") pushPreview(markdown);
+      scheduleCounts(() => markdown);
       safeArrangeAfterEndSameStep(() => markdown);
     };
 
@@ -422,6 +454,7 @@ export function EditorPane({
     const recognizeSourceActivity = () => {
       activityRef.current();
       sourceSnapshot.touch();
+      scheduleCounts(() => handle?.getMarkdown() ?? null);
     };
 
     (async () => {
@@ -540,6 +573,7 @@ export function EditorPane({
 
         const settled = handle.getMarkdown();
         latestRef.current = settled;
+        scheduleCounts(() => settled);
         if (mode === "wysiwyg" && settled !== doc.text) {
           try {
             await api.doc.settle(doc.id, settled);
@@ -573,6 +607,7 @@ export function EditorPane({
         window.clearTimeout(timerRef.current);
         timerRef.current = null;
       }
+      if (countTimer !== null) window.clearTimeout(countTimer);
       sourceSnapshot.cancel();
       if (sourceSnapshotRef.current === sourceSnapshot) {
         sourceSnapshotRef.current = null;

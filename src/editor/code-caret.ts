@@ -9,7 +9,11 @@ import { acquireCaretOverlay, type CaretOverlayHandle } from "@/editor/caret-ove
 const sharedCaretClass = "nota-shared-caret";
 const composingClass = "nota-shared-caret-composing";
 
-function drawCaret(caret: CaretOverlayHandle, view: EditorView): void {
+function drawCaret(
+  caret: CaretOverlayHandle,
+  view: EditorView,
+  animate: boolean,
+): void {
   const selection = view.state.selection.main;
   if (!view.hasFocus || view.composing || !selection.empty) {
     caret.hide();
@@ -26,9 +30,12 @@ function drawCaret(caret: CaretOverlayHandle, view: EditorView): void {
     return;
   }
   const height = Math.max(1, coordinate.bottom - coordinate.top);
-  const top = Math.max(editor.top, Math.min(coordinate.top, editor.bottom - height));
   const left = Math.max(editor.left, Math.min(coordinate.left, editor.right - 1));
-  caret.show({ left, top, height });
+  caret.show(
+    { left, top: coordinate.top, height },
+    animate,
+    { top: editor.top, bottom: editor.bottom },
+  );
 }
 
 export function sharedCodeMirrorCaret() {
@@ -38,6 +45,8 @@ export function sharedCodeMirrorCaret() {
       class {
         private readonly caret = acquireCaretOverlay();
         private frame = 0;
+        private scrollSettleTimer = 0;
+        private animateMotion = true;
 
         constructor(private readonly view: EditorView) {
           view.dom.addEventListener("focusin", this.schedule);
@@ -63,11 +72,18 @@ export function sharedCodeMirrorCaret() {
           this.frame = requestAnimationFrame(() => {
             this.frame = 0;
             if (!this.view.dom.isConnected) return;
-            drawCaret(this.caret, this.view);
+            drawCaret(this.caret, this.view, this.animateMotion);
           });
         };
 
         private readonly whileScrolling = (): void => {
+          this.animateMotion = false;
+          if (this.scrollSettleTimer) window.clearTimeout(this.scrollSettleTimer);
+          this.scrollSettleTimer = window.setTimeout(() => {
+            this.scrollSettleTimer = 0;
+            this.animateMotion = true;
+            this.schedule();
+          }, 80);
           this.schedule();
         };
 
@@ -85,6 +101,7 @@ export function sharedCodeMirrorCaret() {
 
         destroy(): void {
           if (this.frame) cancelAnimationFrame(this.frame);
+          if (this.scrollSettleTimer) window.clearTimeout(this.scrollSettleTimer);
           this.view.dom.classList.remove(composingClass);
           this.view.dom.removeEventListener("focusin", this.schedule);
           this.view.dom.removeEventListener("focusout", this.schedule);

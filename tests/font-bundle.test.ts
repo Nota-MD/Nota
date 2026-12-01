@@ -140,6 +140,27 @@ testCase("主题字体鸣谢留在字体包内，不进入关于页鸣谢窗口"
 
 console.log("\n【LaTeX 主题的 CM Unicode 等宽字体】");
 
+testCase("built-in monospace stacks include a Windows CJK fallback", () => {
+  const base = read("src/styles/theme/base.css");
+  const shape = read("src/styles/theme/shape.css");
+  const typora = read("src/styles/theme/typora.css");
+  const latex = read("src/styles/themes/latex.css");
+  contains(base, "--font-cjk-ui:", "shared CJK fallback variable");
+  contains(base, '"Microsoft YaHei UI"', "Windows UI CJK family");
+  contains(base, '"Microsoft YaHei"', "Windows desktop CJK family");
+  for (const [name, css] of [
+    ["base", base],
+    ["Adwaita", shape],
+    ["Typora", typora],
+    ["LaTeX", latex],
+  ] as const) {
+    assertValue(
+      /--font-mono:[\s\S]*?var\(--font-cjk-ui\)[\s\S]*?;/.test(css),
+      `${name} monospace stack can fall back to a Windows Song-style face`,
+    );
+  }
+});
+
 testCase("cmuntt.ttf 原版字体与 OFL 许可同时存在且摘要匹配", () => {
   const characterBodyPath = `${root}/src/styles/themes/latex-fonts/cmunt.ttf`;
   const twoEnterMake = readFileSync(characterBodyPath);

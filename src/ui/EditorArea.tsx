@@ -9,7 +9,7 @@ import {
 
 import type { CommandState } from "@/editor/command-state";
 import type { SelectionSnapshot } from "@/editor/caret-snapshot";
-import type { Document, PluginReviewDiff, ViewMode } from "@/bridge/ipc";
+import type { DocId, Document, PluginReviewDiff, ViewMode } from "@/bridge/ipc";
 import type { Settings } from "@/bridge/types";
 import type { Toast } from "@/ui/Toasts";
 import { recognizeTextItemType } from "@/editor/file-kind";
@@ -30,6 +30,7 @@ import type { PreviewModeOutputMouth } from "@/ui/useReviewView";
 import type { MeetingSpeechOutputMouth } from "@/ui/useSession";
 import { usePointLink } from "@/ui/useLinkClick";
 import { useT } from "@/i18n";
+import type { Counts } from "@/ui/outline";
 
 
 export interface editorAreaWiring {
@@ -65,6 +66,7 @@ export interface editorAreaWiring {
   onSelectionSnapshot: (snapshot: SelectionSnapshot | null) => void;
 
   documentApi: documentApi;
+  onTextCounts?: (docId: DocId, counts: Counts) => void;
   findBar: findBar;
   previewOutputMouth: PreviewModeOutputMouth;
   changeActionOutputMouth: ExternalPartChangeActionOutputMouth;
@@ -87,7 +89,7 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
   const { mainArea, cellStyleConvertBar, editor, activeDoc, settings, viewMode, focusMode, typewriter, onlyReadMode } = wiring;
   const { cellStyleConvertBarOpen, commandState, setCommandState, runCommand, runMenuCommand, disabledCommands, menuChecks, insertImageLike, onSelectionSnapshot, refreshDocs, toast } =
     wiring;
-  const { documentApi, findBar, previewOutputMouth, changeActionOutputMouth, MeetingSpeechOutputMouth, plugin, dialog } = wiring;
+  const { documentApi, onTextCounts, findBar, previewOutputMouth, changeActionOutputMouth, MeetingSpeechOutputMouth, plugin, dialog } = wiring;
 
 
   usePointLink({
@@ -245,6 +247,7 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
 
           markdown={settings?.markdown}
           focusMode={focusMode}
+          focusScope={settings?.editor?.focus_scope ?? "paragraph"}
           typewriter={typewriter}
           onlyReadMode={onlyReadMode}
 
@@ -257,6 +260,8 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
 
 
           documentTypography={settings?.document}
+          readingSpeed={settings?.appearance.reading_speed ?? 382}
+          onTextCounts={onTextCounts}
 
 
           initialScrollRatio={rollActionPosition(activeDoc.path)}

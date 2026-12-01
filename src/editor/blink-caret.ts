@@ -171,6 +171,7 @@ function arrangeCursorAtRect(
   view: EditorView,
   rect: DOMRect,
   side: "before" | "after",
+  animate: boolean,
 ): void {
   const editorArea = view.dom.getBoundingClientRect();
   if (rect.bottom < editorArea.top || rect.top > editorArea.bottom) {
@@ -190,18 +191,22 @@ function arrangeCursorAtRect(
     rect.top,
     baseFontSize,
   );
-  const boundedTop = Math.max(
-    editorArea.top,
-    Math.min(top, editorArea.bottom - height),
+  cursor.show(
+    {
+      left: side === "after" ? rect.right : rect.left,
+      top,
+      height,
+    },
+    animate,
+    { top: editorArea.top, bottom: editorArea.bottom },
   );
-  cursor.show({
-    left: side === "after" ? rect.right : rect.left,
-    top: boundedTop,
-    height,
-  });
 }
 
-function arrangeCursor(cursor: CaretOverlayHandle, view: EditorView): void {
+function arrangeCursor(
+  cursor: CaretOverlayHandle,
+  view: EditorView,
+  animate = true,
+): void {
   const active = view.dom.ownerDocument.activeElement;
   if (
     view.isDestroyed ||
@@ -219,7 +224,7 @@ function arrangeCursor(cursor: CaretOverlayHandle, view: EditorView): void {
     if (syntaxBoundary) {
       const rect = markerTextRect(view, syntaxBoundary);
       if (rect) {
-        arrangeCursorAtRect(cursor, view, rect, syntaxBoundary.side);
+        arrangeCursorAtRect(cursor, view, rect, syntaxBoundary.side, animate);
         return;
       }
     }
@@ -233,11 +238,16 @@ function arrangeCursor(cursor: CaretOverlayHandle, view: EditorView): void {
         if (rect && rect.height > 0) {
           const baseFontSize = Number.parseFloat(getComputedStyle(element).fontSize);
           const height = caretHeightInLine("paragraph", rect.height, baseFontSize);
-          cursor.show({
-            left: mathBoundary.side === "after" ? rect.right : rect.left,
-            top: rect.top,
-            height,
-          });
+          const editorArea = view.dom.getBoundingClientRect();
+          cursor.show(
+            {
+              left: mathBoundary.side === "after" ? rect.right : rect.left,
+              top: rect.top,
+              height,
+            },
+            animate,
+            { top: editorArea.top, bottom: editorArea.bottom },
+          );
           return;
         }
       }
@@ -290,15 +300,15 @@ function arrangeCursor(cursor: CaretOverlayHandle, view: EditorView): void {
       coordinate.top,
       baseFontSize,
     );
-    const boundedTop = Math.max(
-      editorArea.top,
-      Math.min(top, editorArea.bottom - height),
+    cursor.show(
+      {
+        left: coordinate.left,
+        top,
+        height,
+      },
+      animate,
+      { top: editorArea.top, bottom: editorArea.bottom },
     );
-    cursor.show({
-      left: coordinate.left,
-      top: boundedTop,
-      height,
-    });
   } catch {
     hideCursor(cursor);
   }
@@ -317,16 +327,25 @@ export function blinkingCaretPlugin(): Plugin {
       const cursor = acquireCaretOverlay();
 
       let frame = 0;
+      let scrollSettleTimer = 0;
+      let animateMotion = true;
       const refreshNewValue = () => {
         frame = 0;
         if (!view.isDestroyed) {
-          arrangeCursor(cursor, view);
+          arrangeCursor(cursor, view, animateMotion);
         }
       };
       const safeArrange = () => {
         if (!frame) frame = requestAnimationFrame(refreshNewValue);
       };
       const afterScroll = () => {
+        animateMotion = false;
+        if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer);
+        scrollSettleTimer = window.setTimeout(() => {
+          scrollSettleTimer = 0;
+          animateMotion = true;
+          safeArrange();
+        }, 80);
         safeArrange();
       };
       const windowBlur = () => {
@@ -380,6 +399,7 @@ export function blinkingCaretPlugin(): Plugin {
         update: safeArrange,
         destroy() {
           if (frame) cancelAnimationFrame(frame);
+          if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer);
           view.dom.removeEventListener("focusin", safeArrange);
           view.dom.removeEventListener("focusout", safeArrange);
           view.dom.removeEventListener("compositionstart", beginComposition);

@@ -62,9 +62,12 @@ testCase("empty code blocks keep one real line and the picker is separate from c
 });
 
 testCase("code editing and token descendants always use the theme monospace font", () => {
-  assertValue(cm.includes('fontFamily: "var(--font-mono)"'), "the CodeMirror root does not bind the theme monospace font");
   assertValue(
-    /\.nota-source-surface \.cm-editor \*\s*\{[^}]*font-family:\s*var\(--font-mono\)/s.test(blocksCss),
+    cm.includes('fontFamily: "var(--font-mono), var(--font-cjk-ui)"'),
+    "the CodeMirror root does not bind the theme monospace and CJK fallback fonts",
+  );
+  assertValue(
+    /\.nota-source-surface \.cm-editor \*\s*\{[^}]*font-family:\s*var\(--font-mono\),\s*var\(--font-cjk-ui\)/s.test(blocksCss),
     "CodeMirror descendants have no complete monospace fallback",
   );
   assertValue(

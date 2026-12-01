@@ -111,6 +111,24 @@ export function EditorPane({ settings, onChange }: PaneProps) {
         </SettingRow>
       </SettingsGroup>
 
+      <SettingsGroup title={t("Focus mode")}>
+        <SettingRow
+          label={t("Focus range")}
+          description={t(
+            "Paragraph keeps the whole current block bright. Sentence dims the rest of the paragraph and follows punctuation boundaries.",
+          )}
+        >
+          <Radio
+            value={e.focus_scope}
+            options={[
+              { value: "paragraph", label: t("Paragraph") },
+              { value: "sentence", label: t("Sentence") },
+            ]}
+            onChange={(focus_scope) => write({ focus_scope })}
+          />
+        </SettingRow>
+      </SettingsGroup>
+
       <SettingsGroup title={t("Editor motion")}>
         <SettingRow
           label={t("Smooth caret movement")}

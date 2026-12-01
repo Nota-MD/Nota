@@ -357,7 +357,7 @@ html[data-code-lang-picker="off"] .nota-code-lang-wrap {
   overflow: hidden;
   background: transparent;
   color: inherit;
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
   font-size: inherit;
   line-height: inherit;
   tab-size: 4;

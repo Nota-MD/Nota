@@ -64,8 +64,19 @@ testCase("left panel slides without a forced WebKit layer", () => {
   const collapsed = /\.sidebar-collapsed\s*\{([\s\S]*?)\}/.exec(sidebarCss)?.[1] ?? "";
   assert(collapsed.includes("transform: translateX"), "collapsed sidebar does not slide out");
   assert(!/\bopacity\s*:/.test(collapsed), "collapsed sidebar fades a newly initialized WebKit layer");
-  assert(!/\bvisibility\s*:/.test(collapsed), "collapsed sidebar hides its paint layer");
+  assert(
+    /visibility:\s*hidden/.test(collapsed) &&
+      /visibility 0s linear var\(--panel-motion-duration\)/.test(collapsed),
+    "collapsed sidebar remains as a ghost after the slide-out transition",
+  );
   assert(!/transition:\s*width\b/.test(sidebarCss), "sidebar still animates width");
+});
+
+testCase("inert sidebar keeps an opaque surface", () => {
+  assert(
+    /\.app\s+\.sidebar\[inert\]\s*\{[^}]*opacity:\s*1/s.test(sidebarCss),
+    "the generic inert opacity makes the sidebar transparent over the document",
+  );
 });
 
 testCase("right panel slides without a forced WebKit layer", () => {

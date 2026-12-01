@@ -75,6 +75,7 @@ export const uiMessages: Record<string, string> = {
   "Select Line": "选择当前行",
   "Select Word": "选择当前词",
   "Select Sentence": "选择当前句",
+  "Sentence": "句子",
   "Delete Word": "删除当前词",
   "Move Line Up": "上移该行",
   "Move Line Down": "下移该行",

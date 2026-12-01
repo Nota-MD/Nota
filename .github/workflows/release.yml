@@ -21,7 +21,45 @@ on:
   workflow_dispatch:
 
 jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-4-dev \
+            libgraphene-1.0-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libxdo-dev \
+            build-essential \
+            curl wget file xdg-utils
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: release-verify
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm run verify:light
+      - run: npm test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
+      - run: bash tools/doc-sync-check.sh
+
   build:
+    needs: verify
     strategy:
       # Let every matrix entry finish so one platform does not hide others.
       fail-fast: false
@@ -91,6 +129,23 @@ jobs:
 
       - run: npm install --no-audit --no-fund
 
+      - name: Load release notes
+        if: startsWith(github.ref, 'refs/tags/')
+        id: release_notes
+        run: |
+          notes="release-notes/${GITHUB_REF_NAME}.md"
+          test -f "$notes"
+          {
+            echo "body<<NOTA_RELEASE_NOTES"
+            cat "$notes"
+            printf '\n---\n\n'
+            printf 'Source commit: `%s`\n\n' "$GITHUB_SHA"
+            printf 'CI run: %s/%s/actions/runs/%s\n\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf 'macOS packages are unsigned. Gatekeeper may require approval on first launch.\n'
+            echo "NOTA_RELEASE_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           # tauri-action expects the token even for unsigned package builds.
@@ -105,15 +160,7 @@ jobs:
           # GitHub `releases/latest` excludes prereleases. Update clients read
           # `releases/latest/download/latest.json`, so this must stay false.
           prerelease: false
-          releaseBody: |
-            Source commit: ${{ github.sha }}
-            CI run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-            macOS packages are unsigned. Gatekeeper may require the user to
-            approve the first launch in System Settings.
-
-            This is an automatically generated draft release. The checksums job
-            appends SHA256SUMS.txt and BUILD-INFO.json.
+          releaseBody: ${{ startsWith(github.ref, 'refs/tags/') && steps.release_notes.outputs.body || '' }}
 
       - name: Repair Linux AppImage runtime hook
         if: startsWith(matrix.platform, 'ubuntu')
@@ -221,3 +268,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash tools/order-release-assets.sh "$GITHUB_REF_NAME" dist
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: checksums
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Publish validated release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          release_json=$(gh release view "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,assets)
+          echo "$release_json"
+          asset_count=$(jq -r '.assets | length' <<<"$release_json")
+          test "$asset_count" -ge 15
+          gh release edit "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft=false \
+            --prerelease=false

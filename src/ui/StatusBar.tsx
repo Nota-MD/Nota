@@ -12,7 +12,7 @@ import { MenuPopup } from "@/ui/MenuPopup";
 import { SpellMenu } from "@/ui/SpellMenu";
 import { popupSelfSelfAtRoll } from "@/ui/popup-scroll";
 import type { MenuEntry } from "@/ui/commands";
-import { countText } from "@/ui/outline";
+import { countText, type Counts } from "@/ui/outline";
 
 
 const menuOrder: StatusMetric[] = ["minutes", "lines", "words", "characters"];
@@ -25,6 +25,7 @@ export function StatusBar({
 
   cursor,
   selection,
+  liveCounts,
   mode,
   sidebarOpen,
   readingSpeed,
@@ -43,6 +44,7 @@ export function StatusBar({
 
   cursor: CommandState | null;
   selection: SelectionSnapshot | null;
+  liveCounts: Counts | null;
 
   mode: ViewMode;
 
@@ -80,10 +82,11 @@ export function StatusBar({
 
 
   const t = useT();
-  const counts = useMemo(
+  const mirroredCounts = useMemo(
     () => countText(doc?.text ?? "", readingSpeed),
     [doc?.text, readingSpeed],
   );
+  const counts = liveCounts ?? mirroredCounts;
   const selectionCounts = useMemo(
     () => countText(selection?.empty === false ? selection.text : "", readingSpeed),
     [selection, readingSpeed],

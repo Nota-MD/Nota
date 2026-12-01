@@ -53,6 +53,7 @@ import { useDocTheme, useDocThemeSlot } from "@/ui/useDocTheme";
 import { useUiStyles } from "@/ui/useUiStyles";
 import { useSettingsFile } from "@/ui/useSettingsFile";
 import { useLiveSelection } from "@/ui/useLiveSelection";
+import { useLiveTextCounts } from "@/ui/useLiveTextCounts";
 import { useChromeVisibility } from "@/ui/useChromeVisibility";
 import { useImmersive } from "@/ui/useImmersive";
 import { useWindowControls } from "@/ui/useWindowControls";
@@ -116,9 +117,7 @@ export default function App() {
 
   const [commandState, setCommandState] = useState<CommandState | null>(null);
   const [selectionSnapshot, setSelectionSnapshot] = useLiveSelection(activeId);
-
-
-
+  const liveTextCounts = useLiveTextCounts(activeId);
 
   const { themes, setThemes, refresh: refreshThemes } = useDocThemeInventory();
 
@@ -763,6 +762,7 @@ export default function App() {
     setUi: setChrome,
     cursor: commandState,
     selection: selectionSnapshot,
+    liveCounts: liveTextCounts.counts,
 
     pluginDock:
       extensionsEnabled && (usingNativeMenu || !menuBarOpen)
@@ -894,6 +894,7 @@ export default function App() {
               insertImageLike,
               onSelectionSnapshot: setSelectionSnapshot,
               documentApi,
+              onTextCounts: liveTextCounts.report,
               findBar,
               previewOutputMouth,
               changeActionOutputMouth,

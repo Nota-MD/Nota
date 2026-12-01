@@ -4,8 +4,13 @@ export interface CaretBox {
   height: number;
 }
 
+export interface CaretClip {
+  top: number;
+  bottom: number;
+}
+
 export interface CaretOverlayHandle {
-  show(box: CaretBox): void;
+  show(box: CaretBox, animate?: boolean, clip?: CaretClip): void;
   hide(): void;
   hideNow(): void;
   destroy(): void;
@@ -50,6 +55,7 @@ class CaretOverlay {
   private cursor: HTMLSpanElement | null = null;
   private token: object | null = null;
   private box: CaretBox | null = null;
+  private clip: CaretClip | null = null;
   private hideTimer = 0;
   private blinkTimer = 0;
   private motionFrame = 0;
@@ -58,7 +64,7 @@ class CaretOverlay {
   acquire(): CaretOverlayHandle {
     const token = {};
     return {
-      show: (box) => this.show(token, box),
+      show: (box, animate = true, clip) => this.show(token, box, animate, clip),
       hide: () => this.hide(token),
       hideNow: () => this.hideNow(token),
       destroy: () => this.destroy(token),
@@ -75,7 +81,12 @@ class CaretOverlay {
     return cursor;
   }
 
-  private show(token: object, box: CaretBox): void {
+  private show(
+    token: object,
+    box: CaretBox,
+    animate: boolean,
+    clip?: CaretClip,
+  ): void {
     if (this.hideTimer) window.clearTimeout(this.hideTimer);
     this.hideTimer = 0;
     const ownerChanged = this.token !== null && this.token !== token;
@@ -87,11 +98,12 @@ class CaretOverlay {
       : null;
     this.cancelMotion(cursor);
     this.token = token;
+    this.clip = clip ? { ...clip } : null;
 
     const motionDistance = previous
       ? Math.hypot(box.left - previous.left, box.top - previous.top)
       : 0;
-    if ((ownerChanged && !previous) || motionDistance > maximumMotionDistance) {
+    if (!animate || (ownerChanged && !previous) || motionDistance > maximumMotionDistance) {
       this.jumpTo(cursor, box);
     } else if ((ownerChanged || lineChanged) && previous) {
       this.animateStraightPath(cursor, previous, box);
@@ -119,7 +131,9 @@ class CaretOverlay {
     this.hideTimer = 0;
     this.cancelMotion(this.cursor);
     this.cursor.classList.remove(showClass);
+    this.cursor.style.clipPath = "";
     this.box = null;
+    this.clip = null;
     this.stopBlink();
   }
 
@@ -130,8 +144,10 @@ class CaretOverlay {
     this.hideTimer = 0;
     this.cancelMotion(this.cursor);
     this.box = null;
+    this.clip = null;
     this.cursor?.classList.remove(showClass);
     this.cursor?.classList.remove(jumpClass);
+    if (this.cursor) this.cursor.style.clipPath = "";
     this.stopBlink();
   }
 
@@ -139,6 +155,24 @@ class CaretOverlay {
     cursor.style.left = `${Math.round(box.left)}px`;
     cursor.style.top = `${Math.round(box.top)}px`;
     cursor.style.height = `${Math.max(1, Math.round(box.height))}px`;
+    this.applyClip(cursor, box);
+  }
+
+  private applyClip(cursor: HTMLSpanElement, box: CaretBox): void {
+    if (!this.clip) {
+      cursor.style.clipPath = "";
+      return;
+    }
+    const height = Math.max(1, box.height);
+    const visibleTop = Math.max(box.top, this.clip.top);
+    const visibleBottom = Math.min(box.top + height, this.clip.bottom);
+    if (visibleBottom <= visibleTop) {
+      cursor.style.clipPath = "inset(100%)";
+      return;
+    }
+    const insetTop = Math.max(0, visibleTop - box.top);
+    const insetBottom = Math.max(0, box.top + height - visibleBottom);
+    cursor.style.clipPath = `inset(${insetTop.toFixed(2)}px 0 ${insetBottom.toFixed(2)}px 0)`;
   }
 
   private cancelMotion(cursor: HTMLSpanElement | null): void {
@@ -187,6 +221,11 @@ class CaretOverlay {
         1,
         startHeight + (end.height - startHeight) * progress,
       ).toFixed(2)}px`;
+      this.applyClip(cursor, {
+        left: startX + deltaX * progress,
+        top: startY + deltaY * progress,
+        height: startHeight + (end.height - startHeight) * progress,
+      });
       if (linear < 1) {
         this.motionFrame = window.requestAnimationFrame(step);
         return;

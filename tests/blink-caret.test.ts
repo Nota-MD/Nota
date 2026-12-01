@@ -277,14 +277,19 @@ testCase("IME composition restores the native caret and pauses the overlay", () 
     "composition does not hide the overlay caret immediately",
   );
   assertValue(
-    blinkSource.includes("const afterScroll = () => {\n        safeArrange();"),
-    "scrolling does not retarget the overlay caret on the next frame",
+    blinkSource.includes("const afterScroll = () => {") &&
+      blinkSource.includes("animateMotion = false;") &&
+      blinkSource.includes("arrangeCursor(cursor, view, animateMotion)"),
+    "scrolling does not retarget the overlay caret without position animation",
   );
   assertValue(
     readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
-      "this.schedule();",
-    ),
-    "CodeMirror scrolling does not retarget the shared caret",
+      "drawCaret(this.caret, this.view, this.animateMotion)",
+    ) &&
+      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+        "this.animateMotion = false;",
+      ),
+    "CodeMirror scrolling does not retarget the shared caret without animation",
   );
   assertValue(
     readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
@@ -349,6 +354,31 @@ testCase("caret movement follows the smooth-caret setting", () => {
       overlaySource.includes("ownerChanged || lineChanged") &&
       overlaySource.includes("motionDistance > maximumMotionDistance"),
     "the smooth caret cannot cross editor or line boundaries on a straight path",
+  );
+  assertValue(
+    overlaySource.includes("show(box: CaretBox, animate?: boolean, clip?: CaretClip)") &&
+      overlaySource.includes("if (!animate ||") &&
+      blinkSource.includes("scrollSettleTimer") &&
+      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+        "scrollSettleTimer",
+      ),
+    "scrolling can still animate the caret behind the text",
+  );
+  const codeCaretSource = readFileSync(
+    `${process.cwd()}/src/editor/code-caret.ts`,
+    "utf8",
+  );
+  assertValue(
+    !blinkSource.includes("boundedTop") &&
+      !codeCaretSource.includes("Math.min(coordinate.top, editor.bottom - height)"),
+    "a caret crossing the viewport edge is still pinned inside the editor",
+  );
+  assertValue(
+    overlaySource.includes("interface CaretClip") &&
+      overlaySource.includes("cursor.style.clipPath") &&
+      blinkSource.includes("{ top: editorArea.top, bottom: editorArea.bottom }") &&
+      codeCaretSource.includes("{ top: editor.top, bottom: editor.bottom }"),
+    "the moving caret is not clipped to the editor viewport",
   );
   assertValue(
     css.includes('html[data-smooth-caret="on"] .nota-blink-caret') &&

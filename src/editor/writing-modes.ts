@@ -46,15 +46,21 @@ import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 
 
+import { sentenceRangeAt, type FocusScope } from "./focus-scope";
 import { findScrollContainer } from "./scroll-into-view";
 
 
 export interface WritingMode {
   focus: boolean;
   typewriter: boolean;
+  focusScope: FocusScope;
 }
 
-export const defaultWritingModes: WritingMode = { focus: false, typewriter: false };
+export const defaultWritingModes: WritingMode = {
+  focus: false,
+  typewriter: false,
+  focusScope: "paragraph",
+};
 
 
 export const writingModeDollar = "nota-writing-modes";
@@ -68,6 +74,9 @@ export const focusContainerClass = "nota-focus-container";
 
 export const focusModeClass = "nota-focus-mode";
 
+export const focusSentenceModeClass = "nota-focus-sentence";
+
+export const focusSentenceDimClass = "nota-focus-sentence-off";
 
 
 
@@ -119,7 +128,7 @@ export function rollToCorrectMiddle(container: HTMLElement | null, above: number
 
 
 
-function computeFocusPath(state: EditorState): DecorationSet {
+function computeFocusPath(state: EditorState): Decoration[] {
   const $from = state.selection.$from;
   const classes = new Map<number, Set<string>>();
   const addClass = (position: number, className: string) => {
@@ -139,7 +148,7 @@ function computeFocusPath(state: EditorState): DecorationSet {
     }
   }
 
-  const decoration = [...classes].flatMap(([position, names]) => {
+  return [...classes].flatMap(([position, names]) => {
     const node = state.doc.nodeAt(position);
     if (!node) return [];
     return [
@@ -148,7 +157,35 @@ function computeFocusPath(state: EditorState): DecorationSet {
       }),
     ];
   });
-  return DecorationSet.create(state.doc, decoration);
+}
+
+function computeSentenceDim(state: EditorState): Decoration[] {
+  const { $from } = state.selection;
+  if (!$from.parent.isTextblock || $from.parent.type.spec.code) return [];
+
+  let text = "";
+  $from.parent.forEach((node) => {
+    if (node.isText) text += node.textContent;
+    else if (node.isInline || node.isLeaf) text += "\uFFFC";
+  });
+  const current = sentenceRangeAt(text, $from.parentOffset);
+  const contentStart = $from.before($from.depth) + 1;
+  const decorations: Decoration[] = [];
+  if (current.from > 0) {
+    decorations.push(
+      Decoration.inline(contentStart, contentStart + current.from, {
+        class: focusSentenceDimClass,
+      }),
+    );
+  }
+  if (current.to < text.length) {
+    decorations.push(
+      Decoration.inline(contentStart + current.to, contentStart + text.length, {
+        class: focusSentenceDimClass,
+      }),
+    );
+  }
+  return decorations;
 }
 
 
@@ -169,7 +206,10 @@ export function writingModePlugin(initialStart: WritingMode = defaultWritingMode
         props: {
           decorations(state) {
             const m = writingModeKey.getState(state);
-            return m?.focus ? computeFocusPath(state) : null;
+            if (!m?.focus) return null;
+            const decorations = computeFocusPath(state);
+            if (m.focusScope === "sentence") decorations.push(...computeSentenceDim(state));
+            return DecorationSet.create(state.doc, decorations);
           },
         },
         view: (editorView) => {
@@ -177,6 +217,11 @@ export function writingModePlugin(initialStart: WritingMode = defaultWritingMode
             editorView.dom.classList.toggle(
               focusModeClass,
               Boolean(writingModeKey.getState(state)?.focus),
+            );
+            const mode = writingModeKey.getState(state);
+            editorView.dom.classList.toggle(
+              focusSentenceModeClass,
+              Boolean(mode?.focus) && mode?.focusScope === "sentence",
             );
           };
           syncFocusClass(editorView.state);
@@ -196,6 +241,7 @@ export function writingModePlugin(initialStart: WritingMode = defaultWritingMode
             },
             destroy: () => {
               editorView.dom.classList.remove(focusModeClass);
+              editorView.dom.classList.remove(focusSentenceModeClass);
             },
           };
         },

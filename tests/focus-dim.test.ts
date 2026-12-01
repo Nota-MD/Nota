@@ -244,8 +244,8 @@ testCase("两条压暗路径都读 `var(--focus-dim)`（不能一条写死数值
   // 那一节与两条选择器之间还隔着注释，而 `.nota-focus-on` 这个名字**先**出现在
   // 第二条选择器的 `:not(…)` 里——按名字找尾，切出来只有一条，测试自己会误报。
   // 改成全文件数数：这个文件里 `opacity: var(--focus-dim)` 只该有那两处。
-  const useChangeMeasure = [...css.matchAll(/opacity: var\(--focus-dim\);/g)].length;
-  equal(useChangeMeasure, 2, "两条选择器都该读变量");
+  const useChangeMeasure = [...css.matchAll(/opacity: var\(--focus-dim\)(?:\s*!important)?;/g)].length;
+  equal(useChangeMeasure, 3, "paragraph and sentence dim rules must all read the variable");
   // 原来那两个写死的 `0.32` 一个都不该剩（只剩 `:root` 那一处声明，
    // 那一处的写法是 `--focus-dim: 0.32;`，不是 `opacity: 0.32`）。
   assertValue(!/opacity: 0\.\d+;/.test(css), "不该再有写死的 `opacity: 0.x`");

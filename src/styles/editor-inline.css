@@ -248,7 +248,7 @@
 }
 
 :where(.editor-mount .ProseMirror) .nota-html-comment {
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
   font-size: 0.85em;
   line-height: 1.5;
   color: var(--fg-faint);
@@ -307,7 +307,7 @@
   margin-inline-start: 8px;
   color: currentColor;
   content: "</>";
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
   font-style: normal;
   letter-spacing: -0.08em;
 }
@@ -336,7 +336,7 @@
 }
 
 :where(.editor-mount .ProseMirror) span[data-type="html"] {
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
   font-size: 0.9em;
   color: var(--fg-faint);
   background: var(--bg-subtle);
@@ -466,7 +466,7 @@
   border-radius: 3px;
   background: var(--code-bg);
   color: var(--code-keyword);
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
   font-size: 0.88em;
 }
 
@@ -479,7 +479,7 @@
   border-radius: 4px;
   background: var(--bg-subtle);
   color: var(--fg);
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-cjk-ui);
   font-size: 0.86em;
   line-height: 1.35;
   text-align: center;

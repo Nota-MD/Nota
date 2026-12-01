@@ -102,11 +102,14 @@ import { applyCommand } from "@/editor/source-commands";
 import {
   dedicatedNoteClass,
   brightLineClass,
+  focusSentenceDimClass,
+  focusSentenceModeClass,
   rollToCorrectMiddle,
   defaultWritingModes,
   type WritingMode,
 } from "@/editor/writing-modes";
 
+import { sentenceRangeAt } from "@/editor/focus-scope";
 
 
 import { removeViewMode, setViewMode2, type changePreview, type previewMode } from "@/editor/review";
@@ -289,7 +292,7 @@ const notaTheme = EditorView.theme({
     fontSize: "var(--editor-font-size, var(--ui-font-size, 15px))",
   },
   ".cm-scroller": {
-    fontFamily: "var(--font-mono)",
+    fontFamily: "var(--font-mono), var(--font-cjk-ui)",
     lineHeight: "1.65",
     overflow: "auto",
   },
@@ -373,7 +376,24 @@ function writingModeExtensionExtend(initialStart: WritingMode): { field: StateFi
 
 
     const line3 = state.doc.lineAt(state.selection.main.head);
-    return Decoration.set([Decoration.line({ class: brightLineClass }).range(line3.from)]);
+    const decorations = [
+      Decoration.line({ class: brightLineClass }).range(line3.from),
+    ];
+    if (m.focusScope === "sentence") {
+      const text = state.doc.toString();
+      const current = sentenceRangeAt(text, state.selection.main.head);
+      if (current.from > 0) {
+        decorations.push(
+          Decoration.mark({ class: focusSentenceDimClass }).range(0, current.from),
+        );
+      }
+      if (current.to < text.length) {
+        decorations.push(
+          Decoration.mark({ class: focusSentenceDimClass }).range(current.to, text.length),
+        );
+      }
+    }
+    return Decoration.set(decorations);
   });
 
   return { field, extensionExtend: [field, decoration] };
@@ -483,6 +503,10 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
 
       const mode2 = u.state.field(writeWorkField);
       u.view.dom.classList.toggle(dedicatedNoteClass, mode2.focus);
+      u.view.dom.classList.toggle(
+        focusSentenceModeClass,
+        mode2.focus && mode2.focusScope === "sentence",
+      );
 
 
       const justOpen = mode2.typewriter && !aboveCountMode.typewriter;
@@ -531,6 +555,11 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
     state: EditorState.create({ doc: initialMarkdown, extensions }),
     parent: root,
   });
+  view.dom.classList.toggle(dedicatedNoteClass, writingModes.focus);
+  view.dom.classList.toggle(
+    focusSentenceModeClass,
+    writingModes.focus && writingModes.focusScope === "sentence",
+  );
 
   return {
     getMarkdown: () => view.state.doc.toString(),

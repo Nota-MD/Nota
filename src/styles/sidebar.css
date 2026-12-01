@@ -28,7 +28,10 @@
   min-height: 0;
   overflow: hidden;
   transform: translateX(0);
-  transition: transform var(--panel-motion-duration) var(--ease-out);
+  visibility: visible;
+  transition:
+    transform var(--panel-motion-duration) var(--ease-out),
+    visibility 0s linear;
 }
 
 
@@ -36,7 +39,17 @@
 
 .sidebar-collapsed {
   pointer-events: none;
+  visibility: hidden;
   transform: translateX(calc(-100% - var(--sidebar-gutter)));
+  transition:
+    transform var(--panel-motion-duration) var(--ease-out),
+    visibility 0s linear var(--panel-motion-duration);
+}
+
+/* Inert is an interaction boundary, not a translucent overlay. Fading the
+   opaque sidebar lets document text show through its surface. */
+.app .sidebar[inert] {
+  opacity: 1;
 }
 
 

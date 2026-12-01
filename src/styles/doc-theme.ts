@@ -125,7 +125,7 @@ export function typoraCompatibilityCss(css: string): string {
   --accent: var(--link-color, var(--text-color, #1d12e2));
   --link: var(--link-color, var(--accent));
   --font-doc: var(--font-family, serif);
-  --font-mono: var(--monospace, monospace);
+  --font-mono: var(--monospace, "Noto Sans Mono CJK SC"), var(--font-cjk-ui), monospace;
   --font-math: var(--math-font, var(--monospace, serif));
   --code-comment: var(--syntax-comment-color, var(--muted-text-color));
   --code-keyword: var(--syntax-keyword-color, var(--text-color));

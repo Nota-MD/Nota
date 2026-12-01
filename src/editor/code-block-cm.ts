@@ -408,7 +408,7 @@ const theme = EditorView.theme({
   "&": { backgroundColor: "transparent", color: "inherit", height: "auto" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
-    fontFamily: "var(--font-mono)",
+    fontFamily: "var(--font-mono), var(--font-cjk-ui)",
     lineHeight: "inherit",
 
 
@@ -418,13 +418,16 @@ const theme = EditorView.theme({
   ".cm-content": {
     padding: "0 !important",
     minHeight: "0",
-    fontFamily: "var(--font-mono)",
+    fontFamily: "var(--font-mono), var(--font-cjk-ui)",
     caretColor: "transparent",
 
 
     outline: "none !important",
   },
-  ".cm-line": { padding: "0", fontFamily: "var(--font-mono)" },
+  ".cm-line": {
+    padding: "0",
+    fontFamily: "var(--font-mono), var(--font-cjk-ui)",
+  },
 
 
 

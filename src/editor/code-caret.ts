@@ -8,6 +8,7 @@ import { acquireCaretOverlay, type CaretOverlayHandle } from "@/editor/caret-ove
 
 const sharedCaretClass = "nota-shared-caret";
 const composingClass = "nota-shared-caret-composing";
+const scrollingClass = "nota-shared-caret-scrolling";
 
 function drawCaret(
   caret: CaretOverlayHandle,
@@ -83,15 +84,15 @@ export function sharedCodeMirrorCaret() {
 
         private readonly whileScrolling = (): void => {
           this.animateMotion = false;
+          this.view.dom.classList.add(scrollingClass);
+          this.caret.hideNow();
           if (this.scrollSettleTimer) window.clearTimeout(this.scrollSettleTimer);
           this.scrollSettleTimer = window.setTimeout(() => {
             this.scrollSettleTimer = 0;
+            this.view.dom.classList.remove(scrollingClass);
             this.animateMotion = true;
             this.schedule();
           }, 80);
-          if (this.view.dom.isConnected) {
-            drawCaret(this.caret, this.view, false);
-          }
         };
 
         private readonly beginComposition = (): void => {
@@ -109,6 +110,7 @@ export function sharedCodeMirrorCaret() {
         destroy(): void {
           if (this.frame) cancelAnimationFrame(this.frame);
           if (this.scrollSettleTimer) window.clearTimeout(this.scrollSettleTimer);
+          this.view.dom.classList.remove(scrollingClass);
           this.view.dom.classList.remove(composingClass);
           this.view.dom.removeEventListener("focusin", this.schedule);
           this.view.dom.removeEventListener("focusout", this.schedule);

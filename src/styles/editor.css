@@ -541,9 +541,17 @@ html[data-smooth-caret="on"] .nota-blink-caret {
   visibility: hidden !important;
 }
 
+.cm-editor.nota-shared-caret.nota-shared-caret-scrolling .cm-cursor {
+  visibility: visible !important;
+}
+
 .cm-editor.nota-shared-caret .cm-content,
 .cm-editor.nota-shared-caret .cm-line {
   caret-color: transparent !important;
+}
+
+.cm-editor.nota-shared-caret.nota-shared-caret-scrolling .cm-content {
+  caret-color: var(--accent) !important;
 }
 
 .cm-editor.nota-shared-caret.nota-shared-caret-composing .cm-cursor {
@@ -725,6 +733,11 @@ html[data-focus-dim="stronger"] {
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 
+.app[data-zen="true"] .editor-pane-source .cm-editor .cm-line:not(.cm-activeLine) {
+  opacity: var(--focus-dim) !important;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
 .editor-mount .ProseMirror.nota-focus-sentence .nota-focus-sentence-off,
 .cm-editor.nota-focus.nota-focus-sentence .nota-focus-sentence-off {
   opacity: var(--focus-dim) !important;
@@ -733,6 +746,22 @@ html[data-focus-dim="stronger"] {
 
 .cm-editor.nota-focus.nota-focus-sentence .cm-line {
   opacity: 1 !important;
+}
+
+html[data-focus-scope="sentence"]
+  .app[data-zen="true"]
+  .editor-pane-source
+  .cm-editor
+  .cm-line {
+  opacity: 1 !important;
+}
+
+html[data-focus-scope="sentence"]
+  .app[data-zen="true"]
+  .editor-pane-source
+  .cm-editor
+  .nota-focus-sentence-off {
+  opacity: var(--focus-dim) !important;
 }
 
 .nota-focus-on {

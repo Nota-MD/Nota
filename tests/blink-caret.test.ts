@@ -293,6 +293,16 @@ testCase("IME composition restores the native caret and pauses the overlay", () 
   );
   assertValue(
     readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+      'const scrollingClass = "nota-shared-caret-scrolling"',
+    ) &&
+      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+        "this.view.dom.classList.add(scrollingClass)",
+      ) &&
+      css.includes(".cm-editor.nota-shared-caret.nota-shared-caret-scrolling .cm-cursor"),
+    "CodeMirror does not use its native caret geometry while scrolling",
+  );
+  assertValue(
+    readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
       'window.addEventListener("scroll", this.schedule, true)',
     ),
     "CodeMirror caret ignores scrolling from its outer editor",

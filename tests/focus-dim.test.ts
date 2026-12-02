@@ -312,6 +312,10 @@ testCase("source mode tracks its bright line with CodeMirror", () => {
     "source sentence decorations do not follow selection and document changes",
   );
   assertValue(
+    source.includes("sentenceRangeAt(line.text, head - line.from)"),
+    "source sentence focus can escape the current line and leave the document bright",
+  );
+  assertValue(
     /\.cm-editor\.nota-focus \.cm-line:not\(\.cm-activeLine\)\s*\{[^}]*opacity:\s*var\(--focus-dim\)\s*!important/s.test(
       css,
     ),

@@ -29,10 +29,15 @@ function drawCaret(
     caret.hide();
     return;
   }
-  const height = Math.max(1, coordinate.bottom - coordinate.top);
+  const naturalHeight = Math.max(1, coordinate.bottom - coordinate.top);
+  const fontSize = Number.parseFloat(getComputedStyle(view.contentDOM).fontSize);
+  const height = Number.isFinite(fontSize) && fontSize > 0
+    ? Math.max(1, Math.min(naturalHeight, fontSize * 1.25))
+    : naturalHeight;
+  const top = coordinate.top + (naturalHeight - height) / 2;
   const left = Math.max(editor.left, Math.min(coordinate.left, editor.right - 1));
   caret.show(
-    { left, top: coordinate.top, height },
+    { left, top, height },
     animate,
     { top: editor.top, bottom: editor.bottom },
   );

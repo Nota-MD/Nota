@@ -1,7 +1,7 @@
 name: Platform build check
 
 # Check the Windows toolchain without repeating the complete verification suite.
-# Full verification belongs to verify-full.yml.
+# Platform checks remain separate from release verification.
 on:
   workflow_dispatch:
 

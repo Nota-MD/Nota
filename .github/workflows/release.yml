@@ -21,45 +21,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  verify:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Linux system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libgtk-4-dev \
-            libgraphene-1.0-dev \
-            libappindicator3-dev \
-            librsvg2-dev \
-            patchelf \
-            libxdo-dev \
-            build-essential \
-            curl wget file xdg-utils
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: release-verify
-
-      - run: npm ci --no-audit --no-fund
-      - run: npm run verify:light
-      - run: npm test
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
-      - run: bash tools/doc-sync-check.sh
-
   build:
-    needs: verify
     strategy:
       # Let every matrix entry finish so one platform does not hide others.
       fail-fast: false

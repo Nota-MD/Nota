@@ -245,7 +245,7 @@ testCase("两条压暗路径都读 `var(--focus-dim)`（不能一条写死数值
   // 第二条选择器的 `:not(…)` 里——按名字找尾，切出来只有一条，测试自己会误报。
   // 改成全文件数数：这个文件里 `opacity: var(--focus-dim)` 只该有那两处。
   const useChangeMeasure = [...css.matchAll(/opacity: var\(--focus-dim\)(?:\s*!important)?;/g)].length;
-  equal(useChangeMeasure, 3, "paragraph and sentence dim rules must all read the variable");
+  equal(useChangeMeasure, 4, "all document and embedded-editor dim rules must read the variable");
   // 原来那两个写死的 `0.32` 一个都不该剩（只剩 `:root` 那一处声明，
    // 那一处的写法是 `--focus-dim: 0.32;`，不是 `opacity: 0.32`）。
   assertValue(!/opacity: 0\.\d+;/.test(css), "不该再有写死的 `opacity: 0.x`");
@@ -281,6 +281,25 @@ testCase("专注模式只标记光标路径，不逐块生成压暗装饰", () =
   assertValue(
     css.includes(".ProseMirror.nota-focus-mode > :not(.nota-focus-path)"),
     "压暗规则没有限定在专注模式开启状态",
+  );
+});
+
+testCase("embedded CodeMirror always keeps exactly the active code line bright", () => {
+  assertValue(
+    /\.ProseMirror\.nota-focus-mode \.nota-code-cm \.cm-line\s*\{[^}]*opacity:\s*var\(--focus-dim\)\s*!important/s.test(
+      css,
+    ),
+    "embedded CodeMirror lines are not dimmed by document focus mode",
+  );
+  assertValue(
+    /\.ProseMirror\.nota-focus-mode \.nota-code-cm \.cm-line\.cm-activeLine\s*\{[^}]*opacity:\s*1\s*!important/s.test(
+      css,
+    ),
+    "the active embedded code line is not kept bright",
+  );
+  assertValue(
+    !/nota-focus-sentence.*\.nota-code-cm/.test(css),
+    "sentence scope leaks into embedded code editors",
   );
 });
 

@@ -381,6 +381,10 @@ testCase("caret movement follows the smooth-caret setting", () => {
     "the moving caret is not clipped to the editor viewport",
   );
   assertValue(
+    codeCaretSource.includes("const top = coordinate.top + (naturalHeight - height) / 2"),
+    "the CodeMirror caret uses the full line box and can sit above the glyphs on Windows",
+  );
+  assertValue(
     css.includes('html[data-smooth-caret="on"] .nota-blink-caret') &&
       css.includes("left var(--caret-motion-duration) var(--ease-out)"),
     "the setting cannot enable smooth caret movement",

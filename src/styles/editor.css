@@ -738,3 +738,14 @@ html[data-focus-dim="stronger"] {
 .nota-focus-on {
   opacity: 1 !important;
 }
+
+/* Embedded CodeMirror always follows line focus, regardless of the document
+   focus scope. LaTeX, Mermaid, HTML and ordinary code use the same surface. */
+.editor-mount .ProseMirror.nota-focus-mode .nota-code-cm .cm-line {
+  opacity: var(--focus-dim) !important;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.editor-mount .ProseMirror.nota-focus-mode .nota-code-cm .cm-line.cm-activeLine {
+  opacity: 1 !important;
+}

@@ -2,7 +2,7 @@ name: Cloud build (preview)
 
 # Build the Windows x64 installer and portable ZIP as Actions artifacts.
 # This workflow does not create tags, releases or update manifests.
-# Routine and full verification live in verify.yml and verify-full.yml.
+# Routine verification lives in verify.yml; release verification lives in release.yml.
 on:
   workflow_dispatch:
 

@@ -812,6 +812,9 @@ ctx.update(editorViewOptionsCtx, (prev) => ({
   disables the old whole-line dim rule and lets the marks dim everything outside
   the current sentence, including sentences spanning wrapped or soft-wrapped
   lines.
+- Embedded CodeMirror always uses line focus. Ordinary code, LaTeX, Mermaid and
+  HTML dim every non-active CodeMirror line when the surrounding document is in
+  focus mode, regardless of the paragraph/sentence preference.
 
 **打字机模式把光标那一行滚到容器正中**：
 

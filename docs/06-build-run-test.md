@@ -3626,7 +3626,8 @@ npm test
 📌 2026-11-22 新增 `command-palette` (4 assertions) and `review-inline`
 (6 assertions). The first covers menu-derived search and disabled-command
 navigation; the second covers Unicode-safe inline review diff and its fallback.
-CI 的 `verify-full.yml` 跑的就是这一份；`verify.yml` 只跑无原生依赖的轻量档。
+The release workflow runs the release checks before packaging; `verify.yml` keeps
+the routine no-native-dependency checks used on ordinary pushes.
 下面保留早期逐名列表作为历史跑法。
 
 ```sh

@@ -117,17 +117,15 @@ export default function App() {
 
   const [commandState, setCommandState] = useState<CommandState | null>(null);
   const [selectionSnapshot, setSelectionSnapshot] = useLiveSelection(activeId);
-  const liveTextCounts = useLiveTextCounts(activeId);
-
   const { themes, setThemes, refresh: refreshThemes } = useDocThemeInventory();
-
 
   const activeIdRef = useRef<DocId | null>(null);
   const editorRef = useRef<EditorPaneHandle>(null);
-
-
-
-
+  const liveTextCounts = useLiveTextCounts(
+    activeId,
+    () => editorRef.current?.getMarkdown() ?? null,
+    settings?.appearance.reading_speed ?? 382,
+  );
 
   const { toasts, toast, dismiss } = useToasts();
   useSelectableUiText(settings);

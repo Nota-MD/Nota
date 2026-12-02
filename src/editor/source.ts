@@ -375,16 +375,19 @@ function writingModeExtensionExtend(initialStart: WritingMode): { field: StateFi
 
     const decorations = [];
     if (m.focusScope === "sentence") {
-      const text = state.doc.toString();
-      const current = sentenceRangeAt(text, state.selection.main.head);
-      if (current.from > 0) {
+      const head = state.selection.main.head;
+      const line = state.doc.lineAt(head);
+      const current = sentenceRangeAt(line.text, head - line.from);
+      const sentenceFrom = line.from + current.from;
+      const sentenceTo = line.from + current.to;
+      if (sentenceFrom > 0) {
         decorations.push(
-          Decoration.mark({ class: focusSentenceDimClass }).range(0, current.from),
+          Decoration.mark({ class: focusSentenceDimClass }).range(0, sentenceFrom),
         );
       }
-      if (current.to < text.length) {
+      if (sentenceTo < state.doc.length) {
         decorations.push(
-          Decoration.mark({ class: focusSentenceDimClass }).range(current.to, text.length),
+          Decoration.mark({ class: focusSentenceDimClass }).range(sentenceTo, state.doc.length),
         );
       }
     }

@@ -89,7 +89,9 @@ export function sharedCodeMirrorCaret() {
             this.animateMotion = true;
             this.schedule();
           }, 80);
-          this.schedule();
+          if (this.view.dom.isConnected) {
+            drawCaret(this.caret, this.view, false);
+          }
         };
 
         private readonly beginComposition = (): void => {

@@ -303,6 +303,21 @@ testCase("embedded CodeMirror always keeps exactly the active code line bright",
   );
 });
 
+testCase("source mode tracks its bright line with CodeMirror", () => {
+  const source = read("src/editor/source.ts");
+  assertValue(source.includes("highlightActiveLine()"), "source mode lacks active-line tracking");
+  assertValue(
+    source.includes('[field, "selection", "doc"]'),
+    "source sentence decorations do not follow selection and document changes",
+  );
+  assertValue(
+    /\.cm-editor\.nota-focus \.cm-line:not\(\.cm-activeLine\)\s*\{[^}]*opacity:\s*var\(--focus-dim\)\s*!important/s.test(
+      css,
+    ),
+    "source mode does not dim lines outside the active line",
+  );
+});
+
 /* ── 收尾 ─────────────────────────────────────────────────────────── */
 
 console.log(`\n过 ${pass}，败 ${fail}`);

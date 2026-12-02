@@ -346,7 +346,9 @@ export function blinkingCaretPlugin(): Plugin {
           animateMotion = true;
           safeArrange();
         }, 80);
-        safeArrange();
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        if (!view.isDestroyed) arrangeCursor(cursor, view, false);
       };
       const windowBlur = () => {
         hideCursor(cursor);

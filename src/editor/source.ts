@@ -57,6 +57,7 @@ import {
   Decoration,
   EditorView,
   drawSelection,
+  highlightActiveLine,
   keymap,
   placeholder,
 } from "@codemirror/view";
@@ -101,7 +102,6 @@ import { applyCommand } from "@/editor/source-commands";
 
 import {
   dedicatedNoteClass,
-  brightLineClass,
   focusSentenceDimClass,
   focusSentenceModeClass,
   rollToCorrectMiddle,
@@ -369,16 +369,11 @@ function writingModeExtensionExtend(initialStart: WritingMode): { field: StateFi
     },
   });
 
-  const decoration = EditorView.decorations.compute([field], (state) => {
+  const decoration = EditorView.decorations.compute([field, "selection", "doc"], (state) => {
     const m = state.field(field);
     if (!m.focus) return Decoration.none;
 
-
-
-    const line3 = state.doc.lineAt(state.selection.main.head);
-    const decorations = [
-      Decoration.line({ class: brightLineClass }).range(line3.from),
-    ];
+    const decorations = [];
     if (m.focusScope === "sentence") {
       const text = state.doc.toString();
       const current = sentenceRangeAt(text, state.selection.main.head);
@@ -472,6 +467,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
   const extensions: Extension[] = [
     history(),
     drawSelection(),
+    highlightActiveLine(),
     sharedCodeMirrorCaret(),
     EditorView.lineWrapping,
 

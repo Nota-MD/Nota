@@ -720,7 +720,7 @@ html[data-focus-dim="stronger"] {
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 
-.cm-editor.nota-focus .cm-line:not(.nota-focus-on) {
+.cm-editor.nota-focus .cm-line:not(.cm-activeLine) {
   opacity: var(--focus-dim) !important;
   transition: opacity var(--duration-fast) var(--ease-out);
 }
@@ -736,6 +736,10 @@ html[data-focus-dim="stronger"] {
 }
 
 .nota-focus-on {
+  opacity: 1 !important;
+}
+
+.cm-editor.nota-focus .cm-line.cm-activeLine {
   opacity: 1 !important;
 }
 

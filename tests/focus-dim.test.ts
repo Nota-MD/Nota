@@ -245,7 +245,7 @@ testCase("两条压暗路径都读 `var(--focus-dim)`（不能一条写死数值
   // 第二条选择器的 `:not(…)` 里——按名字找尾，切出来只有一条，测试自己会误报。
   // 改成全文件数数：这个文件里 `opacity: var(--focus-dim)` 只该有那两处。
   const useChangeMeasure = [...css.matchAll(/opacity: var\(--focus-dim\)(?:\s*!important)?;/g)].length;
-  equal(useChangeMeasure, 4, "all document and embedded-editor dim rules must read the variable");
+  equal(useChangeMeasure, 6, "all document and embedded-editor dim rules must read the variable");
   // 原来那两个写死的 `0.32` 一个都不该剩（只剩 `:root` 那一处声明，
    // 那一处的写法是 `--focus-dim: 0.32;`，不是 `opacity: 0.32`）。
   assertValue(!/opacity: 0\.\d+;/.test(css), "不该再有写死的 `opacity: 0.x`");
@@ -305,6 +305,7 @@ testCase("embedded CodeMirror always keeps exactly the active code line bright",
 
 testCase("source mode tracks its bright line with CodeMirror", () => {
   const source = read("src/editor/source.ts");
+  const pane = read("src/ui/EditorPane.tsx");
   assertValue(source.includes("highlightActiveLine()"), "source mode lacks active-line tracking");
   assertValue(
     source.includes('[field, "selection", "doc"]'),
@@ -315,6 +316,14 @@ testCase("source mode tracks its bright line with CodeMirror", () => {
       css,
     ),
     "source mode does not dim lines outside the active line",
+  );
+  assertValue(
+    pane.includes('document.documentElement.dataset.focusScope = focusScope') &&
+      /\.app\[data-zen="true"\] \.editor-pane-source \.cm-editor \.cm-line:not\(\.cm-activeLine\)/.test(
+        css,
+      ) &&
+      /html\[data-focus-scope="sentence"\]/.test(css),
+    "source focus is not driven by global focus state",
   );
 });
 

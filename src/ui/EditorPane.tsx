@@ -334,6 +334,10 @@ export function EditorPane({
     };
   }, [focusMode, focusScope, typewriter]);
 
+  useEffect(() => {
+    document.documentElement.dataset.focusScope = focusScope;
+  }, [focusScope]);
+
 
   useEffect(() => {
     const focusAfterReveal = () => {

@@ -812,6 +812,9 @@ ctx.update(editorViewOptionsCtx, (prev) => ({
   disables the old whole-line dim rule and lets the marks dim everything outside
   the current sentence, including sentences spanning wrapped or soft-wrapped
   lines.
+- Source focus also reads the global `data-focus-scope` value and the immersive
+  shell's `data-zen` state, so dimming does not depend on a runtime class that
+  can be lost during editor remounts.
 - Embedded CodeMirror always uses line focus. Ordinary code, LaTeX, Mermaid and
   HTML dim every non-active CodeMirror line when the surrounding document is in
   focus mode, regardless of the paragraph/sentence preference.
@@ -3672,6 +3675,8 @@ div.nota-code-wrap          ← 新套的一层，自己不画任何东西
   模式，位置直接落到当前文本坐标，不播放跨行缓动；滚动停止后再恢复普通光标
   移动动画。光标越过编辑区上下边界时按视口裁剪并随文本滑出，不把坐标夹在
   顶边或底边。这样文本与光标在同一帧移动，不出现光标追赶或钉在边界上的现象。
+  CodeMirror 在滚动期间临时显示其原生 cursor，由 CodeMirror 自己同步行布局；
+  停止滚动后再交回共享光标。
 - **源码模式高度**：源码面板使用纵向 Flex，挂载区以 `flex: 1 1 0` 占满菜单栏
   与状态栏之间的剩余高度；纵向滚动归 CodeMirror scroller，外层不保留额外滚动条
   或内容下边界。

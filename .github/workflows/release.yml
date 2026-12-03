@@ -94,6 +94,7 @@ jobs:
       - name: Load release notes
         if: startsWith(github.ref, 'refs/tags/')
         id: release_notes
+        shell: bash
         run: |
           notes="release-notes/${GITHUB_REF_NAME}.md"
           test -f "$notes"
@@ -133,6 +134,9 @@ jobs:
             "src-tauri/target/${{ matrix.target }}/release/bundle/appimage" \
             -maxdepth 1 -type f -name '*.AppImage' -print -quit)
           test -n "$image"
+          # appimagetool rejects AppDirs extracted with restrictive 0700 modes.
+          # Normalize permissions in the workflow before rebuilding the image.
+          chmod -R a+rX "$(dirname "$image")"
           bash tools/repair-linux-appimage.sh "$image" "${{ matrix.target }}"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             gh release upload "$GITHUB_REF_NAME" "$image" --clobber

@@ -147,7 +147,7 @@ jobs:
               'repo="${GITHUB_WORKSPACE}"',
               1,
           )
-          marker = 'node "$repo/tools/patch-linuxdeploy-gtk-hook.mjs" \\n'
+          marker = 'node "$repo/tools/patch-linuxdeploy-gtk-hook.mjs"'
           source = source.replace(
               marker,
               'chmod -R a+rX "$work/squashfs-root"\n\n' + marker,

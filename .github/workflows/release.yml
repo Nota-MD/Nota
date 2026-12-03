@@ -134,10 +134,28 @@ jobs:
             "src-tauri/target/${{ matrix.target }}/release/bundle/appimage" \
             -maxdepth 1 -type f -name '*.AppImage' -print -quit)
           test -n "$image"
-          # appimagetool rejects AppDirs extracted with restrictive 0700 modes.
-          # Normalize permissions in the workflow before rebuilding the image.
-          chmod -R a+rX "$(dirname "$image")"
-          bash tools/repair-linux-appimage.sh "$image" "${{ matrix.target }}"
+          # The repair helper extracts into a 0700 temporary AppDir. Patch a
+          # temporary copy of the helper so permissions are normalized after
+          # extraction and before appimagetool rebuilds the image.
+          repair_script=$(mktemp)
+          python3 - "$repair_script" <<'PY'
+          from pathlib import Path
+          import sys
+          source = Path("tools/repair-linux-appimage.sh").read_text()
+          source = source.replace(
+              'repo=$(cd "$(dirname "$0")/.." && pwd)',
+              'repo="${GITHUB_WORKSPACE}"',
+              1,
+          )
+          marker = 'node "$repo/tools/patch-linuxdeploy-gtk-hook.mjs" \\n'
+          source = source.replace(
+              marker,
+              'chmod -R a+rX "$work/squashfs-root"\n\n' + marker,
+              1,
+          )
+          Path(sys.argv[1]).write_text(source)
+          PY
+          bash "$repair_script" "$image" "${{ matrix.target }}"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             gh release upload "$GITHUB_REF_NAME" "$image" --clobber
           fi

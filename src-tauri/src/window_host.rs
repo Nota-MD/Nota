@@ -7,6 +7,7 @@ use crate::error::{NotaError, Result};
 
 const PREFIX: &str = "--nota-window=";
 const ROLE_ENV: &str = "NOTA_WINDOW_ROLE";
+const OWNER_ENV: &str = "NOTA_WINDOW_OWNER_PID";
 const READY_ENV: &str = "NOTA_WINDOW_READY_FILE";
 const READY_TIMEOUT: Duration = Duration::from_secs(15);
 static READY_SERIAL: AtomicU64 = AtomicU64::new(0);
@@ -129,8 +130,20 @@ pub fn current_role() -> Option<WindowRole> {
 }
 
 pub async fn launch(role: WindowRole, path: Option<&Path>) -> Result<u32> {
+    launch_inner(role, path, None).await
+}
+
+pub async fn launch_settings(owner_pid: u32) -> Result<u32> {
+    launch_inner(WindowRole::Settings, None, Some(owner_pid)).await
+}
+
+async fn launch_inner(
+    role: WindowRole,
+    path: Option<&Path>,
+    owner_pid: Option<u32>,
+) -> Result<u32> {
     if role == WindowRole::Settings {
-        if let Some(pid) = crate::settings_window_host::focus_existing() {
+        if let Some(pid) = crate::settings_window_host::focus_existing(owner_pid) {
             crate::debug_log!("[nota] focused existing Settings window pid={pid}");
             return Ok(pid);
         }
@@ -143,6 +156,9 @@ pub async fn launch(role: WindowRole, path: Option<&Path>) -> Result<u32> {
         .arg(role.argument())
         .env(ROLE_ENV, role.name())
         .env(READY_ENV, &ready_path);
+    if let Some(owner_pid) = owner_pid {
+        command.env(OWNER_ENV, owner_pid.to_string());
+    }
     if let Some(path) = path {
         command.arg(path);
     }
@@ -195,6 +211,10 @@ fn launch_program() -> Result<PathBuf> {
             NotaError::other(format!("Could not locate the Nota executable: {error}"))
         })
     }
+}
+
+pub fn owner_pid() -> Option<u32> {
+    std::env::var(OWNER_ENV).ok()?.parse().ok()
 }
 
 pub fn signal_ready() {

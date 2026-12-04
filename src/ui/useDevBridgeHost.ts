@@ -6,6 +6,11 @@ import {
   createDevBridgeInputHost,
   playDevBridgeActions,
 } from "@/ui/devBridgeInput";
+import {
+  cancelDevBridgeRecording,
+  startDevBridgeRecording,
+  stopDevBridgeRecording,
+} from "@/ui/devBridgeRecording";
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 
 interface BridgeCommand {
@@ -17,15 +22,30 @@ interface BridgeCommand {
 export interface DevBridgeHostOptions {
   renderPreview: (args: Record<string, unknown>) => Promise<string>;
   playInput?: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  startRecording?: (args: Record<string, unknown>) => Record<string, unknown>;
+  stopRecording?: (args: Record<string, unknown>) => Record<string, unknown>;
+  cancelRecording?: (args: Record<string, unknown>) => Record<string, unknown>;
 }
 
-export function useDevBridgeHost({ renderPreview, playInput }: DevBridgeHostOptions) {
+export function useDevBridgeHost({
+  renderPreview,
+  playInput,
+  startRecording,
+  stopRecording,
+  cancelRecording,
+}: DevBridgeHostOptions) {
   const renderPreviewRef = useRef(renderPreview);
   const playInputRef = useRef(playInput);
+  const startRecordingRef = useRef(startRecording);
+  const stopRecordingRef = useRef(stopRecording);
+  const cancelRecordingRef = useRef(cancelRecording);
   useEffect(() => {
     renderPreviewRef.current = renderPreview;
     playInputRef.current = playInput;
-  }, [playInput, renderPreview]);
+    startRecordingRef.current = startRecording;
+    stopRecordingRef.current = stopRecording;
+    cancelRecordingRef.current = cancelRecording;
+  }, [cancelRecording, playInput, renderPreview, startRecording, stopRecording]);
 
   useEffect(() => {
     let active = true;
@@ -39,6 +59,15 @@ export function useDevBridgeHost({ renderPreview, playInput }: DevBridgeHostOpti
             : command === "nota_host_input_play"
               ? await playInputRef.current?.(args) ??
                 Promise.reject(new Error("Input playback is not available in this window"))
+            : command === "nota_host_input_record_start"
+              ? startRecordingRef.current?.(args) ??
+                Promise.reject(new Error("Input recording is not available in this window"))
+            : command === "nota_host_input_record_stop"
+              ? stopRecordingRef.current?.(args) ??
+                Promise.reject(new Error("Input recording is not available in this window"))
+            : command === "nota_host_input_record_cancel"
+              ? cancelRecordingRef.current?.(args) ??
+                Promise.reject(new Error("Input recording is not available in this window"))
             : await api.devBridge.execute(command, args);
         if (active) {
           await api.devBridge.respond(requestId, result, null).catch(() => false);
@@ -118,5 +147,24 @@ export function useDevBridgePreview({
     },
     [editorRef],
   );
-  useDevBridgeHost({ renderPreview, playInput });
+  const startRecording = useCallback(
+    (args: Record<string, unknown>) =>
+      startDevBridgeRecording(createDevBridgeInputHost(editorRef), args),
+    [editorRef],
+  );
+  const stopRecording = useCallback(
+    (args: Record<string, unknown>) => stopDevBridgeRecording(args),
+    [],
+  );
+  const cancelRecording = useCallback(
+    (args: Record<string, unknown>) => cancelDevBridgeRecording(args),
+    [],
+  );
+  useDevBridgeHost({
+    renderPreview,
+    playInput,
+    startRecording,
+    stopRecording,
+    cancelRecording,
+  });
 }

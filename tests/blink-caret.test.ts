@@ -444,6 +444,20 @@ testCase("caret movement follows the smooth-caret setting", () => {
   );
 });
 
+testCase("Windows uses the native caret instead of the shared overlay", () => {
+  assertValue(
+    css.includes('html[data-platform="windows"] .nota-blink-caret') &&
+      css.includes('html[data-platform="windows"] .editor-mount .ProseMirror') &&
+      css.includes('html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-cursor'),
+    "Windows still relies on the positioning overlay",
+  );
+  const main = readFileSync(`${process.cwd()}/src/main.tsx`, "utf8");
+  assertValue(
+    main.includes('document.documentElement.dataset.platform = /Windows/i.test(navigator.userAgent)'),
+    "Windows platform marker is missing",
+  );
+});
+
 testCase("native startup surface is painted before the WebView appears", () => {
   const config = JSON.parse(
     readFileSync(`${process.cwd()}/src-tauri/tauri.conf.json`, "utf8"),

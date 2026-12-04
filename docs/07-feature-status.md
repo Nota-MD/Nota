@@ -23,6 +23,14 @@ remaining Windows acceptance is packaging and desktop capture, not compilation.
 > **日常执行队列见 [`07A-current-status.md`](07A-current-status.md)。**
 > 本文件保留永久编号、逐项证据、backlog 全文和日期历史，作为审计档案。
 
+**2026-12-04 settings/update ownership:** standalone Settings now requires a
+live owning editor. The editor exposes a PID-scoped loopback endpoint, and the
+Settings process closes when that endpoint disappears. Update and quit actions
+from Settings are delegated to the editor, which confirms dirty documents
+before installation. The updater restarts the editor without a utility-window
+role. Static contracts and Rust compilation pass; Linux and Windows window
+acceptance remain required.
+
 > ⚠️ **本文是永久编号与证据的审计档案。** “现在先做什么”看 07A；
 > 某项功能的历史、缺陷根因与验收证据以本文为准。别处提到某项功能的状态时，
 > 当前队列看 07A、历史事实看本文；发现对不上就改对应的一份。

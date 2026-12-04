@@ -190,6 +190,56 @@ body.tab-reordering * {
   color: var(--fg);
 }
 
+.status-btn-expand {
+  --status-btn-expanded-width: 86px;
+  width: 20px;
+  overflow: hidden;
+  transition:
+    width var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.status-btn-expand.status-btn-sidebar {
+  --status-btn-expanded-width: 82px;
+}
+
+.status-btn-expand.status-btn-dock {
+  --status-btn-expanded-width: 96px;
+}
+
+.status-btn-expand.status-btn-source {
+  --status-btn-expanded-width: 104px;
+}
+
+.status-btn-expand:is(:hover, :focus-visible) {
+  width: var(--status-btn-expanded-width);
+  justify-content: flex-start;
+  gap: 4px;
+  padding-inline: 4px;
+}
+
+.status-btn-label {
+  max-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font-size: 0.88em;
+  line-height: 1;
+  opacity: 0;
+  transform: translateX(-2px);
+  white-space: nowrap;
+  transition:
+    max-width var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.status-btn-expand:is(:hover, :focus-visible) .status-btn-label {
+  max-width: 88px;
+  opacity: 1;
+  transform: translateX(0);
+}
+
 
 
 
@@ -309,5 +359,12 @@ body.tab-reordering * {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-btn-expand,
+  .status-btn-label {
+    transition: none;
   }
 }

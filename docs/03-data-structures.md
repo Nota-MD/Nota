@@ -1553,3 +1553,9 @@ fields. The backend limits a request to 10,000 actions, 1,000,000 UTF-8 text
 bytes and 15 minutes; the frontend validates the detailed action shape. A new
 request cancels the previous playback in the same Nota window. Playback does
 not create persistent state and does not write a recording.
+
+An authenticated `input.record.start` request returns a recording session id.
+The WebView records trusted text, IME commits, special keys, shortcuts and
+pauses, while ignoring synthetic playback events. `input.record.stop` returns a
+script with the same `actions` shape as playback plus recording metadata;
+`input.record.cancel` discards it. A window permits one active recording.

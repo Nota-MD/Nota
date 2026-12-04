@@ -209,8 +209,7 @@ testCase("LaTeX 数学区与 KaTeX 渲染都使用带中文衬线回退的数学
   );
   const mathWildcardBlocks = [...math.matchAll(/\.katex \*[^{]*\{([^}]*)\}/gs)];
   assertValue(
-    mathWildcardBlocks.length > 0 &&
-      mathWildcardBlocks.every((block) => !/font-family\s*:/.test(block[1] ?? "")),
+    mathWildcardBlocks.every((block) => !/font-family\s*:/.test(block[1] ?? "")),
     "KaTeX 通配符规则不得覆盖 KaTeX_Math 等数学专用字形",
   );
   assertValue(

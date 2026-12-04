@@ -965,6 +965,7 @@ export const api = {
       invoke<void>("nota_window_ack_transfer", { requestId, ok, error, focus }),
     /** Open Preferences in a dedicated native WebView window. */
     openSettings: () => invoke<void>("nota_window_open_settings"),
+    requestUpdateInstall: () => invoke<void>("nota_window_request_update_install"),
     prepareSettings: () => invoke<void>("nota_window_prepare_settings"),
     hideSettings: () => invoke<void>("nota_window_hide_settings"),
     openAbout: () => invoke<void>("nota_window_open_about"),

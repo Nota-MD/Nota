@@ -79,6 +79,7 @@ pub struct UpdateStatus {
 pub struct InstallResult {
     pub message: String,
     pub restart_required: bool,
+    pub delegated: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -326,6 +327,7 @@ where
             Ok(InstallResult {
                 message: "The update is ready. Nota will install it and restart after the current process exits.".to_string(),
                 restart_required: true,
+                delegated: false,
             })
         }
         InstallKind::Rpm => {
@@ -333,6 +335,7 @@ where
             Ok(InstallResult {
                 message: "The update is ready. Nota will install it and restart after the current process exits.".to_string(),
                 restart_required: true,
+                delegated: false,
             })
         }
         InstallKind::AppImage => {
@@ -340,6 +343,7 @@ where
             Ok(InstallResult {
                 message: "The update has been downloaded. Nota will replace the current build and restart after exit.".to_string(),
                 restart_required: true,
+                delegated: false,
             })
         }
         InstallKind::ExeInstall => {
@@ -349,6 +353,7 @@ where
                     "The installer has started. Nota will exit and restart after installation."
                         .to_string(),
                 restart_required: true,
+                delegated: false,
             })
         }
         InstallKind::Exe => {
@@ -356,6 +361,7 @@ where
             Ok(InstallResult {
                 message: "The portable update has been downloaded. Nota will replace the current build and restart after exit.".to_string(),
                 restart_required: true,
+                delegated: false,
             })
         }
         InstallKind::Dev => unreachable!("The development build stopped before downloading"),

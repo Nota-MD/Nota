@@ -449,6 +449,7 @@ export interface UpdateStatus {
 export interface UpdateInstallResult {
   message: string;
   restartRequired: boolean;
+  delegated: boolean;
 }
 
 export interface PluginInfo {

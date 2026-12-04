@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="版本" src="https://img.shields.io/badge/release-v0.19.5--beta-e95420?style=flat-square">
+    <img alt="版本" src="https://img.shields.io/badge/release-v0.19.6--unstable-e95420?style=flat-square">
   </a>
   <a href="LICENSE">
     <img alt="许可证" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
@@ -113,7 +113,7 @@ Nota 欢迎任何人参与贡献，也欢迎使用 AI 辅助开发。提交者�
 
 ## 项目状态
 
-Nota 目前处于 Beta。功能完成度与缺陷状态以 [`docs/10-feature-matrix.md`](docs/10-feature-matrix.md) 和 [`docs/07-feature-status.md`](docs/07-feature-status.md) 为准。
+Nota 当前通过 unstable 通道发布测试版本。功能完成度与缺陷状态以 [`docs/10-feature-matrix.md`](docs/10-feature-matrix.md) 和 [`docs/07-feature-status.md`](docs/07-feature-status.md) 为准。
 
 ## 许可证
 

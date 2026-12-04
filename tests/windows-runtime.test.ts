@@ -74,7 +74,7 @@ testCase("Utility windows use dedicated HTML entries", () => {
   contains(host, "READY_TIMEOUT", "utility windows lack a ready timeout");
   contains(host, "NOTA_WINDOW_ROLE", "utility windows lack an environment role fallback");
   contains(host, "background_command", "the shared window module does not use the background launcher");
-  contains(windowCommand, "window_host::launch(WindowRole::Settings", "the Settings command bypasses the shared window module");
+  contains(windowCommand, "window_host::launch_settings(std::process::id())", "the Settings command is not bound to an editor");
   contains(
     read("src/ui/useSettingsWindow.ts"),
     "if (openingExternal.current) return;",
@@ -167,6 +167,8 @@ testCase("the Windows portable build uses an unelevated launcher and keeps updat
   contains(resources, 'src-tauri/icons/icon.ico', "the portable launcher lacks the Nota icon");
   contains(recipe, "windows-portable-launcher.c", "the build script does not use the custom launcher");
   contains(recipe, "NOTA_BUILD_ID", "the build script does not generate a portable cache id");
+  contains(recipe, "NOTA_VERSION_TEXT", "the portable launcher version is not injected");
+  contains(resources, "FILEVERSION NOTA_VERSION_MAJOR", "the launcher PE version is hard-coded");
   const updateManifest = read("tools/make-update-manifest.mjs");
   contains(updateManifest, "_x64-portable\\.(?:exe|zip)", "the update manifest does not recognize the portable EXE");
 });

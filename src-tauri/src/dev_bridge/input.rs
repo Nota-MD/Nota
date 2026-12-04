@@ -1,4 +1,7 @@
 use serde_json::Value;
+use tauri::Manager;
+
+use super::DevBridge;
 
 pub fn validate_input_play(params: &Value) -> std::result::Result<(), String> {
     let actions = params
@@ -32,9 +35,71 @@ pub fn validate_input_play(params: &Value) -> std::result::Result<(), String> {
     Ok(())
 }
 
+pub fn validate_input_record_start(params: &Value) -> std::result::Result<(), String> {
+    for (name, minimum, maximum) in [
+        ("maxActions", 1_u64, 10_000_u64),
+        ("maxDurationMs", 1_000_u64, 900_000_u64),
+        ("waitThresholdMs", 0_u64, 2_000_u64),
+    ] {
+        let Some(value) = params.get(name) else {
+            continue;
+        };
+        let number = value
+            .as_u64()
+            .ok_or_else(|| format!("input.record.start {name} must be an integer"))?;
+        if number < minimum || number > maximum {
+            return Err(format!(
+                "input.record.start {name} must be between {minimum} and {maximum}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn recording_session_id(params: &Value) -> std::result::Result<String, String> {
+    let id = params
+        .get("sessionId")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "input recording requires sessionId".to_string())?;
+    if id.is_empty() || id.len() > 128 || !id.chars().all(|value| value.is_ascii_alphanumeric() || value == '-') {
+        return Err("input recording sessionId is invalid".to_string());
+    }
+    Ok(id.to_string())
+}
+
+pub(super) fn run_recording_rpc(
+    app: tauri::AppHandle,
+    method: &str,
+    params: &Value,
+) -> Option<std::result::Result<Value, String>> {
+    let command = match method {
+        "input.record.start" => {
+            if let Err(error) = validate_input_record_start(params) {
+                return Some(Err(error));
+            }
+            "nota_host_input_record_start"
+        }
+        "input.record.stop" | "input.record.cancel" => {
+            if let Err(error) = recording_session_id(params) {
+                return Some(Err(error));
+            }
+            if method.ends_with("stop") {
+                "nota_host_input_record_stop"
+            } else {
+                "nota_host_input_record_cancel"
+            }
+        }
+        _ => return None,
+    };
+    let Some(bridge) = app.try_state::<DevBridge>() else {
+        return Some(Err("Developer bridge state is not ready".to_string()));
+    };
+    Some(bridge.invoke_frontend(&app, command, params.clone()))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::validate_input_play;
+    use super::{recording_session_id, validate_input_play, validate_input_record_start};
     use serde_json::json;
 
     #[test]
@@ -64,5 +129,18 @@ mod tests {
             "actions": [{"type": "text", "text": "x".repeat(1_000_001)}]
         }))
         .is_err());
+    }
+
+    #[test]
+    fn recording_options_and_session_ids_are_bounded() {
+        assert!(validate_input_record_start(&json!({
+            "maxActions": 100,
+            "maxDurationMs": 1000,
+            "waitThresholdMs": 80
+        }))
+        .is_ok());
+        assert!(validate_input_record_start(&json!({"maxActions": 0})).is_err());
+        assert!(recording_session_id(&json!({"sessionId": "123e4567-e89b-12d3-a456"})).is_ok());
+        assert!(recording_session_id(&json!({"sessionId": "../bad"})).is_err());
     }
 }

@@ -312,9 +312,15 @@ export const uiMessages: Record<string, string> = {
   "Cancel Download": "终止下载",
   "Canceling…": "正在终止…",
   "Update download canceled.": "已终止更新下载。",
-  "Nota will now close and restart to finish installing the update.":
-    "Nota 即将关闭并重新启动，以完成更新。",
-  "Could not restart Nota: {0}": "无法重新启动 Nota：{0}",
+  "The update will continue after unsaved changes are confirmed.":
+    "确认未保存内容后将继续更新。",
+  "Downloading the update. The editor will restart when it is ready.":
+    "正在下载更新。准备完成后，编辑窗口将重新启动。",
+  "Update canceled.": "已取消更新。",
+  "Still unsaved: {0}. Save before restarting to install the update?":
+    "以下文档尚未保存：{0}。是否在重新启动并安装更新前保存？",
+  "Save All and Restart": "全部保存并重新启动",
+  "Discard and Restart": "放弃改动并重新启动",
   "Launch the installer, overwrite the current installation, and restart.":
     "启动安装程序，覆盖当前安装并重新启动。",
   "Development build": "开发构建",

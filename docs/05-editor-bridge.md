@@ -235,10 +235,13 @@ Markdown 源码字符偏移解释，由同一个控制器处理。Nota
    哪怕它本来就躺在 `node_modules` 里。**"能跑"和"依赖写对了"是两件事**，前者会误导：
    间接依赖哪天被上游换掉，报错的是引用了它的代码。
 
-✅ **KaTeX 的 CSS 引上了**（2026-09-22 修）：`src/main.tsx` 里现在有一行
-`import "katex/dist/katex.min.css"`。
+**KaTeX CSS is injected inline at runtime**: `src/main.tsx` imports
+`katex/dist/katex.min.css?inline` and calls `replaceInlineStyle` before formulas
+render. The positioning rules therefore travel with the runtime instead of
+depending on an extracted stylesheet that may not be applied by WebView2 or
+WebKitGTK.
 
-⚠️ **这一行之前是漏的**，而漏了的表现极具迷惑性，值得记一笔：
+⚠️ **Missing this CSS is visually deceptive**:
 `plugin-math` 的 `toDOM` 里**真的调了 `katex.render()`**，所以 HTML 出得来、也不报错，
 只是那棵树**没有排版**——分数线画不出来、上下标一样大、积分号退化成普通字母。
 看上去完全像"公式功能没做"，实际是"样式没引"。
@@ -1020,6 +1023,10 @@ Textile、OPML；它们与固定 PDF 都**交给系统里那个 pandoc** 转
   不阻塞窗口揭幕。窗口 `show()` 完成后预热；但用户真正打开公式时立即按需加载，
   不再等待可能已经错过的揭幕事件，因此预览不会永久停在空 `loading`。Mermaid
   仍只在出现图表时加载自己的独立 chunk。
+- On Windows, ProseMirror and CodeMirror use their native platform carets
+  instead of the shared detached caret overlay. This keeps the caret aligned
+  with the actual CJK font baseline and avoids platform-specific glyph-metric
+  drift.
 - 行内公式源码框的隐藏尺子固定为 `max-content`，并在 `document.fonts.ready`
   与后续 `loadingdone` 时重新量宽；导入主题字体从回退字形切换到实际字体后，
   源码框会收回多余空白，不会把闭 `$` 推到很远。预览则挂在 `document.body`
@@ -3869,6 +3876,12 @@ for Enter, Backspace, Delete and Tab. The bridge permits up to 10,000 actions,
 1,000,000 text bytes and 15 minutes. It does not capture frames or write video;
 demonstration recording remains an operating-system responsibility.
 
+`input.record.start`, `input.record.stop` and `input.record.cancel` add the
+inverse path. The recorder accepts trusted editor events only, captures text,
+IME commits, special keys, shortcuts and pauses, and returns an `input.play`
+compatible JSON script. DevKit playback events are synthetic and therefore
+ignored, preventing recording loops.
+
 ⚠️ **这一节的原版把三样东西归成了一类，那是错的。** 原版说 `nota.ui` 的
 `notify` / `register_panel` / `register_menu` **都**走"发事件给前端"，
 并记了一句"两条事件没有监听者"（= BUG-13）。修的时候才看清它们根本不同类：
@@ -4227,3 +4240,21 @@ reconfigures those instances in place.
 | 21 | **`Ctrl+B` / `Ctrl+I` 在 DOM 那一层永远收不到**——WebKitGTK 在把按键派发给 DOM **之前**就把它当成自己的编辑命令吃掉了（**菜单加速键也不行**：它是在**冒泡末端**查的，而事件从有焦点的 widget 开始传播，WebView 先吃掉就冒不上来）。唯一的活路是**捕获相位**的 `GtkEventControllerKey`（`src-tauri/src/format_keys.rs`，**只在 Linux 装**），由它发一条 `nota:format-key` 回来、走**和 `keydown` 一模一样**的那份判据。⚠️ 当年记的「GTK 那一层也拦不到」**只对了一半**；⚠️ 「按下去真加粗了」**没开窗验**，账在 `docs/07` §4 | §4.19（同一个「捕获阶段」的坑）、`docs/06` §5.34、**BUG-49**、`docs/01` 通道 B |
 | 18 | 序列化那串**文本处理器是六层套着的**（顺序从外到内：行首竖线 / **正文里的 `$`** / 孤立波浪号 / 行首等号 / 原子后的空格 / 行首井号）——加一层去 `editor/text-handlers.ts` 挂（**不在 `create.ts`**），而且**只能挂 `handlers.text`**：挂 `$remark` 是**静默空操作**（`stringify()` 不跑转换器） | §4.17、§4.11 |
 | 22 | **覆写模式（`Insert`）的开关不住在文档里**——它住在插件 state（`editor/overtype.ts`，`PluginKey<boolean>`）。所以"界面上要能看出它在开着"只能靠 `command-state.ts::签名` 把它带出去；漏了签名那一格，功能真生效、界面上一个字都不变 | §4.27 |
+
+## Editor-owned update events
+
+`nota:close-requested` and `nota:update-install-requested` are consumed by
+`ui/useQuitGuard.ts`. The update event confirms dirty documents before the
+editor calls `nota_update_install`; a standalone Settings process delegates the
+same request through `editor_window_host` instead of installing locally. The
+renderer must not bypass this event with a direct installer call.
+
+## KaTeX runtime assets
+
+`katex/dist/katex.min.css` is imported as a normal same-origin stylesheet and
+also injected inline as a runtime fallback. Both paths are intentional: the
+normal import emits the WOFF2 font assets and works under WebView2 CSP, while
+the inline copy protects delayed preview surfaces. Editor CSS may normalize the
+outer `.katex` font, but it must not override `line-height` or display rules on
+KaTeX descendants. Those rules implement the vertical lists used by constructs
+such as `\LaTeX` and fractions.

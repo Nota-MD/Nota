@@ -34,6 +34,59 @@ testCase("导出使用完整的正文样式层，而不是只有外壳 CSS", () 
   assertValue(source.includes("inlineCssAssets(commonStyle.default)"), "KaTeX 字体未内联");
 });
 
+testCase("KaTeX positioning CSS is injected inline in the runtime", () => {
+  const main = readFileSync(join(process.cwd(), "src", "main.tsx"), "utf8");
+  assertValue(
+    main.includes('import "katex/dist/katex.min.css"'),
+    "KaTeX CSS is not also emitted as a normal same-origin stylesheet",
+  );
+  assertValue(
+    main.includes('import katexCss from "katex/dist/katex.min.css?inline"'),
+    "KaTeX CSS is still only an extracted stylesheet",
+  );
+  assertValue(
+    main.includes('replaceInlineStyle("nota-katex-runtime-style", katexCss)'),
+    "KaTeX CSS is not injected before formulas render",
+  );
+});
+
+testCase("KaTeX internal layout is not flattened by editor CSS", () => {
+  const styles = readFileSync(join(process.cwd(), "src", "styles", "math.css"), "utf8");
+  assertValue(
+    styles.includes("line-height: 1.2 !important"),
+    "KaTeX top-level line-height is not restored",
+  );
+  assertValue(
+    !styles.includes("line-height: normal !important"),
+    "KaTeX vertical-list positioning is flattened",
+  );
+  assertValue(
+    !/\.katex\s+\*\s*\{/.test(styles),
+    "editor CSS still overrides every KaTeX descendant",
+  );
+  assertValue(
+    styles.includes("display: inline-table !important"),
+    "KaTeX vertical-list positioning is not protected from WebView overrides",
+  );
+});
+
+testCase("inline KaTeX previews isolate their layout from host page styles", () => {
+  const source = readFileSync(join(process.cwd(), "src", "editor", "math-render-target.ts"), "utf8");
+  assertValue(source.includes("attachShadow({ mode: \"open\" })"), "preview has no shadow boundary");
+  assertValue(source.includes("adoptedStyleSheets = [sheet]"), "KaTeX CSS is not adopted in previews");
+  assertValue(source.includes("nota-katex-runtime-style"), "preview does not reuse runtime KaTeX CSS");
+  assertValue(source.includes("data-nota-katex-surface"), "preview has no dedicated KaTeX surface");
+  assertValue(
+    source.includes('["display", "inline-table"]') &&
+      source.includes("enforceKatexLayout(previewSurface(target) ?? target)"),
+    "KaTeX vertical lists do not receive inline layout fallbacks",
+  );
+  assertValue(
+    source.includes("renderCommonStyle(source, previewSurface(target) ?? target, option)"),
+    "KaTeX still assembles layout through HTML style attributes",
+  );
+});
+
 testCase("KaTeX 字体与图片资源有正确的 data URL MIME", () => {
   assertValue(cssAssetMime("KaTeX_Main-Regular.woff2") === "font/woff2", "woff2");
   assertValue(cssAssetMime("KaTeX_Main-Regular.woff?v=1") === "font/woff", "woff 查询串");

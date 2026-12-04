@@ -11,7 +11,7 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.19.5-beta` |
+| Source version | `0.19.6-unstable` |
 | Supported release platforms | Linux and Windows; macOS unsigned preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
@@ -48,9 +48,10 @@ verification is missing.
 | P1 | 131 | Theme icons on Windows | Complete | Passed Windows and Linux acceptance | Installed custom icons work and update without restart |
 | P1 | BUG-31 | Native crash | Unlocated | Reproduce the old glibc `malloc` abort under stress with isolated profiles and native logging | A controlled reproduction exists, or the item is downgraded with a clear evidence boundary |
 | P1 | 125 | Diff rendering | Complete | Passed visual review | Narrow panels, full editor review and light/dark themes passed |
-| P1 | 128 | Code and source appearance | Needs retest | Verify source-mode viewport fill, caret scroll tracking and the Windows CJK fallback in real Linux and Windows windows | Font metrics, line height, gutters, selection, caret, padding and zoom remain aligned across themes |
+| P1 | 128 | Code and source appearance | Needs retest | Retest the rebuilt portable package and confirm all KaTeX font resources load, `\LaTeX` keeps its raised/lowered glyph layout, Windows native carets remain aligned, and the unstable channel is used | Formula layout uses the same standalone stylesheet and fonts on Linux and Windows; native carets align with CJK baselines; all test releases use the unstable suffix |
 | P1 | 134 | Source English and identifier migration | Complete | Keep both zero baselines enforced by `npm run audit:language` and `npm run audit:pinyin` | Chinese production-source baseline and pinyin identifier baseline both remain at zero |
 | P1 | 135 | Documentation English migration | In progress | Translate `docs/01` through `docs/13`, `THIRD-PARTY.md` and reference archives in focused batches | Maintainer documentation is concise English except explicit translations and test content |
+| P1 | 136 | Settings/update ownership | Implemented; manual retest pending | Verify separate Settings with dirty documents, closing the editor first, and update restart on Linux and Windows | Settings never starts without a live editor; update asks to save in that editor; restart opens the editor only |
 | P1 | BUG-56 | Editing behavior | Needs clarification | Reconfirm the exact user-visible behavior before changing code | The reported sequence is reproduced or the item is closed as invalid |
 | P2 | 127 | Startup behavior | Open | Add a persistent "Show landing screen after startup" option and define precedence rules | Explicit CLI files win; session restore remains predictable; both modes pass repeated startup checks |
 | P2 | FOCUS-SCOPE | Focus mode | Needs retest | Check paragraph and sentence ranges in WYSIWYG and source mode; verify embedded CodeMirror always uses line focus | Only the requested range stays bright; embedded code keeps one active line; punctuation and wrapping do not split the wrong sentence |
@@ -59,7 +60,7 @@ verification is missing.
 | P2 | BUG-72 | Theme switching stability | Rare | Stress repeated theme and source-mode switches | No error boundary, blank editor, or crash occurs |
 | P2 | 118 | Sidebar appearance | Complete | Passed visual acceptance | Tree, outline, resizing and CDE theme consistency passed |
 | P2 | MACOS-BUILD | macOS support | Partial | About half of the real-machine acceptance is complete; confirm the remaining runtime paths | Startup, editing, dialogs, printing, installation and Gatekeeper paths all pass |
-| P3 | DEVKIT-INPUT | Developer tooling | Complete | Live input playback was recorded successfully | Text, keys and shortcuts edit the intended live document |
+| P3 | DEVKIT-INPUT | Developer tooling | Complete | Live recording and replay were verified; DevKit saves playback-compatible JSON | Trusted text, keys, shortcuts and pauses replay into the intended live document |
 
 ## Long-document performance baseline
 

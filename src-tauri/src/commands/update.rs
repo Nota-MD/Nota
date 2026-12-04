@@ -37,6 +37,18 @@ pub async fn nota_update_check(app: tauri::AppHandle) -> crate::error::Result<Up
 
 #[tauri::command]
 pub async fn nota_update_install(app: tauri::AppHandle) -> crate::error::Result<InstallResult> {
+    if crate::window_host::current_role() == Some(crate::window_host::WindowRole::Settings) {
+        let owner_pid = crate::window_host::owner_pid().ok_or_else(|| {
+            crate::error::NotaError::other("The owning editor window is unavailable")
+        })?;
+        crate::editor_window_host::request_update(owner_pid)?;
+        return Ok(InstallResult {
+            message: "Continue in the editor to confirm unsaved changes and install the update."
+                .to_string(),
+            restart_required: false,
+            delegated: true,
+        });
+    }
     let _flight = SingleFlight::acquire(
         &INSTALLING,
         "An update is already downloading or installing",

@@ -446,6 +446,10 @@
   color: var(--btn-fg);
 }
 
+[data-ui-style="cde"] .status-btn.status-btn-expand:is(:hover, :focus-visible) {
+  width: var(--status-btn-expanded-width);
+}
+
 [data-ui-style="cde"] .status-btn[data-on] {
   background: var(--btn-bg-active);
   color: var(--btn-fg-active);
@@ -684,6 +688,7 @@
 [data-ui-style="cde"] ::-webkit-scrollbar-thumb {
   background: var(--btn-bg);
   border: 1px solid var(--border);
+  border-radius: 0;
   box-shadow: var(--bevel);
 }
 

@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="Release" src="https://img.shields.io/badge/release-v0.19.5--beta-e95420?style=flat-square">
+    <img alt="Release" src="https://img.shields.io/badge/release-v0.19.6--unstable-e95420?style=flat-square">
   </a>
   <a href="LICENSE">
     <img alt="License" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
@@ -113,7 +113,7 @@ Read the [contributing rules](CONTRIBUTING.md) before you begin.
 
 ## Project status
 
-Nota is currently in beta. Feature completeness and defect status are determined by [`docs/10-feature-matrix.md`](docs/10-feature-matrix.md) and [`docs/07-feature-status.md`](docs/07-feature-status.md).
+Nota currently publishes test builds through the unstable channel. Feature completeness and defect status are determined by [`docs/10-feature-matrix.md`](docs/10-feature-matrix.md) and [`docs/07-feature-status.md`](docs/07-feature-status.md).
 
 ## License
 

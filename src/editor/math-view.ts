@@ -231,7 +231,8 @@ function createFullCommonStyleView(
 
     function heavyDraw(): void {
       if (!view.editable) {
-        render.replaceChildren(); preview.replaceChildren();
+        render.replaceChildren();
+        clearLatestMath(preview);
         render.dataset.state = ""; preview.dataset.state = "";
         delete render.dataset.source; delete preview.dataset.source;
         const upstream = drawUpstream(current);
@@ -247,11 +248,13 @@ function createFullCommonStyleView(
 
         if (emptyValue) {
           if (inline) {
-            preview.replaceChildren(); preview.dataset.state = "";
+            clearLatestMath(preview);
+            preview.dataset.state = "";
             preview.dataset.source = source2;
             inlinePreview?.setVisible(false);
           } else if (preview.dataset.source !== source2 || preview.dataset.state !== "empty") {
-            preview.replaceChildren(createOccupyPosition());
+            clearLatestMath(preview);
+            preview.append(createOccupyPosition());
             preview.dataset.state = "empty";
             preview.dataset.source = source2;
           }
@@ -262,7 +265,7 @@ function createFullCommonStyleView(
         return;
       }
 
-      preview.replaceChildren();
+      clearLatestMath(preview);
       preview.dataset.state = "";
       delete preview.dataset.source;
       if (emptyValue) {

@@ -1,4 +1,4 @@
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 use crate::error::{NotaError, Result};
 use crate::window_host::{self, WindowRole};
@@ -98,10 +98,32 @@ pub async fn nota_window_open_new(path: Option<String>) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn nota_window_open_settings() -> Result<()> {
-    window_host::launch(WindowRole::Settings, None)
+pub async fn nota_window_open_settings(_app: tauri::AppHandle) -> Result<()> {
+    if let Some(role) = window_host::current_role() {
+        if role != WindowRole::Editor {
+            return Err(NotaError::other(
+                "Preferences can only be opened from an editor window",
+            ));
+        }
+    }
+    window_host::launch_settings(std::process::id())
         .await
         .map(|_| ())
+}
+
+#[tauri::command]
+pub fn nota_window_request_update_install(app: tauri::AppHandle) -> Result<()> {
+    if window_host::current_role() == Some(WindowRole::Settings) {
+        let owner_pid = window_host::owner_pid()
+            .ok_or_else(|| NotaError::other("The owning editor window is unavailable"))?;
+        crate::editor_window_host::request_update(owner_pid)?;
+    } else {
+        app.emit(crate::editor_window_host::EVENT_UPDATE_INSTALL_REQUESTED, ())
+            .map_err(|error| {
+                NotaError::other(format!("Could not request the update from the editor: {error}"))
+            })?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -138,7 +160,14 @@ pub fn nota_window_hide_about(app: tauri::AppHandle) -> Result<()> {
 }
 
 #[tauri::command]
-pub fn nota_quit(app: tauri::AppHandle) {
+pub fn nota_quit(app: tauri::AppHandle) -> Result<()> {
+    if window_host::current_role() == Some(WindowRole::Settings) {
+        let owner_pid = window_host::owner_pid()
+            .ok_or_else(|| NotaError::other("The owning editor window is unavailable"))?;
+        crate::editor_window_host::request_quit(owner_pid)?;
+        return Ok(());
+    }
     crate::debug_log!("[nota] quit confirmed by frontend");
     app.exit(0);
+    Ok(())
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 版本号必须只有一个事实：package.json / Cargo.toml / tauri.conf.json。
-# 可选第一个参数是发布 tag；`v0.8.0-beta.1` 必须对应三份文件里的 `0.8.0-beta.1`。
+# Optional first argument is a release tag; test releases use the `unstable` suffix.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

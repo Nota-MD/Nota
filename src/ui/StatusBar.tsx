@@ -209,7 +209,7 @@ export function StatusBar({
     <span className="status-left">
       <button
         type="button"
-        className="status-btn"
+        className="status-btn status-btn-expand status-btn-sidebar"
         onClick={onToggleSidebar}
         title={t("Toggle Sidebar")}
         aria-label={t("Toggle Sidebar")}
@@ -218,6 +218,9 @@ export function StatusBar({
         <Icon
           name={sidebarOpen ? "nota-sidebar-collapse-symbolic" : "nota-sidebar-toggle-symbolic"}
         />
+        <span className="status-btn-label" aria-hidden="true">
+          {t("Sidebar")}
+        </span>
       </button>
       {
 
@@ -226,18 +229,21 @@ export function StatusBar({
       {pluginDock && (
         <button
           type="button"
-          className="status-btn"
+          className="status-btn status-btn-expand status-btn-dock"
           onClick={pluginDock.splitReplace}
           title={t("Show the extension dock")}
           aria-label={t("Show the extension dock")}
           aria-pressed={pluginDock.open2}
         >
           <Icon name="nota-columns-symbolic" />
+          <span className="status-btn-label" aria-hidden="true">
+            {t("Extensions")}
+          </span>
         </button>
       )}
       <button
         type="button"
-        className="status-btn"
+        className="status-btn status-btn-expand status-btn-source"
         data-on={mode === "source" || undefined}
         onClick={onToggleSource}
         title={t("Switch between source mode and WYSIWYG")}
@@ -245,6 +251,9 @@ export function StatusBar({
         aria-pressed={mode === "source"}
       >
         <Icon name="nota-insert-code-symbolic" />
+        <span className="status-btn-label" aria-hidden="true">
+          {t("Source Mode")}
+        </span>
       </button>
     </span>
   );

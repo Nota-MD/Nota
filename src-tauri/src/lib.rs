@@ -11,6 +11,7 @@ pub mod distribution_bootstrap;
 pub mod distribution_profile;
 pub mod document;
 pub mod draft;
+pub mod editor_window_host;
 pub mod error;
 pub mod file_move;
 pub mod focus;
@@ -161,9 +162,20 @@ pub fn run() {
     let standalone_settings_window = window_role == Some(window_host::WindowRole::Settings);
     let standalone_about_window = window_role == Some(window_host::WindowRole::About);
     let utility_window = window_role.is_some_and(window_host::WindowRole::utility);
+    let settings_owner_pid = window_host::owner_pid();
 
     if standalone_settings_window {
-        if let Some(pid) = settings_window_host::focus_existing() {
+        let Some(owner_pid) = settings_owner_pid else {
+            crate::debug_log!("[nota] rejected Settings window without an owning editor");
+            return;
+        };
+        if !editor_window_host::is_alive(owner_pid) {
+            crate::debug_log!(
+                "[nota] rejected Settings window because editor pid={owner_pid} is unavailable"
+            );
+            return;
+        }
+        if let Some(pid) = settings_window_host::focus_existing(Some(owner_pid)) {
             crate::debug_log!("[nota] focused existing Settings window pid={pid}");
             return;
         }
@@ -349,7 +361,10 @@ pub fn run() {
 
             if standalone_settings_window || standalone_about_window {
                 if standalone_settings_window {
-                    match settings_window_host::start(app.handle().clone()) {
+                    match settings_window_host::start(
+                        app.handle().clone(),
+                        settings_owner_pid.expect("Settings owner was validated"),
+                    ) {
                         Ok(control) => {
                             app.manage(control);
                         }
@@ -412,6 +427,14 @@ pub fn run() {
             app.manage(single_instance::Endpoint::default());
             if let Some(listener) = single_instance_claim {
                 single_instance::start(app.handle().clone(), listener);
+            }
+            match editor_window_host::start(app.handle().clone()) {
+                Ok(control) => {
+                    app.manage(control);
+                }
+                Err(error) => {
+                    crate::debug_log!("[nota] editor control unavailable: {error}");
+                }
             }
             app.manage(plugin::DeferredDiscovery::new(resource_dir, base));
             match_only_webview_replace_store(app.handle());
@@ -524,6 +547,7 @@ pub fn run() {
             commands::window_registry::nota_window_take_transfer,
             commands::window_registry::nota_window_ack_transfer,
             commands::window::nota_window_open_settings,
+            commands::window::nota_window_request_update_install,
             commands::window::nota_window_prepare_settings,
             commands::window::nota_window_hide_settings,
             commands::window::nota_window_open_about,

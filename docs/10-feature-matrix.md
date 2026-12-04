@@ -845,3 +845,11 @@ WebKitGTK＋fcitx5 的组字上屏仍是单独人工项；隔离 Xvfb 真窗口�
 ⚠️ 它的分发方式（打包好的安装包 + GitHub 上的源码）与 Nota 不同。若要在容器里把它
 跑起来对照：`WEBKIT_DISABLE_DMABUF_RENDERER=1 GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1`
 三个变量缺一个窗口都不出来；且**必须换掉 `HOME` / `XDG_*`**，否则它会写用户自己的数据。
+
+## Settings ownership and updates
+
+Standalone Settings is an editor-owned utility window. It requires a live
+editor control endpoint, reuses only the Settings process for that editor, and
+closes when the editor exits. Update installation and guarded quit are initiated
+in the editor after unsaved-document confirmation. A restarted build opens the
+editor rather than inheriting a stale Settings role.

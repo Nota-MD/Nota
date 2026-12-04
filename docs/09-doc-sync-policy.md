@@ -142,6 +142,7 @@
 | `src/ui/useDevBridgeHost.ts` | `02` `05` | WebView command forwarding, real `exportHtml` preview rendering and authenticated editor input playback for Host Control. |
 | `src/ui/devBridgeInput.ts` | `02` `05` | Bounded DevKit input action player: native text insertion, keyboard and shortcut dispatch, waits, clicks, editor commands and cancellation. Screen capture is excluded. |
 | `src/ui/devBridgeInputTypes.ts` | `02` `05` | Editor handle contract used by the authenticated DevKit input player. |
+| `src/ui/devBridgeRecording.ts` | `01` `02` `03` `05` `07A` | Captures trusted editor text, composition commits, keys and shortcuts into a bounded playback-compatible action script; ignores synthetic playback events and records pauses. |
 | `src/styles/developer-bridge.css` | `04` | Developer bridge warning dialog, randomized keypad, credential form and runtime status styles. |
 | `src-tauri/src/lua/api/mod.rs` | `12` `13` | 能力→子表的装配规则 |
 | `src-tauri/src/lua/api/ai.rs` | `13` `11` `10` | `nota.ai` 的 append-only Markdown format context. It exposes only extension notes; protected system instructions are not readable. |
@@ -370,7 +371,8 @@
 | `src/settings-window.tsx` | `02` `04` | Lightweight WebView entry for standalone Preferences. |
 | `src/about-window.tsx` | `02` `04` | Lightweight WebView entry for standalone About. |
 | `src-tauri/src/settings_watch.rs` | `01` `02` `04` | Reloads settings changed by utility processes and broadcasts `nota:settings-changed` to the main editor. |
-| `src-tauri/src/settings_window_host.rs` | `01` `02` `04` | Loopback-only Settings window control channel. Registers PID/port and focuses the existing process before another launch is created. |
+| `src-tauri/src/editor_window_host.rs` | `01` `02` `04` | Loopback-only editor ownership channel. Registers a PID-scoped control endpoint, answers liveness checks, focuses the editor, and forwards delegated update or quit requests to the editor renderer. |
+| `src-tauri/src/settings_window_host.rs` | `01` `02` `04` | Owner-scoped Settings control channel. Reuses only the Settings process attached to the requesting editor and closes the Settings process when that editor disappears. |
 | `src-tauri/src/webview_security.rs` | `01` `02` `04` | Applies WebView2 accelerator and DevTools policy from developer settings. Native browser DevTools shortcuts stay unavailable unless developer mode and WebView shortcuts are both enabled. |
 | `src-tauri/src/window_host.rs` | `01` `02` `04` | Shared process/window host for editor, Settings, About and debug-log roles, including readiness and per-role page selection. |
 | `src/styles/dialog-close.css` | `04` | Shared theme-aware close control for dialogs, separated from the general overlay stylesheet. |

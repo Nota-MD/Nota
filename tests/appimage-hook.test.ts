@@ -55,7 +55,7 @@ testCase("release workflow repairs the packaged AppDir and replaces the release 
   const repair = workflow.indexOf("Repair Linux AppImage runtime hook");
   assert(bundle >= 0 && repair > bundle, "release workflow packages before repairing the AppImage");
   assert(
-    workflow.includes("bash tools/repair-linux-appimage.sh"),
+    workflow.includes('bash "$repair_script" "$image" "${{ matrix.target }}"'),
     "release workflow does not repair the packaged AppImage",
   );
   assert(

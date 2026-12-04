@@ -172,6 +172,12 @@ normal keyboard events. This is a developer-control path, not an extension API;
 it grants no new Lua capability. Video capture and encoding remain outside
 Nota and DevKit.
 
+The authenticated bridge also exposes `input.record.start/stop/cancel`.
+Recording runs in the active WebView, accepts trusted text, composition, key
+and shortcut events, and returns the same action format used by playback.
+Synthetic playback events are ignored. Screen capture and video encoding remain
+outside this path.
+
 The real-window pass verified that the default whitelist creates separate
 `127.0.0.1` and `::1` listeners and that disabling developer mode removes both.
 
@@ -214,6 +220,18 @@ The real-window pass verified that the default whitelist creates separate
 | `.run(...)` 本身 | `.expect("Nota 启动失败")`，这是唯一会让进程直接死掉的地方 |
 | 单实例起不来 | **照常单开、不拦启动**。拿不到运行目录、socket 文件建不出来，都不该让人用不了 Nota |
 | `nota://` 注册不上 | **不拦启动**：只是"点链接打不开" |
+
+### Editor-owned utility windows
+
+Standalone Settings is not an independent application mode. The editor
+publishes a PID-scoped loopback endpoint through `editor_window_host`. A
+Settings process receives that owner PID, refuses to start without a live
+endpoint, reuses only the Settings process attached to that editor, and exits
+when the editor disappears. Update and quit requests from Settings are
+forwarded to the editor renderer. The editor confirms unsaved documents,
+performs installation, and is the only application role restarted by the
+updater. A restarted or stale Settings role therefore cannot become the only
+surviving window.
 
 ---
 

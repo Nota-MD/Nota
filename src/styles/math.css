@@ -493,21 +493,66 @@ body > .nota-math-preview.nota-math-preview-floating > .katex {
   font-variant: normal !important;
   font-variant-ligatures: normal !important;
   letter-spacing: normal !important;
-  line-height: normal !important;
+  line-height: 1.2 !important;
   word-spacing: normal !important;
 }
 
-.editor-mount .ProseMirror .nota-math-render .katex *,
-.editor-mount .ProseMirror .nota-math-preview .katex *,
-body > .nota-math-preview.nota-math-preview-floating > .katex * {
-  font-feature-settings: normal !important;
-  font-kerning: normal !important;
-  font-variant: normal !important;
-  font-variant-ligatures: normal !important;
-  letter-spacing: normal !important;
-  line-height: normal !important;
+.editor-mount .ProseMirror .nota-math-render .katex .vlist-t,
+.editor-mount .ProseMirror .nota-math-preview .katex .vlist-t,
+body > .nota-math-preview.nota-math-preview-floating .katex .vlist-t {
+  display: inline-table !important;
+  border-collapse: collapse !important;
+  table-layout: fixed !important;
+}
+
+.editor-mount .ProseMirror .nota-math-render .katex .vlist-r,
+.editor-mount .ProseMirror .nota-math-preview .katex .vlist-r,
+body > .nota-math-preview.nota-math-preview-floating .katex .vlist-r {
+  display: table-row !important;
+}
+
+.editor-mount .ProseMirror .nota-math-render .katex .vlist,
+.editor-mount .ProseMirror .nota-math-preview .katex .vlist,
+body > .nota-math-preview.nota-math-preview-floating .katex .vlist {
+  display: table-cell !important;
+  position: relative !important;
+  vertical-align: bottom !important;
+}
+
+.editor-mount .ProseMirror .nota-math-render .katex .vlist > span,
+.editor-mount .ProseMirror .nota-math-preview .katex .vlist > span,
+body > .nota-math-preview.nota-math-preview-floating .katex .vlist > span {
+  display: block !important;
+  height: 0 !important;
+  position: relative !important;
+}
+
+.editor-mount .ProseMirror .nota-math-render .katex .vlist > span > span,
+.editor-mount .ProseMirror .nota-math-preview .katex .vlist > span > span,
+body > .nota-math-preview.nota-math-preview-floating .katex .vlist > span > span {
+  display: inline-block !important;
+}
+
+.editor-mount .ProseMirror .nota-math-render .katex .vlist-s,
+.editor-mount .ProseMirror .nota-math-preview .katex .vlist-s,
+body > .nota-math-preview.nota-math-preview-floating .katex .vlist-s {
+  display: table-cell !important;
+  vertical-align: bottom !important;
+}
+
+.editor-mount .ProseMirror .nota-math-render .katex .base,
+.editor-mount .ProseMirror .nota-math-preview .katex .base,
+body > .nota-math-preview.nota-math-preview-floating .katex .base {
+  display: inline-block !important;
+  position: relative !important;
+  width: min-content !important;
   white-space: nowrap !important;
-  word-spacing: normal !important;
+}
+
+.editor-mount .ProseMirror .nota-math-render .katex .mspace,
+.editor-mount .ProseMirror .nota-math-preview .katex .mspace,
+body > .nota-math-preview.nota-math-preview-floating .katex .mspace {
+  display: inline-block !important;
 }
 
 

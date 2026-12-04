@@ -73,12 +73,22 @@ testCase("应用更新可终止，并在安装后自动重启", () => {
   const commands = read("src-tauri", "src", "commands", "update.rs");
   const bridge = read("src", "bridge", "ipc.ts");
   const pane = read("src", "ui", "SoftwareUpdatePane.tsx");
+  const quitGuard = read("src", "ui", "useQuitGuard.ts");
   const remote = read("src-tauri", "src", "remote.rs");
   assertValue(remote.includes("fetch_with_progress_cancellable"), "下载循环没有取消检查");
   assertValue(commands.includes("nota_update_cancel"), "缺少取消命令");
   assertValue(bridge.includes('cancel: () => invoke<void>("nota_update_cancel")'), "前端取消桥缺失");
   assertValue(pane.includes('t("Cancel Download")'), "更新页没有终止下载按钮");
-  assertValue(pane.includes("api.window.quit()"), "安装后没有退出整个应用进程");
+  assertValue(
+    pane.includes("api.window.requestUpdateInstall()"),
+    "the update does not enter the editor-owned install path",
+  );
+  assertValue(
+    quitGuard.includes("await api.update.install()") &&
+      quitGuard.includes("await confirmUnsaved("),
+    "the editor does not confirm unsaved content before installing",
+  );
+  assertValue(quitGuard.includes("await api.window.quit()"), "the editor does not quit after installing");
   assertValue(!pane.includes("getCurrentWindow().close()"), "安装后仍只关闭主窗口");
   assertValue(source.includes("ShellExecuteW"), "Windows 安装器没有走原生 ShellExecuteW");
   assertValue(source.includes('"/P /UPDATE /R"'), "Windows 安装器没有用被动进度、覆盖和重启参数");

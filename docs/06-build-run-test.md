@@ -441,7 +441,13 @@ cd src-tauri && cargo build --release --target x86_64-pc-windows-gnu   # 约 4 �
 ```
 
 得到 `src-tauri/target/x86_64-pc-windows-gnu/release/nota.exe`，
-`file` 认它是 **PE32+ executable for MS Windows 5.02 (GUI), x86-64**，26 MB。
+`file` 认它是 **PE32+ executable for MS Windows 5.02 (GUI), x86-64**；当前
+stripped release build is about 15 MB.
+
+Desktop builds declare the library as `rlib` only. Nota has no mobile target, and
+building the unused `cdylib` on `windows-gnu` can fail in GNU ld with an export
+ordinal overflow. The executable links the `rlib` directly; the portable
+launcher still embeds `nota.exe`, `WebView2Loader.dll`, and the payload marker.
 
 ⚠️ **这不是 CI 出的那个包**：这里是 mingw（gnu），CI 用 msvc。
 **mingw 编过 ≠ msvc 编过**，所以它不能当替身。它唯一的价值是

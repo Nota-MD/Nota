@@ -94,11 +94,6 @@ html[data-ui-text-selectable="true"] body * {
 
 
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--fg-faint) 38%, transparent) transparent;
-}
-
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -112,7 +107,7 @@ html[data-ui-text-selectable="true"] body * {
 *::-webkit-scrollbar-thumb {
   min-height: 28px;
   border: 3px solid transparent;
-  border-radius: 999px;
+  border-radius: 0;
   background: color-mix(in srgb, var(--fg-faint) 38%, transparent);
   background-clip: padding-box;
 }

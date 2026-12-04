@@ -521,7 +521,6 @@
   padding-bottom: 5px;
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 .panel-tab {

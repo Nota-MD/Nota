@@ -166,8 +166,8 @@ testCase("Settings supports full-window, embedded and standalone presentation", 
   assertValue(css.includes('.settings-shell[data-settings-window-style="full"]'), "full-window styles are missing");
   assertValue(windowCommand.includes("nota_window_open_settings"), "the standalone Settings command is missing");
   assertValue(
-    windowCommand.includes("window_host::launch(WindowRole::Settings"),
-    "standalone Settings bypasses the shared window host",
+    windowCommand.includes("window_host::launch_settings(std::process::id())"),
+    "standalone Settings is not bound to the current editor",
   );
   assertValue(
     !windowCommand.includes("create_settings_window"),

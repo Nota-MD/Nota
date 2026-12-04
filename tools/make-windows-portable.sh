@@ -6,8 +6,13 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 release=${1:?usage: tools/make-windows-portable.sh <release-dir> <output.exe> [version]}
 out=${2:?usage: tools/make-windows-portable.sh <release-dir> <output.exe> [version]}
-version=${3:-0.13.0-beta}
+version=${3:-0.19.6-unstable}
 seven_zipr=${NOTA_7ZR_EXE:-/tmp/lzmasdk/bin/7zr.exe}
+numeric_version=${version%%-*}
+IFS=. read -r version_major version_minor version_patch <<<"$numeric_version"
+version_major=${version_major:-0}
+version_minor=${version_minor:-0}
+version_patch=${version_patch:-0}
 
 for tool in 7z x86_64-w64-mingw32-gcc x86_64-w64-mingw32-windres; do
   command -v "$tool" >/dev/null || {
@@ -35,6 +40,10 @@ build_id=$(sha256sum "$stage/payload.7z" | cut -c1-12)
 
 mkdir -p "$(dirname "$out")"
 x86_64-w64-mingw32-windres \
+  -DNOTA_VERSION_MAJOR="$version_major" \
+  -DNOTA_VERSION_MINOR="$version_minor" \
+  -DNOTA_VERSION_PATCH="$version_patch" \
+  -DNOTA_VERSION_TEXT="$version" \
   -I "$stage" -I "$repo" \
   -i "$repo/tools/windows-portable-launcher.rc" \
   -o "$stage/launcher-res.o"

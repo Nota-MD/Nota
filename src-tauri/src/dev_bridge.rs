@@ -21,7 +21,7 @@ use crate::state::AppState;
 mod input;
 mod security;
 
-use input::validate_input_play;
+use input::{run_recording_rpc, validate_input_play};
 use security::{
     allowed, bind_addresses, hash_password, normalize_whitelist, read_security, verify_password,
     write_security,
@@ -581,6 +581,10 @@ fn run_rpc(
                 INPUT_TIMEOUT,
             )
         }
+        "input.record.start" | "input.record.stop" | "input.record.cancel" => {
+            run_recording_rpc(app.clone(), method, params)
+                .expect("recording method matched above")
+        }
         "capture.window" => {
             let title = params
                 .get("title")
@@ -663,7 +667,8 @@ fn handle_request(app: tauri::AppHandle, bridge: Arc<Bridge>, mut request: Reque
                     "plugins.install", "plugins.uninstall", "plugins.setEnabled",
                     "plugins.checkUpdates", "plugins.update", "plugins.updateAll", "diagnostics.info",
                     "logs.read", "settings.read", "settings.write", "commands.invoke",
-                    "preview.render", "input.play", "capture.window"
+                    "preview.render", "input.play", "input.record.start",
+                    "input.record.stop", "input.record.cancel", "capture.window"
                 ]
             }),
         ));

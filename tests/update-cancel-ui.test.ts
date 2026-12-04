@@ -28,6 +28,7 @@ function assertValue(value: unknown, description: string): asserts value {
 const read = (path: string) => readFileSync(path, "utf8");
 const pane = read("src/ui/SoftwareUpdatePane.tsx");
 const update = read("src-tauri/src/update.rs");
+const quitGuard = read("src/ui/useQuitGuard.ts");
 
 console.log("\n【更新终止与重启】");
 
@@ -39,8 +40,9 @@ testCase("下载阶段提供可用的终止按钮", () => {
 });
 
 testCase("成功安装后退出整个应用并重启", () => {
-  contains(pane, "installed.restartRequired", "读取重启要求");
-  contains(pane, "api.window.quit()", "自动退出整个应用进程");
+  contains(pane, "api.window.requestUpdateInstall()", "请求编辑器执行更新");
+  contains(quitGuard, "installed.restartRequired", "读取重启要求");
+  contains(quitGuard, "api.window.quit()", "自动退出整个应用进程");
   assertValue(!pane.includes("getCurrentWindow().close()"), "只关闭主窗口会让隐藏 WebView 留住进程");
   contains(update, "ShellExecuteW", "Windows 安装器没有走原生 ShellExecuteW");
   contains(update, '"/P /UPDATE /R"', "NSIS 没有用被动进度、覆盖和重启参数");

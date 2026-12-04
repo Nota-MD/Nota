@@ -174,6 +174,8 @@ export const events = {
 
 
   quitRequested: "nota:close-requested",
+  updateInstallRequested: "nota:update-install-requested",
+  updateInstallState: "nota:update-install-state",
 
 
 

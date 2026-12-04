@@ -65,6 +65,23 @@ export function SoftwareUpdatePane({ autoCheck = true }: { autoCheck?: boolean }
     };
   }, []);
 
+  useEffect(() => {
+    const onInstallState = (event: Event) => {
+      const detail = (event as CustomEvent<{ ok: boolean; message: string }>).detail;
+      setInstalling(false);
+      setCanceling(false);
+      setProgress(null);
+      safeInstallMiddle.current = false;
+      if (detail.ok) {
+        setResult(detail.message);
+      } else {
+        setError(detail.message);
+      }
+    };
+    window.addEventListener(events.updateInstallState, onInstallState);
+    return () => window.removeEventListener(events.updateInstallState, onInstallState);
+  }, []);
+
   const install = useCallback(async () => {
     if (safeInstallMiddle.current) return;
     safeInstallMiddle.current = true;
@@ -74,30 +91,22 @@ export function SoftwareUpdatePane({ autoCheck = true }: { autoCheck?: boolean }
     setError(null);
     setProgress(null);
     try {
-      const installed = await api.update.install();
-      if (installed.restartRequired) {
-        setResult(t("Nota will now close and restart to finish installing the update."));
-        window.setTimeout(() => {
-          // Closing the main window is not enough: hidden Preferences/About
-          // WebViews keep the process alive and can keep installed files
-          // locked during replacement. Quit the application as a whole.
-          void api.window.quit().catch((closeError: unknown) => {
-            setError(t("Could not restart Nota: {0}", String(closeError)));
-          });
-        }, 700);
-      } else {
-        setResult(installed.message);
-      }
+      await api.window.requestUpdateInstall();
+      setResult(
+        t("The update will continue after unsaved changes are confirmed."),
+      );
+      window.setTimeout(() => {
+        void api.window.hideSettings().catch(() => undefined);
+      }, 350);
     } catch (e) {
+      safeInstallMiddle.current = false;
+      setInstalling(false);
+      setCanceling(false);
       if (cancelRequested.current) {
         setResult(t("Update download canceled."));
       } else {
         setError(String(e));
       }
-    } finally {
-      safeInstallMiddle.current = false;
-      setInstalling(false);
-      setCanceling(false);
     }
   }, [t]);
 

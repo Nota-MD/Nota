@@ -1,0 +1,13 @@
+[Desktop Entry]
+Name=Nota
+GenericName=Markdown Editor
+Comment=Write and edit Markdown with live formatting
+Exec=nota %F
+Icon=io.github.nota.Nota
+Terminal=false
+Type=Application
+Categories=Office;TextEditor;
+MimeType=text/markdown;text/x-markdown;
+Keywords=markdown;editor;notes;writing;lua;
+StartupNotify=true
+StartupWMClass=Nota

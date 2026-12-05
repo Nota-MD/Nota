@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nota.Nota</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>BSD-2-Clause</project_license>
+
+  <name>Nota</name>
+  <summary>A local-first WYSIWYG Markdown editor</summary>
+
+  <description>
+    <p>
+      Nota is a local-first Markdown editor that renders formatting while you
+      write. Documents remain ordinary Markdown files on disk.
+    </p>
+    <p>Features include:</p>
+    <ul>
+      <li>WYSIWYG editing with Markdown source access</li>
+      <li>GFM tables, alerts, code blocks, math and Mermaid diagrams</li>
+      <li>Lua extensions for additional commands, panels and workflows</li>
+      <li>Separate interface and document themes</li>
+      <li>HTML, PDF and Pandoc-based export</li>
+      <li>Local spell checking without telemetry</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.nota.Nota.desktop</launchable>
+
+  <url type="homepage">https://nota-md.github.io/</url>
+  <url type="bugtracker">https://github.com/Nota-MD/Nota/issues</url>
+  <url type="vcs-browser">https://github.com/Nota-MD/Nota</url>
+
+  <developer id="io.github.nota">
+    <name>Nota contributors</name>
+  </developer>
+
+  <content_rating type="oars-1.1"/>
+
+  <categories>
+    <category>Office</category>
+    <category>TextEditor</category>
+  </categories>
+
+  <keywords>
+    <keyword>Markdown</keyword>
+    <keyword>editor</keyword>
+    <keyword>notes</keyword>
+    <keyword>writing</keyword>
+  </keywords>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Write Markdown with live document formatting</caption>
+      <image type="source">https://nota-md.github.io/assets/themes/document/adwaita.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Use a dark document theme</caption>
+      <image type="source">https://nota-md.github.io/assets/themes/document/github-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Switch between independent interface themes</caption>
+      <image type="source">https://nota-md.github.io/assets/interface-themes-light.png</image>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="0.20.0" date="2026-12-05" type="development">
+      <description>
+        <p>Development release used to validate the Flathub package.</p>
+      </description>
+    </release>
+  </releases>
+
+  <requires>
+    <display_length compare="ge">768</display_length>
+    <internet>always</internet>
+  </requires>
+
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </recommends>
+</component>

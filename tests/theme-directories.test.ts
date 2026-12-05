@@ -70,5 +70,24 @@ testCase("内置 Adwaita 先显示，目录打开时重扫，界面主题可手�
   contains(styles, "setScan((value) => value + 1)", "界面主题重扫没有触发 effect");
 });
 
+testCase("user theme changes reload UI and document CSS without restart", () => {
+  const watcher = read("src-tauri/src/theme_watch.rs");
+  const lib = read("src-tauri/src/lib.rs");
+  const events = read("src/bridge/ipc-events.ts");
+  const uiStyles = read("src/ui/useUiStyles.ts");
+  const docTheme = read("src/ui/useDocTheme.ts");
+  const inventory = read("src/ui/useDocThemeInventory.ts");
+
+  contains(watcher, 'app_for_worker.emit("nota:themes-changed", ())', "watcher does not emit a theme change event");
+  contains(watcher, "RecursiveMode::Recursive", "nested theme assets are not watched");
+  contains(watcher, "user_themes_dir", "document theme directory is not watched");
+  contains(watcher, "user_ui_styles_dir", "UI theme directory is not watched");
+  contains(lib, "theme_watch::ThemeWatch::start", "theme watcher is not started at application startup");
+  contains(events, 'themesChanged: "nota:themes-changed"', "frontend event name is missing");
+  contains(uiStyles, "on(events.themesChanged", "UI styles do not react to file changes");
+  contains(docTheme, "on(events.themesChanged", "active document CSS does not react to file changes");
+  contains(inventory, "on(events.themesChanged", "document theme inventory does not react to file changes");
+});
+
 console.log(`\n通过 ${pass} 条，失败 ${fail} 条`);
 if (fail) process.exitCode = 1;

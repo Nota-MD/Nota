@@ -63,6 +63,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.20.1" date="2026-12-05" type="development">
+      <description>
+        <p>Theme hot reload, legacy-session startup compatibility and stricter Linux package validation.</p>
+      </description>
+    </release>
     <release version="0.20.0" date="2026-12-05" type="development">
       <description>
         <p>Development release used to validate the Flathub package.</p>

@@ -98,6 +98,15 @@ testCase("编辑器聚焦后才宣告 ready", () => {
   assertValue(ready > editable, "markEditorReady 必须排在聚焦和可编辑面确认之后");
 });
 
+testCase("legacy sessions without a windows snapshot can still start", () => {
+  const startup = readFileSync(join(process.cwd(), "src/ui/useStartup.ts"), "utf8");
+  assertValue(
+    startup.includes("session?.windows?.settings") &&
+      startup.includes("session?.windows?.about"),
+    "startup assumes every session response contains a windows snapshot",
+  );
+});
+
 testCase("Milkdown 根节点在创建视图前接入文档", () => {
   const source = readFileSync(join(process.cwd(), "src/editor/assemble.ts"), "utf8");
   const attach = source.indexOf("root.replaceChildren(mount)");

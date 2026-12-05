@@ -29,7 +29,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { api, type Settings, type UiStyleInfo } from "@/bridge/ipc";
+import { api, events, on, type Settings, type UiStyleInfo } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import { applyUiStyleCss } from "@/styles/ui-style";
 import type { Toast } from "@/ui/Toasts";
@@ -68,6 +68,18 @@ export function useUiStyles(
   const id = settings?.ui_style ?? "";
   const hasSettings = settings !== null;
   useBootReveal(revealMain && settings !== null && ready);
+
+  useEffect(() => {
+    let dispose: (() => void) | null = null;
+    void on(events.themesChanged, () => {
+      setScan((value) => value + 1);
+    }).then((unlisten) => {
+      dispose = unlisten;
+    });
+    return () => {
+      dispose?.();
+    };
+  }, []);
 
 
 

@@ -204,6 +204,7 @@ PAIRS=(
   "src/editor/fence-lang.ts                       05,04,02,10"
   "src/editor/diagram-size.ts                     05,02"
   "src/editor/code-vim.ts 05,02,06" "src-tauri/src/theme_import/typora/tests.rs 06,02"
+  "src-tauri/src/theme_watch.rs 02,03"
   "src/editor/find.ts                             05,04"
   "src/editor/scroll-into-view.ts                 05,04,10"
   "src/editor/writing-modes.ts                    05,04"

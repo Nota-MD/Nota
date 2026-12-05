@@ -1,4 +1,8 @@
 * Sat Dec 05 2026 Leo Lee <lqy306@users.noreply.github.com> - @VERSION@
+- Reload user interface and document theme CSS without restarting.
+- Accept legacy session files that have no utility-window snapshot.
+- Enforce lintian and rpmlint checks before publishing Linux packages.
+- Ship Linux package documentation, copyright, changelog and manual pages.
 - Add stable and prerelease update channels.
 - Improve IME caret anchoring and empty-paragraph candidate placement.
 - Unify link colors and improve link source editing.

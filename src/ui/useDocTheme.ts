@@ -18,7 +18,7 @@
 
 
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { api, events, on, type DocThemeInfo, type Settings } from "@/bridge/ipc";
 import { useT } from "@/i18n";
@@ -197,6 +197,19 @@ export function useDocTheme(w: themeWiring): themeApi {
 
   const t = useT();
   const { themeId, writeTheme, themes, heavyScan, toast, askConfirm } = w;
+  const [changeRevision, setChangeRevision] = useState(0);
+
+  useEffect(() => {
+    let dispose: (() => void) | null = null;
+    void on(events.themesChanged, () => {
+      setChangeRevision((value) => value + 1);
+    }).then((unlisten) => {
+      dispose = unlisten;
+    });
+    return () => {
+      dispose?.();
+    };
+  }, []);
 
   useEffect(() => {
     scheduleAdaptiveSelectionTheme();
@@ -321,7 +334,7 @@ export function useDocTheme(w: themeWiring): themeApi {
       alive = false;
       stopFontAudit?.();
     };
-  }, [themeId, themes, askConfirm, t]);
+  }, [themeId, themes, askConfirm, t, changeRevision]);
 
   const pickTheme = useCallback(
     (id: string) => {

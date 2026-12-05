@@ -61,6 +61,8 @@ export const events = {
   notify: "nota:notify",
   /** Successful settings write broadcast to every open WebView window. */
   settingsChanged: "nota:settings-changed",
+  /** A file inside a user theme directory changed and inventories may be stale. */
+  themesChanged: "nota:themes-changed",
   documentChanged: "nota:document-changed",
 
 

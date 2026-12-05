@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { api, type DocThemeInfo } from "@/bridge/ipc";
+import { api, events, on, type DocThemeInfo } from "@/bridge/ipc";
 import { BUILTIN_DOC_THEMES } from "@/ui/useStartup";
 
 
@@ -14,6 +14,17 @@ export function useDocThemeInventory() {
   }, []);
   useEffect(() => {
     refresh();
+  }, [refresh]);
+  useEffect(() => {
+    let dispose: (() => void) | null = null;
+    void on(events.themesChanged, () => {
+      refresh();
+    }).then((unlisten) => {
+      dispose = unlisten;
+    });
+    return () => {
+      dispose?.();
+    };
   }, [refresh]);
   return { themes, setThemes, refresh };
 }

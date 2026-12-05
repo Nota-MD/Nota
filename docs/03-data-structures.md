@@ -1379,13 +1379,14 @@ All in `src-tauri/src/image/`, **the only copy**:
 
 ### 9.2 Host event name table
 
-`events` of `src/bridge/ipc.ts` is the **only** source of names; hardcoded strings are not allowed elsewhere:
+`events` of `src/bridge/ipc-events.ts` is the **only** source of names; hardcoded strings are not allowed elsewhere:
 
 | Key | String | Who emits | Does the frontend listen? |
 |---|---|---|---|
 | `events.notify` | `nota:notify` | `nota.ui.notify`（`lua/api/ui.rs`） | ✅ `App.tsx` → toast |
 | `events.documentChanged` | `nota:document-changed` | `nota.document.set_text` / `append_text` | ✅ `App.tsx` → `setMarkdown` |
 | `events.documentEdit` | `nota:document-edit` | `nota.document.insert_at_cursor` (item 14, 2026-10-04) | ✅ `ui/useAppEvents.ts` → `editorRef.插入在光标处(p.text)` (**commits a real transaction**, not `setMarkdown`) |
+| `events.themesChanged` | `nota:themes-changed` | `theme_watch.rs` after a debounced user-theme change | ✅ UI style, active document CSS and document-theme inventory reload from disk |
 
 ⚠️ The row above is **not an "occurrence-type" event** — it is an **intent** ("please change this for me").
 ⚠️ It **may be dropped**: if the editor is not attached, or the user has already switched away from the document when the message arrives,

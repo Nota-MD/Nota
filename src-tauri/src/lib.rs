@@ -49,6 +49,7 @@ pub mod table_width;
 pub mod text_encoding;
 pub mod theme_assets;
 pub mod theme_import;
+pub mod theme_watch;
 pub mod themes;
 pub mod ui_styles;
 pub mod update;
@@ -404,6 +405,7 @@ pub fn run() {
 
             app.manage(watch::FileWatcher::new(app.handle().clone()));
             app.manage(settings_watch::SettingsWatch::start(app.handle().clone()));
+            app.manage(theme_watch::ThemeWatch::start(app.handle().clone()));
 
 
 

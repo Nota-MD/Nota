@@ -1,36 +1,36 @@
-# 01 · 运行时架构
+# 01 · Runtime Architecture
 
-> 最后同步：2026-11-14
+> Last synced: 2026-11-14
 
-本文讲**运行时**：进程怎么起来、状态放在哪、两条通道各有什么、插件在哪一层被装配。
-逐文件的接口签名在 `docs/02-modules.md`，字段级的数据结构在 `docs/03-data-structures.md`。
+This document covers the **runtime**: how the process starts, where state lives, what each of the two channels provides, and at which layer plugins are assembled.
+Per-file interface signatures are in `docs/02-modules.md`; field-level data structures are in `docs/03-data-structures.md`.
 
 ---
 
-## 这是什么
+## What This Is
 
-**Nota** 是一个 Tauri 2 的桌面 Markdown 编辑器，所见即所得，带一套 **Lua 插件系统**。
+**Nota** is a Tauri 2 desktop Markdown editor, WYSIWYG, with a **Lua plugin system**.
 
-设计上最要紧的一条判定是：**文本的真相在前端**（ProseMirror 文档树），后端持有一份
-**300ms 去抖的镜像**。这条不是随意定的，理由与代价写在 `src-tauri/src/document/mod.rs`
-的文件头——改任何"后端改文本"的路径之前先读那一段。
+The most important design decision is: **the truth of the text lives in the frontend** (the ProseMirror document tree), while the backend holds a
+**300ms debounced mirror**. This is not arbitrary; the rationale and cost are written in the file header of `src-tauri/src/document/mod.rs`
+— read that section before changing any path where "the backend modifies text".
 
-### 技术栈
+### Tech Stack
 
-| 层 | 用什么 |
+| Layer | What is used |
 |---|---|
-| 后端 | Rust 2021（`rust-version = 1.85`），Tauri 2，crate `nota_lib` |
-| 前端 | React 19 + TypeScript 5.9，Vite 7，`@/` 别名指 `src/` |
-| 编辑器内核 | Milkdown 7（底层是裸 ProseMirror + remark） |
-| 插件运行时 | Lua 5.4（mlua 0.12，`vendored` + `send`），**一个插件一个 `Lua` 状态** |
-| 外壳 | WebKitGTK 4.1（`webkit2gtk-4.1`）里的一个 WebView |
+| Backend | Rust 2021 (`rust-version = 1.85`), Tauri 2, crate `nota_lib` |
+| Frontend | React 19 + TypeScript 5.9, Vite 7, `@/` alias points to `src/` |
+| Editor core | Milkdown 7 (underneath it is bare ProseMirror + remark) |
+| Plugin runtime | Lua 5.4 (mlua 0.12, `vendored` + `send`), **one `Lua` state per plugin** |
+| Shell | A single WebView inside WebKitGTK 4.1 (`webkit2gtk-4.1`) |
 
-⚠️ `mlua` 的 `send` feature **不是可选的**：`Lua` 要放进 Tauri 的托管状态，不加它整个
-结构编不过，而报错信息不会提示需要加 `send`。
+⚠️ The `send` feature of `mlua` **is not optional**: `Lua` must be placed into Tauri's managed state, and without it the entire
+struct fails to compile, while the error message does not indicate that `send` needs to be added.
 
 ---
 
-## 两个进程、两个运行时：边界画在哪
+## Two Processes, Two Runtimes: Where the Boundary Is Drawn
 
 ```
 ┌─ Rust 进程 ───────────────────────────────┐   ┌─ WebView 里的 JS 运行时 ──────────┐
@@ -46,40 +46,40 @@
         └───────────── 只有两条通道：invoke / event ─────────────┘
 ```
 
-边界清楚的一面：
+The clear side of the boundary:
 
-- **磁盘、设置文件、工作区、`git` 子进程只在 Rust 侧**。WebView 拿不到文件句柄，
-  只能通过命令去要。CSP 里 `default-src 'self'`、`connect-src 'self' ipc:` 把网络也掐了。
-- **DOM 只在 WebView 侧**。Rust 侧不持有任何控件树（对比 Folio：那边是 GTK 原生控件，
-  宿主与 JS 都要操作同一棵树，所以 Folio 挑了宿主做真相。Nota 没有这个问题，也就
-  没有理由把真相搬去后端）。
+- **Disk, settings files, workspaces, and the `git` subprocess exist only on the Rust side**. The WebView cannot obtain file handles
+and can only request them via commands. In the CSP, `default-src 'self'` and `connect-src 'self' ipc:` also cut off the network.
+- **The DOM exists only on the WebView side**. The Rust side holds no widget tree (compare Folio: there it is GTK native widgets,
+and both the host and JS must operate on the same tree, so Folio chose the host as the source of truth. Nota does not have this problem, and therefore
+has no reason to move the source of truth to the backend).
 
-边界需要小心的一面：
+The side of the boundary that requires care:
 
-- **唯一一份"会短暂不一致"的数据是文档文本**。前端改了 → 300ms 后才推给后端。
-  所有"要读文档"的动作（存盘、插件读文档、导出）都**必须先强制同步一次**。
-- **`invoke` 的载荷是 JSON**，不是共享内存。Rust 的结构体与 `src/bridge/ipc.ts` 里的
-  interface 是**两份手抄的定义**，改一边必须同批改另一边——不一致时 `invoke` 不报错，
-  只会返回一个少了字段的对象，然后在某个 `.map` 上抛错。
+- **The only piece of data that "is briefly inconsistent" is the document text**. The frontend changes it → it is pushed to the backend only after 300ms.
+All actions that "need to read the document" (saving, plugins reading the document, exporting) **must first force a sync**.
+- **The payload of `invoke` is JSON**, not shared memory. The Rust structs and the
+interfaces in `src/bridge/ipc.ts` are **two hand-copied definitions**; changing one side requires changing the other in the same batch — when they are inconsistent, `invoke` does not report an error,
+it merely returns an object missing fields, and then throws an error at some `.map`.
 
-**更新边界**：应用更新清单作为每个 Release 的 `latest.json` 资产发布，宿主固定读取
-GitHub Releases API 发现最新 prerelease 后读取其 `latest.json` 资产；前端只能触发“检查”与“安装”，不能传 URL。
-安装包只接受 Nota 官方 Release 地址并通过 SHA-256。插件更新地址由插件清单的
-`[update] manifest` 声明，一份清单可描述多个插件；网络读取在 `plugins` 锁之外完成，
-最后的安装仍走 `.nota-plugin` 原有的验签与原子替换。主题不参与在线更新。
+**Update boundary**: the application update manifest is published as a `latest.json` asset for each Release; the host always reads
+the GitHub Releases API to discover the latest prerelease and then reads its `latest.json` asset; the frontend can only trigger "check" and "install" and cannot pass a URL.
+Installers are accepted only from official Nota Release addresses and are verified via SHA-256. Plugin update addresses are declared by the plugin manifest's
+`[update] manifest`; one manifest can describe multiple plugins; network reads are completed outside the `plugins` lock,
+and the final installation still goes through `.nota-plugin`'s existing signature verification and atomic replacement. Themes do not participate in online updates.
 
-应用更新在分块下载期间可终止；成功准备安装后由宿主安排外部安装进程，等当前
-进程退出再覆盖安装并重新启动。Windows NSIS 使用 `/S /UPDATE /R`：静默覆盖、
-跳过旧版本卸载选择，并在安装结束后自动启动新版本。Release 资产由最终发布任务
-按 Windows x64、Linux x64、ARM64、索引文件的顺序重新上传，`latest.json` 固定最后。
+Application updates can be terminated during chunked download; after successful preparation for installation, the host schedules an external installer process, waits for the current
+process to exit, then overwrites the installation and restarts. Windows NSIS uses `/S /UPDATE /R`: silent overwrite,
+skip the old-version uninstall choice, and automatically launch the new version after installation completes. Release assets are re-uploaded by the final release task
+in the order Windows x64, Linux x64, ARM64, index file, with `latest.json` fixed last.
 
-0.8 起下载层还支持用户配置的 `原前缀 => 替换前缀`。规则在原始地址通过官方围栏后
-应用，改写结果仍须是 HTTPS 或本机回环；应用更新与插件更新共用这一条路径。调试模式
-也改为运行期闸门：在「关于」连续点击版本号五次会把 `general.debug_mode` 落盘，并立即
-打开后端内部日志；只有开启后，设置左栏才出现「高级设置」。
+Since 0.8, the download layer also supports a user-configured `原前缀 => 替换前缀`. The rules are applied after the original address passes the official fence,
+and the rewritten result must still be HTTPS or a local loopback; application updates and plugin updates share this path. Debug mode
+has also changed to a runtime gate: clicking the version number five times in succession in "About" writes `general.debug_mode` to disk and immediately
+opens the backend internal logs; only after it is enabled does "Advanced Settings" appear in the left column of settings.
 
-CSP **只写在 `src-tauri/tauri.conf.json`** 里，`windows/index.html` 里不许再写一份
-（两个策略会同时生效并互相冲突）。现在的策略是：
+The CSP **is written only in `src-tauri/tauri.conf.json`**; a second copy must not be written in `windows/index.html`
+(the two policies would take effect simultaneously and conflict with each other). The current policy is:
 
 ```
 default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob: https: http:;
@@ -87,30 +87,30 @@ style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self';
 worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost
 ```
 
-两处**不是随手写的**，改之前先看这里：
+These two places **are not written casually**; look here before changing them:
 
-- **`asset:` / `http://asset.localhost`**（在 `img-src` 里）配套的是
-  `capabilities` 里的 `assetProtocol` 开关——⚠️ **它只服务图片**。
-  主题里的字体**走的是 `data:`**，不走 asset，理由是实测出来的：
-  wry 注册 `asset:` 时只登记了 `register_uri_scheme_as_secure`、
-  **没登记** `register_uri_scheme_as_cors_enabled`，而 `@font-face` 发的是
-  CORS 模式的请求，结果是 `document.fonts.load()` 抛 `NetworkError`、字体静默退回
-  系统字体。判据与实测过程记在 `src-tauri/src/themes.rs` 顶上。
-  ⚠️ 所以**为了"统一"把 `font-src` 加回 `asset:` 是错的**——那一条无效。
-- **`style-src` 里的 `'unsafe-inline'`** 是开发态文档主题的前提。Tauri 打包时会
-  为内联样式注入 CSP nonce 并收窄策略；运行时创建
-  `<style id="nota-doc-theme">` / `<style id="nota-user-ui-style">` 时必须复制
-  页面现有 nonce（`styles/inline-style.ts`），否则样式元素在 DOM 里但
-  `style.sheet === null`，主题会静默不生效。
-- **`img-src` 的 `https:` / `http:`** 服务于 GitHub Markdown 徽章和远程图片。
-  它只放行图片，不放行脚本、iframe 或通用网络请求；文档第一次打开时，远程图片
-  仍可能向图片服务器暴露访问时间与 IP。
+- **`asset:` / `http://asset.localhost`** (in `img-src`) are paired with
+the `assetProtocol` switch in `capabilities` — ⚠️ **it serves images only**.
+Fonts in themes **go through `data:`**, not asset; the reason is empirically established:
+when wry registers `asset:`, it registers only `register_uri_scheme_as_secure`
+and **does not register** `register_uri_scheme_as_cors_enabled`, while `@font-face` issues
+a CORS-mode request; the result is that `document.fonts.load()` throws `NetworkError` and the font silently falls back to
+the system font. The criteria and the empirical process are recorded at the top of `src-tauri/src/themes.rs`.
+⚠️ Therefore **adding `font-src` back to `asset:` for the sake of "consistency" is wrong** — that entry is ineffective.
+- **`'unsafe-inline'` in `style-src`** is a prerequisite for the development-mode document theme. When Tauri packages, it
+injects a CSP nonce for inline styles and narrows the policy; when creating
+`<style id="nota-doc-theme">` / `<style id="nota-user-ui-style">` at runtime, it must copy
+the page's existing nonce (`styles/inline-style.ts`), otherwise the style element is in the DOM but
+`style.sheet === null`, and the theme silently fails to take effect.
+- **`https:` / `http:` in `img-src`** serve GitHub Markdown badges and remote images.
+It allows only images, not scripts, iframes, or general network requests; when a document is opened for the first time, remote images
+may still expose the access time and IP to the image server.
 
 ---
 
-## 启动顺序（`lib.rs::run()`）
+## Startup Order (`lib.rs::run()`)
 
-这条顺序**有理由**，`run()` 里每一步都注了为什么。整条链是：
+This order **has a rationale**; every step in `run()` is annotated with why. The whole chain is:
 
 ```rust
 tauri::Builder::default()
@@ -123,33 +123,33 @@ tauri::Builder::default()
     .expect("Nota 启动失败");                                  // ⑤
 ```
 
-⚠️ **`.setup()` 之前还有几步，都不在上面那张图里**。`lib.rs::配置_webkit_渲染器()`
-（2026-10-18 改）默认**保留 WebKitGTK 的 DMA-BUF/GPU 路径**。2026-09-24 曾因
-WebKit 随机退出而默认设 `WEBKIT_DISABLE_DMABUF_RENDERER=1`，但实机使用证明这会把
-滚动和代码块打字压到 15–30Hz。现在只有显式 `NOTA_SAFE_RENDERING=1` 才进入旧兼容回退；
-用户自己给 `WEBKIT_DISABLE_DMABUF_RENDERER` 任何值时仍完全听用户的。容器目检那套配方
-（`docs/06` §5）仍可**另外**开 `WEBKIT_DISABLE_COMPOSITING_MODE`，两者不是一回事。
+⚠️ **There are several steps before `.setup()`, and none of them are in the diagram above**. `lib.rs::配置_webkit_渲染器()`
+(changed 2026-10-18) by default **retains WebKitGTK's DMA-BUF/GPU path**. On 2026-09-24, due to
+random WebKit exits, `WEBKIT_DISABLE_DMABUF_RENDERER=1` was set by default, but real-machine use proved that this pushes
+scrolling and typing in code blocks down to 15–30Hz. Now only an explicit `NOTA_SAFE_RENDERING=1` enters the old compatibility fallback;
+if the user sets `WEBKIT_DISABLE_DMABUF_RENDERER` to any value themselves, the user is still fully obeyed. The container visual-inspection recipe
+(`docs/06` §5) can still **additionally** enable `WEBKIT_DISABLE_COMPOSITING_MODE`; the two are not the same thing.
 
-Linux 显示后端默认交给 GDK 自动选择；启动日志会记录
-`display backend requested=… WAYLAND_DISPLAY=… DISPLAY=…`，便于区分原生 Wayland
-与 XWayland。程序不会强制 Wayland，避免 Wayland socket 失效时连 X11 回退也一起
-失去。开发工装 `tools/open-window.sh` 在会话有 Wayland socket 时默认选 Wayland，
-可用 `--wayland` / `--x11` 显式覆盖。
+The Linux display backend is by default left to GDK for automatic selection; the startup log records
+`display backend requested=… WAYLAND_DISPLAY=… DISPLAY=…`, to make it easy to distinguish native Wayland
+from XWayland. The program does not force Wayland, to avoid losing the X11 fallback as well when the Wayland socket fails.
+The development tooling `tools/open-window.sh` defaults to Wayland when the session has a Wayland socket,
+and can be explicitly overridden with `--wayland` / `--x11`.
 
-### ⓿ `Builder::build()` 之前的启动分流（单实例 / `--new-window`）
+### ⓿ Startup Branching Before `Builder::build()` (Single Instance / `--new-window`)
 
-2026-11-07 起，公开的 `--mcp` 客户端、stdio MCP 服务与单实例 MCP 暗号握手均已删除。
-启动阶段现在只决定两件事：普通启动是否把参数转交给已运行实例，以及
-`--new-window` 是否跳过单实例并创建独立进程。外部开发访问由后续按需启动的、
-需要密码认证的 Host Control 提供。
+Since 2026-11-07, the public `--mcp` client, the stdio MCP service, and the single-instance MCP secret handshake have all been removed.
+The startup phase now decides only two things: whether a normal launch forwards arguments to an already-running instance, and
+whether `--new-window` skips single-instance and creates an independent process. External development access is provided by the subsequently on-demand-started,
+password-authenticated Host Control.
 
-| 顺序 | 什么时候走 | 做什么 | 为什么在这个位置 |
+| Order | When it is taken | What it does | Why it is at this position |
 |---|---|---|---|
-| ⓿' `--new-window` | 用户选择「在新窗口中打开」 | **整关跳过单实例**：这一份既不 `connect` 也不 `bind` | 单实例的语义是"第二份把参数转交给第一份、自己退出"，与"用户主动再开一个窗口"正好相反。⚠️ 跳过的是**抢**不是**收**：`nota.sock` 仍归第一份，第三次普通启动照旧转交给**第一份**。⚠️ 这一份不持有 socket，收不到 `nota:second-instance` |
-| ⓿ 单实例 | 每一次普通启动 | `single_instance::claim()` → `Claim::First(listener)` keeps the receive thread / `Claim::Forwarded` exits / `Err` continues without single-instance | Must run before `Builder::build()` to avoid flashing an empty window. |
+| ⓿' `--new-window` | The user chooses "Open in New Window" | **Skips single-instance entirely**: this copy neither `connect` nor `bind` | The semantics of single-instance are "the second copy forwards its arguments to the first and exits", which is exactly the opposite of "the user actively opens another window". ⚠️ What is skipped is **grabbing**, not **receiving**: `nota.sock` still belongs to the first copy, and a third normal launch is still forwarded to **the first copy**. ⚠️ This copy does not hold the socket and cannot receive `nota:second-instance` |
+| ⓿ Single instance | Every normal launch | `single_instance::claim()` → `Claim::First(listener)` keeps the receive thread / `Claim::Forwarded` exits / `Err` continues without single-instance | Must run before `Builder::build()` to avoid flashing an empty window. |
 
-⚠️ **两条判定都落在 `lib.rs`，不往 `single_instance.rs` 里搬**：
-`single_instance.rs` 只负责"第二份转交给第一份"，不负责解释 `--new-window`。
+⚠️ **Both decisions land in `lib.rs` and are not moved into `single_instance.rs`**:
+`single_instance.rs` is only responsible for "the second copy forwards to the first" and is not responsible for interpreting `--new-window`.
 
 Utility roles (`settings`, `about`, and `debug-log`) bypass the main application
 runtime. The debug-log role intentionally has no `AppState`, so the shared
@@ -157,7 +157,7 @@ runtime. The debug-log role intentionally has no `AppState`, so the shared
 window panics before its ready handshake and appears not to open.
 
 
-### ② `setup()` 里的几步
+### ② The Steps in `setup()`
 
 **2026-11-07 developer bridge:** after `AppState` and the WebView are
 available, setup creates `DevBridge`. If `debug_mode && dev_bridge_enabled`,
@@ -181,45 +181,45 @@ outside this path.
 The real-window pass verified that the default whitelist creates separate
 `127.0.0.1` and `::1` listeners and that disabling developer mode removes both.
 
-| 步 | 做什么 | 为什么是这个位置 |
+| Step | What it does | Why it is at this position |
 |---|---|---|
-| ① 载设置 | `Settings::load()` | 插件可能要读设置，得先有 |
-| ② 算**界面语言** | `lang::有效语言(设置里那一格, lang::系统语言())` → `应用语言`（`lib.rs:140-152`） | ⚠️ **一次算清、之后不再变**：插件在加载时按这个语言挑好了自己的文案表，运行中再变就会出现"外壳中文、插件英文"那种中间态。所以改语言要**重启**（见 §界面语言） |
-| ③ 建共享状态 + 加载插件 | 三个 `Arc<Mutex<_>>` → 拼 `HostContext`（带上 `应用语言`）→ `PluginHost::discover(resource_dir, &base)` | 插件的 `nota.ui.*` 要发事件给前端，那需要 `AppHandle`——所以**必须在 Tauri 起来之后**。⚠️ `general.extensions_enabled = false` 时仍扫描清单，但全部以 `LuaPlugin::disabled` 收下，**一行插件代码都不执行**；运行期拨动总开关时原 `plugins.toml` 单项账本不改 |
-| ④ 托管 | `app.manage(AppState { documents, settings, workspace, plugins, settings_problem, app_lang })` | 命令层与 `unload_all` 都从托管状态里取句柄，必须最后做。⚠️ `AppState` 是**手写字面量**——它**没有构造函数**（2026-09-24 删了那个没人调用的 `AppState::new`，理由见 `docs/02`）。⚠️ `app_lang` 与插件加载时用的是**同一个值**（③ 算的那个），不是各算一遍 |
-| ⑤ 另外**五个**托管状态 | `DevServerState`（开发服务器）＋ `ReviewState`（编辑区里摊着的那块面板）＋ `ProbeCache`（探测结论的缓存）＋ **`Heartbeat`**（面板心跳，2026-09-26 加）＋ **`FocusState`**（强制专注的账本，2026-09-26 加） | ⚠️ **它们都不进 `AppState`**：五个都不在「plugins → documents → settings」那条锁序上，谁也不该拿它们去排进那条队伍。`ReviewState` 尤其明确——**拿它不需要 `plugins` 锁**，因为插件正跑着（宿主握着那把锁）的时候「回到正文」那颗按钮还得能按。⚠️ `ProbeCache` 同理，而且**它必须是另外一把锁**：面板的 `render` 跑在 `plugins` 锁里面，探测的收尾（后台线程 `收下` 结论）**不能去等那把锁**——不然"不阻塞"就白做了（`docs/12`）。⚠️ `Heartbeat` 与 `FocusState` 同理——`Heartbeat` **一秒握一下 `plugins` 锁、读完就放**，`FocusState` 的账本自己一把锁（每拍读一次设置，也是「读了就放开、再动自己的账本」），两条都没排进那条序 |
-| ⑥ 起两个**后台线程** | `heartbeat::起()`（面板心跳，每秒一拍）＋ `focus::起()`（强制专注的账本，每秒一拍） | ⚠️ **两个都是裸 `std::thread`，不是 `tokio::time`**（这个仓里没有一处 tokio 定时器）。⚠️ **起线程这一步只做一次**，没有「重启」这一说；心跳退出靠 `Heartbeat::stop()`（`RunEvent::Exit`，最多晚一拍），账本线程自己检查托管状态还在不在。⚠️ **强制专注不是插件**——用户原话「注意啊，这不是插件。这是核心功能」，它要窗口焦点、要开置顶窗、要出声，三样都在插件沙箱之外 |
-| ⑦ 单实例 receive side | `app.manage(single_instance::Endpoint::default())` and `single_instance::start(app.handle().clone(), listener)` | Register the endpoint before the receive thread emits frontend events. |
-| ⑧ 把 `nota://` 接到本程序上 | `url_scheme::注册()` | **解析**那一半在 `cli.rs`；⚠️ 失败**不拦启动**（注册不上就是"点链接打不开"），而且它**只在需要时才动盘**（幂等，见文件头）——所以正常启动是**不碰**用户桌面配置的 |
-| ⑨ ~~MCP 服务器~~ | **已删除** | 公开 stdio MCP 服务已由 Host Control 取代；不再保留永远为假的服务分支 |
+| ① Load settings | `Settings::load()` | Plugins may need to read settings, so settings must exist first |
+| ② Compute the **UI language** | `lang::有效语言(设置里那一格, lang::系统语言())` → `应用语言` (`lib.rs:140-152`) | ⚠️ **Computed once and never changed afterward**: plugins select their own text tables according to this language at load time; changing it at runtime would produce an intermediate state like "shell in Chinese, plugins in English". Therefore changing the language requires a **restart** (see §UI Language) |
+| ③ Create shared state + load plugins | Three `Arc<Mutex<_>>` → assemble `HostContext` (with `应用语言`) → `PluginHost::discover(resource_dir, &base)` | A plugin's `nota.ui.*` needs to emit events to the frontend, which requires `AppHandle` — so it **must come after Tauri is up**. ⚠️ At `general.extensions_enabled = false` the manifests are still scanned, but all are accepted as `LuaPlugin::disabled`, and **not a single line of plugin code is executed**; toggling the master switch at runtime does not change the original `plugins.toml` per-item ledger |
+| ④ Manage | `app.manage(AppState { documents, settings, workspace, plugins, settings_problem, app_lang })` | Both the command layer and `unload_all` obtain handles from managed state, so this must be done last. ⚠️ `AppState` is a **hand-written literal** — it **has no constructor** (the uncalled `AppState::new` was deleted on 2026-09-24; see `docs/02` for the reason). ⚠️ `app_lang` uses the **same value** as plugin loading (the one computed in ③), not a separately computed one |
+| ⑤ Another **five** managed states | `DevServerState` (dev server) + `ReviewState` (the panel laid out in the editing area) + `ProbeCache` (cache of probe conclusions) + **`Heartbeat`** (panel heartbeat, added 2026-09-26) + **`FocusState`** (forced-focus ledger, added 2026-09-26) | ⚠️ **None of them go into `AppState`**: none of the five is on the "plugins → documents → settings" lock order, and none should be queued into that order. `ReviewState` is especially explicit — **obtaining it does not require the `plugins` lock**, because while a plugin is running (the host holds that lock), the "back to body" button must still be pressable. ⚠️ `ProbeCache` is the same, and **it must be a separate lock**: the panel's `render` runs inside the `plugins` lock, and the probe's finalization (the background thread's `收下` conclusion) **must not wait for that lock** — otherwise "non-blocking" would be wasted (`docs/12`). ⚠️ `Heartbeat` and `FocusState` are the same — `Heartbeat` **grabs the `plugins` lock once per second and releases it after reading**, and `FocusState`'s ledger has its own lock (reads settings once per tick, also "read then release, then touch its own ledger"); neither is queued into that order |
+| ⑥ Start two **background threads** | `heartbeat::起()` (panel heartbeat, one tick per second) + `focus::起()` (forced-focus ledger, one tick per second) | ⚠️ **Both are bare `std::thread`, not `tokio::time`** (there is not a single tokio timer in this repo). ⚠️ **The thread-starting step is done only once**; there is no such thing as "restart"; heartbeat exit relies on `Heartbeat::stop()` (`RunEvent::Exit`, at most one tick late), and the ledger thread checks for itself whether the managed state still exists. ⚠️ **Forced focus is not a plugin** — the user's exact words: "Note, this is not a plugin. This is a core feature." It needs window focus, needs to open a topmost window, and needs to make sound; all three are outside the plugin sandbox |
+| ⑦ Single-instance receive side | `app.manage(single_instance::Endpoint::default())` and `single_instance::start(app.handle().clone(), listener)` | Register the endpoint before the receive thread emits frontend events. |
+| ⑧ Connect `nota://` to this program | `url_scheme::注册()` | The **parsing** half is in `cli.rs`; ⚠️ failure **does not block startup** (failing to register just means "clicking a link does not open it"), and it **touches disk only when needed** (idempotent, see file header) — so a normal startup **does not touch** the user's desktop configuration |
+| ⑨ ~~MCP server~~ | **Removed** | The public stdio MCP service has been replaced by Host Control; the always-false service branch is no longer retained |
 
-顺序在代码里就是字面的先后；`documents` 的 `Arc` 同时被 `AppState` 和
-`HostContext` 拿着——**是同一个 `Arc`，不是两份拷贝**（插件闭包要长期持有它，
-生命周期比任何一次命令调用都长，所以要 `Arc`）。
+The order in the code is literally sequential; `Arc` of `documents` is held simultaneously by `AppState` and
+`HostContext` — **it is the same `Arc`, not two copies** (the plugin closure needs to hold it long-term,
+with a lifetime longer than any single command invocation, hence `Arc`).
 
-⚠️ `lib.rs` 里是**手写 `AppState { … }` 字面量**：`state.rs` 那个结构体**没有构造函数**
-（2026-09-24 删掉了没人调用的 `AppState::new`。它当时是全仓唯一一处把开机时的
-`strict_markdown` 传给文档仓的地方，而它没人调用 ⇒ **设置开机时到不了文档仓**，
-标签页标题会按错的口径算。详见 `docs/02-modules.md` 的 `state.rs` 那一节）。
+⚠️ `lib.rs` contains a **hand-written `AppState { … }` literal**: the `state.rs` struct **has no constructor**
+(the uncalled `AppState::new` was deleted on 2026-09-24. At the time it was the only place in the whole repo that passed the startup-time
+`strict_markdown` to the document store, and since it was never called ⇒ **settings could not reach the document store at startup**,
+and tab titles would be computed by the wrong criteria. See the `state.rs` section of `docs/02-modules.md` for details).
 
-⚠️ 第 ② 步里 `DocumentStore::new(settings.strict_markdown)` 那个**参数不能漏**：
-标签页标题是文档仓**自己**从正文算的（`derive_title`），严格与宽松对
-「这一行算不算标题」看法不同。
+⚠️ In step ②, the **parameter** `DocumentStore::new(settings.strict_markdown)` **must not be omitted**:
+tab titles are computed by the document store **itself** from the body text (`derive_title`); strict and lenient modes differ in
+their view of "whether this line counts as a heading".
 
-### 每一步失败会怎样
+### What Happens If Each Step Fails
 
-| 环节 | 失败时的行为 |
+| Stage | Behavior on failure |
 |---|---|
-| 读设置 | **不阻止启动**。用 `Settings::default()` 继续跑，并把这件事**送上界面**（启动 toast，BUG-23；`state.rs::settings_problem`），同时往调试输出记一笔（`log.rs` 的 `日志!`，默认不打）。一份坏掉的 `settings.toml` 不该让人连界面都进不去——用户至少要能打开应用改回来 |
-| 设置文件不存在 | **不算错误**。`load_from` 里 `ErrorKind::NotFound` 直接给默认值（首次启动就是这种情况） |
-| 探资源目录 | `app.path().resource_dir().ok()` → `None`。只是少扫一个插件目录，不报错 |
-| 单个插件加载失败 | `LuaPlugin::load` **不返回 `Err`**：留下一条 `Failed(原因)`，界面上照常列出并标红。理由很实在——插件是用户自己装的第三方代码，让一个写错的 Lua 脚本变成"应用打不开"，用户连去禁用它的界面都进不去 |
-| 清单都读不了的插件 | 只在 `discover()` 里记一笔（`log.rs`，默认不打，要 `NOTA_DEBUG=1`），**界面上看不见**（连 `id` 都不知道，没地方挂）⚠️ |
-| 事件通道撞名 | 后到的那个插件被判 `Failed(原因)`，原因里写明是谁占了通道（见下面"插件分层"） |
-| 窗口销毁时 `unload_all` | ⚠️ **只对 `main` 那个窗口**（`window.label()` 分派，2026-09-23 起）。单个插件的 `on_unload` 出错**只记不抛**（`log.rs`，默认不打），不向上抛——卸载流程不该被一个坏掉的插件挡住 |
-| `.run(...)` 本身 | `.expect("Nota 启动失败")`，这是唯一会让进程直接死掉的地方 |
-| 单实例起不来 | **照常单开、不拦启动**。拿不到运行目录、socket 文件建不出来，都不该让人用不了 Nota |
-| `nota://` 注册不上 | **不拦启动**：只是"点链接打不开" |
+| Read settings | **Does not block startup**. Continues running with `Settings::default()`, and **surfaces this in the UI** (startup toast, BUG-23; `state.rs::settings_problem`), while also recording an entry in the debug output (`日志!` of `log.rs`, off by default). A broken `settings.toml` should not prevent people from even entering the UI — the user must at least be able to open the app and fix it |
+| Settings file does not exist | **Not an error**. In `load_from`, `ErrorKind::NotFound` directly supplies defaults (this is the case on first launch) |
+| Probe resource directory | `app.path().resource_dir().ok()` → `None`. It merely scans one fewer plugin directory; no error is reported |
+| A single plugin fails to load | `LuaPlugin::load` **does not return `Err`**: it leaves a `Failed(原因)` entry, and the UI lists it as usual and marks it red. The reason is very practical — plugins are third-party code installed by the user themselves; letting one miswritten Lua script turn into "the app won't open" would leave the user unable to even reach the UI to disable it |
+| Plugins whose manifests cannot be read at all | Only recorded in `discover()` (`log.rs`, off by default, requires `NOTA_DEBUG=1`), **invisible in the UI** (even `id` does not know about it, so there is nowhere to attach it) ⚠️ |
+| Event channel name collision | The later plugin is judged `Failed(原因)`, with the reason stating who occupied the channel (see "Plugin Layering" below) |
+| `unload_all` on window destruction | ⚠️ **Only for the `main` window** (dispatched by `window.label()`, since 2026-09-23). An error in a single plugin's `on_unload` is **only logged, not thrown** (`log.rs`, off by default), and is not propagated upward — the unload flow should not be blocked by a broken plugin |
+| `.run(...)` itself | `.expect("Nota 启动失败")`; this is the only place that directly kills the process |
+| Single instance fails to start | **Launch as a normal single instance, do not block startup**. Failing to obtain the runtime directory or failing to create the socket file should not prevent people from using Nota |
+| `nota://` fails to register | **Does not block startup**: it only means "clicking a link does not open it" |
 
 ### Editor-owned utility windows
 
@@ -235,267 +235,267 @@ surviving window.
 
 ---
 
-## Slidev 预览（2026-09-25 起：一个插件，宿主只剩机制）
+## Slidev Preview (since 2026-09-25: a plugin; the host retains only the mechanism)
 
-⚠️ **这条功能整个搬进了插件**（`plugins/slidev/`）。用户原话：
-「几个不是所有人能用到的功能放到拓展里面，然后如果删了拓展的话，那这项功能将完全全不复存在」。
-于是 `slidev.rs` / `slidev_probe.rs` / `commands/slidev.rs` / `ui/useSlidev.ts` /
-`ui/SlidevPreview.tsx` / `ui/SlidevPanel.tsx` **全部删掉**，分成两半：
+⚠️ **This entire feature has been moved into a plugin** (`plugins/slidev/`). The user's exact words:
+"Put the features that not everyone will use into extensions, and then if the extension is deleted, that feature will completely cease to exist."
+Therefore `slidev.rs` / `slidev_probe.rs` / `commands/slidev.rs` / `ui/useSlidev.ts` /
+`ui/SlidevPreview.tsx` / `ui/SlidevPanel.tsx` are **all deleted**, split into two halves:
 
-| 留在宿主（机制） | 搬进插件（这一项功能本身） |
+| Remains in the host (mechanism) | Moved into the plugin (the feature itself) |
 |---|---|
-| `devserver.rs`：挑空闲端口、把入口写在文档旁边、起进程、杀整棵进程树、探端口通没通、`frame` 块的地址由宿主填 | `plugins/slidev/main.lua`：用哪条命令（清单 `[devserver]`）、装没装的判据、面板长什么样、「停止预览」「在浏览器里打开」这两颗按钮、文案表 |
+| `devserver.rs`: pick a free port, write the entry point next to the document, start the process, kill the entire process tree, probe whether the port is reachable, and the address of the `frame` block is filled in by the host | `plugins/slidev/main.lua`: which command to use (manifest `[devserver]`), the criterion for whether it is installed, what the panel looks like, the two buttons "Stop Preview" and "Open in Browser", and the copy table |
 
-分界的判据不是行数是**归属**：「预览当前文档」这件事**任何插件都可能要做**，
-那几件机制就该在宿主；而"跑的是 Slidev"这件事只属于这一个插件。
-完整论证在 `devserver.rs` 文件头，这里只讲**结构上的五件事**：
+The criterion for the boundary is not the number of lines but **ownership**: "preview the current document" is something **any plugin may need to do**,
+so those mechanisms should live in the host; whereas "what runs is Slidev" belongs only to this one plugin.
+The full argument is in the `devserver.rs` file header; here we cover only **five structural points**:
 
-> 📌 本节换过两次名字：2026-09-25 之前叫「第二个窗口（Slidev 预览）」，
-> 那天改成「插件栏一页；独立窗口是次要路径」，**同一天又变成现在这个**——
-> 因为独立窗口那条路也一起删了（见 ①）。`lib.rs` 那段注释里的
-> 「见 `docs/01` §第二个窗口」指的是这里。
+> 📌 This section has been renamed twice: before 2026-09-25 it was called "Second Window (Slidev Preview)",
+> that day it was changed to "One Page in the Plugin Bar; the Standalone Window Is a Secondary Path", and **on the same day it became the current name**—
+> because the standalone-window path was also removed (see ①). The reference in the `lib.rs` comment
+> "see `docs/01` §Second Window" points here.
 
-**① 全仓现在只剩一个窗口，就是 `main`。**
-以前预览会另开一个 960×720 的窗（`nota_slidev_open_window`），
-现在**没有第二个窗口了**：预览是插件面板里一块 `kind = "frame"`（`iframe`），
-想全屏就 `nota.devserver.open_in_browser` **交给用户的真浏览器**
-（全屏演示、演讲者视图（双屏）只有真浏览器有，`plugins/slidev/main.lua:265` 那段注释就是这句话）。
-⚠️ 这一条有个**副产品**：`src-tauri` 里已经不剩任何 `WebviewWindow` 调用，
-`nota_slidev_open_window` 这个命令也随文件一起没了。
+**① The whole repository now has only one window, which is `main`.**
+Previously, preview opened another 960×720 window (`nota_slidev_open_window`),
+but now **there is no second window**: preview is a `kind = "frame"` block in the plugin panel (`iframe`),
+and if you want fullscreen, `nota.devserver.open_in_browser` **hands it to the user's real browser**
+(fullscreen presentation and presenter view (dual-screen) exist only in a real browser; the `plugins/slidev/main.lua:265` comment says exactly this).
+⚠️ This point has a **side effect**: `src-tauri` no longer contains any `WebviewWindow` calls,
+and the `nota_slidev_open_window` command is gone along with the file.
 
-**② `WindowEvent::Destroyed` 仍然必须按 `window.label()` 分派。**
-那个回调原先是「窗口销毁 → `unload_all()`」，而 `unload_all` 卸的是**全部插件**。
-窗口一多，这个写法就变成「**关掉预览窗 = 把插件全卸了**」——
-而且**没有任何提示**（卸载只记日志），是那种"看起来只是插件面板空了"的静默失效。
-⚠️ **2026-09-26 起多了第二个窗口**：焦点警报窗（`focus-alarm`）也在这儿分派，它那一支
-**当作「我回来了」**（调一次 `focus::确认`）——少了它会出现最难受的一种故障：窗被 Alt+F4 关掉了、
-阶段还停在 `alarm`，下一拍**又开一个**，按几次就冒出几个窗。
-⚠️ 所以今天 `_ => {}` 那一支仍然是「别的窗口，什么都不做」，而那个 `match` **真的有了第二个会跑的分支**。
-⚠️ **不能因为「看着多余」就简化掉**：`main` 那一支是「关窗时卸插件」的**唯一**一处，
-理由写在 `lib.rs` 那段注释里。
+**② `WindowEvent::Destroyed` must still be dispatched by `window.label()`.**
+That callback used to be "window destroyed → `unload_all()`", while `unload_all` unloads **all plugins**.
+Once there are multiple windows, this pattern becomes "**closing the preview window = unloading all plugins**"—
+and **with no prompt at all** (unloading only writes logs); it is the kind of silent failure that "looks like only the plugin panel became empty".
+⚠️ **Since 2026-09-26 there is a second window**: the focus alert window (`focus-alarm`) is also dispatched here, and its branch
+**is treated as "I'm back"** (calls `focus::确认` once)—without it, the most unpleasant failure occurs: the window is closed with Alt+F4,
+the phase is still at `alarm`, and on the next tick **another one opens**; press it a few times and several windows pop up.
+⚠️ Therefore today the `_ => {}` branch is still "other windows, do nothing", while that `match` **really does have a second executable branch**.
+⚠️ **Do not simplify it away just because it "looks redundant"**: the `main` branch is the **only** place for "unload plugins when the window closes",
+and the reason is written in the `lib.rs` comment.
 
-⚠️ **同一处的 `Focused` 事件方向相反、判据也不同**（2026-09-26 加）：它**只认 `label == "main"`**
-（不是「不是 main 就跳过」，而是「只有 main 才算数」）。⚠️ 警报窗自己也会发 `Focused(true)`，
-一起算进去的话，「警报窗抢到焦点」会被记成「用户回来专注了」——**该罚的变成该奖的**，
-警报还会在下一拍自己解掉，整个功能当场失效。两段判据方向相反，**故意写在同一个 `match` 之外，各判各的**。
+⚠️ **The `Focused` event at the same place has the opposite direction and a different criterion** (added 2026-09-26): it **recognizes only `label == "main"`**
+(not "skip if it is not main", but "only main counts"). ⚠️ The alert window itself also emits `Focused(true)`,
+and if counted together, "the alert window grabbed focus" would be recorded as "the user came back and focused"—**what should be penalized becomes rewarded**,
+and the alert would clear itself on the next tick, making the whole feature fail immediately. The two criteria have opposite directions and are **deliberately written outside the same `match`, each judging on its own**.
 
-**③ `DevServerState` 不进 `AppState`。**
-`AppState` 那四个句柄的锁序不变量（见下一节）是给文档与插件用的，而这里是一堆子进程。
-它单独 `manage`，锁也只有一把（`HashMap<插件 id, 会话>`——**一个插件最多一场会话**，
-而且它的键是**插件 id 而不是文档 id**：同一个插件的第二次 `start` 先把上一场收掉）。
+**③ `DevServerState` does not go into `AppState`.**
+The lock-order invariant of the four `AppState` handles (see the next section) is for documents and plugins, whereas here it is a bunch of child processes.
+It is `manage` separately, and there is only one lock (`HashMap<插件 id, 会话>`—**one plugin has at most one session**,
+and its key is the **plugin id rather than the document id**: a second `start` for the same plugin first tears down the previous session).
 
-所有运行期外部命令（系统信息、Git、Pandoc、开发服务器、更新器、`taskkill` 等）
-统一从 `proc::background_command` 启动；Windows 使用 `CREATE_NO_WINDOW`，防止 GUI
-进程为控制台子程序额外弹出 `cmd` 黑框。`spawn_retrying` 对自定义 `Command` 再兜底一次。
+All runtime external commands (system information, Git, Pandoc, dev server, updater, `taskkill`, etc.)
+are started uniformly from `proc::background_command`; on Windows, `CREATE_NO_WINDOW` is used to prevent GUI
+processes from popping up an extra `cmd` black console box for console subprograms. `spawn_retrying` adds one more fallback for custom `Command`.
 
-**④ 点菜单先问一句「装没装」，问完才起进程。**
-这是插件自己的流程（`plugins/slidev/main.lua` 的 `probe` → `start`），
-不再有宿主那半的 `ui/SlidevPanel.tsx`：探测**不改任何状态**（不碰 `DevServerState`），
-所以它是**一次问话**，不是"预览的某个阶段"——这就是为什么它没被塞进会话状态里。
-⚠️ 探测与启动**都跑在插件命令那条路**上（`nota_plugin_call`），而那条路本来就在
-`spawn_blocking` 线程池上（`commands/plugin.rs` 文件头），所以 `start` **可以阻塞**
-（最长 180 秒，等端口通）——**这和它的前身故意相反**：前身被一条 Tauri 同步命令调着，
-在那儿等就是冻界面，所以等待被推到前端轮询。⚠️ 换来的是**前端不再需要"每 500ms 探一次"**，
-也就没有了"轮询还在飞、用户已经把预览关了"那一类竞态。
-⚠️ 端口通了之后插件自己 `nota.ui.review("preview")` 把这一页摊到编辑区
-（那一页 `wide = true`：幻灯片是横向的，260px 的右栏里嵌一块等于看缩略图）。
+**④ When the menu is clicked, first ask "is it installed?", and only start the process after asking.**
+This is the plugin's own flow (`plugins/slidev/main.lua`'s `probe` → `start`),
+and there is no longer the host-side `ui/SlidevPanel.tsx`: probing **changes no state** (does not touch `DevServerState`),
+so it is **a single inquiry**, not "some phase of preview"—this is why it was not stuffed into the session state.
+⚠️ Both probing and startup **run on the plugin command path** (`nota_plugin_call`), and that path is already on
+the `spawn_blocking` thread pool (`commands/plugin.rs` file header), so `start` **may block**
+(up to 180 seconds, waiting for the port to become reachable)—**this is deliberately the opposite of its predecessor**: the predecessor was called by a Tauri synchronous command,
+and waiting there would freeze the UI, so waiting was pushed to frontend polling. ⚠️ What is gained is that **the frontend no longer needs to "probe every 500 ms"**,
+and thus there is no longer that class of race where "polling is still in flight while the user has already closed the preview".
+⚠️ After the port becomes reachable, the plugin itself `nota.ui.review("preview")` spreads this page into the editor area
+(that page `wide = true`: slides are landscape, and embedding one in a 260px right column is equivalent to viewing thumbnails).
 
-**⑤ 退出时 `RunEvent::Exit` 里 `stop_all()` 兜底。**
-那些服务器是 `Command` 起的子进程，**不在 Tauri 的管理范围内**，主进程一退
-**它们自己接着跑**（2026-09-25 实测：SIGTERM 掉 Nota 之后 Slidev 还占着端口，得手动 kill）。
-平时收摊走插件自己的 `stop`（用户点「停止预览」），但这一条必须有——
-否则用户开着预览直接关应用，留下的是一个没人知道、也关不掉的服务器。
-⚠️ **只认 `Exit`**（清理阶段，一定跑得到），**不认 `ExitRequested`**——后者可以被
-"要不要保存"那种对话框取消掉。
+**⑤ On exit, `stop_all()` in `RunEvent::Exit` provides the fallback.**
+Those servers are child processes started by `Command` and are **outside Tauri's management scope**; once the main process exits,
+**they keep running on their own** (measured on 2026-09-25: after SIGTERM to Nota, Slidev still occupied the port and had to be killed manually).
+Normally cleanup goes through the plugin's own `stop` (the user clicks "Stop Preview"), but this one must exist—
+otherwise, if the user closes the application directly while preview is open, what is left behind is a server that nobody knows about and cannot be closed.
+⚠️ **Recognize only `Exit`** (the cleanup phase, which is guaranteed to run), **not `ExitRequested`**—the latter can be
+canceled by a "do you want to save" dialog.
 
-⚠️ **预览里跑的是 Slidev 的页面，不是 Nota 的前端**——`frame` 里是另一个源，
-够不着 Nota 的 JS 上下文（两者之间也没有任何直接通道）。
-唯一的接口是**磁盘上的入口文件**：`devserver.rs` 挑位置并整份重写它
-（有文档目录就写在文档旁边、否则退回数据目录，文件名带 `doc_id`，
-点开头所以文件管理器默认不显示），Slidev 自己的 Vite 热更新再把它读走。
-⚠️ **用户自己的 `slides.md` 与保存设置一个字节都不动**。
+⚠️ **What runs in preview is Slidev's page, not Nota's frontend**—`frame` contains another origin,
+and cannot reach Nota's JS context (there is also no direct channel between the two).
+The only interface is **the entry file on disk**: `devserver.rs` chooses the location and rewrites it in full
+(if there is a document directory, write it next to the document; otherwise fall back to the data directory, with the filename containing `doc_id`,
+starting with a dot so file managers hide it by default), and Slidev's own Vite hot update then reads it.
+⚠️ **The user's own `slides.md` and saved settings are not changed by a single byte**.
 
-> 📌 能力那半（`process.devserver` 放行的是清单里写死的那一条命令，不是"任意命令"）
-> 记在 `docs/11` §3.2 与 `docs/13` §13。
-
----
-
-## 界面语言（i18n）在结构上是哪几块
-
-2026-09-25 接的，前端与插件两条线**各走各的**，共用一个"什么算一种合法语言"的裁决：
-
-| 块 | 在哪 | 谁参与 |
-|---|---|---|
-| **裁决**：支持哪几种、怎么归一（`zh_CN.UTF-8` → `zh-CN`）、怎么匹配 | `src-tauri/src/lang.rs` | 唯一权威，两边都问它 |
-| **宿主自己的文案** | 前端 `src/i18n/index.ts` 的键表（中文表 `src/i18n/zh*.ts` **四份**：`zh.ts` 只剩文件头 ＋ 汇总导出，条目在 `zh-ui.ts` / `zh-settings.ts` / `zh-runtime.ts`）。⚠️ **2026-09-28 起键就是英文原文**（用户定的方向：英语才是主语言、中文是翻译包），英语没有表 | 界面上的字符串；组件**必须**调 `useT()`（模块级那个 `t` 不触发重渲染）；**不是画字、而是把语言当依赖**（推原生菜单、重算某个 memo）用 `use语言()`——`useT()` 会多一个没人看的 `t`，被 `noUnusedLocals` 拦下 |
-| **插件的文案** | 插件目录下 `lang/<tag>.toml` | 插件用 `nota.i18n.text("原文")` 取；**键就是原文**，取不到就退回原文 |
-
-⚠️ **覆盖面：整个界面**（2026-09-26 起）。此前只有插件那一面（插件栏、面板内容块、
-编辑区预览），那天菜单栏、设置十页、状态栏、侧边栏、对话框、工具条都进了表；
-账由 `tools/i18n-check.sh` 数（**现跑现看**，那个数随代码自己动）。
-📌 2026-09-28 **主语言翻了**：键从中文原文换成英文原文，英语界面因此**永远完整**，
-中文成了翻译包（`src/i18n/zh*.ts`）。
-⚠️ 同一天那道闸还加了一条硬判据：`.tsx` 里**没包 `t(...)`** 的中文字面量
-（JSX 文本节点、`title` / `aria-label` 这类文案属性）**也计入 FAIL**，此前只打印
-（判据只扫 `.tsx`，且是**故意从宽**的启发式——宁可漏，不可误报）。
-
-⚠️ **判据一句话：应用语言在插件的 `langs` 清单里就用那个语言，不在就用英语**，
-并在界面上给这个插件挂一句「此插件不支持您的语言」。
-⚠️ 那句提示**只在"插件的清单里没有应用语言"时出现**，而插件**必须**含 `en`——
-所以应用语言是 `en` 时它**不可能出现**（细节与那个反直觉的推论见 `docs/11` §2.4）。
-⚠️ **改语言要重启**：应用语言在 `lib.rs` 里算一次，插件的文案表在 `on_load` 时读。
-前端能即时跟上（跟着 `nota_app_lang` 走），插件那半不行。
-
-⚠️ **两个兜底，别再合并（2026-09-26 拆开的）。** `lang.rs` 里有两个常量，名字像、
-用途完全不同：**`插件兜底` = `en`**（应用语言不在插件的 `langs` 里时，插件用哪一种语言
-——这是**对插件作者的要求**）与 **`应用兜底` = `en`**（应用**自己**的落点：
-`settings.toml` 跟系统走而系统语言认不出来、或者写了个应用没有的语言时，界面落到这儿）。
-拆开之前两者共用一个 `兜底 = "en"`，于是中文用户会看到**英文外壳配中文插件文案**
-（用户 2026-09-26 报的「界面中英混杂」就是这个）。前端 `src/i18n/index.ts` 的兜底写的是
-`应用兜底` 那个值，**跟宿主一致**。
-
-⚠️ **同值不等于合并**：两个概念、两个常量，没有谁引用谁（用例名就如实写着
-`两个兜底是两个概念_今天恰好同值`）。`应用兜底` 2026-09-26 那天是**有条件**才等于
-`en` 的——上午它还是 `zh-CN`（那时英文表只覆盖插件那一面，落到 `en` 会把界面切成
-两半），下午表铺到整个界面（732 / 732、0 欠账）之后才按常量注释里写下的条件翻回来。
-📌 2026-09-28 语言翻转（英语成了**原文**）之后**那层条件没有了**：英语界面的完整性
-由构造保证，这个值因此是稳定的。两次改动的经过与理由写在
-`lang.rs` 那条常量的文档注释里。两个兜底**都**必须出现在 `支持的语言` 里，有用例钉着。
+> 📌 The capability half (what `process.devserver` allows is the one command hardcoded in the manifest, not "arbitrary commands")
+> is recorded in `docs/11` §3.2 and `docs/13` §13.
 
 ---
 
-## 共享状态与锁顺序
+## What are the structural parts of UI language (i18n)
 
-`AppState`（`src-tauri/src/state.rs`）就四个句柄：
+Connected on 2026-09-25; the frontend and plugin lines **each go their own way**, sharing one ruling on "what counts as a valid language":
 
-| 字段 | 类型 | 锁在最外层？ |
+| Block | Where | Who participates |
 |---|---|---|
-| `plugins` | `Mutex<PluginHost>` | **是**（最先取） |
-| `documents` | `Arc<Mutex<DocumentStore>>` | 否 |
-| `settings` | `Arc<Mutex<Settings>>` | 否 |
-| `workspace` | `Arc<Mutex<Option<PathBuf>>>` | 否（不参与锁序） |
+| **Ruling**: which languages are supported, how to normalize (`zh_CN.UTF-8` → `zh-CN`), how to match | `src-tauri/src/lang.rs` | The sole authority; both sides ask it |
+| **The host's own copy** | The frontend `src/i18n/index.ts` key table (the Chinese table `src/i18n/zh*.ts` has **four parts**: `zh.ts` has only the file header + aggregate export left, with entries in `zh-ui.ts` / `zh-settings.ts` / `zh-runtime.ts`). ⚠️ **Since 2026-09-28 the keys are the English source text** (the direction set by the user: English is the primary language, Chinese is a translation pack); English has no table | Strings in the UI; components **must** call `useT()` (the module-level `t` does not trigger re-render); **not for drawing text, but for using language as a dependency** (pushing native menus, recomputing some memo) use `use语言()`—`useT()` would add an unobserved `t`, which is caught by `noUnusedLocals` |
+| **The plugin's copy** | `lang/<tag>.toml` under the plugin directory | Plugins fetch it with `nota.i18n.text("原文")`; **the key is the source text**, and if not found it falls back to the source text |
 
-### 不变量
+⚠️ **Coverage: the entire UI** (since 2026-09-26). Previously only the plugin side (plugin bar, panel content blocks,
+editor-area preview); that day the menu bar, ten settings pages, status bar, sidebar, dialogs, and toolbars all entered the table;
+the count is tallied by `tools/i18n-check.sh` (**computed live**, and that number moves with the code itself).
+📌 On 2026-09-28 **the primary language flipped**: keys changed from Chinese source text to English source text, so the English UI is therefore **always complete**,
+and Chinese became a translation pack (`src/i18n/zh*.ts`).
+⚠️ On the same day the gate also added a hard criterion: Chinese literals in `.tsx` **not wrapped in `t(...)`**
+(JSX text nodes, copy attributes such as `title` / `aria-label`) **also count as FAIL**; previously they were only printed
+(the criterion scans only `.tsx`, and is a **deliberately lenient** heuristic—better to miss than to false-positive).
+
+⚠️ **The criterion in one sentence: if the application language is in the plugin's `langs` manifest, use that language; otherwise use English**,
+and show a note in the UI for this plugin saying "This plugin does not support your language".
+⚠️ That note **appears only when "the application language is not in the plugin's manifest"**, and a plugin **must** include `en`—
+so when the application language is `en` it **cannot appear** (for details and that counterintuitive corollary, see `docs/11` §2.4).
+⚠️ **Changing the language requires a restart**: the application language is computed once in `lib.rs`, and the plugin's copy table is read at `on_load`.
+The frontend can keep up immediately (following `nota_app_lang`), but the plugin half cannot.
+
+⚠️ **Two fallbacks, do not merge them again (separated on 2026-09-26).** `lang.rs` contains two constants with similar names
+but completely different uses: **`插件兜底` = `en`** (which language the plugin uses when the application language is not in the plugin's `langs`
+—this is **a requirement on plugin authors**) and **`应用兜底` = `en`** (the application's **own** fallback:
+when `settings.toml` follows the system but the system language cannot be recognized, or an application language that does not exist is written, the UI falls back here).
+Before they were separated, the two shared one `兜底 = "en"`, so Chinese users would see **an English shell paired with Chinese plugin copy**
+(this is exactly the "mixed Chinese and English UI" reported by the user on 2026-09-26). The frontend `src/i18n/index.ts` fallback is written as
+the value of `应用兜底`, **consistent with the host**.
+
+⚠️ **Same value does not mean merged**: two concepts, two constants, neither references the other (the test case name literally says
+`两个兜底是两个概念_今天恰好同值`). On 2026-09-26, `应用兜底` equaled
+`en` only **conditionally**—in the morning it was still `zh-CN` (at that time the English table covered only the plugin side, and falling back to `en` would split the UI into
+two halves), and only in the afternoon, after the table covered the entire UI (732 / 732, 0 debt), was it flipped back according to the condition written in the constant's comment.
+📌 After the 2026-09-28 language flip (English became the **source text**), **that condition layer is gone**: the completeness of the English UI
+is guaranteed by construction, so this value is therefore stable. The process and rationale of the two changes are written in
+the documentation comment of the `lang.rs` constant. **Both** fallbacks must appear in `支持的语言`, pinned by test cases.
+
+---
+
+## Shared State and Lock Order
+
+`AppState` (`src-tauri/src/state.rs`) has only four handles:
+
+| Field | Type | Locked at the outermost layer? |
+|---|---|---|
+| `plugins` | `Mutex<PluginHost>` | **Yes** (acquired first) |
+| `documents` | `Arc<Mutex<DocumentStore>>` | No |
+| `settings` | `Arc<Mutex<Settings>>` | No |
+| `workspace` | `Arc<Mutex<Option<PathBuf>>>` | No (does not participate in lock order) |
+
+### Invariant
 
 ```text
 plugins  →  documents  →  settings
 ```
 
-**只能从左往右取锁，不许反向。** 违反它的后果是死锁，而且是最难查的那种——平时不触发，
-只在两个命令碰巧同时跑时才卡住。
+**Locks may only be acquired from left to right, never in reverse.** Violating it causes deadlock, and the hardest kind to diagnose—it does not trigger normally,
+but hangs only when two commands happen to run at the same time.
 
-为什么是这个方向、以及今天实际会交叉的地方：
+Why this direction, and where crossings actually happen today:
 
-| 路径 | 持有什么 → 再取什么 |
+| Path | Holds what → then acquires what |
 |---|---|
-| `nota_plugin_call` | 持 `plugins` → Lua 闭包内取 `documents`（`nota.document.*`）、可能取 `settings`/`workspace` |
-| 窗口销毁的 `unload_all` | 持 `plugins` → 插件的 `on_unload` 可能取 `documents`/`settings` |
-| **反方向** | **今天一次都没有**（没有哪条路径先持 `documents` 再去取 `plugins`） |
+| `nota_plugin_call` | Holds `plugins` → inside the Lua closure acquires `documents` (`nota.document.*`), may acquire `settings`/`workspace` |
+| Window-destroyed `unload_all` | Holds `plugins` → the plugin's `on_unload` may acquire `documents`/`settings` |
+| **Reverse direction** | **Not once today** (no path first holds `documents` and then acquires `plugins`) |
 
-也就是说：这条不变量今天**没有被违反**，它真正的价值是拦住将来的改动——比如"存盘时要读设置"
-（`nota_doc_save` 持 `documents`，若再去锁 `settings` 就正好顺着这个方向，安全；
-但若反过来在 `nota_settings_set` 里再去锁 `documents`，就成环了）。
-state.rs 里给的原始理由（"存盘流程要读设置"）是这条规则要保护的方向，不是今天某一行代码。
+In other words: this invariant is **not violated** today; its real value is to block future changes—for example, "when saving, read settings"
+(`nota_doc_save` holds `documents`; if it then locks `settings`, that is exactly along this direction and is safe;
+but if conversely, inside `nota_settings_set`, it then locks `documents`, that forms a cycle).
+The original rationale given in state.rs ("the save flow needs to read settings") is the direction this rule is meant to protect, not some line of code today.
 
-三条附带的约定：
+Three accompanying conventions:
 
-1. **取多把锁之前要清楚这条路径站在哪一层。**
-2. **不许跨 `.await` 持锁。** 宿主今天所有命令都是同步 `fn`（没有 `async fn`），所以
-   这条暂时无从违反；它是给将来的异步命令留的。
-3. ⚠️ **插件命令执行期间 `plugins` 锁一直被持有**（`nota_plugin_call` 全程握着它）。
-   所以插件命令里**不能**再触发一次需要 `plugins` 锁的路径——那会自锁。
-   今天 Lua 侧拿不到 `invoke`，走不到这条，但加新 Lua API 时这个前提仍然成立。
+1. **Before acquiring multiple locks, be clear about which layer this path is at.**
+2. **Do not hold locks across `.await`.** All host commands today are synchronous `fn` (there is no `async fn`), so
+this cannot currently be violated; it is reserved for future asynchronous commands.
+3. ⚠️ **During plugin command execution, the `plugins` lock is held the whole time** (`nota_plugin_call` holds it throughout).
+Therefore, inside a plugin command, **you must not** trigger another path that needs the `plugins` lock—that would self-lock.
+Today the Lua side cannot obtain `invoke` and cannot reach this, but this precondition still holds when adding new Lua APIs.
 
-### 为什么 `documents` 是 `Arc<Mutex<_>>` 而不是 `Mutex<_>`
+### Why `documents` is `Arc<Mutex<_>>` rather than `Mutex<_>`
 
-因为插件的 Lua 闭包需要**长期持有**它（闭包活多久，句柄就得活多久），所以必须是 `Arc`。
-`workspace` 同理。`plugins` 只在宿主自己的调用栈里用，不需要共享所有权，就是普通 `Mutex`。
+Because the plugin's Lua closure needs to **hold it for a long time** (as long as the closure lives, the handle must live), so it must be `Arc`.
+`workspace` is the same. `plugins` is used only in the host's own call stack, does not need shared ownership, and is just ordinary `Mutex`.
 
 ---
 
-## 两条通道
+## Two Channels
 
-跨进程只有两条路。命名上刻意做得**一眼能分清**：命令一律 `nota_` 前缀，事件一律
-`nota:` 前缀（插件发的事件是 `plugin:` 前缀）。
+There are only two paths across processes. The naming is deliberately made **distinguishable at a glance**: commands always use the `nota_` prefix, events always use the
+`nota:` prefix (events emitted by plugins use the `plugin:` prefix).
 
-### 通道 A：前端 → 后端（`invoke` 命令）
+### Channel A: Frontend → Backend (`invoke` commands)
 
-注册表在 `lib.rs` 的 `.invoke_handler(tauri::generate_handler![…])`，**一共 96 项**：
-`commands::*` 下的 **86 条** ＋ **`spell::*` 那 8 条** ＋ `lib.rs` 自己那两条
-（前端就绪握手 `nota_frontend_ready`、启动参数 `nota_startup_file`）。
-⚠️ **第十五遍（2026-10-31，侧栏 / 全屏切换时重数的）**：真值 **96 = 86 ＋ 8 ＋ 2**。
-相对第十四遍，插件组新增 `nota_plugin_review_open`；窗口组仍是第十四遍记下的
-3 条（含 `nota_quit`）。⚠️ 数的配方与上一遍一样
-（`grep -oE 'commands::[a-z_]*::' src-tauri/src/lib.rs | wc -l`，**先去注释**）。
-⚠️ **第十三遍（2026-10-11，拼写检查换引擎那一批时重数的）**：真值 **94 = 84 ＋ 8 ＋ 2**，
-按模块是 文档 15 ＋ 工作区 4 ＋ 设置 6 ＋ 主题 3 ＋ **插件 17** ＋ 导出 4 ＋
-借 pandoc 导出 2 ＋ 原生菜单 1 ＋ 插入图片 1 ＋ 上传图片 3 ＋ 焦点 6 ＋ 表格宽度 3 ＋
-差异 1 ＋ 外部改动 1 ＋ 界面风格 3 ＋ 会话 6 ＋ 路径判型 1 ＋ **webview 4** ＋ 窗口 2 ＋
-诊断 1 ＋ **拼写 8**。
-⚠️ **这一遍加了 7 条**（拼写那一组从 2 条变 8 条：新增 `nota_spell_dictionaries` /
+The registry is in `lib.rs`'s `.invoke_handler(tauri::generate_handler![…])`, **96 items in total**:
+the **86 entries** under `commands::*` ＋ **those 8 entries of `spell::*`** ＋ `lib.rs`'s own two
+(the frontend-ready handshake `nota_frontend_ready`, and the startup arguments `nota_startup_file`).
+⚠️ **Fifteenth pass (2026-10-31, recounted during sidebar / fullscreen switching)**: the true value is **96 = 86 ＋ 8 ＋ 2**.
+Compared with the fourteenth pass, the plugin group gained `nota_plugin_review_open`; the window group is still the
+3 entries recorded in the fourteenth pass (including `nota_quit`). ⚠️ The counting recipe is the same as the previous pass
+(`grep -oE 'commands::[a-z_]*::' src-tauri/src/lib.rs | wc -l`, **strip comments first**).
+⚠️ **Thirteenth pass (2026-10-11, recounted during the batch that switched the spell-check engine)**: the true value is **94 = 84 ＋ 8 ＋ 2**,
+by module: document 15 ＋ workspace 4 ＋ settings 6 ＋ theme 3 ＋ **plugins 17** ＋ export 4 ＋
+export via pandoc 2 ＋ native menu 1 ＋ insert image 1 ＋ upload image 3 ＋ focus 6 ＋ table width 3 ＋
+diff 1 ＋ external changes 1 ＋ UI style 3 ＋ session 6 ＋ path type detection 1 ＋ **webview 4** ＋ window 2 ＋
+diagnostics 1 ＋ **spelling 8**.
+⚠️ **This pass added 7 entries** (the spelling group went from 2 entries to 8: newly added `nota_spell_dictionaries` /
 `nota_spell_dict_dir` / `nota_spell_dict_reveal` / `nota_spell_dict_import` /
-`nota_spell_word_add` / `nota_spell_word_ignore` 六条，加上原先就有的
-`nota_spell_check` / `nota_spell_suggest` 两条）。
-⚠️⚠️ **这一遍还纠了两处旧账**（都属于"重数才发现的"）：① 上一遍那张分组表里
-**根本没列「拼写」这一组**（那两条既不在 `commands::*` 里、也不在任何一个已有的组里，
-于是"分项加起来少 2"这件事没人看得出来）——今天第一次把它列成一组；
-② 上一遍写的 `webview 3` **已经过期**：`nota_webview_scroll_hard`（触摸板那条，2026-10-11
-上午落的）把它变成了 **4**，而那一遍之后再没有人重数过。
-⚠️ **参考对照**：上一遍（2026-10-10，做拼写检查语言那一批时）真值是 **85 = 83 ＋ 2**。
-**另外 6 条是别的会话在这之间落的**（插件 13 → 17、文档 14 → 15、多出一组诊断 1），
-本批只是重数时把它们数进来了——**别把这 6 条读成"拼写检查那批做的"**。
-⚠️ **数的历史（每一遍都是有人重数才发现的）**：2026-09-26 加完**强制专注那六条**
-（`nota_focus_*`）之后有人重数过一次，数出的是 **64**——⚠️ **那个 64 本身也是错的**
-（只抬了总数、没重数分项，于是同一个句子里还并排放着「62 项分项 + 2 = 64」这种加不起来的
-算式），第九遍才数出当时的真值 **65**；**第十遍是 2026-09-27 晚**，真值 **77**，
-**同一天又加了 1 条**（`nota_window_open_new`，「在新窗口中打开」），真值 **78**。
-⚠️ 数的时候模式要写 `commands::[a-z_]*::`——**少一个下划线就会漏掉 `image_upload` / `table_width` /
-`ui_style` 三个模块**（我自己就漏过一次，53 对 62）。⚠️ 数之前**先去注释**：`generate_handler!`
-里有一条被注释掉的示例，不去注释会多切出假条目。
-⚠️ **第十一遍（2026-09-27 晚些时候）：78 项 = `commands::*` 76 ＋ `lib.rs` 2**，按模块是
-文档 14 ＋ 工作区 4 ＋ 设置 6 ＋ 主题 3 ＋ 插件 13 ＋ 导出 4 ＋ 借 pandoc 导出 2 ＋
-原生菜单 1 ＋ 插入图片 1 ＋ 上传图片 3 ＋ **焦点（强制专注）6** ＋ **表格宽度 3** ＋
-**差异 1** ＋ **外部改动 1** ＋ **界面风格 3** ＋ **会话 6** ＋ **路径判型 1** ＋
-**webview 2** ＋ **窗口 2**。
-⚠️ **窗口那一组从 1 变 2 是同一天晚些时候加的**：`nota_window_open_new`（「在新窗口中打开」，
-逐条说明在 `docs/02` 的 `commands/window.rs` 一节）。
-⚠️ 从 65 到 78 这 **13 条不是同一批进来的**，要分开读：**2 条是本批**（「重命名 / 移动」的
-`nota_doc_rename` / `nota_doc_move`，见 `docs/02` 的 `commands/document.rs` 一节）、
-**1 条是同一天晚些时候的**（`nota_window_open_new`）；另外
-**10 条是别的会话在这之间落的**（会话 6 / 路径判型 1 / webview 2 / 窗口 1），本批只是
-**重数时把它们数进来了**——别把这 10 条读成"重命名顺带做的"。
-⚠️⚠️ **后面那五组（粗体的）在下面没有逐条表**——它们是在这一节之外长出来的
-（`focus/*` 是 2026-09-26 的核心功能，`table_width` / `watch` / `diff` 是 2026-09-27 的），
-**逐条签名说明现在只在 `docs/02` 里**（`commands/focus.rs`、`commands/table_width.rs`、
-`commands/watch.rs`、`commands/diff.rs`、`commands/ui_style.rs` 各一节）。
-这里只把**命令名**列出来，好让任何人一眼能对着 `sed` 的输出去核：
+`nota_spell_word_add` / `nota_spell_word_ignore`, six entries, plus the two that already existed,
+`nota_spell_check` / `nota_spell_suggest`).
+⚠️⚠️ **This pass also corrected two old discrepancies** (both of the "only found by recounting" kind): ① in the previous pass's grouping table
+**the "spelling" group was not listed at all** (those two entries were neither in `commands::*` nor in any existing group,
+so nobody could see that "the sub-items add up to 2 short")—today it is listed as a group for the first time;
+② what the previous pass wrote, `webview 3`, **is already outdated**: `nota_webview_scroll_hard` (the touchpad entry, landed on 2026-10-11
+in the morning) turned it into **4**, and no one has recounted since that pass.
+⚠️ **For reference**: the previous pass (2026-10-10, during the batch that did the spell-check language) had a true value of **85 = 83 ＋ 2**.
+**The other 6 entries were landed by other sessions in between** (plugins 13 → 17, document 14 → 15, an extra diagnostics group of 1),
+this batch merely counted them in during the recount—**do not read these 6 entries as "done by the spell-check batch"**.
+⚠️ **Counting history (every pass was discovered only because someone recounted)**: on 2026-09-26, after adding **the six forced-focus entries**
+(`nota_focus_*`), someone recounted once and got **64**—⚠️ **that 64 itself was also wrong**
+(only the total was raised, the sub-items were not recounted, so the same sentence still had "62 sub-items + 2 = 64" sitting side by side,
+an arithmetic that does not add up), and only the ninth pass produced the then-true value **65**; **the tenth pass was on the evening of 2026-09-27**, true value **77**,
+**and 1 more entry was added the same day** (`nota_window_open_new`, "open in new window"), true value **78**.
+⚠️ When counting, the pattern must be written as `commands::[a-z_]*::`—**missing one underscore will skip the `image_upload` / `table_width` /
+`ui_style` three modules** (I myself missed it once, 53 vs 62). ⚠️ **Strip comments before counting**: in `generate_handler!`
+there is a commented-out example; without stripping comments it will cut out fake entries.
+⚠️ **Eleventh pass (later on 2026-09-27): 78 items = `commands::*` 76 ＋ `lib.rs` 2**, by module:
+document 14 ＋ workspace 4 ＋ settings 6 ＋ theme 3 ＋ plugins 13 ＋ export 4 ＋ export via pandoc 2 ＋
+native menu 1 ＋ insert image 1 ＋ upload image 3 ＋ **focus (forced focus) 6** ＋ **table width 3** ＋
+**diff 1** ＋ **external changes 1** ＋ **UI style 3** ＋ **session 6** ＋ **path type detection 1** ＋
+**webview 2** ＋ **window 2**.
+⚠️ **The window group going from 1 to 2 was added later the same day**: `nota_window_open_new` ("open in new window",
+entry-by-entry description in the `commands/window.rs` section of `docs/02`).
+⚠️ From 65 to 78, these **13 entries did not come in as one batch**, read them separately: **2 entries are from this batch** (the "rename / move"
+`nota_doc_rename` / `nota_doc_move`, see the `commands/document.rs` section of `docs/02`),
+**1 entry is from later the same day** (`nota_window_open_new`); the other
+**10 entries were landed by other sessions in between** (session 6 / path type detection 1 / webview 2 / window 1), this batch merely
+**counted them in during the recount**—do not read these 10 entries as "done alongside the rename".
+⚠️⚠️ **The latter five groups (in bold) have no entry-by-entry table below**—they grew outside this section
+(`focus/*` is the core feature of 2026-09-26, `table_width` / `watch` / `diff` are from 2026-09-27),
+**the entry-by-entry signature descriptions are now only in `docs/02`** (`commands/focus.rs`, `commands/table_width.rs`,
+`commands/watch.rs`, `commands/diff.rs`, `commands/ui_style.rs`, one section each).
+Here only the **command names** are listed, so that anyone can check them at a glance against the output of `sed`:
 
-| 组 | 条数 | 命令 |
+| Group | Count | Commands |
 |---|---|---|
-| 焦点（强制专注） | 6 | `nota_focus_get` · `nota_focus_start` · `nota_focus_stop` · `nota_focus_ack` · `nota_focus_beep` · `nota_focus_close_alarm` |
-| 表格宽度 | 3 | `nota_table_widths_get` · `nota_table_widths_set` · `nota_table_widths_forget` |
-| 界面风格 | 3 | `nota_ui_styles` · `nota_ui_style_css` · `nota_ui_styles_open_dir` |
-| 差异 | 1 | `nota_diff_texts` |
-| 外部改动 | 1 | `nota_watch_sync` |
+| Focus (forced focus) | 6 | `nota_focus_get` · `nota_focus_start` · `nota_focus_stop` · `nota_focus_ack` · `nota_focus_beep` · `nota_focus_close_alarm` |
+| Table width | 3 | `nota_table_widths_get` · `nota_table_widths_set` · `nota_table_widths_forget` |
+| UI style | 3 | `nota_ui_styles` · `nota_ui_style_css` · `nota_ui_styles_open_dir` |
+| Diff | 1 | `nota_diff_texts` |
+| External changes | 1 | `nota_watch_sync` |
 
-⚠️⚠️ **教训（这一节最该记的一条）**：上面那张分组表当时**只有十组、和 47**，
-而总数写着 64——**两个数各自都不荒谬，合起来差 16，看上去完全正常**。
-错的不是"少加了一条"，是**整组整组地没进来**（这五组一条都没写过）。
-⚠️ 而第九遍同时逮到两处**同类**的小账：上面「文档」那组写着 11 个（真值 12，
-漏的是 `nota_doc_disk_text`）、「导出」那组写着 3 个（真值 4，漏的是
-`nota_export_write_bytes`）——**这两条都在注册表里、都在前端 `ipc.ts` 里被调用着，
-只是没进过这张表**。所以判据是：**改完注册表，拿 `sed` 那条配方和这张表逐行对**，
-别只看总数。补齐后的账是：**本节十组（和 49）＋ 上表五组（14）＋ `lib.rs` 2 = 65**。
-⚠️ **到第十遍（2026-09-27 晚）这个"补齐"又不够了**：上面那张表仍是**十五组**，而注册表现在
-是**二十组**——新进来的几组（会话 6 / 路径判型 1 / webview 3 / 窗口 2 / 诊断 1）**这一节里一条都没写**，
-逐条说明只在 `docs/02`。所以本节当前的分组表是 **49 / 92**（和模块命令总数 92 差着 43；
-⚠️ 这里拿 92 比而不是 94：`lib.rs` 自己那两条**从来不在那张表里**，这不是欠账），
-**顶上那句话（"分组表只是全集的一部分"）依然成立并且差距更大了**。补齐这四组要单开一批
-（那是另外几个会话的改动），本批只把**总数与分项重数并写明**。
+⚠️⚠️ **Lesson (the one most worth remembering in this section)**: the grouping table above at the time **had only ten groups, summing to 47**,
+while the total said 64—**neither number is absurd on its own, together they differ by 16, and it looks completely normal**.
+What was wrong was not "one entry was left out", it was **whole groups never came in** (none of these five groups had ever been written).
+⚠️ And the ninth pass caught two small discrepancies of the **same kind** at once: the "document" group above said 11 (true value 12,
+the missing one being `nota_doc_disk_text`), the "export" group said 3 (true value 4, the missing one being
+`nota_export_write_bytes`)—**both of these are in the registry and both are called in the frontend `ipc.ts`,
+they just never made it into this table**. So the criterion is: **after changing the registry, take the `sed` recipe and compare it line by line with this table**,
+do not just look at the total. The account after filling in is: **this section's ten groups (sum 49) ＋ the five groups in the table above (14) ＋ `lib.rs` 2 = 65**.
+⚠️ **By the tenth pass (evening of 2026-09-27) this "filling in" was no longer enough**: the table above is still **fifteen groups**, while the registry now
+is **twenty groups**—the newly arrived groups (session 6 / path type detection 1 / webview 3 / window 2 / diagnostics 1) **have not a single entry written in this section**,
+the entry-by-entry descriptions are only in `docs/02`. So this section's current grouping table is **49 / 92** (differing from the module command total 92 by 43;
+⚠️ here we compare against 92 rather than 94: `lib.rs`'s own two entries **were never in that table**, this is not a debt),
+**the sentence at the top ("the grouping table is only part of the full set") still holds and the gap is even larger**. Filling in these four groups requires a separate batch
+(those are changes from other sessions), this batch only **recounts the total and sub-items and states them explicitly**.
 
-所有调用的唯一出口是 `src/bridge/ipc.ts`——组件里不许直接 `invoke()`。
+The sole exit for all calls is `src/bridge/ipc.ts`—components must not call `invoke()` directly.
 
-⚠️ **这个数是数出来的**，改过注册表就要重数一遍：
+⚠️ **This number is counted out**, after changing the registry you must recount:
 
 ```sh
 sed -n '/generate_handler/,/])/p' src-tauri/src/lib.rs |
@@ -504,305 +504,305 @@ sed -n '/generate_handler/,/])/p' src-tauri/src/lib.rs |
   sed 's,//.*,,' | tr ',' '\n' | grep -o 'nota_[a-z_]*' | wc -l   # 总数
 ```
 
-⚠️ **下面那条要先去注释再按逗号切**（2026-09-27 第九遍修正）：注册表里那些
-`// …` 注释**也会提到命令名**（比如 `// 所以 \`nota_ui_style_css\` 只对导入的 id 有效`），
-所以旧版那条 `grep -c nota_` **会多算一行**（第九遍那次数出来 66，当时的真值 65）。
-⚠️ 第十遍（2026-09-27 晚，真值 77）**复算过这一条**：两条配方给的是同一个数，
-所以这两个数现在是可信的——**但它们仍然只是"照着一张手抄的表在核"**，
-分组那一半能不能对上，取决于那张表本身补没补。
-数分组小计的那条不受影响（它要求整行形如 `commands::x::nota_y`，注释行不匹配）。
+⚠️ **The entry below must be stripped of comments first and then split by commas** (corrected in the ninth pass on 2026-09-27): those
+`// …` comments in the registry **also mention command names** (e.g. `// 所以 \`nota_ui_style_css\` 只对导入的 id 有效`),
+so the old `grep -c nota_` **counts one extra line** (the ninth pass counted 66, the true value at the time was 65).
+⚠️ The tenth pass (evening of 2026-09-27, true value 77) **recomputed this entry**: the two recipes give the same number,
+so these two numbers are now trustworthy—**but they are still only "checking against a hand-copied table"**,
+whether the grouping half matches depends on whether that table itself has been filled in.
+The one that counts group subtotals is unaffected (it requires the whole line to be of the form `commands::x::nota_y`, comment lines do not match).
 
-⚠️ **它已经错过三次**：BUG-13 那批加了 `nota_plugin_panels` / `nota_plugin_menus`
-两条、之后又加了 `nota_doc_settle`，而表里一直写着 28（那两次和
-2026-09-24 加导出那两条时，本节连 **slidev 八条、原生菜单一条**都整组漏着没写）。
-2026-09-25 数第三遍时，**设置那一组还写着 2 个，实际是 5 个**——
-`nota_settings_dir`（现名 `nota_settings_open_dir`）/ `nota_settings_reset` 加进来的时候没人回来改这一节，
-而它们各自在 `docs/02`、`docs/04` 里都有完整一行（**同一个事实写在三处，
-只有一处被更新**）。这就是为什么下面那个配方要紧。
-**加命令时最容易漏的就是这个总数和它上面那个分组小标题。**
+⚠️ **It has already been wrong three times**: the BUG-13 batch added `nota_plugin_panels` / `nota_plugin_menus`
+two entries, then `nota_doc_settle` was added later, while the table kept saying 28 (those two times and
+when the two export entries were added on 2026-09-24, this section was missing even **the eight slidev entries and the one native menu entry** as whole groups).
+On 2026-09-25, at the third count, **the settings group still said 2, the actual was 5**—
+when `nota_settings_dir` (now named `nota_settings_open_dir`) / `nota_settings_reset` were added, nobody came back to change this section,
+and each of them has a complete line in `docs/02`, `docs/04` (**the same fact written in three places,
+only one of which was updated**). This is why the recipe below matters.
+**The easiest thing to miss when adding a command is this total and the group subheading above it.**
 
-⚠️ 2026-09-25 **第四遍**（加 `nota_startup_file`）：上一轮改的只是下面那半句，
-**顶上那句"一共 38 项"原地留着**——数第二遍的人改了错的、漏了更错的。
-所以：**总数有两处**（这句的总数、分组小标题的和），两处都要重数。
+⚠️ 2026-09-25 **fourth pass** (adding `nota_startup_file`): the previous round only changed the latter half of the sentence below,
+**the sentence at the top "38 items in total" was left in place**—the person who counted the second time fixed the wrong one and missed the more wrong one.
+So: **the total appears in two places** (the total in this sentence, and the sum of the group subheadings), both must be recounted.
 
-⚠️ 2026-09-25 **第五遍**（加「借 pandoc 导出」那一组两条、以及先前加的
-`nota_export_reveal`）：这一遍**三处**都错了——总数写着 43、导出那一组的
-小标题写着 2 个（实际三条）、`commands/mod.rs` 的"八个子模块"也少一个。
-教训同上一遍：**加一组命令要改的地方不止一个**，而这次错的是「分组小标题」
-那一层——总数对了也没用，它和下面各组分标题的和对不上，照样看得出来。
+⚠️ 2026-09-25 **fifth pass** (adding the two entries of the "export via pandoc" group, plus the previously added
+`nota_export_reveal`): this pass got **three places** wrong—the total said 43, the export group's
+subheading said 2 (actually three), and `commands/mod.rs`'s "eight submodules" was also one short.
+The lesson is the same as the previous pass: **adding a group of commands requires changing more than one place**, and this time what was wrong was the "group subheading"
+layer—getting the total right is useless, if it does not match the sum of the group subheadings below, it is still visible.
 
-⚠️ 2026-09-25 **第六遍**（插件那组从 7 条变成 **11 条**：`nota_plugin_install` /
+⚠️ 2026-09-25 **sixth pass** (the plugin group went from 7 entries to **11 entries**: `nota_plugin_install` /
 `nota_plugin_uninstall` / `nota_plugin_trust` / `nota_plugin_trust_list`）：
-这一遍按上面那个配方重数了一遍全集，**50 项 = 上面九组之和（48）＋ `lib.rs` 两条**，
-并把分组小标题改成「插件（11 个）」。数字是自己数出来的，不是推的。
+this pass recounted the full set according to the recipe above, **50 items = the sum of the nine groups above (48) ＋ `lib.rs` two entries**,
+and changed the group subheading to "plugins (11)". The numbers were counted out, not inferred.
 
-⚠️ 2026-09-25 **第七遍**（本轮，**今天这一版**）：改动是"一减两加"——
-**减**掉整组 `nota_slidev_*`（8 条，Slidev 搬进插件）、**加** `nota_app_lang`（设置组 5 → 6）
-与 `nota_plugin_review` / `nota_plugin_review_close`（插件组 11 → 13）。
-按配方重数：**45 项 = 上面八组之和（43）＋ `lib.rs` 两条**，
-分组变成了**八组**（本节从十组减到八组）：
-文档 11 ＋ 工作区 4 ＋ 设置 6 ＋ 主题 3 ＋ 插件 13 ＋ 导出 3 ＋ 借 pandoc 导出 2 ＋ 原生菜单 1 = 43。
-⚠️ **这一遍最容易再错的地方是"组数"**——减掉一整组之后，上面那些"九组之和"
-的旧句子会原地留着，而它们现在已经没有主语了。
+⚠️ 2026-09-25 **seventh pass** (this round, **today's version**): the changes are "one subtraction, two additions"—
+**subtract** the whole `nota_slidev_*` group (8 entries, Slidev moved into plugins), **add** `nota_app_lang` (settings group 5 → 6)
+and `nota_plugin_review` / `nota_plugin_review_close` (plugin group 11 → 13).
+Recounted according to the recipe: **45 items = the sum of the eight groups above (43) ＋ `lib.rs` two entries**,
+the groups became **eight groups** (this section went from ten groups to eight):
+document 11 ＋ workspace 4 ＋ settings 6 ＋ theme 3 ＋ plugins 13 ＋ export 3 ＋ export via pandoc 2 ＋ native menu 1 = 43.
+⚠️ **The easiest thing to get wrong again in this pass is the "number of groups"**—after subtracting a whole group, those old sentences about "the sum of the nine groups"
+will be left in place, and they now have no subject.
 
-⚠️ 2026-10-31 **第八遍**（加 `nota_plugin_review_open`）：插件组 13 → **14**，
-总数变为 **46 项 = 八组之和 44 ＋ `lib.rs` 两条**。这条命令让右侧面板可以打开到
-编辑区，且**不拿 `plugins` 锁**，所以插件正在跑长命令时仍能切换视图。
+⚠️ 2026-10-31 **eighth pass** (adding `nota_plugin_review_open`): plugin group 13 → **14**,
+the total becomes **46 items = the sum of the eight groups 44 ＋ `lib.rs` two entries**. This command lets the right panel open to
+the editing area, and **does not take the `plugins` lock**, so the view can still be switched while a plugin is running a long command.
 
-⚠️ 2026-09-26 **第八遍**（本轮，**今天这一版**）：改动是"一组加、一组长"——
-**加**「上传图片」整组三条（`nota_image_upload_get` / `_set` / `_one`，见 `docs/07`
-第 62 项第二批）、**长**「插入图片」那组先前的 1 条（`nota_image_place`，同一天第一批）。
-按配方重数：**49 项 = 上面十组之和（47）＋ `lib.rs` 两条**：
-文档 11 ＋ 工作区 4 ＋ 设置 6 ＋ 主题 3 ＋ 插件 13 ＋ 导出 3 ＋ 借 pandoc 导出 2 ＋
-原生菜单 1 ＋ 插入图片 1 ＋ 上传图片 3 = 47。
-⚠️ 这一遍的教训与上一遍互补：**"一组加"要动的地方还是那句话——总数两处、组数一处**；
-数出来的 47 与下面十个分组小标题的和必须对得上（`sed` 那条配方会直接把分组小计列出来）。
+⚠️ 2026-09-26 **eighth pass** (this round, **today's version**): the changes are "one group added, one group grown"—
+**add** the whole "upload image" group of three entries (`nota_image_upload_get` / `_set` / `_one`, see `docs/07`
+item 62, second batch), **grow** the "insert image" group's previous 1 entry (`nota_image_place`, first batch of the same day).
+Recounted according to the recipe: **49 items = the sum of the ten groups above (47) ＋ `lib.rs` two entries**:
+document 11 ＋ workspace 4 ＋ settings 6 ＋ theme 3 ＋ plugins 13 ＋ export 3 ＋ export via pandoc 2 ＋
+native menu 1 ＋ insert image 1 ＋ upload image 3 = 47.
+⚠️ The lesson of this pass complements the previous one: **"one group added" still means the same thing—two places for the total, one place for the group count**;
+the counted 47 must match the sum of the ten group subheadings below (the `sed` recipe will list the group subtotals directly).
 
-⚠️ 2026-09-27 **第九遍**（**本轮**）：不是"加了一条"，是**发现上下文两半自己打起来了**——
-本节顶上写着 **64**（那是 09-26 有人重数过的），而这条叙事线还停在第八遍的 **49**，
-两个数在同一个小节里对峙；重数才知道两个都不对：真值是 **65 项 = `commands::*` 63 ＋ `lib.rs` 2**。
-根因不是谁少加了一条，是**整组整组地没进来**——上面那张分组表只有十组（和 47），
-而 `nota_focus_*`（6）／`table_width`（3）／`diff`（1）／`watch`（1）／`ui_style`（3）
-**五组一条都没写**（它们各有各的来时：focus 是 09-26 的核心功能，其余是 09-27 的），
-于是顶上那个"总数"和它下面的分组表**各自都对、合起来差 16**，
-而这种错**看上去完全正常**（没有哪个数是明显荒谬的）。
-📌 处置：总数两处改成真值，并把"本节的分组表只是全集的一部分"写在总数旁边；
-那五组的逐条说明**暂时只有 `docs/02`**（各自一节），本节要补齐它们得单开一批。
+⚠️ 2026-09-27 **ninth pass** (**this round**): it is not "one entry was added", it is **discovering that the two halves of the context contradict each other**—
+the top of this section says **64** (that was recounted by someone on 09-26), while this narrative line is still stuck at the eighth pass's **49**,
+the two numbers confront each other in the same subsection; only a recount reveals both are wrong: the true value is **65 items = `commands::*` 63 ＋ `lib.rs` 2**.
+The root cause is not that someone left out one entry, it is that **whole groups never came in**—the grouping table above has only ten groups (sum 47),
+while `nota_focus_*` (6) / `table_width` (3) / `diff` (1) / `watch` (1) / `ui_style` (3)
+**five groups have not a single entry written** (each has its own origin: focus is the core feature of 09-26, the rest are from 09-27),
+So the "total" at the top and the grouped table below it are **each correct on their own, but together they differ by 16**,
+and this kind of error **looks completely normal** (no single number is obviously absurd).
+📌 Disposition: change both total occurrences to the true value, and write "the grouped table in this section is only part of the full set" next to the total;
+the item-by-item explanations for those five groups **currently only exist in `docs/02`** (each in its own section); filling them in for this section would require opening a separate batch.
 
-**文档（12 个）**
+**Documents (12)**
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
-| `nota_doc_new` | `() -> DocId`，新建空文档并设为活动 |
-| `nota_doc_open` | `(path: String) -> DocId`，**已打开就复用**那一份 |
-| `nota_doc_sync` | `(id, text) -> u64`，前端推文本，返回新 `revision` |
-| `nota_doc_settle` | `(id, text) -> u64`，**装载流程的最后一步**：把编辑器那边的文本认领成「干净文本」，**并清掉 `dirty`**。⚠️ 与 `sync` 只差这一条，**不是 `sync` 的别名**；调用点只有 `EditorPane` 一处，且**必须在 `handle.focus()` 之后**。存在的理由是 BUG-12 |
-| `nota_doc_save` | `(id, path: Option<String>) -> String`，给了 `path` 就是「另存为」，返回最终落盘路径 |
-| `nota_doc_close` | `(id)`，**不做未保存询问**（那是前端的事） |
-| `nota_doc_set_active` | `(id)`，切活动文档 |
+| `nota_doc_new` | `() -> DocId`, create a new empty document and set it as active |
+| `nota_doc_open` | `(path: String) -> DocId`, **if already open, reuse** that one |
+| `nota_doc_sync` | `(id, text) -> u64`, the frontend pushes text, returns the new `revision` |
+| `nota_doc_settle` | `(id, text) -> u64`, **the last step of the load flow**: claim the text from the editor side as "clean text", **and clear `dirty`**. ⚠️ It differs from `sync` by only this one point, **it is not an alias of `sync`**; there is only one call site, `EditorPane`, and it **must come after `handle.focus()`**. The reason it exists is BUG-12 |
+| `nota_doc_save` | `(id, path: Option<String>) -> String`, if `path` is given it is "Save As", returns the final on-disk path |
+| `nota_doc_close` | `(id)`, **does not ask about unsaved changes** (that is the frontend's job) |
+| `nota_doc_set_active` | `(id)`, switch the active document |
 | `nota_doc_get` | `(id) -> Document` |
 | `nota_doc_list` | `() -> Vec<Document>` |
-| `nota_doc_reload` | `(id) -> Document`，从磁盘重读 |
-| `nota_doc_has_unsaved` | `() -> bool`，退出前前端拿它决定要不要弹框 |
-| `nota_doc_disk_text` | `(id) -> String`，读**磁盘上**那一份的文本，**一个字节的状态都不改**。给外部改动提示条的「查看修改」用（要和编辑器手里那份做 diff）。⚠️ **不能拿宿主镜像顶替**——镜像有 300 ms 去抖，而且它本来就是"编辑器里那份"、正是要比的另一边；`nota_doc_reload` 也不行（它会把内存里那份换掉，那是「重新载入」那颗按钮干的事） |
+| `nota_doc_reload` | `(id) -> Document`, re-read from disk |
+| `nota_doc_has_unsaved` | `() -> bool`, the frontend uses it before exit to decide whether to show a dialog |
+| `nota_doc_disk_text` | `(id) -> String`, read the text of the copy **on disk**, **without changing the state of a single byte**. Used for the "View changes" of the external-change banner (to diff against the copy the editor holds). ⚠️ **Must not substitute the host mirror**—the mirror has a 300 ms debounce, and it is itself "the copy in the editor", exactly the other side being compared; `nota_doc_reload` is also not acceptable (it would replace the in-memory copy, which is what the "Reload" button does) |
 
-**工作区（4 个）**
+**Workspace (4)**
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
-| `nota_workspace_open` | `(path: String) -> String`，**规范化后的绝对路径**（这是 `nota.fs`/`nota.git` 的围栏） |
-| `nota_workspace_close` | `()`，只清围栏，**不关文档** |
+| `nota_workspace_open` | `(path: String) -> String`, **the normalized absolute path** (this is the fence for `nota.fs`/`nota.git`) |
+| `nota_workspace_close` | `()`, only clears the fence, **does not close the document** |
 | `nota_workspace_get` | `() -> Option<String>` |
-| `nota_workspace_tree` | `(sub_path: Option<String>, depth: Option<u32>) -> Vec<TreeNode>`，按展开状态分段请求，不做整棵树一次拉完 |
+| `nota_workspace_tree` | `(sub_path: Option<String>, depth: Option<u32>) -> Vec<TreeNode>`, requests in segments by expansion state, does not pull the whole tree at once |
 
-**设置（6 个）**
+**Settings (6)**
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
 | `nota_settings_get` | `() -> Settings` |
-| `nota_settings_set` | `(settings: Settings)`，**整份替换**并落盘，落盘失败回滚内存 |
-| `nota_settings_open_dir` | `(app) -> String`，设置文件所在目录（一般是 `~/.config/nota`）。⚠️ 路径由后端现取，前端不许自己拼；⚠️ **「打开」这一步也在宿主**（调 `plugin-opener`，见 `docs/07` BUG-27），前端只负责说话——2026-09-25 由 `nota_settings_dir` 改名而来 |
-| `nota_settings_reset` | `() -> Settings`，恢复出厂默认，**返回新的那一份**（前端照着重画，别再 `get` 一次） |
-| `nota_settings_problem` | `() -> Option<String>`，开机读设置时出的问题，读成功是 `null`。⚠️ 2026-09-25 加：解析不了 `settings.toml` 时宿主一直只往 stderr 写一行就退回默认值，用户看到的是"我的设置自己变回默认了"；现在这句话会到界面上（启动时一条**不自动消失**的提示），原文件同时备份成 `.bak` |
-| `nota_app_lang` | `() -> String`，**应用当前的语言**（`zh-CN` / `en`）。⚠️ 2026-09-25 加，前端 i18n 的唯一真相源：`src/i18n/index.ts` 启动时拉一次，之后自己存着（`定语言()`）。⚠️ 它是**只读**的——改语言走 `nota_settings_set`（`settings.language`），改完**要重启**才全域生效（见 `docs/01` §界面语言） |
+| `nota_settings_set` | `(settings: Settings)`, **replaces the whole thing** and writes to disk; on write failure rolls back memory |
+| `nota_settings_open_dir` | `(app) -> String`, the directory where the settings file lives (usually `~/.config/nota`). ⚠️ The path is fetched by the backend at call time; the frontend must not assemble it itself; ⚠️ **the "open" step is also in the host** (calls `plugin-opener`, see `docs/07` BUG-27), the frontend only does the talking—renamed from `nota_settings_dir` on 2026-09-25 |
+| `nota_settings_reset` | `() -> Settings`, restore factory defaults, **returns the new copy** (the frontend redraws from it, do not `get` again) |
+| `nota_settings_problem` | `() -> Option<String>`, problems that occurred when reading settings at startup; success is `null`. ⚠️ Added 2026-09-25: when `settings.toml` could not be parsed, the host had always just written one line to stderr and fallen back to defaults, so what the user saw was "my settings changed back to defaults by themselves"; now this message reaches the UI (a **non-auto-dismissing** notice at startup), and the original file is also backed up as `.bak` |
+| `nota_app_lang` | `() -> String`, **the currently applied language** (`zh-CN` / `en`). ⚠️ Added 2026-09-25, the single source of truth for frontend i18n: `src/i18n/index.ts` pulls it once at startup, then keeps it itself (`定语言()`). ⚠️ It is **read-only**—to change the language go through `nota_settings_set` (`settings.language`), and after changing it **a restart is required** for it to take effect everywhere (see `docs/01` §UI language) |
 
-**主题（3 个）**
+**Themes (3)**
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
-| `nota_doc_themes` | `() -> Vec<DocThemeInfo>`，内置 **Adwaita 浅色/深色** ＋ 用户传统主题包或 Typora 原生主题集合；**用户目录空的也算正常** |
-| `nota_doc_theme_css` | `(id) -> String`，一份主题 CSS 的**文本**。加载时展开 Typora `@import`、内联资源；限域（把选择器收到正文根之下）在**前端**做，见 `05` |
-| `nota_doc_themes_open_dir` | `(app) -> String`，**建好**（不存在就建）用户主题目录并在系统文件管理器里打开它，给「打开主题文件夹」用。⚠️ 2026-09-25 由 `nota_doc_themes_dir` 改名而来（原来只返回路径、由前端去开，那条路撞 Tauri 的 ACL，见 `docs/07` BUG-27） |
+| `nota_doc_themes` | `() -> Vec<DocThemeInfo>`, built-in **Adwaita light/dark** plus user legacy theme packs or Typora native theme collections; **an empty user directory also counts as normal** |
+| `nota_doc_theme_css` | `(id) -> String`, the **text** of one theme CSS. On load it expands Typora `@import` and inlines resources; scoping (restricting selectors under the body root) is done **in the frontend**, see `05` |
+| `nota_doc_themes_open_dir` | `(app) -> String`, **creates** (if absent) the user theme directory and opens it in the system file manager, used for "Open theme folder". ⚠️ Renamed from `nota_doc_themes_dir` on 2026-09-25 (it originally only returned the path and let the frontend open it; that route hit Tauri's ACL, see `docs/07` BUG-27) |
 
-⚠️⚠️ **入参是 id 不是路径**（`nota_doc_theme_css(id)`），所以前端**根本没有**
-"让后端读任意文件"的能力。上一版是传路径 + 一道目录前缀检查（`check_scope` 拿
-`paths::theme_dirs()` 逐个 `starts_with` 比对）——那一版没有漏洞，但这一版是
-**结构上不可能出错**：`themes.rs::check_id` 只放行 ASCII 字母数字与 `-` `_`，
-路径由后端自己拼。
-⛔ **不随包内置外部编辑器主题**（版权，用户 2026-09-23 定的）。Typora 主题可以由
-用户显式选择目录/CSS/ZIP 导入，原始文件复制到 Nota 数据目录；不扫描外部编辑器的安装目录。
+⚠️⚠️ **The input is an id, not a path** (`nota_doc_theme_css(id)`), so the frontend **has no**
+ability to "make the backend read an arbitrary file". The previous version passed a path plus a directory-prefix check (`check_scope` took
+`paths::theme_dirs()` and compared each `starts_with` one by one)—that version had no vulnerability, but this version is
+**structurally incapable of going wrong**: `themes.rs::check_id` only allows ASCII letters and digits and `-` `_`,
+and the path is assembled by the backend itself.
+⛔ **External editor themes are not bundled** (copyright, decided by the user on 2026-09-23). Typora themes can be
+imported by the user explicitly choosing a directory/CSS/ZIP; the original files are copied to the Nota data directory; external editors' install directories are not scanned.
 
-**插件（14 个）**
+**Plugins (14)**
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
-| `nota_plugins_list` | `() -> Vec<PluginInfo>`（含加载失败的，界面上要标红）。⚠️ 2026-09-25 起每行还带 `origin` / `signature` / `key_id` / `removable`，见 `docs/11` §1.6 |
-| `nota_plugin_set_enabled` | `(id: String, enabled: bool)`，**异步**（真装卸要跑 Lua 的 `on_unload` / `on_load`，走 `spawn_blocking`）。⚠️ **停用 = 真卸载**，见 `docs/11` §1.6.7 |
-| `nota_plugin_call` | `(plugin: String, command: String, args: Option<Value>) -> Value`，载荷是 JSON |
-| `nota_plugin_find_command` | `(command: String) -> Option<String>`，某个命令是哪个插件注册的 |
-| `nota_plugin_panels` | `() -> Vec<PanelInfo>`，**拉**面板清单（BUG-13 之后改走这里，不再发事件） |
-| `nota_plugin_panel_content` | `(plugin, id) -> Value`，**现算**某个面板的内容（不是开机就备好的），走 `spawn_blocking` |
-| `nota_plugin_review` | `() -> Value`，拉编辑区里此刻摊着哪一格（没有就是 `null`） |
-| `nota_plugin_review_open` | `(plugin, id)`，右侧插件栏的通用放大按钮；把已列出的面板摊到编辑区。⚠️ **不取 `plugins` 锁** |
-| `nota_plugin_review_close` | `()`，收起编辑区里那块面板。⚠️ **面板自己负责收起**（用户点「完成」→ 插件调 `nota.ui.review(nil)`）：宿主不知道那些按钮是什么意思（`docs/13` §8.6） |
-| `nota_plugin_menus` | `() -> Vec<MenuInfo>`，**拉**菜单清单，同上 |
-| `nota_plugin_install` | `(path: String) -> String`，装一个 `.nota-plugin` / `.zip` / 目录，返回插件 id。**异步**（要解包、验签、落盘）。⚠️ 没有"信不信任"这个入参：未知签名者也装得进来（`docs/11` §1.6.5） |
-| `nota_plugin_uninstall` | `(id: String)`，**只对用户目录下的插件有效**（内置的报错让你用「停用」）。**异步**、**不可逆** |
-| `nota_plugin_trust` | `(id: String)`，把该插件签名者的公钥记进信任库（TOFU）。⚠️ 要的是**记下来的公钥**，所以只对"装的时候记过来路"的插件有效 |
-| `nota_plugin_trust_list` | `() -> Vec<信任记录>`，信任库里那几把钥匙（指纹 + 名字）。给人核对用 |
+| `nota_plugins_list` | `() -> Vec<PluginInfo>` (including those that failed to load; they must be marked red in the UI). ⚠️ Since 2026-09-25 each row also carries `origin` / `signature` / `key_id` / `removable`, see `docs/11` §1.6 |
+| `nota_plugin_set_enabled` | `(id: String, enabled: bool)`, **asynchronous** (real load/unload must run Lua's `on_unload` / `on_load`, via `spawn_blocking`). ⚠️ **Disable = real unload**, see `docs/11` §1.6.7 |
+| `nota_plugin_call` | `(plugin: String, command: String, args: Option<Value>) -> Value`, payload is JSON |
+| `nota_plugin_find_command` | `(command: String) -> Option<String>`, which plugin registered a given command |
+| `nota_plugin_panels` | `() -> Vec<PanelInfo>`, **pull** the panel list (after BUG-13 this goes through here, no longer emits events) |
+| `nota_plugin_panel_content` | `(plugin, id) -> Value`, **compute on demand** the content of a given panel (not prepared at startup), via `spawn_blocking` |
+| `nota_plugin_review` | `() -> Value`, pull which cell is currently spread out in the edit area (`null` if none) |
+| `nota_plugin_review_open` | `(plugin, id)`, the generic expand button of the right-side plugin bar; spreads an already-listed panel into the edit area. ⚠️ **Does not take the `plugins` lock** |
+| `nota_plugin_review_close` | `()`, collapse that panel in the edit area. ⚠️ **The panel is responsible for collapsing itself** (user clicks "Done" → plugin calls `nota.ui.review(nil)`): the host does not know what those buttons mean (`docs/13` §8.6) |
+| `nota_plugin_menus` | `() -> Vec<MenuInfo>`, **pull** the menu list, same as above |
+| `nota_plugin_install` | `(path: String) -> String`, install a `.nota-plugin` / `.zip` / directory, returns the plugin id. **Asynchronous** (must unpack, verify signature, write to disk). ⚠️ There is no "trust or not" input: unknown signers can also be installed (`docs/11` §1.6.5) |
+| `nota_plugin_uninstall` | `(id: String)`, **only effective for plugins under the user directory** (built-in ones return an error telling you to use "Disable"). **Asynchronous**, **irreversible** |
+| `nota_plugin_trust` | `(id: String)`, record the public key of that plugin's signer into the trust store (TOFU). ⚠️ What is needed is the **recorded public key**, so it only works for plugins whose provenance was recorded at install time |
+| `nota_plugin_trust_list` | `() -> Vec<信任记录>`, those keys in the trust store (fingerprint + name). For humans to verify |
 
-**导出（4 个）**
+**Export (4)**
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
-| `nota_export_write` | `(path: String, content: String) -> String`，把前端生成好的 HTML 落盘，返回**真实写出去的路径** |
-| `nota_export_write_bytes` | `(path: String, base64: String) -> String`，**二进制**那一路（前端只有字符串可以过 IPC，所以先 base64）。分享卡「保存为图片」存 PNG 走它。⚠️ base64 解不开就报错**并且不留下半个文件**（先解码再写盘） |
-| `nota_export_print` | `(app, doc_path: Option<String>, title: String, content: String) -> String`，写到落点再交给系统默认程序。⚠️ **HTML 由前端生成**（`editor/export.ts`），后端只做 IO——生成放后端就要有第二套渲染实现，见 `05` §4.5 |
-| `nota_export_reveal` | `(path: String)`，在文件管理器里**定位**它（不是打开它）——导出设置那条「导出后打开所在目录」用。⚠️ 与「另存为」无关：导出产出的是一份别的文件，当前文档一个字节都不动 |
+| `nota_export_write` | `(path: String, content: String) -> String`, write the frontend-generated HTML to disk, returns **the path actually written** |
+| `nota_export_write_bytes` | `(path: String, base64: String) -> String`, the **binary** route (the frontend can only pass strings over IPC, so base64 first). The share card's "Save as image" saving PNG goes through it. ⚠️ If base64 cannot be decoded, report an error **and leave no half file** (decode first, then write to disk) |
+| `nota_export_print` | `(app, doc_path: Option<String>, title: String, content: String) -> String`, write to the destination then hand it to the system default program. ⚠️ **HTML is generated by the frontend** (`editor/export.ts`), the backend only does IO—putting generation in the backend would require a second rendering implementation, see `05` §4.5 |
+| `nota_export_reveal` | `(path: String)`, **reveal** it in the file manager (not open it)—used by the export setting's "Open containing directory after export". ⚠️ Unrelated to "Save As": export produces a different file, and the current document is not changed by a single byte |
 
-**插入图片（1 个）**（2026-09-26 加，`docs/07` 第 62 项第一批）
+**Insert image (1)** (added 2026-09-26, first batch of `docs/07` item 62)
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
-| `nota_image_place` | `(id: DocId, src: ImageSourceArg, alt: Option<String>) -> ImagePlaced`，**异步 ＋ `spawn_blocking`**（要读盘、写盘，网络地址那条最长下载 30 秒）。⚠️ `src` 是**三种形状之一**：`path`（本地文件）/ `url`（网络地址）/ `base64`（剪贴板里的图，**必须落盘**）。⚠️ 前端只交"图上哪儿来 / 给哪份文档 / 替代文字叫什么"，**放哪、拷不拷、写绝对还是相对路径全部由宿主按 `Settings` 现算**——前端再算一份就是第二个判据，而它拿不到权威的文档路径（未存盘的文档它手上还是"上次的路径"）。⚠️ 返回 `ImagePlaced { markdown, savedTo, did, action }`，字段名**写死英文**，与 `bridge/types.ts` 的 `ImagePlaced` 一一对应 |
+| `nota_image_place` | `(id: DocId, src: ImageSourceArg, alt: Option<String>) -> ImagePlaced`, **asynchronous + `spawn_blocking`** (must read disk, write disk; the network-address route downloads for up to 30 seconds). ⚠️ `src` is **one of three shapes**: `path` (local file) / `url` (network address) / `base64` (image from clipboard, **must be written to disk**). ⚠️ The frontend only supplies "where the image comes from / which document it is for / what the alt text is called"; **where to put it, whether to copy it, and whether to write an absolute or relative path are all computed on the spot by the host according to `Settings`**—if the frontend computed it again that would be a second criterion, and it cannot obtain the authoritative document path (for an unsaved document it still holds "the previous path"). ⚠️ Returns `ImagePlaced { markdown, savedTo, did, action }`, field names **hard-coded in English**, corresponding one-to-one with `bridge/types.ts`'s `ImagePlaced` |
 
-**上传图片（3 个）**（2026-09-26 加，`docs/07` 第 62 项第二批）
+**Upload image (3)** (added 2026-09-26, second batch of `docs/07` item 62)
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
-| `nota_image_upload_get` | `() -> { settings, willAutoUpload }`，给设置页读那一组。⚠️ **不进 `AppState`、每次都从盘上读**：它很小（八个字段），而且是用户会拿编辑器手改的文件（`~/.config/nota/image-upload.toml`，**0600**），缓存了就会出现"我改了文件怎么不生效"。⚠️ `willAutoUpload` 是算出来的**事实**（这台机器上到底会不会自动传），不是把 `auto` 那个开关回读一遍——开关开着但没有服务器，界面上要能看出来 |
-| `nota_image_upload_set` | `(v: 上传设置)`，**整份替换**并落盘。⚠️ 与 `settings.toml` 分开的那一份，不只因为权限：这一份装的是用户的令牌（`Authorization: Bearer …`）。⚠️ 三条闸（`enabled` / `auto` / 文档 front matter 里的 `nota-auto-upload`）**缺一不可**，见 `commands/image_upload.rs` 文件头 |
-| `nota_image_upload_one` | `(id: DocId, src: ImageSourceArg, alt: Option<String>) -> ImagePlaced`，**手动那一次上传**（对话框里勾了「上传」）。⚠️ **异步 ＋ `spawn_blocking`**（要读盘、要联网，最长 60 秒）。⚠️ 与自动那条路共用同一次「传这张」：**手动是"先传、失败才落盘"，自动是"先落盘、失败就保留本地地址"**——方向不同，结果一样（文档里总有一条能用的地址） |
+| `nota_image_upload_get` | `() -> { settings, willAutoUpload }`, the group read by the settings page. ⚠️ **Not put into `AppState`, read from disk every time**: it is very small (eight fields), and it is a file the user may hand-edit with an editor (`~/.config/nota/image-upload.toml`, **0600**); caching it would produce "why didn't my file change take effect". ⚠️ `willAutoUpload` is a computed **fact** (whether this machine will actually auto-upload), not a read-back of the `auto` switch—if the switch is on but there is no server, the UI must be able to show that |
+| `nota_image_upload_set` | `(v: 上传设置)`, **replaces the whole thing** and writes to disk. ⚠️ It is separate from `settings.toml` not only because of permissions: this one holds the user's token (`Authorization: Bearer …`). ⚠️ The three gates (`enabled` / `auto` / `nota-auto-upload` in the document front matter) are **all required**, see the file header of `commands/image_upload.rs` |
+| `nota_image_upload_one` | `(id: DocId, src: ImageSourceArg, alt: Option<String>) -> ImagePlaced`, **the manual upload** (the "Upload" box checked in the dialog). ⚠️ **Asynchronous + `spawn_blocking`** (must read disk, must go online, up to 60 seconds). ⚠️ It shares the same "upload this one" with the automatic route: **manual is "upload first, write to disk only on failure", automatic is "write to disk first, keep the local address on failure"**—different directions, same result (the document always ends up with a usable address) |
 
-**借 pandoc 导出（2 个）**（2026-09-25 加）
+**Export via pandoc (2)** (added 2026-09-25)
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
-| `nota_pandoc_probe` | `() -> PandocProbe`。⚠️ **异步 + `spawn_blocking`**：要起一个进程问版本，而同步命令跑在主线程上——在那儿等就是冻界面 |
-| `nota_pandoc_export` | `(app, format: String, markdown: String, target: String, doc_path: Option<String>, html: Option<String>) -> PandocExport`，**最长 180 秒**，同样走 `spawn_blocking`。⚠️ 七种格式（PDF / Word / RTF / EPUB / LaTeX / ODF / OPML）**借系统里那个 pandoc** 转——Nota 不自带也不下载它（见 `docs/10` §11.2 那条窄口径）；⚠️ **存盘落点由前端选**，这里不兜底文件名；⚠️ PDF **两条路**（pandoc 优先，不通就退到 Nota 自带那套 WebKit 打印），返回值的 `route` 说明这次走的哪条 |
+| `nota_pandoc_probe` | `() -> PandocProbe`. ⚠️ **Asynchronous + `spawn_blocking`**: it must start a process to ask for the version, and synchronous commands run on the main thread—waiting there freezes the UI |
+| `nota_pandoc_export` | `(app, format: String, markdown: String, target: String, doc_path: Option<String>, html: Option<String>) -> PandocExport`, **up to 180 seconds**, also via `spawn_blocking`. ⚠️ Seven formats (PDF / Word / RTF / EPUB / LaTeX / ODF / OPML) are converted **using the pandoc on the system**—Nota neither bundles nor downloads it (see the narrow scope in `docs/10` §11.2); ⚠️ **the save destination is chosen by the frontend**, no fallback filename here; ⚠️ PDF has **two routes** (pandoc preferred, falling back to Nota's built-in WebKit printing if that fails), and the return value's `route` indicates which route was taken this time |
 
-> 📌 **那八条 `nota_slidev_*` 已经整组删掉**（2026-09-25）。Slidev 搬进插件之后，
-> 起服务器那条路是插件的命令（`nota_plugin_call`），宿主这边只剩 `devserver.rs`
-> 提供机制、**一条命令都不注册**。所以本节从十组变成**八组**；2026-09-26 插入图片
-> 与上传图片各加一组，现在是**十组**（和 49 条命令）。
-> ⚠️ 这个"十组"指**本节下面有逐条表的那些**；全集是**十九组 75 条**
-> （2026-09-27 晚第十遍重数；第九遍那会儿是十五组 63 条）。
-> 另外**九组**里，五组见上面那张命令名表（第九遍才发现它们一条都没进过本节），
-> 剩下四组（会话 6 / 路径判型 1 / webview 2 / 窗口 1）**连那张表也还没进**——
-> 逐条说明只在 `docs/02`。
+> 📌 **Those eight `nota_slidev_*` have been deleted as a whole group** (2026-09-25). After Slidev moved into a plugin,
+> the server-starting route is the plugin's command (`nota_plugin_call`), and on the host side only `devserver.rs` remains
+> to provide the mechanism, **registering not a single command**. So this section went from ten groups to **eight groups**; on 2026-09-26 insert image
+> and upload image each added a group, so now it is **ten groups** (and 49 commands).
+> ⚠️ This "ten groups" refers to **those that have item-by-item tables below in this section**; the full set is **nineteen groups, 75 commands**
+> (recounted for the tenth time on the evening of 2026-09-27; at the ninth pass it was fifteen groups, 63 commands).
+> Also, among the **nine other groups**, five appear in the command-name table above (only at the ninth pass was it discovered that none of them had ever entered this section),
+> and the remaining four groups (session 6 / path classification 1 / webview 2 / window 1) **have not even entered that table yet**—
+> their item-by-item explanations exist only in `docs/02`.
 
-**原生菜单（1 个）**
+**Native menu (1)**
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
-| `nota_native_menu_apply` | `(app, nodes: Vec<MenuNode>) -> Result<bool, String>`。返回 `bool` 而不是 `()`：**前端要靠它决定要不要隐藏自绘菜单栏**，`false` = 原生菜单没挂上（Tauri/窗口系统报错），那就继续用自绘的那套 |
+| `nota_native_menu_apply` | `(app, nodes: Vec<MenuNode>) -> Result<bool, String>`. Returns `bool` rather than `()`: **the frontend relies on it to decide whether to hide the self-drawn menu bar**, `false` = the native menu failed to attach (Tauri/window system error), in which case keep using the self-drawn one |
 
-**启动与握手（2 个）**
+**Startup and handshake (2)**
 
-`lib.rs` 自己的两条，不在 `commands::*` 下——它们各自只依赖一个模块级的纯函数，
-够不上单独开一组命令文件。
+`lib.rs`'s own two, not under `commands::*`—each of them depends only on a single module-level pure function,
+not enough to justify a separate command file group.
 
-| 命令 | 签名要点 |
+| Command | Signature key points |
 |---|---|
-| `nota_frontend_ready` | `(app: AppHandle) -> Result<(), String>`，**今天是有意的无操作**，见下一节 |
-| `nota_startup_file` | `() -> Option<String>`，启动时命令行里那个文件（`nota 笔记.md` / 文件管理器的"用 Nota 打开"）。⚠️ **宿主只转告路径、不自己打开**：打开动作在前端只有一份（`App.tsx::openPath`，连"读不出来弹提示条"都在那里），宿主再写一份就是第二个真相源，而且 `setup` 里出错只能进终端。⚠️ 挑参数的规则在 `cli.rs`（不判存在性、不读文件） |
+| `nota_frontend_ready` | `(app: AppHandle) -> Result<(), String>`, **intentionally a no-op today**, see the next section |
+| `nota_startup_file` | `() -> Option<String>`, the file given on the command line at startup (`nota 笔记.md` / the file manager's "Open with Nota"). ⚠️ **The host only relays the path, it does not open it itself**: the open action exists in only one place in the frontend (`App.tsx::openPath`, including "show a banner if it cannot be read"), and writing another copy in the host would be a second source of truth, and errors in `setup` can only go to the terminal. ⚠️ The argument-picking rules are in `cli.rs` (does not check existence, does not read the file) |
 
-⚠️ `nota_plugin_call` 的 `plugin` **必须**是注册者自己的 id（从 `nota_plugin_menus`
-**命令**拉回来的那份清单里带过来），**不许凭命令名去猜是哪个插件的**——
-两个插件重名时猜错，就是静默调用了另一个插件的命令。
-（⚠️ 原文这里写的是「从 `nota_plugin_menus` **事件**里带过来」——那是 BUG-13 之前的
-口径，那两条事件已经删了。改成命令之后**语义反而更顺**：清单本来就是"按需拉"。）
+⚠️ `nota_plugin_call`'s `plugin` **must** be the registrant's own id (carried over from the list
+pulled back by the **command** `nota_plugin_menus`), **guessing which plugin it belongs to from the command name is forbidden**—
+when two plugins have the same name, a wrong guess means silently calling another plugin's command.
+(⚠️ The original text here said "carried over from the `nota_plugin_menus` **event**"—that was the wording
+before BUG-13, and those two events have been deleted. After switching to a command the **semantics are actually smoother**: the list is "pulled on demand" to begin with.)
 
-⚠️ 前端侧还有一批命令**在 `ipc.ts` 里声明了但今天没有任何调用者**：
+⚠️ On the frontend side there is also a batch of commands **declared in `ipc.ts` but with no callers today**:
 `api.doc.get` / `hasUnsaved`、`api.workspace.close`、
 `api.plugin.setEnabled` / `findCommand`。
-见本文"前端那一侧的装配"里的遗留项。
-（⚠️ 这份名单 2026-09-25 重数过一遍：原来还列着 `reload` / `settings.set` / `call` / `menus`
-四条，**它们都已经有调用者了**——名单上次更新之后有人接上了线，没人回来删。
-判据是 `grep -rn 'api\.<组>\.<名>(' src/ --include=*.ts --include=*.tsx | grep -v ipc.ts`。）
+see the leftover items in "Assembly on the frontend side" in this document.
+(⚠️ This list was recounted on 2026-09-25: it originally also listed `reload` / `settings.set` / `call` / `menus`
+four entries, **they all have callers now**—someone wired them up after the list was last updated, and nobody came back to delete them.
+The criterion is `grep -rn 'api\.<组>\.<名>(' src/ --include=*.ts --include=*.tsx | grep -v ipc.ts`.)
 
-⚠️ **这个名单会过期，用之前先数一遍**（`grep -rn "api\." src --include=*.tsx`）。
-本批就抓出两处过期：`api.doc.setActive` **已经有人调了**（BUG-6 修完之后
-`App.tsx` 里那个只依赖 `activeId` 的 effect），`api.plugin.panels` 也是
-（BUG-13 那批接上的）。
-⚠️ **2026-09-24 又加了一组已经有人调的**：`api.export.write` / `api.export.print`
-（调用点都在 `ui/useExport.ts`），**它们不该出现在上面那份名单里**。**"声明了没人调"这个判断和"某某不存在"一样，
-是要靠 grep 复核的否定命题**——照上一版抄就是错的。
-⚠️ 名单里 `api.plugin.menus` 的"没人调"**是暂时的、不是漏**：菜单栏还没做
-（`docs/07` backlog 第 40 项），拉回来的清单眼下没处可放。
+⚠️ **This list will go stale, count it again before use** (`grep -rn "api\." src --include=*.tsx`).
+This batch alone caught two stale entries: `api.doc.setActive` **already has a caller** (after BUG-6 was fixed,
+the effect in `App.tsx` that depends only on `activeId`), and `api.plugin.panels` too
+(wired up in the BUG-13 batch).
+⚠️ **On 2026-09-24 another group with existing callers was added**: `api.export.write` / `api.export.print`
+(call sites are all in `ui/useExport.ts`), **they should not appear in the list above**. **The judgment "declared but nobody calls it" is like "so-and-so does not exist",
+a negative proposition that must be verified by grep**—copying from the previous version is simply wrong.
+⚠️ In the list, `api.plugin.menus`'s "nobody calls it" **is temporary, not an omission**: the menu bar is not done yet
+(`docs/07` backlog item 40), and the pulled-back list currently has nowhere to go.
 
-### 通道 B：后端 → 前端（Tauri 事件）
+### Channel B: backend → frontend (Tauri events)
 
-**一共 11 个宿主事件名 + 1 条插件自定义的通道**（前端 `events` 表在
-`src/bridge/ipc-events.ts`，十一个都在里面有常量）。
+**A total of 11 host event names + 1 plugin-defined channel** (the frontend `events` table is in
+`src/bridge/ipc-events.ts`, all eleven have constants in it).
 
-⚠️ **2026-09-28 重数过一次，此前这里写的是「5 个」。** 那五个就是下面这张表的前五行；
-中间陆续补进来的**五条**（`focus-state` / `focus-beep` / `file-changed` /
-`second-instance` / `format-key`）**一条都没登记进这张「总表」**。
-⚠️ 三个真相源（`ipc.ts` 的 `events` 表、各文件里的 `EVENT_*` 常量、前端各自的 `on(...)`）
-一直是对的，**只有这张表停在原地**——**「一共 N 个」这种数要么现数、要么别写**，
-这句话本仓说过很多遍，这次又栽在同一个坑里。
+⚠️ **Recounted once on 2026-09-28; previously this said "5".** Those five are the first five rows of the table below;
+the **five** added gradually in between (`focus-state` / `focus-beep` / `file-changed` /
+`second-instance` / `format-key`) **were not registered in this "master table" at all**.
+⚠️ The three sources of truth (the `events` table in `ipc.ts`, the `EVENT_*` constants in each file, the frontend's own `on(...)`)
+have always been correct, **only this table stayed put**—**a count like "N in total" must either be counted on the spot or not written at all**,
+this sentence has been said many times in this repo, and this time we fell into the same pit again.
 
-| 事件名 | 谁发 | 载荷 | 前端今天收不收 |
+| Event name | Who emits | Payload | Does the frontend receive it today |
 |---|---|---|---|
-| `nota:notify` | `lua/api/ui.rs:68`（`nota.ui.notify`） | `{plugin, message, level}`，`level ∈ info/warn/error/success` | ✅ 订阅了 → `toast()` |
-| `nota:document-changed` | `lua/api/document.rs:126`（`nota.document.set_text` / `append_text`） | `{id, text, origin: "plugin"}` | ✅ 订阅了 → `editorRef.setMarkdown` |
-| `nota:document-edit` | `lua/api/document.rs`（`nota.document.insert_at_cursor`，第 14 项，2026-10-04） | `{id, op: "insert-at-cursor", text}`——⚠️ **是一条「意图」，不是「发生」**：宿主**改不动**，请编辑器落一笔真事务 | ✅ 订阅了 → `ui/useAppEvents.ts` → `editorRef.插入在光标处`（⚠️ **允许丢掉**：编辑器没挂、或已切走那份文档就作废） |
-| `nota:plugin-panel` | `lua/api/ui.rs:249`（`nota.ui.refresh`） | **空**——"这个面板的内容变了，去重拉" | ✅ 订阅了 → `pluginPanelContent(…)` |
-| `nota:plugin-panel-focus` | `lua/api/ui.rs`（`nota.ui.show`） | `{plugin, id}`——"请打开右栏并切到这一页" | ✅ 订阅了 → `ui/usePlugins.ts` → `PluginDock` |
-| `nota:plugin-review` | `lua/api/ui.rs:300`（`nota.ui.review`）＋ `commands/plugin.rs:209` ＋ `plugin/mod.rs:456` | **空**——"编辑区摊的那一块换了" | ✅ 订阅了 → `api.plugin.review()` |
-| `nota:native-menu` | `lib.rs:243`（Tauri 的菜单回调） | 命令 **id** 字符串 | ✅ 订阅了 → 查 `menuHandlers` |
-| `nota:focus-state` | `focus/mod.rs:422`（那一拍的循环）＋ `commands/focus.rs:27`（`get` / `start` / `stop` 各先回一份） | `FocusState` 快照 | ✅ 订阅了 → `ui/useForceFocus.ts`（状态栏那一格） |
-| `nota:focus-beep` | `focus/alarm.rs:51` | **空**——「该响了」（**音色归前端**） | ✅ 订阅了 → `ui/useFocusAlarmSound.ts` |
-| `nota:file-changed` | `watch.rs:275`（发现那一半） | `{id, path, hash}`——**磁盘上那份文件被别的程序改了** | ✅ 订阅了 → `ui/useExternalChanges.ts` |
-| `nota:second-instance` | `single_instance.rs:307`（第二个进程递过来的那一路）＋ `mcp/host.rs:204`（复用同一名字） | 「抬窗」 / 「打开某个路径」 / 报错三种（见 `bridge/payloads.ts`） | ✅ 订阅了 → `ui/useAppEvents.ts` |
-| `nota:format-key` | `format_keys.rs:175`——⚠️ **GTK 捕获相位那一层，不是命令也不是 Lua**（2026-09-28，**BUG-49**） | 命令名（`bold` / `italic`） | ✅ 订阅了 → `ui/useMenus.ts`（走**和 `keydown` 一模一样**的判据）。⚠️⚠️ **2026-09-29 实测：这条事件在真程序里一次都没响过**（生产者在真程序里从不触发），前端那条订阅是**备用**，见下面第 3 条 |
-| `nota:update-progress` | `commands/update.rs`（应用更新安装线程，2026-10-19） | `{phase, downloaded, total}`；`phase` 为 `downloading` / `installing` | ✅ 订阅了 → `ui/SoftwareUpdatePane.tsx`，画确定或不确定进度；它是“正在发生”的事件，不承担清单状态 |
-| `plugin:<channel_id>:<name>` | `lua/api/mod.rs:217`（`nota.event.emit`） | 插件自定（Lua 值 → JSON） | ❌ 名字由插件决定，前端只能事后 `listen`；今天没人订 ⚠️ |
+| `nota:notify` | `lua/api/ui.rs:68` (`nota.ui.notify`) | `{plugin, message, level}`, `level ∈ info/warn/error/success` | ✅ subscribed → `toast()` |
+| `nota:document-changed` | `lua/api/document.rs:126` (`nota.document.set_text` / `append_text`) | `{id, text, origin: "plugin"}` | ✅ subscribed → `editorRef.setMarkdown` |
+| `nota:document-edit` | `lua/api/document.rs` (`nota.document.insert_at_cursor`, item 14, 2026-10-04) | `{id, op: "insert-at-cursor", text}`—⚠️ **it is an "intent", not an "occurrence"**: the host **cannot make the change**, please have the editor commit a real transaction | ✅ subscribed → `ui/useAppEvents.ts` → `editorRef.插入在光标处` (⚠️ **may be dropped**: if the editor is not attached, or that document has been switched away from, it is void) |
+| `nota:plugin-panel` | `lua/api/ui.rs:249` (`nota.ui.refresh`) | **empty**—"this panel's content changed, pull it again" | ✅ subscribed → `pluginPanelContent(…)` |
+| `nota:plugin-panel-focus` | `lua/api/ui.rs` (`nota.ui.show`) | `{plugin, id}`—"Please open the right panel and switch to this page" | ✅ Subscribed → `ui/usePlugins.ts` → `PluginDock` |
+| `nota:plugin-review` | `lua/api/ui.rs:300` (`nota.ui.review`) + `commands/plugin.rs:209` + `plugin/mod.rs:456` | **Empty**—"the block laid out in the edit area changed" | ✅ Subscribed → `api.plugin.review()` |
+| `nota:native-menu` | `lib.rs:243` (Tauri's menu callback) | Command **id** string | ✅ Subscribed → see `menuHandlers` |
+| `nota:focus-state` | `focus/mod.rs:422` (that beat's loop) + `commands/focus.rs:27` (`get` / `start` / `stop` each reply once first) | `FocusState` snapshot | ✅ Subscribed → `ui/useForceFocus.ts` (the status bar cell) |
+| `nota:focus-beep` | `focus/alarm.rs:51` | **Empty**—"it's time to sound" (**timbre belongs to the frontend**) | ✅ Subscribed → `ui/useFocusAlarmSound.ts` |
+| `nota:file-changed` | `watch.rs:275` (the discovery half) | `{id, path, hash}`—**the file on disk was modified by another program** | ✅ Subscribed → `ui/useExternalChanges.ts` |
+| `nota:second-instance` | `single_instance.rs:307` (the route handed over by the second process) + `mcp/host.rs:204` (reusing the same name) | Three kinds: "raise window" / "open a certain path" / report error (see `bridge/payloads.ts`) | ✅ Subscribed → `ui/useAppEvents.ts` |
+| `nota:format-key` | `format_keys.rs:175`—⚠️ **the GTK capture-phase layer, neither a command nor Lua** (2026-09-28, **BUG-49**) | Command name (`bold` / `italic`) | ✅ Subscribed → `ui/useMenus.ts` (uses **exactly the same** criterion as `keydown`). ⚠️⚠️ **Measured on 2026-09-29: this event never fired even once in the real program** (the producer never triggers in the real program); the frontend subscription is a **fallback**, see item 3 below |
+| `nota:update-progress` | `commands/update.rs` (app update install thread, 2026-10-19) | `{phase, downloaded, total}`; `phase` is `downloading` / `installing` | ✅ Subscribed → `ui/SoftwareUpdatePane.tsx`, draws determinate or indeterminate progress; it is a "happening" event and does not carry list state |
+| `plugin:<channel_id>:<name>` | `lua/api/mod.rs:217` (`nota.event.emit`) | Plugin-defined (Lua value → JSON) | ❌ The name is decided by the plugin; the frontend can only `listen` after the fact; nobody subscribes today ⚠️ |
 
-⚠️ **曾经还有 `nota:plugin-menu` 与 `nota:slidev-stopped` 两条，都删掉了。**
-前者是**声明（状态）**，走事件必漏——注册在插件加载时、订阅在挂载之后，
-现在改走 registry 被**拉**（`nota_plugin_panels` / `nota_plugin_menus`，BUG-13）；
-后者是预览不再单开窗口之后**没有生产者了**（2026-09-25，见上面 §Slidev 预览）。
-**判据：声明是状态 → 拉；发生是事件 → 推。** 而 `plugin-panel` / `plugin-review`
-推的是**"此刻变了"这个动作**（载荷是空的，收到就去重拉），所以它们不违反这条判据。
+⚠️ **There used to be two more, `nota:plugin-menu` and `nota:slidev-stopped`, both deleted.**
+The former is a **declaration (state)**; sending it as an event is bound to miss—registration happens at plugin load, subscription after mount,
+so now it is **pulled** from the registry instead (`nota_plugin_panels` / `nota_plugin_menus`, BUG-13);
+the latter **has no producer anymore** after preview stopped opening a separate window (2026-09-25, see §Slidev preview above).
+**Criterion: a declaration is state → pull; a happening is an event → push.** And `plugin-panel` / `plugin-review`
+push **the action "it changed just now"** (the payload is empty; on receipt, re-pull), so they do not violate this criterion.
 
-关于上表要说明的四件事：
+Four things to explain about the table above:
 
-1. **`nota:document-changed` 今天的唯一发送者是插件那条路。** 注释里写"与宿主自己的
-   `nota:document-changed` 一致"是一条**约定**（前端不必区分是谁改的），宿主自己发这条
-   事件的路径今天还没有。前端那边只认 `origin === "plugin"` 且 id 等于当前活动文档的分支，
-   所以在宿主自己开始发之前，这个缺口不会造成重复覆盖。
-2. **`plugin:<channel_id>:<name>` 里的 `<name>` 是插件给的原文，不做归一化。**
-   只有插件的 id 那一节过 `channel_id()`。`name` 里若带 `.`，`emit` 会当场报错
-   （`only alphanumeric, '-', '/', ':', '_' permitted`）。内置插件用的是 `git:status`、
-   `ai:preview` 这种带冒号的名字，冒号在允许集合里，所以没问题。
-3. ⚠️ **`nota:format-key` 是这张表里唯一一条「生产者既不是命令、也不是 Lua」的事件**
-   （2026-09-28，BUG-49）：它由 `src-tauri/src/format_keys.rs` 那个 **GTK 捕获相位**的
-   键盘控制器发出——**设计时**的理由是「WebKitGTK 在把按键派发给 DOM **之前**就把 `Ctrl+B` /
-   `Ctrl+I` 当成自己的编辑命令吃掉了，DOM 那一层收不到，菜单加速键也在**冒泡末端**查、
-   同样收不到；捕获相位的 `GtkEventControllerKey` 一定早于 WebView，所以只有它能发这条」。
-   ⚠️⚠️ **2026-09-29 实测：那个理由不成立，这条事件一次都没响过**——`NOTA_DEBUG=1` 下
-   4 次 `Ctrl+B` ＋ 1 次 `Ctrl+I`，日志里只有「已装上」、**0 条「拦到」**。把它推翻的两条实测是：
-   ① 最小复现里网页侧的 JS 收得到 `key=b ctrl=true`；② 真程序里那个 `window` 监听也收得到。
-   **BUG-49 / BUG-53 的真凶在别处**：`Mod-b` / `Mod-i` 被绑了**两次**（上游 `strongKeymap` /
-   `emphasisKeymap` ＋ 菜单表的 `fmt.bold` / `fmt.italic`），两条命令都是 **toggle、跑两遍正好
-   抵消**，看起来就是「按了没反应」；修法是 `ui/useMenus.ts` 那条 `window` 监听第一句加
-   `if (e.defaultPrevented) return;`（ProseMirror 的监听挂在 contenteditable 上、比 `window` 早）。
-   ⚠️ 因此这一行**今天描述的是一条死链路**：生产者在真程序里从不触发，前端那条订阅只是**备用**。
-   `format_keys.rs` 那一层**目前留着**，**「删还是留」是待拍板项**（删它要连着动 `lib.rs` 的
-   `on_page_load`、前端那条 `nota:format-key` 监听、`ipc.ts` 的频道名和几份文档；
-   账在 `docs/07` 的 BUG-49）。
-   ⚠️ **它凭什么还是"事件"**——判据依旧是那句「**发生是事件 → 推**」：设计意图里发生的是
-   「用户按下了 `Ctrl+B`」**这个动作**，不是一个可拉的状态（没有任何一本账记着「现在按没按」）。
-   这条判据今天仍然对，只是**没有生产者**。
-   ⚠️ 载荷**就是一个字符串**，`bridge/payloads.ts` 里**没有**它的类型壳，别再给人加一层。
-   ⚠️ **只在 Linux 上装**：macOS / Windows 上这两颗键本来就到得了 DOM，
-   装了会和那条 `keydown` 撞成执行两遍。文件头现在写着两面：**设计的那套论证 ＋ 实测把它推翻的经过**。
-4. ⚠️ **插件 UI 的接收端已经接线（2026-09-22，BUG-13），但它走的是「拉」不是「推」。**
-   `register_panel` / `register_menu` 不再 `emit`，改为写进插件的 Lua registry
-   （`nota_panels` / `nota_menus`），前端挂载后调 `nota_plugin_panels` /
-   `nota_plugin_menus` **拉**一次。原来那两条事件名与 `ipc.ts` 里对应的
-   `PluginPanelPayload` / `PluginMenuPayload` **一并删掉了**——留着只会让同一个错误重演。
-   ⚠️ **那两条名字后来被"动作"事件复用了**：`nota:plugin-panel` 现在是
-   `nota.ui.refresh` 的频道，`nota:plugin-review` 是 `nota.ui.review` 的。
-   这不是把删掉的东西又装回来——**当年错的是"用事件送声明"，不是这个名字**：
-   今天这两条推的是**"去重拉"这个动作**（载荷是空的），收到就去拉，丢了也不影响正确性。
-   📌 本项的三条尾巴（`api.plugin.call` 没有调用者、面板内容空着）**都已在
-   2026-09-24 结清**：菜单栏做了（`docs/07` 第 40/42 项）、面板 DSL 落地（第 15 项，
-   十六种 `kind`，见 `docs/13` §8.5）。
+1. **The only sender of `nota:document-changed` today is the plugin route.** The comment saying "consistent with the host's own
+`nota:document-changed`" is a **convention** (the frontend need not distinguish who changed it); the host's own path for sending this
+event does not exist today. The frontend only recognizes the branch where `origin === "plugin"` and the id equals the current active document,
+so before the host starts sending it itself, this gap will not cause duplicate overwrites.
+2. **`<name>` in `plugin:<channel_id>:<name>` is the original text given by the plugin and is not normalized.**
+Only the plugin id section goes through `channel_id()`. If `name` contains `.`, `emit` will error on the spot
+(`only alphanumeric, '-', '/', ':', '_' permitted`). Built-in plugins use names like `git:status`
+and `ai:preview` with colons; colons are in the allowed set, so there is no problem.
+3. ⚠️ **`nota:format-key` is the only event in this table whose "producer is neither a command nor Lua"**
+(2026-09-28, BUG-49): it is emitted by the keyboard controller in the **GTK capture phase** at `src-tauri/src/format_keys.rs`
+—the **design-time** rationale was "WebKitGTK swallows `Ctrl+B` /
+`Ctrl+I` as its own editing commands **before** dispatching the key to the DOM, so the DOM layer never receives it; menu accelerators are also checked at the **end of bubbling**
+and likewise never receive it; the capture-phase `GtkEventControllerKey` is always earlier than the WebView, so only it can send this".
+⚠️⚠️ **Measured on 2026-09-29: that rationale does not hold; this event never fired even once**—under `NOTA_DEBUG=1`,
+4 times `Ctrl+B` + 1 time `Ctrl+I`, the log only has "installed", **0 entries of "intercepted"**. The two measurements that overturned it are:
+① in the minimal reproduction, the web-side JS does receive `key=b ctrl=true`; ② in the real program, that `window` listener also receives it.
+**The real culprit of BUG-49 / BUG-53 is elsewhere**: `Mod-b` / `Mod-i` are bound **twice** (upstream `strongKeymap` /
+`emphasisKeymap` + the menu table's `fmt.bold` / `fmt.italic`); both commands are **toggles, and running twice exactly
+cancels out**, which looks like "pressing does nothing"; the fix is to add, as the first statement of the `window` listener at `ui/useMenus.ts`,
+`if (e.defaultPrevented) return;` (ProseMirror's listener is attached to the contenteditable and is earlier than `window`).
+⚠️ Therefore this row **today describes a dead chain**: the producer never triggers in the real program, and the frontend subscription is only a **fallback**.
+The `format_keys.rs` layer **is currently kept**; **"delete or keep" is a pending decision** (deleting it requires touching `lib.rs`'s
+`on_page_load`, the frontend's `nota:format-key` listener, `ipc.ts`'s channel name, and several documents;
+the account is in `docs/07`'s BUG-49).
+⚠️ **Why is it still an "event"**—the criterion is still that line "**a happening is an event → push**": what happens in the design intent is
+**the action** "the user pressed `Ctrl+B`", not a pullable state (no ledger records "whether it is currently pressed").
+This criterion is still correct today; there is just **no producer**.
+⚠️ The payload **is just a string**; `bridge/payloads.ts` has **no** type shell for it, so do not add another layer for people.
+⚠️ **Installed only on Linux**: on macOS / Windows these two keys already reach the DOM,
+and installing it would collide with that `keydown` and execute twice. The file header now states both sides: **the designed argument + the process by which measurement overturned it**.
+4. ⚠️ **The plugin UI's receiving end is already wired (2026-09-22, BUG-13), but it goes through "pull", not "push".**
+`register_panel` / `register_menu` no longer `emit`; instead they are written into the plugin's Lua registry
+(`nota_panels` / `nota_menus`), and after mounting the frontend calls `nota_plugin_panels` /
+`nota_plugin_menus` to **pull** once. The original two event names and the corresponding
+`PluginPanelPayload` / `PluginMenuPayload` in `ipc.ts` **were deleted together**—keeping them would only let the same mistake repeat.
+⚠️ **Those two names were later reused by "action" events**: `nota:plugin-panel` is now
+the channel for `nota.ui.refresh`, and `nota:plugin-review` is for `nota.ui.review`.
+This is not reinstalling what was deleted—**what was wrong back then was "using events to send declarations", not the name**:
+today these two push **the action "go re-pull"** (the payload is empty); on receipt, pull; losing it does not affect correctness.
+📌 The three loose ends of this item (`api.plugin.call` has no caller, the panel content is empty) **have all been
+settled on 2026-09-24**: the menu bar was done (`docs/07` items 40/42), the panel DSL landed (item 15,
+sixteen kinds of `kind`, see `docs/13` §8.5).
 
-### `nota_frontend_ready`：**有意的无操作**
+### `nota_frontend_ready`: **intentional no-op**
 
 ```rust
 #[tauri::command]
@@ -812,33 +812,33 @@ fn nota_frontend_ready(app: tauri::AppHandle) -> Result<(), String> {
 }
 ```
 
-它今天**什么都不做**，这**不是漏写**。它存在的理由原先是解决一个竞态：
-插件在 `setup()` 里加载（`on_load` 里注册菜单/面板），而那一刻 WebView 连
-`listen()` 都还没注册——**事件发出去没人收，而且不报错**（Tauri 的 `emit`
-对没有监听者的频道是静默成功的）。
+It **does nothing** today; this is **not an omission**. The reason it exists was originally to solve a race:
+the plugin loads in `setup()` (registering menus/panels in `on_load`), and at that moment the WebView has not even
+registered `listen()`—**the event is sent with no receiver, and no error is reported** (Tauri's `emit`
+silently succeeds for channels with no listener).
 
-⚠️ **但"从此把注册改成推、再记账重放"那个方案是错的，不是没做完**（BUG-13）。
-它会让面板清单有**两个真相源**——前端的事件账本、插件自己的注册表——
-重放漏一次、或前端不是幂等的，两边就静默分叉，**和它要解决的问题一模一样**。
-判据就藏在原文里：一个需要靠"幂等"来兜底的设计，通常意味着状态被存了两份。
+⚠️ **But the plan of "from then on change registration to push, then record and replay" is wrong, not unfinished** (BUG-13).
+It would give the panel list **two sources of truth**—the frontend's event ledger and the plugin's own registry—
+and if a replay misses once, or the frontend is not idempotent, the two sides silently diverge, **exactly the same as the problem it was meant to solve**.
+The criterion is hidden in the original text: a design that needs "idempotence" as a fallback usually means the state is stored twice.
 
-**真正对的是「声明是状态 → 拉；发生是事件 → 推」**（本仓 `nota_commands`
-早就在用的那套）。所以：
+**What is truly correct is "a declaration is state → pull; a happening is an event → push"** (the set this repo's `nota_commands`
+has long been using). So:
 
-- 面板与菜单**根本不发事件**，写进 Lua registry，前端挂载后调命令拉一次——
-  那个竞态不存在，也就不需要重放（见上一节第 3 条）；
-- 这个命令**保留**，但用途缩小成"**WebView 从这一刻起能收事件了**"
-  （`api.frontendReady()`，失败只 `console.warn`）。它还回答一个真问题——
-  启动早期推的事件必然丢，将来要补"先攒着、这一枪之后补发"就落在这里。
+- Panels and menus **do not send events at all**; they are written into the Lua registry, and after mounting the frontend calls a command to pull once—
+that race does not exist, so replay is not needed (see item 3 in the previous section);
+- This command **is kept**, but its use is narrowed to "**the WebView can receive events from this moment on**"
+(`api.frontendReady()`; on failure only `console.warn`). It also answers a real question—
+events pushed early during startup are bound to be lost; if we later want to add "buffer first, then resend after this shot", that lands here.
 
-设计被推翻的完整记录见 `docs/07-feature-status.md` BUG-13 与第 16 项
-（编号保留，状态是**已作废**）。
+The complete record of the design being overturned is in `docs/07-feature-status.md` BUG-13 and item 16
+(the number is kept; the status is **obsolete**).
 
 ---
 
-## 插件子系统的分层
+## Layering of the plugin subsystem
 
-三层，每层只做一件事。看代码时按这个顺序读：
+Three layers, each doing only one thing. When reading the code, read in this order:
 
 ```
 PluginHost                      plugin/mod.rs
@@ -871,167 +871,167 @@ lua/api::build(lua, manifest, ctx)  -> Result<Table, NotaError>   lua/api/mod.rs
   └─ settings.own                   → nota.settings  （一个插件一份明文 TOML）
 ```
 
-### 三条贯穿这个层次的设计判断
+### Three design judgments that run through this layering
 
-1. **按能力装表，不装空壳。** 没申请 `document.read`，`nota.document` 就是 `nil`——
-   不是"存在但调用时报错"。理由：前者让插件作者**在开发期**就发现问题，后者写完才报错；
-   也让"权限"落在结构上，而不是运行时才拦一句。
+1. **Install tables by capability, not empty shells.** Without requesting `document.read`, `nota.document` is `nil`—
+not "exists but errors when called". Reason: the former lets plugin authors find the problem **during development**, while the latter errors only after writing;
+it also makes "permission" structural, rather than a check at runtime.
 
-   📌 **历史（已结清）**：`nota.http` / `nota.settings` 曾经是唯一的例外——
-   能力声明了、功能还没做，于是装一张"会明说没实现"的表，为的是让插件作者拿到
-   一句"尚未实现（docs/07 第 12 项）"而不是 `attempt to index a nil value`。
-   **2026-09-24 两张表都落地了**（`lua/api/http.rs` / `lua/api/settings.rs`，
-   见 `docs/07` 第 12/13 项），所以现在**没有例外**：`nil` 就是"没申请或没实现"，
-   两种情况的区别由能力清单本身回答。`装_ui吗()` 下面那种"假表"路径一并删掉了。
-   ⚠️ **还有一处坑（曾经的缺陷，2026-09-22 已修，见 `docs/07` BUG-8）**：
-   `nota.ui` 这张表**本身**也有判据——表**里面**每个方法各自判一次
-   （今天四处：`ui.rs:62` `UiNotify`、`:83` `UiPanel`、`:96` `UiMenu`、`:109` `UiOpenUrl`），
-   表**外面**还要再判一次"表装不装"。**两层是相乘的**：
-   只申请 `ui.panel` 的插件表是有的、`register_panel` 有、但 `register_menu` 是 `nil`。
-   而这个外层判据当初**漏了 `ui.menu`**，于是只申请 `ui.menu` 的插件拿到的
-   `nota.ui` 是 **`nil`**，调 `register_menu` 直接 `attempt to index a nil value`
-   ——`ui.menu` 这条能力**形同虚设**。两个内置插件都申请了 `ui.panel`，所以一直没暴露。
+📌 **History (settled)**: `nota.http` / `nota.settings` used to be the only exception—
+the capability was declared but the feature was not done yet, so a table that "explicitly says not implemented" was installed, so that plugin authors get
+"not yet implemented (docs/07 item 12)" instead of `attempt to index a nil value`.
+**Both tables landed on 2026-09-24** (`lua/api/http.rs` / `lua/api/settings.rs`,
+see `docs/07` items 12/13), so now **there is no exception**: `nil` just means "not requested or not implemented",
+and the difference between the two cases is answered by the capability list itself. The "fake table" path under `装_ui吗()` was deleted as well.
+⚠️ **There is another pitfall (a former defect, fixed on 2026-09-22, see `docs/07` BUG-8)**:
+the `nota.ui` table **itself** also has a criterion—each method **inside** the table is checked once
+(four places today: `ui.rs:62` `UiNotify`, `:83` `UiPanel`, `:96` `UiMenu`, `:109` `UiOpenUrl`),
+and **outside** the table there is another check of "whether to install the table". **The two layers multiply**:
+a plugin that only requests `ui.panel` has the table, `register_panel` exists, but `register_menu` is `nil`.
+And this outer criterion originally **missed `ui.menu`**, so a plugin that only requests `ui.menu` got
+`nota.ui` as **`nil`**, and calling `register_menu` directly `attempt to index a nil value`
+—the `ui.menu` capability was **effectively useless**. Both built-in plugins request `ui.panel`, so it was never exposed.
 
-   **修法没有停在"补上漏的那一项"**，而是**让两层由同一个数组产生**：`lua/api/mod.rs:336` 里
+**The fix did not stop at "adding the missing item"**, but **made the two layers generated from the same array**: in `lua/api/mod.rs:336`
    ```rust
    const UI能力: [Capability; 4] = [UiNotify, UiPanel, UiMenu, UiOpenUrl];
    fn 装_ui吗(manifest: &Manifest) -> bool { UI能力.iter().any(|c| manifest.has(*c)) }
    ```
-   ⚠️ 当时是 3 项，2026-09-25 加 `ui.open_url` 时变成 **4 项**——
-   **正是这条用例逼着一起改的**（只往 `ui.rs` 加判据、忘了往数组里加，它就红）。
-   再加一条用 `include_str!("ui.rs")` **数判据个数**的用例——谁往 `ui.rs` 加了第四个
-   `ui.*` 判据而忘了往数组里加，用例就红。**这才是这个坑真正的收获：两层判据必须同源，
-   否则"每层单看都对"而合起来仍然失效。**
+⚠️ there were 3 items at the time; when `ui.open_url` was added on 2026-09-25 it became **4 items**—
+**it was exactly this test case that forced them to be changed together** (adding a criterion only to `ui.rs` and forgetting to add it to the array makes it red).
+Add another test case that uses `include_str!("ui.rs")` to **count the criteria**—whoever adds a fourth
+`ui.*` criterion to `ui.rs` and forgets to add it to the array makes the test red. **This is the real takeaway from this pitfall: the two layers of criteria must share one source,
+otherwise "each layer looks right on its own" yet together they still fail.**
 
-   📌 **这一段踩过一次坑，记在这儿**：2026-09-22 核对时只 `grep` 到 `api/mod.rs:83`
-   那一行 `set(...)`，**没看上一行的 `if`**，就断定"无条件调用、文档在编"，
-   把原本**正确**的说法改成了错的，还把错误结论转告给了另一个写文档的代理。
-   教训：**判断"没有条件"之前必须看上下几行，`grep -n` 的单行输出会误导判断。**
+📌 **This passage tripped once; recorded here**: during the 2026-09-22 check, only `grep` to `api/mod.rs:83`
+that line's `set(...)` was looked at, **the previous line's `if` was not**, and it was concluded "unconditional call, the document is making it up",
+turning an originally **correct** statement into a wrong one, and the wrong conclusion was even passed on to another documentation-writing agent.
+Lesson: **before judging "there is no condition", you must look at the surrounding lines; `grep -n`'s single-line output misleads judgment.**
 
-2. **一个插件坏掉不能拖垮启动。** 见前面"每一步失败会怎样"表里那两行。
+2. **One broken plugin must not drag down startup.** See the two rows in the "what happens when each step fails" table above.
 
-3. **沙箱两道闸。** 第一道是**本仓自己列的**标准库白名单（`lua/mod.rs` 的
-   `硬化的_lua()`）：只开 `coroutine`/`table`/`string`/`utf8`/`math`，再把
-   `io`/`os`/`package`/`require`/`loadfile`/`dofile`/`debug` 逐个置 `nil`。
-   第二道是 `lua/api/` 里的：所有对外能力**只**通过 `nota.*` 提供，
-   且逐项按清单声明的 capability 决定装不装。
-   换句话说——**脚本能做的事 = 清单申请到的事，没有旁路**。
-   细节与"为什么是 Lua"见 `docs/12-plugin-runtime.md`。
+3. **Two gates for the sandbox.** The first is the standard library whitelist **listed by this repo itself** (`lua/mod.rs`'s
+`硬化的_lua()`): only `coroutine`/`table`/`string`/`utf8`/`math` are opened, then
+`io`/`os`/`package`/`require`/`loadfile`/`dofile`/`debug` are set to `nil` one by one.
+The second is in `lua/api/`: all external capabilities are provided **only** through `nota.*`,
+and each item is installed or not according to the capability declared in the list.
+In other words—**what a script can do = what the list requests; there is no bypass**.
+For details and "why Lua", see `docs/12-plugin-runtime.md`.
 
-   ⚠️ **`require` 是这条的一个例外，2026-09-27 起**：`装require()` 补回了一个
-   **只在本插件目录里找 `.lua`** 的 `require`（插件多文件要用）。它没有把
-   `package` 带回来——`.so`、`package.path`、任意文件读取三样仍然一样都不可达
-   （`docs/12` §5.9 有逐条对照）。所以那句话该读成"**`nota.*` 是唯一的对外
-   通道**"，而不是"`require` 这个词在插件里不存在"。
+⚠️ **`require` is an exception to this, as of 2026-09-27**: `装require()` restored a
+`require` that **only looks for `.lua` in this plugin's own directory** (needed for multi-file plugins). It did not
+`package` brought back—`.so`, `package.path`, and arbitrary file read are still all three equally unreachable
+(`docs/12` §5.9 has a line-by-line comparison). So that sentence should be read as "**`nota.*` is the only external
+channel**", not as "the term `require` does not exist in the plugin".
 
-   ⚠️⚠️ **这一段原先写的是"第一道是 mlua 给的：`Lua::new()` 只加载安全标准库子集，
-   `io`/`os`/`debug`/`package`/`require` 全都不存在"——那是假的（BUG-10，已修）。**
-   mlua 的 `ALL_SAFE = StdLib((1 << 30) - 1)` 把第 0–29 位全含在内，
-   而 `IO` 是第 2 位、`OS` 是第 3 位、`PACKAGE` 是第 8 位——**都在里面**，
-   只有第 31 位的 `DEBUG` 被排除。它的 "safe" 指的是**不能加载 C 模块**。
-   实测：`os.execute("touch /tmp/x")` 真建出文件、`io.open("/etc/hostname")` 真读到内容。
-   所以**那道围栏曾经形同虚设**——只申请 `ui.notify` 的插件照样能 `os.execute("rm -rf ~")`。
-   **教训：库的 `safe` 字面不是安全承诺，那是它自己定义的口径，只能读源码确认。**
+⚠️⚠️ **This paragraph originally said "the first fence is the one mlua provides: `Lua::new()` loads only a safe subset of the standard library,
+and `io`/`os`/`debug`/`package`/`require` all do not exist"—that was false (BUG-10, fixed).**
+mlua's `ALL_SAFE = StdLib((1 << 30) - 1)` includes all of bits 0–29,
+while `IO` is bit 2, `OS` is bit 3, and `PACKAGE` is bit 8—**all of them are included**,
+and only bit 31, `DEBUG`, is excluded. Its "safe" means **cannot load C modules**.
+Measured: `os.execute("touch /tmp/x")` really created a file, and `io.open("/etc/hostname")` really read its contents.
+So **that fence was once effectively useless**—a plugin that requested only `ui.notify` could still `os.execute("rm -rf ~")`.
+**Lesson: a library's `safe` wording is not a security promise; it is that library's own definition, and you can only confirm it by reading the source.**
 
-### 发现与去重的两条口径
+### Two rules for discovery and deduplication
 
-- **扫两类目录**：`paths::user_plugins_dir()`（用户自装）+ `paths::builtin_plugins_dirs()`。
-  用户目录**先扫**，先到的进 `seen`，后到的同名插件被跳过——"用户覆盖内置"是循环顺序的
-  自然结果，不用额外判。
-- **按清单里的 `id` 去重，不按目录名。** 目录名是文件系统的事，用户可以随便改；
-  `id` 是清单里声明的、插件之间互相引用的名字。用目录名去重会出现"改个文件夹名就多出
-  一份插件"这种事。debug 构建下 `builtin_plugins_dirs` 额外返回几档开发态目录（2026-10-09 起第一顺位是**同级插件仓库** `Nota-plugins/plugins`，见 `docs/11` §1.1），
-  所以改完 Lua 存盘即生效，不用重编。
-- ⚠️ **当前安装包不含插件**：`tauri.conf.json` 的 `bundle.resources = {}`，
-  四个官方插件从独立仓库单独发布并在用户目录安装。开发态仍从同级
-  `Nota-plugins/plugins` 加载；不要把“开发态能发现四个插件”误读成“发布包随附四个插件”。
-- 📌 **2026-11-01 开发期热重载**：开发者模式可开启 `general.lua_hot_reload`，
-  宿主监听 `.lua` / `plugin.toml` 并以事务式新实例替换；失败保留旧 Lua 状态。
-  默认关闭，关闭开发者模式也会停止监听。
+- **Scan two kinds of directories**: `paths::user_plugins_dir()` (user-installed) + `paths::builtin_plugins_dirs()`.
+The user directory is scanned **first**, and whichever arrives first goes into `seen`; later plugins with the same name are skipped—"user overrides built-in" is a
+natural consequence of the loop order, with no extra check needed.
+- **Deduplicate by the `id` in the manifest, not by directory name.** Directory names are a filesystem matter and users can change them freely;
+`id` is the name declared in the manifest and referenced by plugins among themselves. Deduplicating by directory name would produce cases like "rename a folder and you get an extra
+copy of the plugin". In debug builds, `builtin_plugins_dirs` additionally returns several development-mode directories (since 2026-10-09, the first in order is the **sibling plugin repository** `Nota-plugins/plugins`, see `docs/11` §1.1),
+so after editing Lua, saving takes effect immediately without recompiling.
+- ⚠️ **The current installer package does not include plugins**: `tauri.conf.json`'s `bundle.resources = {}`,
+the four official plugins are released separately from an independent repository and installed in the user directory. In development mode they are still loaded from the sibling
+`Nota-plugins/plugins`; do not misread "development mode can discover four plugins" as "the release package ships with four plugins".
+- 📌 **2026-11-01 development-time hot reload**: developer mode can enable `general.lua_hot_reload`,
+the host watches `.lua` / `plugin.toml` and replaces with a new instance transactionally; on failure the old Lua state is retained.
+It is off by default, and turning off developer mode also stops the watcher.
 
-### 通道名归一化（`plugin::manifest::channel_id()`）
+### Channel name normalization (`plugin::manifest::channel_id()`)
 
-**Tauri 的事件名只允许字母数字与 `-` `/` `:` `_`，点号不合法。** 而清单里的 `id`
-允许点（`nota.git`、`nota.ai` 就是这么写的）。所以拼事件通道名**必须**过
-`channel_id()`——它把不在允许集合里的字符一律换成 `-`。
+**Tauri event names allow only alphanumerics and `-` `/` `:` `_`; dots are invalid.** But the manifest's `id`
+allows dots (`nota.git` and `nota.ai` are written that way). So when composing event channel names you **must** pass through
+`channel_id()`—it replaces every character not in the allowed set with `-`.
 
-漏掉它的表现：插件加载"成功"，但第一次 `emit` 才抛错，**静态看代码完全看不出来**。
+The symptom of omitting it: the plugin loads "successfully", but the first `emit` throws, and **you cannot tell at all from statically reading the code**.
 
-代价是 `.` 和 `_` 与 `-` 在通道名里成了同一个字符，于是 `nota.git` 与 `nota-git`
-会撞成同一个通道。两种写法都是合法 id，撞了事件就分不清是谁发的，所以
-`PluginHost::discover()` 把**后一个判为加载失败**并写明原因，而不是让它们悄悄混在一起。
+The cost is that `.` and `_` become the same character as `-` in channel names, so `nota.git` and `nota-git`
+collide into the same channel. Both spellings are legal ids, and once they collide the event cannot be traced to its sender, so
+`PluginHost::discover()` **marks the latter as a load failure** and states the reason, rather than letting them silently mix together.
 
 ---
 
-## 前端那一侧的装配
+## Assembly on the frontend side
 
 ### `main.tsx` → `App.tsx`
 
-`main.tsx` 只做四件事：`installErrorHooks()`（把全局错误与未捕获的 Promise 拒绝挂上，
-打包后没有 devtools，这类错误不挂就是彻底静默）、找 `#root`（找不到直接 `throw`）、
-`createRoot` + `StrictMode` 渲染 `<App />`、以及 `import` 两份 CSS
+`main.tsx` does only four things: `installErrorHooks()` (attach global error and unhandled Promise rejection handlers;
+after packaging there are no devtools, so if such errors are not attached they are completely silent), find `#root` (if not found, directly `throw`),
+`createRoot` + `StrictMode` render `<App />`, and `import` two CSS files
 （`styles/theme.css`、`styles/app.css`）。
 
-`App.tsx` 是**外壳与全部状态**。它只做三件事——**取数据、派事件、拼布局**；
-编辑器的活全在 `ui/EditorPane.tsx`，文件树的活在 `ui/Sidebar.tsx`。
+`App.tsx` is **the shell and all state**. It does only three things—**fetch data, dispatch events, compose layout**;
+all editor work is in `ui/EditorPane.tsx`, and all file-tree work is in `ui/Sidebar.tsx`.
 
-⚠️ 注¹：2026-09-23 起"真相"**不再恒指 ProseMirror 文档树**。`EditorPane` 按
-`viewMode` 分派三种模式——`wysiwyg` 装 Milkdown（ProseMirror 树是真相）、
-`source` / `split` 装 CodeMirror（**它的 `Text` 是真相**，`split` 右边那份 Milkdown
-只是只读投影）。所以那条不变的规矩要改写成：**同一时刻只有一份权威文本**，
-它由 `mode` 决定；分屏里**永远只往右流**，预览不回写（理由见 `05` §3.1）。
-⚠️ 那个值 2026-10-07 起来自 `ui/useFileKindMode.ts`（**会话内状态、不落盘**，
-默认每次启动都是 `wysiwyg`），不再是 `settings.view_mode`——理由见 `03` §5.2 末段。
+⚠️ Note¹: since 2026-09-23, "the truth" **no longer always means the ProseMirror document tree**. `EditorPane` dispatches
+three modes according to `viewMode`—`wysiwyg` mounts Milkdown (the ProseMirror tree is the truth),
+`source` / `split` mount CodeMirror (**its `Text` is the truth**, and the Milkdown on the right side of `split`
+is only a read-only projection). So that unchanging rule must be rewritten as: **there is only one authoritative text at any moment**,
+determined by `mode`; in split view **data always flows only to the right**, and the preview never writes back (reason see `05` §3.1).
+⚠️ Since 2026-10-07 that value comes from `ui/useFileKindMode.ts` (**in-session state, not persisted**,
+defaulting to `wysiwyg` on every launch), no longer from `settings.view_mode`—reason see the last paragraph of `03` §5.2.
 
-### `App.tsx` 持有的 state
+### State held by `App.tsx`
 
-| state | 类型 | 谁在用 |
+| state | type | who uses it |
 |---|---|---|
-| `docs` | `Document[]` | 标签栏、状态栏、`activeDoc` 的推算 |
-| `activeId` | `DocId \| null` | 决定渲染 `EditorPane` 还是 `Home` |
-| `settings` | `Settings \| null` | 外观两条界面轴 + `document_theme`（文档主题 id）、`content_width` ＋ `limit_text_width`（正文宽度那一对，2026-10-09 起**开关默认关**＝正文列铺满）、`confirm_unsaved`……⚠️ **编辑模式不在这里**（2026-10-07 起是会话内状态，住在 `ui/useFileKindMode.ts`，见 `03` §5.2 末段） |
-| `workspace` | `string \| null` | 侧栏文件树、`refreshTree` 的开关 |
-| `tree` | `TreeNode[]` | 侧栏文件树 |
-| `plugins` / `panels` | `PluginInfo[]` / `PluginPanel[]` | 右侧插件栏的「插件」页签（清单）、`Home` 的插件状态列。⚠️ **当前是哪一页签、每页拉到什么内容**都不在这里——都在 `PluginDock` 内部（内容每页一份、还有请求序号），见 `docs/04` §状态 |
-| `themes` | `DocThemeInfo[]` | 菜单栏「主题」那一栏（**全是文档主题**）。**启动时拉一次** |
-| `settingsOpen` | `boolean` | 偏好设置框开不开（`ui/SettingsDialog.tsx`）。入口是菜单「文件 → 偏好设置」 |
-| `toasts` | `Toast[]` | `Toasts` 组件 |
-| `dockOpen` / `sidebarOpen` / `sidebarTab` / `statusBarOpen` | `bool` / `bool` / `SidebarTab` / `bool` | 界面三块的开合，以及左栏当前是哪一页 |
-| `confirmReq` | `{…} \| null` | 自绘确认框的受控状态（`ui/ConfirmDialog.tsx`），配一个 `confirmResolve` ref 存 Promise 的 resolve |
+| `docs` | `Document[]` | tab bar, status bar, computation of `activeDoc` |
+| `activeId` | `DocId \| null` | decides whether to render `EditorPane` or `Home` |
+| `settings` | `Settings \| null` | the two appearance UI axes + `document_theme` (document theme id), `content_width` + `limit_text_width` (the body-width pair; since 2026-10-09 the **toggle defaults to off** = body column fills the width), `confirm_unsaved`……⚠️ **edit mode is not here** (since 2026-10-07 it is in-session state, living in `ui/useFileKindMode.ts`, see the last paragraph of `03` §5.2) |
+| `workspace` | `string \| null` | sidebar file tree, toggle for `refreshTree` |
+| `tree` | `TreeNode[]` | sidebar file tree |
+| `plugins` / `panels` | `PluginInfo[]` / `PluginPanel[]` | the "Plugins" tab of the right plugin bar (manifest), the plugin status column of `Home`. ⚠️ **Which tab is currently active and what content each tab has fetched** are not here—they are all inside `PluginDock` (one content per tab, plus request sequence numbers), see `docs/04` §State |
+| `themes` | `DocThemeInfo[]` | the "Themes" column in the menu bar (**all document themes**). **Fetched once at startup** |
+| `settingsOpen` | `boolean` | whether the preferences dialog is open (`ui/SettingsDialog.tsx`). Entry point is menu "File → Preferences" |
+| `toasts` | `Toast[]` | `Toasts` component |
+| `dockOpen` / `sidebarOpen` / `sidebarTab` / `statusBarOpen` | `bool` / `bool` / `SidebarTab` / `bool` | collapse/expand of the three UI regions, and which page the left column is currently on |
+| `confirmReq` | `{…} \| null` | controlled state of the custom confirmation dialog (`ui/ConfirmDialog.tsx`), paired with a `confirmResolve` ref storing the Promise's resolve |
 
-⚠️ **有几个"看着像 state、其实不在 `App.tsx`"的东西**，它们各有一条理由：
+⚠️ **There are several things that "look like state but are not actually in `App.tsx`"**, each with its own reason:
 
-| 名字 | 归谁 | 为什么不是这里的 `useState` |
+| name | owned by | why it is not `useState` here |
 |---|---|---|
-| 编辑区里摊着的插件面板（`预览` / `收预览`） | 宿主 `plugin::ReviewState`（`ui/usePlugins.ts` 转一手） | 刷新一次界面／热重载一次，"我正在看 AI 提的那份改动"不该就这么没了 |
-| 界面语言 | `src/i18n/index.ts` 的模块级状态（组件用 `useT()` 订阅） | 语言是**全局**的，不是某个组件的属性；`useSyncExternalStore` 让每个用它的组件各自重画，不必从顶上往下传 |
-| 插件栏当前是哪一页、每页拉到什么内容 | `PluginDock` 内部 | 没有第二个人要用（同上） |
+| plugin panel spread out in the editing area (`预览` / `收预览`) | host `plugin::ReviewState` (`ui/usePlugins.ts` relays it) | on a UI refresh / hot reload, "I am looking at the change the AI proposed" should not just disappear |
+| UI language | module-level state of `src/i18n/index.ts` (components subscribe via `useT()`) | language is **global**, not a property of some component; `useSyncExternalStore` lets each component that uses it re-render itself, without passing it down from the top |
+| which page the plugin bar is currently on, and what content each page has fetched | inside `PluginDock` | no second consumer (same as above) |
 
-外加一个 `editorRef: Ref<EditorPaneHandle>`——它是 App 进入编辑器内部**唯一**的通道：
-`getMarkdown()`（存盘前强制同步用）、`setMarkdown()`（插件改了文档时用），
-外加 `ui/commands.ts` 里那些菜单/快捷键动作转发过去的**编辑器命令**（见 `05`）。
+Plus one `editorRef: Ref<EditorPaneHandle>`—it is the **only** channel through which App enters the editor internals:
+`getMarkdown()` (used to force sync before saving), `setMarkdown()` (used when a plugin has changed the document),
+plus the **editor commands** forwarded from the menu/shortcut actions in `ui/commands.ts` (see `05`).
 
-⚠️ `sidebarOpen` / `sidebarTab` / `statusBarOpen` / `dockOpen` 是**受控的**：
-状态全在 `App.tsx`，`Sidebar` / `PluginDock` / `StatusBar` 自己不持有。
-⚠️ 例外是 `PluginDock` 里**页签选中了哪一页**与每页的内容——那是"这一刻从插件拉回来的
-东西"，没有第二个人要用，所以不往上抬（2026-09-24 页签化时定的；面板内容本来就这样）。
-所以菜单栏（在 `App.tsx` 里渲染）能直接改它们——这是"快捷键能开某个侧栏页"
-（Ctrl+Shift+1 大纲、Ctrl+Shift+3 文件树）能实现的原因。
+⚠️ `sidebarOpen` / `sidebarTab` / `statusBarOpen` / `dockOpen` are **controlled**:
+all state is in `App.tsx`, and `Sidebar` / `PluginDock` / `StatusBar` do not hold it themselves.
+⚠️ The exception is **which page is selected in the tabs** and the content of each page in `PluginDock`—that is "what was just fetched back from the plugin
+at this moment", with no second consumer, so it is not lifted up (decided when tabs were introduced on 2026-09-24; panel content was always like this).
+So the menu bar (rendered in `App.tsx`) can modify them directly—this is why "a shortcut can open a certain sidebar page"
+(Ctrl+Shift+1 outline, Ctrl+Shift+3 file tree) works.
 
-### 几个 effect 各自干什么
+### What each effect does
 
-| effect | 依赖 | 干什么 |
+| effect | dependencies | what it does |
 |---|---|---|
-| ~~启动~~ | — | ⚠️ **这一条 2026-09-26 搬去了 `ui/useStartup.ts`**（当时 `App.tsx` 1049 行），不在下面这张表里了。📌 **2026-10-19 起不再等所有 IPC 才 `setSettings`**：先把 workspace / themes / startup-file 三条任务并行启动，再 `Promise.all` 等 settings / 设置问题 / 界面语言，语言与设置一到就立即应用；随后才等待前三项并走 `refreshDocs()`、命令行文件与会话恢复，最后 `api.frontendReady()`。📌 **2026-10-21：插件目录扫描也不再挡窗口创建**——`setup` 先托管空 `PluginHost`，窗口建立后在阻塞线程发现并加载插件；插件读取命令短暂等待 `ready`。⚠️ 命令行文件与界面语言**各自自带 `catch`**；`alive` 挡住卸载后的 setState。⚠️ **`定语言(界面语言.effective)` 必须在 `setSettings` 之前**。启动档仍从设置读，并递给 `接上会话`。 |
-| 事件订阅 | `[toast, refreshDocs]` | 订 `nota:notify`（→ toast）与 `nota:document-changed`（→ 活动文档且 `origin === "plugin"` 时整篇覆盖编辑器；**改的不是当前那份**就退而 `refreshDocs()`，否则用户切回去时会拿旧文本重建、把插件的改动覆盖掉）。返回时逐个退订。⚠️ 依赖里**没有 `activeId`**——它在回调里读 `activeIdRef`，所以这个 effect 只跑一次。⚠️ `nota:plugin-panel` / `nota:plugin-review` 那两条**不在这里订**——它们归 `usePlugins` / `PluginDock`（谁用谁订） |
-| 活动文档上报 | `[activeId, toast]` | 写 `activeIdRef` 并 `api.doc.setActive(id)`，让后端的"活动文档"跟上用户真正在看的那个标签（BUG-6） |
-| 外观 | `[settings]` | `settings` 有值就 `applyTheme(settings)` |
-| 文档主题 | `[settings?.document_theme, themes]` | 找到同名主题就 `applyDocTheme()`，空名/找不到就撤掉样式 |
-| 重取文件树 | `[refreshTree]` | 而 `refreshTree` 依赖 `workspace`，所以工作区一变就重取 |
-| 快捷键 | `[accelIndex, menuHandlers, disabledCommands]` | `window` 上听 `keydown`，**查表派发**（不再逐个判键）：键位签名 → 命令 id → `menuHandlers[id]`。表由 `ui/accel.ts::buildAccelIndex(菜单)` 推出来，而 `菜单` 是 `App.tsx` 里 `应用键位覆盖(注入最近文件(全部菜单, 最近), settings?.keys?.overrides ?? {})` 那一份——**出厂键位在 `commands.ts` 的 `accel` 字段，用户改过的那些在 `settings.keys.overrides`**。完整口径见 `04` §4 |
-| 原生菜单 | `[menus, disabledCommands, menuChecks, themes, documentTheme, menuRenderer, menuBarOpen]` | 默认使用 Nota 自绘；外观设置选择“系统原生”且菜单栏开启时，`api.nativeMenu.apply(buildNativeTree(...))` 推给 macOS/Windows/Linux，空树会卸载。另一个 effect 订 `nota:native-menu`，收到 id 走 `resolvePick` 分流。见 `04` §2.1c |
+| ~~startup~~ | — | ⚠️ **This entry moved to `ui/useStartup.ts` on 2026-09-26** (`App.tsx` was 1049 lines at the time), and is no longer in the table below. 📌 **Since 2026-10-19 it no longer waits for all IPC before `setSettings`**: first start the three tasks workspace / themes / startup-file in parallel, then `Promise.all` waits for settings / settings issues / UI language, and applies language and settings as soon as they arrive; only then does it wait for the first three and proceed with `refreshDocs()`, command-line files and session restore, and finally `api.frontendReady()`. 📌 **2026-10-21: plugin directory scanning also no longer blocks window creation**—`setup` first hosts an empty `PluginHost`, and after the window is created, plugins are discovered and loaded on a blocking thread; plugin read commands briefly wait for `ready`. ⚠️ Command-line files and UI language **each carry their own `catch`**; `alive` blocks setState after unmount. ⚠️ **`定语言(界面语言.effective)` must come before `setSettings`**. The startup profile is still read from settings and passed to `接上会话`. |
+| event subscription | `[toast, refreshDocs]` | subscribes to `nota:notify` (→ toast) and `nota:document-changed` (→ when it is the active document and `origin === "plugin"`, overwrite the whole editor; if **it is not the current one being edited**, fall back to `refreshDocs()`, otherwise when the user switches back it would rebuild from old text and overwrite the plugin's change). On return, unsubscribe each one. ⚠️ **`activeId` is not in the dependencies**—it reads `activeIdRef` inside the callback, so this effect runs only once. ⚠️ The two `nota:plugin-panel` / `nota:plugin-review` are **not subscribed here**—they belong to `usePlugins` / `PluginDock` (whoever uses it subscribes) |
+| active document reporting | `[activeId, toast]` | writes `activeIdRef` and `api.doc.setActive(id)`, so the backend's "active document" follows the tab the user is actually viewing (BUG-6) |
+| appearance | `[settings]` | if `settings` has a value, `applyTheme(settings)` |
+| document theme | `[settings?.document_theme, themes]` | if a theme with the same name is found, `applyDocTheme()`; if the name is empty or not found, remove the style |
+| refetch file tree | `[refreshTree]` | and `refreshTree` depends on `workspace`, so it refetches whenever the workspace changes |
+| shortcuts | `[accelIndex, menuHandlers, disabledCommands]` | listens for `keydown` on `window`, **dispatching via table lookup** (no longer checking keys one by one): key signature → command id → `menuHandlers[id]`. The table is derived from `ui/accel.ts::buildAccelIndex(菜单)`, and `菜单` is the `应用键位覆盖(注入最近文件(全部菜单, 最近), settings?.keys?.overrides ?? {})` entry in `App.tsx`—**factory keybindings are in the `accel` field of `commands.ts`, and user-modified ones are in `settings.keys.overrides`**. Full rules see `04` §4 |
+| native menu | `[menus, disabledCommands, menuChecks, themes, documentTheme, menuRenderer, menuBarOpen]` | By default Nota's custom-drawn menu is used; when the appearance setting selects "system native" and the menu bar is enabled, `api.nativeMenu.apply(buildNativeTree(...))` is pushed to macOS/Windows/Linux, and an empty tree uninstalls it. Another effect subscribes to `nota:native-menu`, and on receiving an id routes it through `resolvePick`. See `04` §2.1c |
 
-### 主链路（前三条 ＋ 下面第四条）
+### Main chains (the first three + the fourth below)
 
 ```text
 打字
@@ -1056,14 +1056,14 @@ lua/api::build(lua, manifest, ctx)  -> Result<Table, NotaError>   lua/api/mod.rs
   → ui/useAppEvents.ts → editorRef.setMarkdown(text)   ← 前端编辑器这才知道
 ```
 
-第三条链是"前端是真相"这条口径的**代价**：插件改了后端镜像，前端不会自己知道，
-所以每次写完都必须发事件。漏发的表现是"编辑器里看到的和存盘的不是一份东西"。
+The third chain is the **cost** of the "frontend is the truth" rule: when a plugin changes the backend mirror, the frontend will not know by itself,
+so an event must be emitted after every write. The symptom of a missed emission is "what you see in the editor and what is saved are not the same thing".
 
-### 第三条半链路：插件请编辑器**替你改一笔**（`nota:document-edit`，第 14 项，2026-10-04）
+### The third-and-a-half chain: a plugin asks the editor to **make an edit for you** (`nota:document-edit`, item 14, 2026-10-04)
 
-上面那条"整篇替换"的代价是**撤销栈断掉、光标跳走、表格列宽之类的排版状态全丢**，
-所以"在光标处插一句"不该用它。第二条第 14 项开的路**方向反过来**——
-宿主**不改镜像**，只把意图递回去：
+The cost of the "whole-document replacement" above is that **the undo stack breaks, the cursor jumps away, and layout state such as table column widths is all lost**,
+so "insert a sentence at the cursor" should not use it. The path opened by item 14 of the second chain goes **in the opposite direction**—
+the host **does not modify the mirror**, it only passes the intent back:
 
 ```text
 插件改文档（**只改一处**）
@@ -1074,14 +1074,14 @@ lua/api::build(lua, manifest, ctx)  -> Result<Table, NotaError>   lua/api/mod.rs
   → 正文变了 → 走上面那条 300ms 去抖 sync 回来 → revision 这时才动
 ```
 
-⚠️ 为什么不由宿主自己拼字符串改镜像——**量过，做不到**：Markdown 字符偏移这个
-坐标系在块边界上不存在（列表项开头插字会多出 `- `、两段之间插字会多出空行），
-表在 `docs/05` §5.2b，量测钉在 `tests/caret-snapshot.test.ts` 第三组。
-⚠️ 所以插件**拿不到光标偏移量**（`get_selection()` 给的是**选中的那段字**）。
-⚠️ 这条意图**允许被丢掉**（编辑器没挂着、用户已经切走文档）——它不是"发生"，
-是"一次请求"，跟表里其余每一条的规矩都不一样。
+⚠️ Why the host does not assemble strings itself to modify the mirror—**measured, it cannot be done**: the Markdown character-offset
+coordinate system does not exist at block boundaries (inserting text at the start of a list item adds `- `, inserting text between two paragraphs adds a blank line),
+the table is in `docs/05` §5.2b, and the measurements are pinned in the third group of `tests/caret-snapshot.test.ts`.
+⚠️ So the plugin **cannot get the cursor offset** (`get_selection()` gives **the selected text**).
+⚠️ This intent **is allowed to be dropped** (the editor is not mounted, the user has already switched documents)—it is not something that "happened",
+it is "a request", and its rules differ from every other entry in the table.
 
-### 第四条链路：插件把一块面板摊到编辑区（`nota.ui.review`，2026-09-24 加）
+### The fourth chain: a plugin spreads a panel over the editing area (`nota.ui.review`, added 2026-09-24)
 
 ```text
 插件（AI 插件提了一份改动，用户想看）
@@ -1096,31 +1096,31 @@ lua/api::build(lua, manifest, ctx)  -> Result<Table, NotaError>   lua/api/mod.rs
   → ReviewState 清空 + 同一条事件 → ReviewPane 卸载、data-review 撤掉
 ```
 
-⚠️ **正文那一块不能卸载**（只是被 `data-review` 推开）：它装着 Milkdown，
-卸载就是"用户看了一会儿改动，回来时编辑器重建、光标和滚动位置都没了"。
-⚠️ **收起来这件事有两颗按钮、两个方向**：用户点「回到正文」走**前端**那条命令
-（`nota_plugin_review_close`），而插件自己收起走 `nota.ui.review(nil)`——
-**两条都得有**：插件知道"用户点了完成"是什么意思，宿主不知道。
-⚠️ `ReviewState` **特意不放在 `AppState` 里**：拿它不需要 `plugins` 锁，
-否则插件正跑着（宿主握着那把锁）的时候，那颗「回到正文」的按钮会按不动。
+⚠️ **The body block must not be unmounted** (it is only pushed aside by `data-review`): it hosts Milkdown,
+and unmounting it means "the user looks at a change for a while, and when they come back the editor is rebuilt and the cursor and scroll position are gone".
+⚠️ **Collapsing it has two buttons and two directions**: when the user clicks "Back to body" it goes through the **frontend** command
+(`nota_plugin_review_close`), while the plugin collapsing it itself goes through `nota.ui.review(nil)`—
+**both must exist**: the plugin knows what "the user clicked Done" means, the host does not.
+⚠️ `ReviewState` is **deliberately not placed in `AppState`**: acquiring it does not need the `plugins` lock,
+otherwise while the plugin is running (the host holds that lock), the "Back to body" button would not respond.
 
-### 前端的遗留项（都是已知的，不是意外）
+### Frontend legacy items (all known, not accidental)
 
-| 位置 | 现象 | 原因 |
+| location | symptom | cause |
 |---|---|---|
-| `applyTheme` 的 `detectStyle()` | `guessDesktop()` 恒返回空串，所以 `ui_style = auto` **永远落到 Adwaita** | WebKitGTK 不把桌面环境告诉 JS；等接上 XDG portal 的 `color-scheme` 再换 |
-| ~~打开对话框的后缀~~（**2026-09-28 已修**） | `openViaDialog` 的过滤器从前手抄一份 `md/markdown/mdown/mkd/txt`（**没有 `mdx`**），而后端 `is_markdown()` 认 `.mdx` | ⚠️ **这一条留着当记录，不要照它去改代码**：后缀单子 2026-09-28 收成了唯一一份（`editor/file-kind.ts` 的 `MARKDOWN后缀`），`open` 对话框直接展开它，`tests/file-kind.test.ts` 第一组读 Rust 源码盯着两边一致。⚠️ `save` 那张**仍然窄**（`md`/`markdown`/`mdx`），且是**有意的**——它回答的是「新文件写成什么」，不是「哪些归我读」 |
-| 主题清单不重扫 | 往主题目录里丢一份新 `.css`，**菜单里不会出现** | 清单只在启动时拉一次（`docs/07` 第 41 项）。⚠️ 改成轮询是错的——主题是"用户偶尔动一次"的东西 |
-| 点正文下方空白不聚焦 | 空文档里 ProseMirror 只有一行高，点到下面那片内边距上**编辑器不聚焦**，接着打字什么都不会发生 | `.editor-mount .milkdown` 的 `padding: 48px 56px 120px` 是拖到 `.milkdown` 上的，而可编辑区在它内层。要修得把命中区域撑到整片，见 BUG-15 |
+| `detectStyle()` of `applyTheme` | `guessDesktop()` always returns an empty string, so `ui_style = auto` **always falls back to Adwaita** | WebKitGTK does not tell JS about the desktop environment; switch once `color-scheme` of the XDG portal is integrated |
+| ~~suffixes of the open dialog~~ (**fixed 2026-09-28**) | the filter of `openViaDialog` previously hand-copied a `md/markdown/mdown/mkd/txt` (**without `mdx`**), while the backend `is_markdown()` recognized `.mdx` | ⚠️ **Keep this entry as a record; do not change code according to it**: the suffix list was consolidated into a single copy on 2026-09-28 (`MARKDOWN后缀` of `editor/file-kind.ts`), the `open` dialog expands it directly, and the first group of `tests/file-kind.test.ts` reads the Rust source to check that both sides agree. ⚠️ The `save` table **is still narrow** (`md`/`markdown`/`mdx`), and that is **intentional**—it answers "what a new file is written as", not "which ones I read" |
+| theme list is not rescanned | dropping a new `.css` into the theme directory **will not appear in the menu** | the list is fetched only once at startup (`docs/07` item 41). ⚠️ Changing it to polling is wrong—themes are something "the user changes only occasionally" |
+| clicking blank space below the body does not focus | in an empty document ProseMirror is only one line tall, and clicking on the padding below **does not focus the editor**, so typing afterward does nothing | `padding: 48px 56px 120px` of `.editor-mount .milkdown` is dragged onto `.milkdown`, while the editable area is inside it. Fixing it requires expanding the hit area to the whole region, see BUG-15 |
 
 ---
 
-## 相关文档
+## Related documents
 
-| 要查什么 | 去哪 |
+| what to look up | where to go |
 |---|---|
-| 每个文件、每个公开函数的签名与行为 | `docs/02-modules.md` |
-| `AppState` / `Document` / `Settings` / `Manifest` 的字段与常量 | `docs/03-data-structures.md` |
-| 哪个按钮现在能用、哪个是空壳 | `docs/04-ui-map.md`、`docs/07-feature-status.md` |
-| 编辑器怎么装配、去抖与整篇替换语义 | `docs/05-editor-bridge.md` |
-| 怎么加一个插件、能力表 | `docs/11-writing-a-plugin.md`、`docs/12-plugin-runtime.md`、`docs/13-lua-api.md` |
+| signature and behavior of every file and every public function | `docs/02-modules.md` |
+| fields and constants of `AppState` / `Document` / `Settings` / `Manifest` | `docs/03-data-structures.md` |
+| which button currently works and which is an empty shell | `docs/04-ui-map.md`, `docs/07-feature-status.md` |
+| how the editor is assembled, debounce and whole-document replacement semantics | `docs/05-editor-bridge.md` |
+| how to add a plugin, capability table | `docs/11-writing-a-plugin.md`, `docs/12-plugin-runtime.md`, `docs/13-lua-api.md` |

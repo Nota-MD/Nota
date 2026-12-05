@@ -1,104 +1,104 @@
-# 13 · Lua API 参考
+# 13 · Lua API Reference
 
-> 最后同步：2026-11-14
+> Last synced: 2026-11-14
 >
-> **这份是参考手册**：逐表逐函数——签名、参数、返回值、**失败时到底发生什么**。
+> **This is the reference manual**: table by table, function by function—signatures, parameters, return values, and **what actually happens on failure**.
 >
-> - 「怎么写一个插件 / 能力表 / 清单字段 / 语言协商」= **`docs/11-writing-a-plugin.md`**
-> - 「为什么这么设计 / 沙箱边界画在哪」= **`docs/12-plugin-runtime.md`**
-> - 实现 = **`src-tauri/src/lua/api/`**（`mod.rs` 是 `nota` 表本体，
+> - "How to write a plugin / capability table / manifest fields / language negotiation" = **`docs/11-writing-a-plugin.md`**
+> - "Why it is designed this way / where the sandbox boundary is drawn" = **`docs/12-plugin-runtime.md`**
+> - Implementation = **`src-tauri/src/lua/api/`** (`mod.rs` is the `nota` table itself,
 >   `document.rs` / `fs.rs` / `git.rs` / `ui.rs` / `http.rs` / `settings.rs` /
->   `diff.rs` / `unified_diff.rs` / `i18n.rs` / `devserver.rs` 是**十张子表**）
+>   `diff.rs` / `unified_diff.rs` / `i18n.rs` / `devserver.rs` are the **ten sub-tables**)
 >
-> ⚠️ **2026-10-09 起，那四个内置插件的源码在另一个仓库**（`Nota-plugins`，与主仓库同级）：
-> 本文件里凡是写 `plugins/<id>/…` 的地方（含 §14 那一整节拿写作统计当例子的部分），
-> 指的**都是那个仓库里的路径**，不是本仓库的。宿主怎么找到它们见 `docs/11` §1.1。
+> ⚠️ **As of 2026-10-09, the source code of those four built-in plugins is in another repository** (`Nota-plugins`, at the same level as the main repository):
+> wherever this document writes `plugins/<id>/…` (including the entire §14 section that uses writing statistics as an example),
+> it **refers to a path in that repository**, not in this repository. For how the host finds them, see `docs/11` §1.1.
 >
-> 凡签名、常量值、错误原文，都是**从代码逐字抄的**，并给了 `file:line`。
-> 三份实际样例见 §14（`plugins/git/main.lua` / `plugins/ai/main.lua` / `plugins/slidev/main.lua`）。
+> All signatures, constant values, and error texts are **copied verbatim from the code**, with `file:line` provided.
+> Three real examples are in §14 (`plugins/git/main.lua` / `plugins/ai/main.lua` / `plugins/slidev/main.lua`).
 >
-> ⚠️ **2026-09-24 之前只有四张子表是真的**：`nota.http` 与 `nota.settings`
-> 各是一张「调用必抛"尚未实现"」的空壳。现在十张都是真的（§9 §10 §11 §12 §13），
-> 空壳那套 `not_implemented()` 与它的元表已经删掉了。
+> ⚠️ **Before 2026-09-24, only four sub-tables were real**: `nota.http` and `nota.settings`
+> were each an empty shell that "throws 'not yet implemented' on every call". Now all ten are real (§9 §10 §11 §12 §13),
+> and the empty-shell `not_implemented()` and its metatable have been removed.
 
 ---
 
-## 0. 读之前：六条通则
+## 0. Before reading: six general rules
 
-### 0.1 调用约定
+### 0.1 Calling conventions
 
-| 形态 | 例子 |
+| Form | Example |
 |---|---|
-| 位置参数 | `nota.log.info("开始")`、`nota.event.emit("git:status", t)` |
-| 一张表当参数 | `nota.git.run({ "add", "-A" })`、`nota.ui.register_panel({ id = "git" })` |
-| 一个表当参数（可选） | `nota.git.diff(true)`；`nota.command.register("x", function(args) … end)` 里的 `args` |
+| Positional parameters | `nota.log.info("开始")`, `nota.event.emit("git:status", t)` |
+| A single table as the argument | `nota.git.run({ "add", "-A" })`, `nota.ui.register_panel({ id = "git" })` |
+| A single table as the argument (optional) | `nota.git.diff(true)`; `args` in `nota.command.register("x", function(args) … end)` |
 
-⚠️ **没有命名参数、没有重载、没有 `nil` 占位跳参**。想省一个参数就得写成
-`function(args)` 收一张表——`plugins/ai/main.lua:80-82` 就是这么收 `args.scope` 的。
+⚠️ **No named parameters, no overloading, no `nil` placeholder for skipping arguments**. To omit an argument you must write
+`function(args)` to take a table—that is how `plugins/ai/main.lua:80-82` takes `args.scope`.
 
-### 0.2 ⚠️ 失败有**两条完全不同的通道**（写插件的第二课）
+### 0.2 ⚠️ Failure has **two completely different channels** (the second lesson in writing plugins)
 
-| 通道 | 什么时候 | 插件怎么处理 |
+| Channel | When | How the plugin handles it |
 |---|---|---|
-| **抛 Lua 错误** | **插件自己写错了**：传了禁止的参数、参数类型不对、命令名重复、能力没申请 | 不要 `pcall` 掉。这是开发期的 bug，应当直接暴露出来（`docs/11` §6.4 只要求给**环境类**调用兜底） |
-| **返回一张 `code ~= 0` 的结果表** | **环境不具备**：没开工作区、目录不是 git 仓库、没装 git | **正常处理**，把 `stderr` 里的原因说给用户听 |
+| **Throw a Lua error** | **The plugin itself is wrong**: passed a forbidden argument, wrong argument type, duplicate command name, capability not requested | Do not `pcall` it. This is a development-time bug and should be exposed directly (`docs/11` §6.4 only requires fallback handling for **environment-class** calls) |
+| **Return a `code ~= 0` result table** | **The environment does not support it**: no workspace open, directory is not a git repository, git not installed | **Handle normally**, and tell the user the reason in `stderr` |
 
-这条分界线是 `src-tauri/src/lua/api/git.rs:29-41` 那段注释的正文，是**出过一次问题之后才写下来的**
-（伪装的后果见 §7.3）。除 `nota.git` 外，`nota.fs` 的**读取失败**也走第一条通道
-（抛 `读文件失败 …`）。
+This dividing line is the body of the comment at `src-tauri/src/lua/api/git.rs:29-41`, and was **written down only after a problem occurred**
+(see §7.3 for the consequences of disguising it). Except for `nota.git`, the **read failure** of `nota.fs` also goes through the first channel
+(throws `读文件失败 …`).
 
-### 0.3 错误信息一律是中文人话
+### 0.3 Error messages are always plain Chinese
 
-所有 `NotaError` 的 `Display` 都写成人话（`src-tauri/src/error.rs:1-5` 的口径），
-经 `lua_err()`（`api/mod.rs:32-34`）折成 `mlua::Error::RuntimeError`。
-所以插件里 `pcall` 抓到的字符串是可以**直接给用户看**的，不用再包一层解释。
+All `Display` of `NotaError` are written in plain language (the `src-tauri/src/error.rs:1-5` convention),
+folded into `mlua::Error::RuntimeError` via `lua_err()` (`api/mod.rs:32-34`).
+So the string caught by `pcall` in a plugin can be **shown directly to the user**, without wrapping it in another layer of explanation.
 
-⚠️ 反过来说：**在 Lua 里抛的错也有机会回到用户面前**。
-命令回调抛错时，宿主会把它裹成 `Lua 出错（插件 {id}）：{message}`
-（`error.rs:44-48`）——所以 `error("没有找到配置文件")` 这种写法比 `error("nil")` 强得多。
+⚠️ Conversely: **errors thrown in Lua also have a chance to reach the user**.
+When a command callback throws an error, the host wraps it as `Lua 出错（插件 {id}）：{message}`
+(`error.rs:44-48`)—so writing `error("没有找到配置文件")` is far better than `error("nil")`.
 
-### 0.4 哪张表在不在，取决于清单
+### 0.4 Which tables exist depends on the manifest
 
-⚠️ **不是"每张表都在、调用时报没权限"**。没申请对应能力的子表**根本不存在**（`nil`）。
-逐条判据见 `docs/11` §3.4；`nota.ui` 那两层的相乘关系见 §8.4。
+⚠️ **It is not "every table exists, and calling reports no permission"**. A sub-table whose corresponding capability was not requested **does not exist at all** (`nil`).
+For the criteria item by item, see `docs/11` §3.4; for the multiplicative relationship of the two layers in `nota.ui`, see §8.4.
 
-### 0.5 Lua 值怎么变成前端看得见的东西
+### 0.5 How Lua values become things the frontend can see
 
-`nota.event.emit` 的 payload 与命令的返回值都要过一遍 `lua_to_json()`
-（`api/mod.rs:217-248`）。规则：
+Both the payload of `nota.event.emit` and the return value of a command go through `lua_to_json()`
+(`api/mod.rs:217-248`). Rules:
 
-| Lua 值 | 变成 |
+| Lua value | Becomes |
 |---|---|
 | `nil` | `null` |
-| `true` / `false` | 布尔 |
-| 整数 / 浮点 | 数字（`NaN` / `inf` → `null`，因为 JSON 没有它们） |
-| 字符串 | 字符串 |
-| **表**：`raw_len() > 0`（有连续整数键 `1..n`） | **数组** |
-| **表**：否则 | **对象**（⚠️ **只收字符串键**，非字符串键**被静默丢掉**） |
-| 其它（函数 / userdata / 线程） | `format!("{other:?}")` 的**调试字符串** |
+| `true` / `false` | Boolean |
+| Integer / float | Number (`NaN` / `inf` → `null`, because JSON does not have them) |
+| String | String |
+| **Table**: `raw_len() > 0` (has consecutive integer keys `1..n`) | **Array** |
+| **Table**: otherwise | **Object** (⚠️ **only string keys are accepted**; non-string keys are **silently dropped**) |
+| Others (function / userdata / thread) | The **debug string** of `format!("{other:?}")` |
 
-⚠️ 两条实战推论：
-1. **不要把 `function` 塞进 payload**——它不会报错，会变成一个像
-   `Function(0x7f…)` 的字符串发到前端，等到前端渲染时才暴露问题。
-2. **一张同时有数组部分和字典部分的表**走数组那条路，**字典那半会丢**。
-   `{ is_repo = true, entries = {...} }` 这种表 `raw_len()` 是 0（没有 `[1]`），
-   所以走对象分支——`plugins/git/main.lua:110` 与 `:119`（`is_repo` 那两处）
-   正是这个形状，没问题。
+⚠️ Two practical corollaries:
+1. **Do not put `function` into the payload**—it will not error; it will become a string like
+`Function(0x7f…)` and be sent to the frontend, and the problem only surfaces when the frontend renders it.
+2. **A table that has both an array part and a dictionary part** takes the array path, and **the dictionary half is lost**.
+For a table like `{ is_repo = true, entries = {...} }`, `raw_len()` is 0 (there is no `[1]`),
+so it takes the object branch—`plugins/git/main.lua:110` and `:119` (the two places in `is_repo`)
+are exactly this shape, and that is fine.
 
-⚠️ 还有一条不在这个转换里、但同样需要注意的：**没有异步、没有协程 API**。
-一次 `nota.*` 调用是同步阻塞的。
+⚠️ One more thing that is not part of this conversion but equally needs attention: **there is no async, no coroutine API**.
+A single `nota.*` call is synchronously blocking.
 
-⚠️ 这里原先还写着"**没有 `require`**，想拆多文件也做不到"——**2026-09-27 起不成立了**：
-沙箱里补了一个只在本插件目录里找 `.lua` 的 `require`（§0.7）。剩下没变的是
-"没有异步"：`nota.*` 全都是同步阻塞的，多文件改变不了这件事。
+⚠️ This used to also say "**there is no `require`**, so splitting into multiple files is impossible"—**that no longer holds as of 2026-09-27**:
+the sandbox has gained a `require` that only looks for `.lua` within the plugin's own directory (§0.7). What remains unchanged is
+"no async": `nota.*` are all synchronously blocking, and multiple files cannot change that.
 
-### 0.6 ⚠️⚠️ 变量名一律 ASCII，中文只许出现在注释和字符串里
+### 0.6 ⚠️⚠️ Variable names are always ASCII; Chinese is only allowed in comments and strings
 
-**这不是风格建议，是"插件能不能加载"的分界线。**
+**This is not a style suggestion; it is the dividing line for "whether the plugin can load".**
 
-Lua 的标识符只认 `[A-Za-z_][A-Za-z0-9_]*`：词法分析里那个 `lislalpha` 用的是 C 的
-`isalpha`，而 `键` 的 UTF-8 字节（`0xE9 …`）在**任何 locale 下都不算字母**。
-所以 `local 键_密钥 = "api_key"` 是**语法错误**：
+Lua identifiers only recognize `[A-Za-z_][A-Za-z0-9_]*`: the `lislalpha` in lexical analysis uses C's
+`isalpha`, and the UTF-8 bytes of `键` (`0xE9 …`) are **not letters under any locale**.
+So `local 键_密钥 = "api_key"` is a **syntax error**:
 
 ```lua
 local 键 = 1     -- ✗ 语法错误，整份插件加载失败
@@ -107,25 +107,25 @@ local 说明 = "密钥"  -- ✓ 字符串里的中文随便写
 -- 注释里的中文也随便写 ✓
 ```
 
-**代价是不对称的**：Lua 报的是 `<name> expected near '<\233>'`，
-看到这句话很难想到"是用了中文变量名"，而症状是**面板和菜单一起消失**
-（`on_load` 根本没跑到）。本仓在 2026-09-24 遇到过这一次——
-两份内置插件的**每一行**都没执行过，代码却是"写完"的样子。
+**The cost is asymmetric**: Lua reports `<name> expected near '<\233>'`,
+and seeing that message makes it hard to think "it is because a Chinese variable name was used", while the symptom is that **the panel and the menu both disappear**
+(`on_load` never even runs). This repository encountered this once on 2026-09-24—
+**not a single line** of the two built-in plugins had ever executed, yet the code looked "finished".
 
-**不依赖记性的做法**：`src-tauri/src/lua/mod.rs` 里有一条用例
-（`内置插件都能被_lua_编译`）会把 `plugins/*/main.lua` 逐个编译一遍。
-写在仓库之外的插件，用 `luac -p your-plugin/main.lua` 检查一遍——
-`lua -e "assert(loadfile('main.lua'))"` 等效，只需一条命令。
+**A way that does not rely on memory**: there is a test case in `src-tauri/src/lua/mod.rs`
+(`内置插件都能被_lua_编译`) that compiles each `plugins/*/main.lua` one by one.
+For plugins written outside the repository, check with `luac -p your-plugin/main.lua`—
+`lua -e "assert(loadfile('main.lua'))"` is equivalent, and only one command is needed.
 
-⚠️ 这条**只**管名字。Lua 允许中文注释、字符串与字符串字段名
-（`{ label = "提交信息" }`，键是 `label` 那个 ASCII 词）；Nota 仓库内的新代码注释
-仍按项目约定使用简洁英语。
-⚠️ 用 `t.中文键` 这种写法同样不行：那是语法糖，`t.名字` 里的 `名字` 也是标识符。
+⚠️ This rule **only** governs names. Lua allows Chinese comments, strings, and string field names
+(`{ label = "提交信息" }`, whose key is the ASCII word `label`); new code comments inside the Nota repository
+still follow the project convention of using concise English.
+⚠️ Writing it as `t.中文键` does not work either: that is syntactic sugar, and `名字` in `t.名字` is also an identifier.
 
-### 0.7 `require`：插件自己的多文件 ✅（2026-09-27 起）
+### 0.7 `require`: the plugin's own multiple files ✅ (as of 2026-09-27)
 
-沙箱里**有一个 `require`**，但它是宿主装的（`lua/mod.rs::装require`），
-**只认本插件目录里的 `.lua`**：
+There **is a `require`** in the sandbox, but it is installed by the host (`lua/mod.rs::装require`),
+and **only recognizes `.lua` within the plugin's own directory**:
 
 ```lua
 local chart = require("chart")      -- <插件目录>/chart.lua
@@ -133,64 +133,64 @@ local 色    = require("ui.palette")  -- <插件目录>/ui/palette.lua（`.` = �
 local kit   = require("kit")         -- <插件目录>/kit/init.lua
 ```
 
-| 与真 `require` 的差别 | 后果 |
+| Difference from the real `require` | Consequence |
 |---|---|
-| 只认 `.lua`（**.so 永远拿不到**） | 插件不许有 C 扩展——那是绕过整个沙箱的一条路 |
-| 只在本插件目录内（与 `nota.fs.*` 同一把尺） | `require("/etc/passwd")`、`require("../别的插件/x")` 当场报错；**插件之间不能互相 `require`** |
-| 没有 `package` / `package.path` | 搜索路径是死的（就上面那两种写法），插件改不了 |
-| 循环 require **报错**（不是栈溢出） | 报错里直接写着"`x` 在求值过程中又 require 了自己" |
-| 模块名**必须 ASCII** | 与 §0.6 同一条理由，但这里更糟：**报错信息本身会变成乱码** |
+| Only recognizes `.lua` (**a .so can never be obtained**) | Plugins may not have C extensions—that would be a way to bypass the entire sandbox |
+| Only within the plugin's own directory (the same measure as `nota.fs.*`) | `require("/etc/passwd")` and `require("../别的插件/x")` error out immediately; **plugins cannot `require` each other** |
+| No `package` / `package.path` | The search path is fixed (only the two forms above), and plugins cannot change it |
+| Circular require **errors** (not a stack overflow) | The error directly says "`x` required itself again during evaluation" |
+| Module names **must be ASCII** | The same reason as §0.6, but worse here: **the error message itself becomes garbled** |
 
-⚠️ **一个模块只求值一次**，第二次拿的是**同一个表**（不是"长得一样的表"）——
-真 `require` 的语义。所以模块里存的状态（缓存、注册表）跨调用是活的，
-可以放心用。什么都不返回的模块按真 `require` 的老规矩**当 `true`**。
+⚠️ **A module is evaluated only once**, and the second time you get **the same table** (not "a table that looks the same")—
+the semantics of the real `require`. So state stored in a module (caches, registries) stays alive across calls,
+and can be used with confidence. A module that returns nothing is, per the old rule of the real `require`, **treated as `true`**.
 
-⚠️ **`.so` / `package` / `io` / `os` / `debug` 一个都没回来**：补的是**一个函数**，
-不是那个标准库（`docs/12` §5.9 有这张账）。
+⚠️ **`.so` / `package` / `io` / `os` / `debug` none of them came back**: what was added is **one function**,
+not that standard library (`docs/12` §5.9 has this account).
 
-⚠️ **拆出来的每个 `.lua` 都要补进 `tools/doc-sync-check.sh` 的 `PAIRS`**（在"拆"的
-那一步就补）：那道闸只扫 `src` 与 `src-tauri/src`，**不看 `plugins/`**，插件全靠那张表
-逐条写，而"一个插件目录里该有几个 `.lua`"闸门没法自己知道。写作统计上这个坑犯过两次
-（整个目录漏登记 ＋ 拆出来的两个文件漏登记），完整的账在 `docs/11` §1.3.1。
+⚠️ **Every split-out `.lua` must be added to `PAIRS` of `tools/doc-sync-check.sh`** (at the "split"
+step): that gate only scans `src` and `src-tauri/src`, and **does not look at `plugins/`**; plugins rely entirely on that table
+being written item by item, and the gate cannot know by itself "how many `.lua` a plugin directory should have". In writing statistics this pitfall was hit twice
+(the whole directory was left unregistered + the two split-out files were left unregistered); the full account is in `docs/11` §1.3.1.
 
 ---
 
-## 1. 身份（永远可用）
+## 1. Identity (always available)
 
-这三项不申请任何能力就有（`api/mod.rs:41-43`）。
+These three items are available without requesting any capability (`api/mod.rs:41-43`).
 
-| 字段 | 类型 | 值 | 来源 |
+| Field | Type | Value | Source |
 |---|---|---|---|
-| `nota.version` | string | **宿主应用**的版本，当前 `"0.1.0"` | `env!("CARGO_PKG_VERSION")`，编译期定死 |
-| `nota.api_version` | string | **API 版本**，当前 `"v2.6"` | `NOTA_PLUGIN_API_VERSION` |
-| `nota.plugin_id` | string | 清单里声明的 id **原样**（`"nota.git"`，**没有归一化**） | 清单 |
+| `nota.version` | string | The version of the **host application**, currently `"0.1.0"` | `env!("CARGO_PKG_VERSION")`, fixed at compile time |
+| `nota.api_version` | string | The **API version**, currently `"v2.6"` | `NOTA_PLUGIN_API_VERSION` |
+| `nota.plugin_id` | string | The id declared in the manifest **verbatim** (`"nota.git"`, **not normalized**) | Manifest |
 
-⚠️ 三个"版本"需要分清：清单里的 `api` 栏和 `nota.api_version` 是**同一件事**（ABI），
-`nota.version` 是**应用**的版本，清单里的 `version` 是**插件自己**的版本。
-逐条见 `docs/11` §4.4。
+⚠️ Three "versions" need to be distinguished: the `api` field and `nota.api_version` in the manifest are **the same thing** (ABI),
+`nota.version` is the version of the **application**, and `version` in the manifest is the version of **the plugin itself**.
+For details, see `docs/11` §4.4.
 
-⚠️ `nota.plugin_id` 与事件通道里那段 id **不是一个字符串**：
-`nota.git` 在通道里是 `nota-git`（§4.1）。
+⚠️ `nota.plugin_id` and the id in the event channel **are not the same string**:
+`nota.git` is `nota-git` in the channel (§4.1).
 
 ---
 
-## 1.1 `nota.assets`（永远可用，只读）
+## 1.1 `nota.assets` (always available, read-only)
 
-插件自带的 JSON、模板和其他文本资源通过这里读取：
+The plugin's bundled JSON, templates, and other text resources are read through here:
 
 ```lua
 local text = nota.assets.read("profiles/modern-vim.json")
 local profile, why = nota.json.decode(text)
 ```
 
-- 路径只能是**插件安装目录内的相对路径**；绝对路径、`..` 和逃出目录的符号链接都拒绝。
-- 只读，不提供写入；单个文件上限 1 MiB。
-- 不读取用户工作区。工作区文件仍然只能走 `nota.fs`。
-- 增加这个成员不改变 `nota.api_version = 2`；它没有扩大对用户数据的访问范围。
+- Paths can only be **relative paths within the plugin installation directory**; absolute paths, `..`, and symlinks that escape the directory are all rejected.
+- Read-only, no writing provided; a single file is capped at 1 MiB.
+- Does not read the user workspace. Workspace files can still only go through `nota.fs`.
+- Adding this member does not change `nota.api_version = 2`; it does not expand access to user data.
 
 ---
 
-## 2. `nota.log`（永远可用）
+## 2. `nota.log` (always available)
 
 ```lua
 nota.log.info(msg)
@@ -198,473 +198,473 @@ nota.log.warn(msg)
 nota.log.error(msg)
 ```
 
-| 参数 | 类型 | 说明 |
+| Parameter | Type | Description |
 |---|---|---|
-| `msg` | **任意 Lua 值**（`mlua::Value`） | 只有一个参数 |
+| `msg` | **Any Lua value** (`mlua::Value`) | Only one parameter |
 
-**返回值**：无。
-**失败**：不会失败——`eprintln!` 的返回值被丢掉（`api/mod.rs` 的 `nota.log` 那一族）。
-**去哪了**：宿主 **stderr**，前缀 `[nota:<插件 id>]` + 级别：
+**Return value**: none.
+**Failure**: cannot fail—the return value of `eprintln!` is discarded (the `nota.log` family of `api/mod.rs`).
+**Where it goes**: the host's **stderr**, prefixed with `[nota:<插件 id>]` + level:
 
 ```
 [nota:nota.git] INFO 开始刷新
 [nota:nota.git] WARN 首次刷新改动失败：...
 ```
 
-⚠️ **默认一行都不打**（2026-09-25 起）：这一族和宿主自己的日志走**同一道调试闸门**
-（`src-tauri/src/log.rs`），**要用 `NOTA_DEBUG=1` 启动才看得到**。所以：
+⚠️ **By default not a single line is printed** (as of 2026-09-25): this family and the host's own logs go through **the same debug gate**
+(`src-tauri/src/log.rs`), and **can only be seen when started with `NOTA_DEBUG=1`**. So:
 
-- 写插件时**不要**指望 `nota.log.*` 能让用户看到什么——它对用户从来都是不可见的
-  （只到 stderr），而现在是**默认也不可见**；
-- 要对用户说话，用 `nota.ui.notify`（§8.1）——但那需要 `ui.notify` 能力；
-- 自己调试时先开闸门，`docs/06` §3.1 是那份说明书。
+- When writing plugins, **do not** expect `nota.log.*` to let the user see anything—it has never been visible to users
+(it only goes to stderr), and now it is **not visible by default either**;
+- To speak to the user, use `nota.ui.notify` (§8.1)—but that requires the `ui.notify` capability;
+- When debugging yourself, open the gate first; `docs/06` §3.1 is that manual.
 
-`msg` 的渲染规则（`value_to_text()`，`api/mod.rs`）：
-`nil` → `"nil"`、布尔 → `true/false`、整数/浮点 → 十进制、字符串 → 原样、
-**其它类型 → `format!("{other:?}")` 的调试字符串**。
-⚠️ 关着闸门时这个渲染**根本不会被调用**（`日志!` 宏的参数不进格式化），
-所以它不会是性能负担。
+The rendering rules of `msg` (`value_to_text()`, `api/mod.rs`):
+`nil` → `"nil"`, boolean → `true/false`, integer/float → decimal, string → verbatim,
+**other types → the debug string of `format!("{other:?}")`**.
+⚠️ When the gate is closed, this rendering **is never called at all** (the arguments of the `日志!` macro do not enter formatting),
+so it will not be a performance burden.
 
-⚠️ **第二个参数不会被打出来**：`nota.log.info("a", "b")` 只输出 `a`。
-要拼字符串自行用 `..`（可能为 `nil` 的值先 `tostring()` 一下）。
+⚠️ **The second argument is not printed**: `nota.log.info("a", "b")` only outputs `a`.
+To concatenate strings, use `..` yourself (`tostring()` values that may be `nil` first).
 
 ---
 
-## 3. `nota.command.register(name, fn)`（永远可用）
+## 3. `nota.command.register(name, fn)` (always available)
 
 ```lua
 nota.command.register("refresh", function(args) … return { ok = true } end)
 ```
 
-| 参数 | 类型 | 说明 |
+| Parameter | Type | Description |
 |---|---|---|
-| `name` | string | 命令名。**空字符串会被拒** |
-| `fn` | function | 回调。**收一个参数 `args`**（前端传来的 JSON 转成 Lua 值） |
+| `name` | string | Command name. **An empty string is rejected** |
+| `fn` | function | Callback. **Takes one parameter `args`** (the JSON sent from the frontend converted to a Lua value) |
 
-**返回值**：无。
-**失败**：两种都**抛 Lua 错误**（`api/mod.rs:141-152`）。
+**Return value**: none.
+**Failure**: both cases **throw a Lua error** (`api/mod.rs:141-152`).
 
-| 情况 | 错误原文 |
+| Case | Exact error text |
 |---|---|
 | `name == ""` | `命令名不能为空` |
-| 同名已经注册过 | `插件 {id} 重复注册命令 \`{name}\`` |
+| A command with the same name is already registered | `插件 {id} 重复注册命令 \`{name}\`` |
 
-⚠️ **同名覆盖是刻意报错的**（`api/mod.rs:148-152`）：多半是复制粘贴改漏了，
-静默覆盖会让人对着"点下去跑的是另一个函数"排查很久。
-两个插件之间**不冲突**——命令表是每个插件一份（`api/mod.rs:119-121` 存进
-registry 的 `nota_commands`）。
+⚠️ **Overwriting a same-named command is deliberately an error** (`api/mod.rs:148-152`): it is most likely a copy-paste that missed an edit,
+and silent overwriting would make people spend a long time debugging "clicking it runs another function".
+**No conflict between two plugins**—the command table is one per plugin (`api/mod.rs:119-121` is stored into
+the registry's `nota_commands`).
 
-**回调被调用时**：`f.call::<Value>(args)`（`lua/mod.rs:359-374`）——
-**就一个参数**，且**返回值会被序列化回前端**（§0.5 的规则）。
-回调里抛错 → 宿主裹成 `Lua 出错（插件 {id}）：{message}`。
+**When the callback is invoked**: `f.call::<Value>(args)` (`lua/mod.rs:359-374`)—
+**just one parameter**, and **the return value is serialized back to the frontend** (the rules in §0.5).
+Throwing an error inside the callback → the host wraps it as `Lua 出错（插件 {id}）：{message}`.
 
-⚠️ **注册时机**：任何时刻都行（包括 chunk 顶层），但只在 `on_load` 里注册最稳——
-`on_load` 一抛错整个插件就判失败，那时注册过的命令也调不到（`docs/11` §5.4）。
+⚠️ **Registration timing**: any time is fine (including at the top level of the chunk), but registering only in `on_load` is the most reliable—
+`on_load` If one error is thrown, the entire plugin is judged as failed, and at that point even the commands that were registered cannot be called (`docs/11` §5.4).
 
-⚠️ **前端调命令时必须给 `plugin` 参数**（注册者的 id）：命令名只在**插件内部**唯一。
-凭命令名推测是哪个插件的，两个插件重名时就会**静默调到另一个插件**（`docs/11` §7）。
+⚠️ **When the frontend calls a command, it must pass the `plugin` parameter** (the registrant's id): a command name is unique only **inside the plugin**.
+Inferring which plugin it is from the command name means that when two plugins have the same name, it will **silently call the other plugin** (`docs/11` §7).
 
 ---
 
-## 4. `nota.event.emit(name, payload)`（永远可用）
+## 4. `nota.event.emit(name, payload)` (always available)
 
 ```lua
 nota.event.emit("git:status", { is_repo = true, branch = "main", entries = {} })
 ```
 
-| 参数 | 类型 | 说明 |
+| Parameter | Type | Description |
 |---|---|---|
-| `name` | string | 事件名，**后半段由插件自定** |
-| `payload` | 任意 Lua 值 | 走 `lua_to_json`（§0.5） |
+| `name` | string | Event name; **the latter part is defined by the plugin itself** |
+| `payload` | any Lua value | Goes through `lua_to_json` (§0.5) |
 
-**返回值**：无。
-**失败**：抛错，原文 `发事件 {channel} 失败：{e}`（`api/mod.rs:183`）。
+**Return value**: none.
+**Failure**: throws an error, with the original text `发事件 {channel} 失败：{e}` (`api/mod.rs:183`).
 
-### 4.1 ⚠️ 通道名 = `plugin:<归一化 id>:<name>`
+### 4.1 ⚠️ Channel name = `plugin:<归一化 id>:<name>`
 
 ```rust
 let channel = format!("plugin:{plugin_id}:{name}");   // api/mod.rs:180
 ```
 
-其中 `plugin_id` 不是清单里的原样字符串，而是过了 `channel_id()`
-（`manifest.rs:251-261`）的版本：**非字母数字字符（`-` 与 `_` 除外）映射成 `-`**。
-所以：
+Here `plugin_id` is not the literal string from the manifest, but the version that has gone through `channel_id()`
+(`manifest.rs:251-261`): **non-alphanumeric characters (except `-` and `_`) are mapped to `-`**.
+Therefore:
 
-| 清单里的 id | 事件名的前缀 |
+| id in the manifest | Prefix of the event name |
 |---|---|
 | `nota.git` | `plugin:nota-git:` |
 | `my_plugin` | `plugin:my-plugin:` |
 | `git` | `plugin:git:` |
 
-⚠️ **为什么必须归一化**：Tauri 的事件名**不认点号**（只允许字母数字和
-`-` / `/` / `:` / `_`），原样发出去会得到一句
+⚠️ **Why normalization is mandatory**: Tauri event names **do not accept dots** (only alphanumerics and
+`-` / `/` / `:` / `_` are allowed); sending it as-is yields a message
 `only alphanumeric, '-', '/', ':', '_' permitted for event names`。
-这就是 **BUG-3** 的现场——它属于"**加载成功、静默失效**"那一类：
-插件列表里一切正常，错误只在第一次发事件时出现（`docs/07` §2 的教训）。
+This is the scene of **BUG-3**—it belongs to the "**loads successfully, silently fails**" category:
+everything looks normal in the plugin list, and the error only appears the first time an event is sent (the lesson from `docs/07` §2).
 
-⚠️ **归一化会带来撞名**：`nota.git` 与 `nota-git` 两个都合法的 id 占同一个通道，
-所以 `discover()` 会把后到的那个**直接判为加载失败**（`docs/11` §1.4）。
+⚠️ **Normalization causes name collisions**: `nota.git` and `nota-git`, two valid ids, occupy the same channel,
+so `discover()` will **directly judge the later one as a load failure** (`docs/11` §1.4).
 
-### 4.2 ⚠️⚠️ 前端**目前没有在听**插件频道
+### 4.2 ⚠️⚠️ The frontend **is currently not listening** to plugin channels
 
-宿主自己的事件只有两个，都在前端的事件表里（`src/bridge/ipc.ts:199-202`）：
+The host itself has only two events, both in the frontend's event table (`src/bridge/ipc.ts:199-202`):
 
-| 键 | 事件名 |
+| Key | Event name |
 |---|---|
 | `notify` | `nota:notify` |
 | `documentChanged` | `nota:document-changed` |
 
-⚠️ **曾经是四个**，另外两个是 `nota:plugin-panel` / `nota:plugin-menu`——
-那两条**是错的，已经删掉**（BUG-13）：面板与菜单是**声明（状态）**，
-注册发生在插件加载时、订阅发生在挂载之后，**推必漏**。它们现在走 registry 被**拉**
-（§8.2 / §8.3）。**判据：声明是状态 → 拉；发生是事件 → 推。**
+⚠️ **There used to be four**; the other two were `nota:plugin-panel` / `nota:plugin-menu`—
+those two **were wrong and have been deleted** (BUG-13): panels and menus are **declarations (state)**,
+registration happens at plugin load time and subscription happens after mount, so **pushing will always miss**. They now go through the registry and are **pulled**
+(§8.2 / §8.3). **Criterion: a declaration is state → pull; an occurrence is an event → push.**
 
-**插件发的 `plugin:<id>:<名字>` 一条都不在里面。** 也就是说：
-`nota.event.emit` 今天**发得出去、没人收**——不报错，什么都没发生。
+**Not a single `plugin:<id>:<名字>` sent by plugins is in there.** That is to say:
+today `nota.event.emit` **can be sent out, but nobody receives it**—no error, nothing happens.
 
-⚠️ 这不是"用错了"，是**接线的另一头还没做**（backlog 第 17 项）。
-⚠️ **注意第 17 项的结论和第 16/38 项不一样**：那两项讲的是"**声明类**走错了通道"
-（已修），本条讲的是"**数据类**事件没人消费"——`plugin:<id>:<name>` 这条通道
-对**发生类**数据**是正解**，缺的只是前端那边的订阅端。
-**不能把结论推广成"事件机制不该用"。**
+⚠️ This is not "used incorrectly"; it is that **the other end of the wiring has not been built yet** (backlog item 17).
+⚠️ **Note that the conclusion of item 17 differs from items 16/38**: those two are about "**declaration-type** things going through the wrong channel"
+(already fixed); this item is about "**data-type** events having no consumer"—the `plugin:<id>:<name>` channel
+**is the correct solution** for **occurrence-type** data; what is missing is only the subscription end on the frontend side.
+**The conclusion must not be generalized to "the event mechanism should not be used."**
 
-`plugins/ai/main.lua:26-32` 就是照这个现状写的：它想靠事件问 git 插件要 diff，
-注释里写着"本轮先直接返回 nil，让调用方回退到全文"。
-**所以写插件时不要把逻辑押在"对面收到事件了"上。**
+`plugins/ai/main.lua:26-32` was written according to this current state: it wants to ask the git plugin for a diff via events,
+and the comment says "for this round, return nil directly and let the caller fall back to the full text."
+**So when writing plugins, do not stake the logic on "the other side received the event."**
 
-### 4.3 方向只有一个
+### 4.3 There is only one direction
 
-`nota.event` 只有 **`emit`** 这一个函数：**插件 → 前端**。
-**前端 → 插件**那条路走**命令**（§3），两条路各管一头，不可混同（`api/mod.rs:143-147`）。
+`nota.event` has only one function, **`emit`**: **plugin → frontend**.
+The **frontend → plugin** path goes through **commands** (§3); the two paths each handle one direction and must not be conflated (`api/mod.rs:143-147`).
 
 ---
 
-## 5. `nota.document`（需 `document.read` 或 `document.write`）
+## 5. `nota.document` (requires `document.read` or `document.write`)
 
-⚠️ 两层判断：**表**要 `read | write`（`api/mod.rs:94`）；
-**表里的成员**各自再判（`document.rs` 里判读、判写各一个 `if`）。
-所以只申请 `document.read` 的插件拿到的 `nota.document` 上**没有** `set_text` 这一个成员。
+⚠️ Two levels of checks: the **table** requires `read | write` (`api/mod.rs:94`);
+**the members in the table** are each checked again (in `document.rs`, one `if` each for read and write).
+Therefore, a plugin that requests only `document.read` gets a `nota.document` that does **not** have the `set_text` member.
 
-⚠️ **写不只是「改镜像」**（2026-10-04，第 14 项起）：`set_text` / `append_text` 是
-**整篇替换**（改后端镜像 ＋ 发 `nota:document-changed`），而 `insert_at_cursor`
-**一个字节的镜像都不改**——它发的是**编辑意图** `nota:document-edit`，
-落地的人是前端编辑器。两条路为什么必须分开、以及为什么不能给插件偏移量，
-见 `docs/05` §5.2b。
+⚠️ **Writing is not just "modifying the mirror"** (2026-10-04, from item 14): `set_text` / `append_text` are
+**whole-document replacement** (modify the backend mirror + send `nota:document-changed`), whereas `insert_at_cursor`
+**does not change a single byte of the mirror**—what it sends is an **edit intent** `nota:document-edit`,
+and the one that lands it is the frontend editor. For why the two paths must be separated, and why plugins cannot be given offsets,
+see `docs/05` §5.2b.
 
-### 5.1 读（`document.read`）
+### 5.1 Read (`document.read`)
 
-| 函数 | 返回 | 没有活动文档时 |
+| Function | Returns | When there is no active document |
 |---|---|---|
 | `nota.document.get_text()` | string | **`""`**（`document.rs:32-37`） |
 | `nota.document.get_path()` | string \| **nil** | **`nil`**（`document.rs:42-47`） |
 | `nota.document.get_title()` | string | **`""`**（`document.rs:51-56`） |
 | `nota.document.get_revision()` | integer | **`0`**（`document.rs:60-65`） |
 | `nota.document.is_dirty()` | boolean | **`false`**（`document.rs:69-74`） |
-| `nota.document.stats()` | table | 一份**空文档**的快照：`chars=0` / `words=0` / `lines=0` / `revision=0` / `path=nil`（⚠️ `clock_ms` **照给**，见下） |
-| `nota.document.get_selection()` | table \| **nil** | **`nil`**（⚠️ 与上面几条**不一样**，见下） |
+| `nota.document.stats()` | table | A snapshot of an **empty document**: `chars=0` / `words=0` / `lines=0` / `revision=0` / `path=nil` (⚠️ `clock_ms` **is still provided**, see below) |
+| `nota.document.get_selection()` | table \| **nil** | **`nil`** (⚠️ **different** from the entries above, see below) |
 
-⚠️ **`get_selection()` 的 `nil` 与上面那几个「空值」不是同一样东西**：
-* `nil` ＝ **我不知道**——没有活动文档，**或者**编辑器还没报过（刚打开、正没挂编辑器）；
-* `{ text = ""; empty = true }` ＝ 我知道，光标是个点、没选东西；
-* `{ text = ""; empty = false }` ＝ 我知道，选中了一个**原子**（图片、公式）。
+⚠️ **`get_selection()`'s `nil` is not the same thing as the "empty values" above**:
+* `nil` = **I don't know**—there is no active document, **or** the editor has not reported yet (just opened, editor not mounted yet);
+* `{ text = ""; empty = true }` = I know; the cursor is a point and nothing is selected;
+* `{ text = ""; empty = false }` = I know; an **atomic element** (image, formula) is selected.
 
-⚠️ 所以**别用 `text == ""` 代替 `empty`**：后两种情况的 `text` 都是空的，
-靠 `text` 分不开，而它们该走的代码路正好相反。⚠️ `nil` 与空表也**不能混**——
-糊成一种，插件就没法决定「要不要退回 `get_text()` 自己算」。
+⚠️ So **do not use `text == ""` in place of `empty`**: in the latter two cases `text` is empty,
+and `text` cannot distinguish them, while the code paths they should take are exactly opposite. ⚠️ `nil` and an empty table also **must not be conflated**—
+if they are merged into one, the plugin cannot decide "whether to fall back to `get_text()` and compute it itself."
 
-⚠️ **读一律不抛错**：没有活动文档时给"空"而不是报错。这是刻意的——
-"问一个现在没法回答的问题"和"越权"是两回事，前者不该让插件抛错，
-否则 `on_load` 里查一下状态就会变成"插件加载失败"（与 §7.3 同一个教训）。
+⚠️ **Reads never throw**: when there is no active document, give "empty" rather than an error. This is deliberate—
+"asking a question that cannot be answered right now" and "exceeding authority" are two different things; the former should not make the plugin throw,
+otherwise checking state in `on_load` would turn into "plugin load failure" (the same lesson as §7.3).
 
-⚠️ **`revision` 是干什么的**：一个单调递增的整数，`sync()` 里**只有文本真的变了**才
-`+1`（`document/mod.rs:220-230`）。插件靠它判断"上次看到的还是不是现在这份"。
-⚠️ 它**不是**文档的全局版本号，是这份文档自己的。
+⚠️ **What `revision` is for**: a monotonically increasing integer; in `sync()` it only
+`+1` **when the text has actually changed** (`document/mod.rs:220-230`). Plugins use it to determine "is what I saw last time still the current one?"
+⚠️ It is **not** the document's global version number; it belongs to this document itself.
 
-⚠️ **`stats()` 是给"要算速度"的插件加的**（2026-09-26，第一个用户是
-`plugins/stats`）。它一次给六样：
+⚠️ **`stats()` was added for plugins that "need to compute speed"** (2026-09-26; the first user was
+`plugins/stats`). It provides six things at once:
 
-| 字段 | 是什么 | 空文档时 |
+| Field | What it is | When the document is empty |
 |---|---|---|
-| `chars` | **码点数**（`chars()`），与状态栏那个「N 字符」同一个口径（前端是 `[...text].length`） | `0` |
-| `words` | **「字/词」数**（2026-09-27 加）：**中文一个字算 1 ＋ 一段连续的英文/数字算 1 个词**（`document.rs::词数`） | `0` |
-| `lines` | `split('\n')` 的段数 | **`0`**（⚠️ 不是 1——空文档没有行） |
-| `revision` | 同 `get_revision` | `0` |
-| `path` | 同 `get_path` | `nil` |
-| `clock_ms` | 自 Nota 启动起算的毫秒 | **照给**（它是进程时钟，与有没有文档无关） |
+| `chars` | **Code point count** (`chars()`), the same measure as the "N characters" in the status bar (the frontend is `[...text].length`) | `0` |
+| `words` | **"Characters/words" count** (added 2026-09-27): **one Chinese character counts as 1 + a run of consecutive English letters/digits counts as 1 word** (`document.rs::词数`) | `0` |
+| `lines` | Number of `split('\n')` paragraphs | **`0`** (⚠️ not 1—an empty document has no lines) |
+| `revision` | Same as `get_revision` | `0` |
+| `path` | Same as `get_path` | `nil` |
+| `clock_ms` | Milliseconds since Nota started | **Still provided** (it is a process clock, unrelated to whether there is a document) |
 
-⚠️ **`clock_ms` 是这六个里唯一"本来拿不到"的东西**：沙箱里**没有 `os`**
-（`lua/mod.rs` 的硬化名单抹掉了），所以插件此前拿不到**任何形式的时间**——
-这也正是 `docs/13` §13.3a 里"探针结论有缓存、而插件自己顶不掉"那条的由来。
-补一条 `stats()`，而**不是**给沙箱开一个 `os.time`：开了 `os` 就同时开出
-`os.exit` 和 `os.execute`（`docs/12` §6 那张表），代价远不止一个时间戳。
+⚠️ **`clock_ms` is the only one of these six that "could not originally be obtained"**: in the sandbox there is **no `os`**
+(removed by `lua/mod.rs`'s hardening list), so plugins previously could not obtain **time in any form**—
+and this is exactly the origin of the item in `docs/13` §13.3a about "the probe conclusion is cached, and the plugin itself cannot override it."
+Add a `stats()`, rather than **opening a `os.time` for the sandbox**: opening `os` also opens
+`os.exit` and `os.execute` (the table in `docs/12` §6), and the cost is far more than one timestamp.
 
-⚠️ 它是**单调时钟**（`Instant` 出身），**不是墙上时间**：插件要的从来只是
-"两次之间差了多少"，而墙钟会被对表、时区、夏令时拨来拨去（差值甚至能是负的，
-画出来的曲线会往回跑）。名字刻意**不叫 `now`**——那会让人以为能拿去显示"现在几点"。
-⚠️ 起点是 `OnceLock` 里的**全进程唯一一份**（每次现取 `Instant::now` 当零点，
-两次调用减出来的差值毫无意义）。
+⚠️ It is a **monotonic clock** (from `Instant`), **not wall-clock time**: what plugins have always needed is only
+"how much time passed between two points," whereas wall clocks get adjusted by time sync, time zones, and daylight saving time (the difference can even be negative,
+and the plotted curve runs backward). The name deliberately **is not `now`**—that would make people think it can be used to display "what time it is now."
+⚠️ The starting point is the **single process-wide instance** in `OnceLock` (taking the current `Instant::now` as zero each time
+makes the difference computed from two calls meaningless).
 
-⚠️ 数的是**后端这份镜像**（前端 `nota_doc_sync` 推上来的那一份），不是磁盘上的文件；
-而且前端那条路有 **500ms 防抖**，所以这个数最多落后半秒。对"每秒采样一次"够用，
-但别拿它当"用户此刻敲到了第几个字"。
+⚠️ It counts **the backend mirror** (the copy pushed up by the frontend `nota_doc_sync`), not the file on disk;
+moreover, the frontend path has a **500ms debounce**, so this number lags by at most half a second. That is enough for "sample once per second,"
+but do not use it as "which character the user has typed up to right now."
 
-### 5.1a `chars` 与 `words` 是两件事（2026-09-27）
+### 5.1a `chars` and `words` are two different things (2026-09-27)
 
-⚠️ **为什么会有第二个长度字段**：用户那天点名「**注意，如果是英文的话要统计词**」
-——`chars` 那条口径对中文是对的、对英文是**错的**：`hello` 是 5 个「字」，
-写一句英文的读数虚高四五倍，而"字/分钟"是要拿给人看的。
+⚠️ **Why there is a second length field**: that day the user specifically said, "**Note: if it is English, words must be counted**"
+—the `chars` measure is correct for Chinese but **wrong** for English: `hello` is 5 "characters,"
+so writing one English sentence inflates the reading four or five times, and "characters/minute" is meant to be shown to people.
 
-`words` 的规则**故意只有一条**（没有分词器、没有词典、不数 token——用户明确说
-「如果 token 拆分器写的代码量太多的话就不用了」）：
+`words`'s rule is **deliberately just one rule** (no tokenizer, no dictionary, no token counting—the user explicitly said
+"if the token splitter takes too much code, then don't use it"):
 
-| 输入的一段 | 算几 |
+| A segment of input | Counts as |
 |---|---|
-| 连续的 ASCII 字母/数字（`hello` / `Nota2`） | **1** |
-| 其中的 ASCII 撇号不断词（`don't`） | **1**（不是 2） |
-| 其余**非空白**字符（汉字、全角标点、emoji） | 各 **1** |
-| ASCII 标点与空白 | **0**（`Hello, world!` 是 **2**） |
+| Consecutive ASCII letters/digits (`hello` / `Nota2`) | **1** |
+| An ASCII apostrophe within it does not split the word (`don't`) | **1** (not 2) |
+| All other **non-whitespace** characters (Chinese characters, full-width punctuation, emoji) | **1** each |
+| ASCII punctuation and whitespace | **0** (`Hello, world!` is **2**) |
 
-⚠️ **已知的三处不精确**（故意的，改之前先看 `document.rs::词数` 顶上那段）：
-连字符**断词**（`well-known` 算 2）／破折号与弯引号这类**非 ASCII 标点算 1**／
-不认代码与 URL（`https://a.b/c` 会拆成好几个词）。
+⚠️ **Three known inaccuracies** (deliberate; before changing them, read the top of `document.rs::词数`):
+hyphens **split words** (`well-known` counts as 2) / non-ASCII punctuation such as em dashes and curly quotes **counts as 1** /
+code and URLs are not recognized (`https://a.b/c` will be split into several words).
 
-⚠️ **`chars` 没有删**：它仍是"码点数"这个量的唯一来源（`plugins/stats` 换成
-`words` 之后暂时没有别的消费者，但它是通用量，不是给某一个插件开的专用口子）。
-⚠️ **两者不要混着展示**：同一块界面上要么全是「字/词」、要么全是「N 字符」。
+⚠️ **`chars` has not been deleted**: it is still the sole source of the "code point count" quantity (after `plugins/stats` was replaced with
+`words`, it temporarily has no other consumers, but it is a general quantity, not a dedicated opening made for one plugin).
+⚠️ **Do not display the two mixed together**: on the same UI area, either use all "characters/words" or all "N characters."
 
 
-⚠️ **BUG-6：`get_text()` 给的"活动文档"可能与用户正在看的那份不是同一个**。
-切标签时前端只 `setActiveId(id)`，从不调 `api.doc.setActive`，于是后端的活动文档
-只被 `new` / `open` / `close` 改过。**后果对插件是实的**：用户点着标签 A 在看 A，
-`nota.document.get_text()` 返回的是**最后一次新建/打开的那份**——
-AI 助手按这个路径写回就会**改错文档**。写会改文档的插件之前需要先读 `docs/07` BUG-6。
+⚠️ **BUG-6: The "active document" given by `get_text()` may not be the same one the user is currently viewing**.
+When switching tabs, the frontend only `setActiveId(id)` and never calls `api.doc.setActive`, so the backend's active document
+is only changed by `new` / `open` / `close`. **The consequence is real for plugins**: the user is looking at A with tab A selected,
+but `nota.document.get_text()` returns **the one most recently created/opened**—
+if the AI assistant writes back according to this path, it will **modify the wrong document**. Before writing a plugin that modifies documents, read `docs/07` BUG-6 first.
 
-### 5.2 写（`document.write`）
+### 5.2 Write (`document.write`)
 
-| 函数 | 参数 | 返回 | 失败 |
+| Function | Parameter | Returns | Failure |
 |---|---|---|---|
-| `nota.document.set_text(text)` | string | 无 | 没有活动文档 → **抛** `没有活动文档` |
-| `nota.document.append_text(tail)` | string | 无 | 同上 |
-| `nota.document.insert_at_cursor(text)` | string | **boolean** | **不抛**（发不出去时返 `false`，见下） |
+| `nota.document.set_text(text)` | string | none | no active document → **throws** `没有活动文档` |
+| `nota.document.append_text(tail)` | string | none | same as above |
+| `nota.document.insert_at_cursor(text)` | string | **boolean** | **does not throw** (returns `false` when it cannot be sent, see below) |
 
-**副作用（`set_text` / `append_text` 两个才有）**：改完后端镜像 → 发一条
+**Side effects (only for `set_text` / `append_text`)**: after modifying the backend mirror → send a
 `nota:document-changed`（`document.rs::emit_changed`）：
 
 ```json
 { "id": <文档 id>, "text": "<改完之后的全文>", "origin": "plugin" }
 ```
 
-⚠️ 事件名与宿主自己发的**完全一致**（`origin` 字段用来区分是谁改的）。
-**前端不必区分**——都是"后端这份和前端不一致了，来取"（`document.rs:120-123`）。
+⚠️ The event name is **exactly the same** as the one the host itself sends (the `origin` field is used to distinguish who made the change).
+**The frontend does not need to distinguish**—both mean "the backend copy and the frontend are now inconsistent, come fetch it" (`document.rs:120-123`).
 
-⚠️ **`set_text` 是整篇替换语义**：撤销栈断掉、光标跳走、表格列宽之类的排版状态全丢。
-⚠️ 「在光标处插一段」**现在有一条正经路**（第 14 项，2026-10-04）：
-`nota.document.insert_at_cursor(text)`。它**不改镜像**，只发一条编辑意图
-（`nota:document-edit`），由前端用**一笔真 ProseMirror 事务**落地——
-撤销栈、光标、滚动位置全都活着。
+⚠️ **`set_text` has whole-document replacement semantics**: the undo stack is broken, the cursor jumps away, and layout state such as table column widths is all lost.
+⚠️ "Insert a paragraph at the cursor" **now has a proper path** (item 14, 2026-10-04):
+`nota.document.insert_at_cursor(text)`. It **does not modify the mirror**; it only sends an edit intent
+(`nota:document-edit`), which the frontend lands with **a real ProseMirror transaction**—
+the undo stack, cursor, and scroll position all remain alive.
 
-⚠️ 但**插件依然拿不到光标偏移量**，这是**故意**的：Markdown 字符偏移这个坐标系
-在块边界上**不存在**（在列表项开头插字会多出 `- `、两段之间插字会多出空行），
-给了就一定会被拿去拼错。量测钉在 `tests/caret-snapshot.test.ts` 第三组，
-设计说明在 `docs/05` §5.2b。**想改正文就交意图，别自己拼字符串。**
+⚠️ But **plugins still cannot obtain the cursor offset**; this is **deliberate**: the Markdown character offset coordinate system
+**does not exist** at block boundaries (inserting text at the start of a list item adds `- `, and inserting text between two paragraphs adds a blank line),
+so if it were provided, it would certainly be used to splice incorrectly. The measurement is pinned in the third group of `tests/caret-snapshot.test.ts`,
+and the design explanation is in `docs/05` §5.2b. **If you want to change the body text, submit an intent; do not splice strings yourself.**
 
-⚠️ **除了「插一段」，别的都还没有**：替换选区、包围选区、按偏移删除都没有——
-`op` 字段给以后留着（前端遇到不认识的 `op` 会**丢掉**，不会拿 `text` 硬当插入）。
-`plugins/ai/main.lua:108-116` 那种"读全文自己拼再 `set_text`"的写法在
-**整篇替换**的场合仍然是对的（追加模式先看末字符是不是 `\n`，再决定补几个空行），
-只是不该拿它做"在光标处插一句"。
+⚠️ **Except for "insert a paragraph," nothing else exists yet**: replacing a selection, surrounding a selection, and deleting by offset are all absent—
+the `op` field is reserved for the future (when the frontend encounters an unknown `op`, it will **drop it** and will not force `text` as an insertion).
+The `plugins/ai/main.lua:108-116` style of "read the full text, splice it yourself, then `set_text`" is still correct
+for **whole-document replacement** cases (in append mode, first check whether the last character is `\n`, then decide how many blank lines to add),
+but it should not be used for "insert a sentence at the cursor."
 
-⚠️ **`sync()` 里有一步值得知道**：它会把标题重新从正文里推一遍
-（`document/mod.rs:228` 调 `derive_title`），并且把 `dirty` 置 `true`。
-所以插件写一次文档，**标签页标题可能跟着变**（正文里第一个 `# ` 标题变了的场合）。
+⚠️ **There is one step in `sync()` worth knowing**: it re-derives the title from the body
+(`document/mod.rs:228` calls `derive_title`), and sets `dirty` to `true`.
+So when a plugin writes the document once, **the tab title may change along with it** (in cases where the first `# ` heading in the body changes).
 
-⚠️ **`append_text` 的实现是"读全文 + `push_str` + `sync`"**（`document.rs:100-113`），
-不是真正的追加。文档大时它每次都是 O(全文)。
+⚠️ **The implementation of `append_text` is "read the full text + `push_str` + `sync`"** (`document.rs:100-113`),
+not a true append. When the document is large, it is O(full text) every time.
 
 ---
 
-## 6. `nota.fs`（需 `fs.read` 或 `fs.write`）
+## 6. `nota.fs` (requires `fs.read` or `fs.write`)
 
-⚠️ 表要 `fs.read | fs.write`（`api/mod.rs:94`）；`read` / `exists` / `list` /
-`root` / `relative` / `open` 归
-`fs.read`，`write` / `remove` 归 `fs.write`（`fs.rs:27-28` 起的两个 `if`）。
+⚠️ The table requires `fs.read | fs.write` (`api/mod.rs:94`); `read` / `exists` / `list` /
+`root` / `relative` / `open` belong to
+`fs.read`, and `write` / `remove` belong to `fs.write` (the two `if` starting from `fs.rs:27-28`).
 
-### 6.1 ⭐ 围栏：这是宿主**唯一**的安全边界
+### 6.1 ⭐ Fence: this is the host's **only** security boundary
 
-`fs.rs:1-14` 的文件头写得很直接："**这是本仓唯一一处安全边界，不能只靠'看着对'**"。
-裁决全在 `resolve_in(root, given)`（`fs.rs:117-167`）——**纯函数、不依赖 Tauri**，
-所以它有 5 个单元测试（`fs.rs:169-233`）。
+The file header of `fs.rs:1-14` says it very directly: "**This is the only security boundary in this repository; it cannot rely only on 'looking right'**."
+All adjudication is in `resolve_in(root, given)` (`fs.rs:117-167`)—**a pure function, not dependent on Tauri**,
+so it has 5 unit tests (`fs.rs:169-233`).
 
-**三步，缺一不可**：
+**Three steps, none may be omitted**:
 
-| 步 | 做什么 | 拒掉的错误原文 |
+| Step | What it does | Original error text rejected |
 |---|---|---|
-| ① | **必须是相对路径**。绝对路径一律拒 | `nota.fs 只接受工作区内的相对路径，收到绝对路径 \`{given}\`` |
-| ② | **`..` 在交给文件系统之前**按段算掉（只用 `canonicalize` 挡不住"写新文件"那条路）；`..` 弹出栈底还多就说明跑了出去 | `路径 \`{given}\` 跑到工作区外面去了` |
-| ③ | **再比一次规范化结果**，防符号链接。文件还不存在（新建）就退而比**父目录** | `路径 \`{given}\` 经符号链接指向了工作区外面` |
+| ① | **Must be a relative path**. Absolute paths are always rejected | `nota.fs 只接受工作区内的相对路径，收到绝对路径 \`{given}\`` |
+| ② | **`..` is resolved segment by segment before being handed to the filesystem** (using only `canonicalize` cannot block the "write a new file" path); if `..` pops past the stack bottom, it means it escaped | `路径 \`{given}\` 跑到工作区外面去了` |
+| ③ | **Compare the normalized result once more** to prevent symlinks. If the file does not exist yet (new file), fall back to comparing the **parent directory** | `路径 \`{given}\` 经符号链接指向了工作区外面` |
 
-（②③ 的分工：② 管"还没存在"的路径，③ 管"已经存在、但中间某段是软链"的路径。
-`fs.rs:6-8` 解释了为什么必须有 ②：不加的话 `fs.write("../../.bashrc", …)`
-正好从"文件不存在"这个缝里溜出去。）
+(Division of labor between ② and ③: ② handles paths that "do not yet exist", ③ handles paths that "already exist, but some middle segment is a symlink".
+`fs.rs:6-8` explains why ② is necessary: without it, `fs.write("../../.bashrc", …)`
+slips out right through the gap of "the file does not exist".)
 
-**围栏的根是哪一棵树**（2026-10-10 改）：
+**Which tree is the root of the fence** (changed 2026-10-10):
 
-**工作区根 → 没开工作区就退到活动文档所在目录**（`fs.rs::工作根` / `挑根`），
-与 `nota.git` 那条 `working目录` **同一个形状**。⚠️ 加这个回退是因为用户报了一句
-「**找不到工作区**」（附 AI 面板那张截图：他直接开了一份 `.md`、没"打开文件夹"，
-于是「AI 可读的文件」列不出东西）——**文档所在目录本来就是用户刚亲手打开的那一份**，
-与 `nota.git` 允许在它里面跑命令是同一条边界；围栏本身一个字没放宽（仍然只收相对
-路径、`..` 与软链照旧拒）。
+**Workspace root → if no workspace is open, fall back to the directory containing the active document** (`fs.rs::工作根` / `挑根`),
+**the same shape** as that `working目录` in `nota.git`. ⚠️ This fallback was added because a user reported
+"**cannot find workspace**" (with a screenshot of the AI panel: they had directly opened a `.md` without "opening a folder",
+so the "files readable by AI" list showed nothing) — **the document's directory is exactly the one the user just opened by hand**,
+which is the same boundary as `nota.git` allowing commands to run inside it; the fence itself is not relaxed by a single word (it still only accepts relative
+paths, and `..` and symlinks are still rejected as before).
 
-**两样都没有时**（没开文件夹，**而且**文档一次都没存过盘）：
+**When neither exists** (no folder open, **and** the document has never been saved to disk):
 
 ```lua
 nota.fs.read("a.md")
 -- 抛：没有工作区、当前文档也没存过盘，nota.fs 不可用
 ```
 
-⚠️ 注意仍然是**拒绝**、不是放开——"连一个目录都指不出来"时放开就等于放弃围栏。
+⚠️ Note that this is still a **rejection**, not a relaxation — when "not even a single directory can be pointed to", relaxing would mean abandoning the fence.
 
-5 个用例钉住的就是这四条：`普通相对路径能过`、`点开头的清除掉但不越界`、
-`绝对路径直接拒`、`用点点爬出去要拒`（含"里面绕一圈是合法的"）、
-`符号链接指向外面要拒`。
+The 5 test cases pin down exactly these four: `普通相对路径能过`, `点开头的清除掉但不越界`,
+`绝对路径直接拒`, `用点点爬出去要拒` (including "looping around inside is legal"),
+`符号链接指向外面要拒`.
 
-### 6.2 函数
+### 6.2 Functions
 
-| 函数 | 能力 | 返回 | 失败 |
+| Function | Capability | Returns | Failure |
 |---|---|---|---|
-| `nota.fs.read(path)` | `fs.read` | string（文件全文） | 路径裁决不过 → 抛（§6.1 的三句之一）；读不到 / 不是合法 UTF-8 → 抛 `读文件失败 {path}：{source}` |
-| `nota.fs.exists(path)` | `fs.read` | boolean | ⚠️ **路径裁决先跑**：越界照样抛错，不会返回 `false` |
-| `nota.fs.list(path)` | `fs.read` | **已排序**的 string 数组 | 不是目录 / 读不到 → 抛 `读文件失败 {path}：{source}` |
-| `nota.fs.root()` | `fs.read` | string（围栏根的绝对路径） | 没有工作区、活动文档也没存过盘 → 抛 `没有工作区、当前文档也没存过盘，nota.fs 不可用` |
-| `nota.fs.relative(path)` | `fs.read` | string \| nil（`/` 分隔的工作区相对路径） | 没有围栏根、路径不存在、越界或不是合法 UTF-8 → `nil` |
-| `nota.fs.open(path)` | `fs.read` | 无 | 路径裁决不过或不是文件 → 抛；事件发不出去 → 抛 |
-| `nota.fs.write(path, text)` | `fs.write` | 无 | **会自动建父目录**（`fs.rs:79-82` 调 `ensure_dir`）；写不了 → 抛 `写文件失败 {path}：{source}` |
-| `nota.fs.remove(path)` | `fs.write` | 无 | 删不了 → 抛 `写文件失败 {path}：{source}` |
+| `nota.fs.read(path)` | `fs.read` | string (full file contents) | Path adjudication fails → throws (one of the three messages in §6.1); cannot read / not valid UTF-8 → throws `读文件失败 {path}：{source}` |
+| `nota.fs.exists(path)` | `fs.read` | boolean | ⚠️ **Path adjudication runs first**: out of bounds still throws, it will not return `false` |
+| `nota.fs.list(path)` | `fs.read` | **sorted** string array | not a directory / cannot read → throws `读文件失败 {path}：{source}` |
+| `nota.fs.root()` | `fs.read` | string (absolute path of the fence root) | no workspace and the active document has never been saved to disk → throws `没有工作区、当前文档也没存过盘，nota.fs 不可用` |
+| `nota.fs.relative(path)` | `fs.read` | string \| nil (workspace-relative path separated by `/`) | no fence root, path does not exist, out of bounds, or not valid UTF-8 → `nil` |
+| `nota.fs.open(path)` | `fs.read` | none | path adjudication fails or not a file → throws; event cannot be sent → throws |
+| `nota.fs.write(path, text)` | `fs.write` | none | **automatically creates parent directories** (`fs.rs:79-82` calls `ensure_dir`); cannot write → throws `写文件失败 {path}：{source}` |
+| `nota.fs.remove(path)` | `fs.write` | none | cannot delete → throws `写文件失败 {path}：{source}` |
 
-⚠️ **`root` / `relative` / `open` 是为插件打开工作区内文档加的一组接口，能力仍是
-`fs.read`，没有扩大围栏**：
+⚠️ **`root` / `relative` / `open` are a set of interfaces added for plugins to open documents inside the workspace; the capability is still
+`fs.read`, the fence is not expanded**:
 
-- `root()` 返回的是 §6.1 那棵围栏树的绝对路径；插件应当把它当**显示或调试信息**，
-  不要自己拼接绝对路径再交给别的接口。
-- `relative(path)` 接受 `nota.document.get_path()` 给出的**绝对路径**，也接受工作区内
-  相对路径。它走同一套围栏，只返回规范化后的相对路径；无法证明在围栏内时返回 `nil`。
-- `open(path)` 不直接加载文档，也不绕过前端。它先按 §6.1 验证目标确实是围栏内的文件，
-  再发 `nota:open-document`，载荷为 `{ "path": "<绝对路径>" }`。前端收到后走普通
-  `openPath` 路径，因此保存提示、标签页和最近文档等行为与用户手动打开完全一致。
-- 这三个函数只改 ABI 的**成员集合**，不升 `api_version`：旧插件不调用就不受影响。
+- `root()` returns the absolute path of the fence tree from §6.1; plugins should treat it as **display or debug information**,
+and should not concatenate absolute paths themselves and pass them to other interfaces.
+- `relative(path)` accepts the **absolute path** given by `nota.document.get_path()`, and also accepts workspace-relative
+paths. It goes through the same fence and only returns the normalized relative path; when it cannot prove the path is inside the fence, it returns `nil`.
+- `open(path)` does not load the document directly, nor does it bypass the frontend. It first verifies per §6.1 that the target really is a file inside the fence,
+then sends `nota:open-document` with payload `{ "path": "<绝对路径>" }`. After the frontend receives it, it goes through the normal
+`openPath` path, so save prompts, tabs, recent documents and other behaviors are exactly the same as when the user opens it manually.
+- These three functions only change the ABI's **member set** and do not bump `api_version`: old plugins that do not call them are unaffected.
 
-⚠️ **`list` 的排序是 Rust 的字节序**（`fs.rs:67` 的 `out.sort()`），
-对中文名就是 UTF-8 字节序（≈ 码位序），不是拼音。**不要假定"目录在前"**——
-它把文件和目录**混在一起**排，也不说明哪个是目录。
+⚠️ **The sorting of `list` is Rust's byte order** (`fs.rs:67`'s `out.sort()`),
+for Chinese names this is UTF-8 byte order (≈ code point order), not pinyin. **Do not assume "directories come first"** —
+it sorts files and directories **mixed together**, and does not indicate which is a directory.
 
-⚠️ **`remove` 只删文件**（`std::fs::remove_file`，`fs.rs:93`）：给一个目录会失败，
-而且**没有递归删除**。⚠️ 删掉就是删掉了，**没有回收站**——
-这是 `fs.write` 那条"授予它 = 信任插件做破坏性操作"的实处（`docs/11` §3.2）。
+⚠️ **`remove` only deletes files** (`std::fs::remove_file`, `fs.rs:93`): giving it a directory will fail,
+and **there is no recursive deletion**. ⚠️ Deleted means deleted, **no recycle bin** —
+this is the concrete meaning of `fs.write`'s "granting it = trusting the plugin to perform destructive operations" (`docs/11` §3.2).
 
-⚠️ **没有的**：`mkdir`（`write` 会一并建父目录，这是唯一建目录的路径）、
-`rename`、`copy`、读目录树。要这些得走 `nota.git`（如果确实是仓库里的操作）
-或者等后续轮次。
+⚠️ **What does not exist**: `mkdir` (`write` also creates parent directories, which is the only path that creates directories),
+`rename`, `copy`, reading directory trees. For these you must go through `nota.git` (if it really is an operation in the repository)
+or wait for later rounds.
 
-### 6.3 ⚠️⚠️ 这道围栏只管走 `nota.fs` 的调用——但**别的刀已经在 2026-09-22 收走了**
+### 6.3 ⚠️⚠️ This fence only governs calls that go through `nota.fs` — but **the other knives were already taken away on 2026-09-22**
 
-**先说现在（2026-09-22 起）**：插件的 Lua 状态里**没有** `io` / `os` / `package` /
-`loadfile` / `dofile` / `debug`，所以"用 `io.open` 绕过围栏"这条路
-**已经不通了**。§6.1 这套裁决**现在是插件真正的文件系统权限边界**。
+**First, the present (from 2026-09-22)**: the plugin's Lua state **does not have** `io` / `os` / `package` /
+`loadfile` / `dofile` / `debug`, so the route of "using `io.open` to bypass the fence"
+**is already closed**. The adjudication in §6.1 **is now the plugin's real filesystem permission boundary**.
 
-⚠️ `require` 是这一串里**唯一**在 2026-09-27 被补回来的（插件多文件，§0.7），
-但它**只在本插件目录里找 `.lua`**：读不到 `/etc/shadow`、也走不出自己的目录。
-所以上面那句话仍然成立——**绕围栏的那条路还是不通**，变的是"插件可以有几个
-源文件"。
+⚠️ `require` is the **only** one in this series that was restored on 2026-09-27 (multi-file plugins, §0.7),
+but it **only looks for `.lua` inside this plugin's own directory**: it cannot read `/etc/shadow`, nor can it leave its own directory.
+So the statement above still holds — **the route that bypasses the fence is still closed**; what changed is "how many
+source files a plugin can have".
 
-**再说这条为什么曾经是假的**（留着当教训）：mlua 的 `Lua::new()` 号称"安全子集"，
-实际只等于"不能加载 C 模块"——`io` / `os` / `package` **全都在**。所以在那之前，
-一个只申请了 `ui.notify` 的插件照样能 `io.open("/etc/passwd")`、`os.execute("rm -rf ~")`，
-§6.1 那套裁决只是**对走 `nota.fs` 的调用所做的约束**，不代表插件没有别的途径。
+**Now, why this was once fake** (kept as a lesson): mlua's `Lua::new()` claims to be a "safe subset",
+but in reality it only means "cannot load C modules" — `io` / `os` / `package` **are all present**. So before that,
+a plugin that only requested `ui.notify` could still `io.open("/etc/passwd")`, `os.execute("rm -rf ~")`,
+and the adjudication in §6.1 was only **a constraint on calls that go through `nota.fs`**, and did not mean the plugin had no other routes.
 
-⚠️ 这条的完整实测证据与机制见 `docs/12` §5，缺陷编号是 `docs/07` BUG-10。
-**写插件的人只需要知道结论**：要碰文件就申请 `fs.read` / `fs.write`，
-**没有旁路**；想"绕过围栏读取"是做不到的。
+⚠️ For the complete measured evidence and mechanism of this point, see `docs/12` §5; the defect number is `docs/07` BUG-10.
+**Plugin authors only need to know the conclusion**: to touch files, request `fs.read` / `fs.write`,
+**there is no bypass**; "reading by bypassing the fence" is impossible.
 
 ---
 
-## 7. `nota.git`（需 `process.git`）
+## 7. `nota.git` (requires `process.git`)
 
-单层判据：`manifest.has(Capability::ProcessGit)` → `nota.git` 整张表（`api/mod.rs:98`）。
-Windows 上所有 `nota.git` 操作都由宿主无窗启动，不会闪出 `cmd` 控制台窗口。
+Single-layer criterion: `manifest.has(Capability::ProcessGit)` → the entire `nota.git` table (`api/mod.rs:98`).
+On Windows, all `nota.git` operations are launched windowless by the host, so no `cmd` console window flashes up.
 
-### 7.1 围栏三条
+### 7.1 The three fence rules
 
-| # | 内容 | 在哪 |
+| # | Content | Where |
 |---|---|---|
-| 1 | **只能起 `git` 这一个进程**，不是通用 subprocess | `git.rs:18`、`git.rs:166-167` |
-| 2 | **工作目录锁死**：优先工作区根，没开工作区就退到**活动文档所在目录** | `挑工作目录()`（`git.rs:230-237`）+ `working_dir()`（`git.rs:212-223`） |
-| 3 | **拒绝会重定向目标目录的参数**：`-C` / `--git-dir` / `--work-tree` / `--namespace`，**等号写法也拒** | `禁止的参数`（`git.rs:53`）、`run_git()` 开头（`git.rs:171-186`） |
+| 1 | **Can only start the single process `git`**, not a general subprocess | `git.rs:18`, `git.rs:166-167` |
+| 2 | **Working directory locked**: prefer the workspace root; if no workspace is open, fall back to **the directory containing the active document** | `挑工作目录()` (`git.rs:230-237`) + `working_dir()` (`git.rs:212-223`) |
+| 3 | **Reject arguments that redirect the target directory**: `-C` / `--git-dir` / `--work-tree` / `--namespace`, **the equals-sign form is also rejected** | `禁止的参数` (`git.rs:53`), start of `run_git()` (`git.rs:171-186`) |
 
-第 3 条的必要性写在 `git.rs:22-23`：**只锁 cwd 是不够的**——
-`git -C /elsewhere` 一句话就把 cwd 绕过去了。
+The necessity of rule 3 is written in `git.rs:22-23`: **locking only the cwd is not enough** —
+a single `git -C /elsewhere` gets around the cwd.
 
-⚠️ **已知边界（不是漏洞，是记录，`git.rs:25-27`）**：`git config --global`
-这类会写用户**全局配置**的子命令**挡不住**，因为参数层面分不清它跟合法的
-`git config --get`。所以 `process.git` 的实际含义是
-**"能对本机做 git 能做的事"**，装插件时该按这个尺度信任。
+⚠️ **Known boundary (not a vulnerability, but a record, `git.rs:25-27`)**: subcommands like `git config --global`
+that write the user's **global configuration** **cannot be blocked**, because at the argument level they cannot be distinguished from the legitimate
+`git config --get`. So the actual meaning of `process.git` is
+**"can do to this machine what git can do"**; when installing a plugin, trust it at that scale.
 
-**每次运行都设的环境变量**（`git.rs:192-194`），为的是不让交互式提示把界面卡死：
+**Environment variables set on every run** (`git.rs:192-194`), so that interactive prompts do not freeze the UI:
 
-| 变量 | 值 |
+| Variable | Value |
 |---|---|
 | `GIT_TERMINAL_PROMPT` | `0` |
 | `GIT_PAGER` | `cat` |
 | `GIT_EDITOR` | `true` |
 
-### 7.2 ⭐ 两种失败必须分开
+### 7.2 ⭐ Two kinds of failure must be kept separate
 
-**这是本节最要紧的一张表。** 同一个 `nota.git`，失败分两类，
-**一类抛错、一类返回结果表**（`git.rs:29-41`）：
+**This is the most important table in this section.** For the same `nota.git`, failures fall into two categories,
+**one throws an error, the other returns a result table** (`git.rs:29-41`):
 
-| 哪一类 | 什么时候 | 行为 |
+| Which category | When | Behavior |
 |---|---|---|
-| **调用错误**（插件写错了） | 传了 `-C` / `--git-dir` / `--work-tree` / `--namespace`（含 `--git-dir=/x` 写法）；参数不是字符串 | **抛 Lua 错误**，原文见下 |
-| **环境未满足**（环境不具备） | 没开工作区**且**没有活动文档的目录；没装 `git` | **正常返回结果表**：原因在 `stderr`，`code` 非零 |
+| **Call error** (plugin wrote it wrong) | passed `-C` / `--git-dir` / `--work-tree` / `--namespace` (including the `--git-dir=/x` form); argument is not a string | **throws a Lua error**, exact text below |
+| **Environment not satisfied** (environment does not provide it) | no workspace open **and** no directory of the active document; `git` not installed | **returns a result table normally**: reason in `stderr`, `code` non-zero |
 
-调用错误的原文（`git.rs:174-184`、`git.rs:247-251`）：
+Exact text of call errors (`git.rs:174-184`, `git.rs:247-251`):
 
-| 情况 | 原文 |
+| Situation | Exact text |
 |---|---|
-| 传了禁止的参数 | `nota.git 不接受 \`{arg}\`：它会把操作目标改到工作区之外` |
-| `--git-dir=/x` 写法 | `nota.git 不接受 \`{head}=…\`：它会把操作目标改到工作区之外` |
-| 参数不是字符串 | `nota.git.run 的参数只能是字符串，收到 {type_name}` |
+| passed a forbidden argument | `nota.git 不接受 \`{arg}\`：它会把操作目标改到工作区之外` |
+| `--git-dir=/x` form | `nota.git 不接受 \`{head}=…\`：它会把操作目标改到工作区之外` |
+| argument is not a string | `nota.git.run 的参数只能是字符串，收到 {type_name}` |
 
-⚠️ **为什么必须分开**（`git.rs:33-37`）：
-调用错误是**插件作者**的问题，必须让他看见，**不能让它伪装成一次正常的 git 运行**；
-而"这个目录不是 git 仓库"与"`git status` 在不存在的仓库里失败"是**同一类事**，
-插件的处理方式也该是同一种。
+⚠️ **Why they must be kept separate** (`git.rs:33-37`):
+a call error is the **plugin author's** problem, and they must see it; **it must not be disguised as a normal git run**;
+whereas "this directory is not a git repository" and "`git status` fails in a nonexistent repository" are **the same kind of thing**,
+and the plugin should handle them the same way.
 
-### 7.3 ⚠️ 不分开会出真事（BUG-2 的现场）
+### 7.3 ⚠️ Not keeping them separate causes real incidents (the scene of BUG-2)
 
-`working_dir()` **曾经**对"没有工作目录"直接 `Err`。而 git 插件的 `on_load` 结尾
-要刷一次状态——于是**"用户还没打开文件夹"被显示成"这个插件加载失败"**：
-侧栏里赫然一行「失败」，而插件本身没有任何写错的地方。
+`working_dir()` **used to** directly `Err` for "no working directory". And the git plugin's `on_load` ending
+needs to refresh the status once — so **"the user has not opened a folder yet" was displayed as "this plugin failed to load"**:
+a glaring "failed" line in the sidebar, while the plugin itself had nothing written wrong.
 
-修法是两头：
+The fix is on both ends:
 
-| 头 | 做了什么 |
+| End | What was done |
 |---|---|
-| **宿主** | `挑工作目录()` 返回 `Err(String)` 而不是抛错，由调用方折成一张结果表（`git.rs:225-237`）。那条用例就叫 `两个都没有是环境不具备不是插件坏`（`git.rs:301-308`） |
-| **插件** | `plugins/git/main.lua:189-192` 再包一层 `pcall` + `nota.log.warn`——注释里写明这是**刻意的**：为了"将来宿主新加的任何一种环境失败"都不会再变成一次误判 |
+| **Host** | `挑工作目录()` returns `Err(String)` instead of throwing, and the caller folds it into a result table (`git.rs:225-237`). That test case is called `两个都没有是环境不具备不是插件坏` (`git.rs:301-308`) |
+| **Plugin** | `plugins/git/main.lua:189-192` wraps it once more with `pcall` + `nota.log.warn` — the comment states this is **deliberate**: so that "any new kind of environment failure the host adds in the future" will never again turn into a misjudgment |
 
-### 7.4 六个函数与**返回表的键名**（⚠️ 有一个坑）
+### 7.4 The six functions and the **key names of the returned table** (⚠️ there is a pitfall)
 
-| 函数 | 参数 | 返回表 |
+| Function | Arguments | Returned table |
 |---|---|---|
-| `nota.git.run(argv)` | **string 数组**（Lua 数组，位置参数） | `{ code, stdout, stderr, ok }` |
-| `nota.git.status()` | 无 | `{ code, raw, stderr }` |
-| `nota.git.parse_status(raw)` | `status()` 给的那串 `raw` | `{ branch, entries = { { index, work, path, orig?, state } … } }` |
-| `nota.git.log_graph(n)` | 行数上限（可选，默认 60，夹在 1–200） | `{ code, ok, stderr, rows = { { art, hash?, parent?, refs?, subject? } … } }` |
-| `nota.git.diff(staged)` | `staged`：`true` 就加 `--cached`（可选，默认 `false`） | `{ code, text, stderr }` |
-| `nota.git.repo_root()` | 无 | **string**（仓库根绝对路径）或 **`nil`** |
+| `nota.git.run(argv)` | **string array** (Lua array, positional arguments) | `{ code, stdout, stderr, ok }` |
+| `nota.git.status()` | none | `{ code, raw, stderr }` |
+| `nota.git.parse_status(raw)` | the `raw` string given by `status()` | `{ branch, entries = { { index, work, path, orig?, state } … } }` |
+| `nota.git.log_graph(n)` | line limit (optional, default 60, clamped to 1–200) | `{ code, ok, stderr, rows = { { art, hash?, parent?, refs?, subject? } … } }` |
+| `nota.git.diff(staged)` | `staged`: `true` adds `--cached` (optional, default `false`) | `{ code, text, stderr }` |
+| `nota.git.repo_root()` | none | **string** (absolute path of the repository root) or **`nil`** |
 
-`status` 与 `diff` 实际跑的 argv：
+The argv actually run by `status` and `diff`:
 
 ```rust
 ["status", "--porcelain=v1", "-z", "-b"]        // git.rs:89
@@ -672,134 +672,134 @@ Windows 上所有 `nota.git` 操作都由宿主无窗启动，不会闪出 `cmd`
 ["rev-parse", "--show-toplevel"]                // git.rs:128
 ```
 
-⚠️ `--porcelain=v1 -z` 是**给程序读的稳定格式**（不做颜色、不做分页）。
-`-z` 的分隔符是 **NUL 而不是换行**（这样路径里能有空格和换行），
-按 NUL 切完还要注意**重命名/复制会多跟一个路径**。
+⚠️ `--porcelain=v1 -z` is a **stable format for programs to read** (no colors, no paging).
+The separator of `-z` is **NUL, not newline** (so paths can contain spaces and newlines);
+after splitting by NUL, also note that **rename/copy is followed by one extra path**.
 
-⚠️⚠️ **2026-09-26 起，切这两份文本的活儿在宿主里，不在插件里**：
+⚠️⚠️ **From 2026-09-26, the job of splitting these two texts is in the host, not in the plugin**:
 
-| 函数 | 它替插件做的 | 为什么不让插件做 |
+| Function | What it does for the plugin | Why not let the plugin do it |
 |---|---|---|
-| `parse_status(raw)` | 按 NUL 切、认出重命名多吃一段、按 `index` / `work` 两个字符**归类** | 归类是"这四个词各是什么意思"的判据源，而**话术**（`已暂存` / `已修改`）才是插件的事 |
-| `log_graph(n)` | 跑 `git log --graph`、切图线与字段、认出连接线行、取第一个父提交 | 格式串与解析是**一对**（见 `git.rs` 里 `图格式`），分开写就会漂；而且这两件事都能用单元测试按死 |
+| `parse_status(raw)` | split by NUL, recognize the extra segment for rename, classify by the two characters `index` / `work` | classification is the source of the criterion for "what each of these four words means", while the **wording** (`已暂存` / `已修改`) is the plugin's business |
+| `log_graph(n)` | run `git log --graph`, split graph lines and fields, recognize connector lines, take the first parent commit | the format string and the parsing are **a pair** (see `图格式` in `git.rs`); written separately they drift; and both of these can be pinned down by unit tests |
 
-于是 `plugins/git/main.lua` 里从前的 `parse_status` / `get_log` / `split_row`
-**都删了**，调用点改成一行 `nota.git.parse_status(r.raw)`。
-这就是"Lua 插件拆不开（没有 `require`）＋ 1000 行上限"撞在一起时的出路：
-**该由宿主做的事搬回宿主**（`docs/11` §变量名那条讲的是另一半）。
+So in `plugins/git/main.lua` the former `parse_status` / `get_log` / `split_row`
+**have all been deleted**, and the call site is changed to a single line `nota.git.parse_status(r.raw)`.
+This is the way out when "Lua plugins cannot be split (no `require`) + the 1000-line limit" collide:
+**move back to the host what the host should do** (the variable-name point in `docs/11` §is about the other half).
 
-**四类状态，一个字都不许自己编**（`state` 字段就这四个值，
-归类判据在 `git.rs::归类`，词与颜色在插件的 `STATES` 表）：
+**Four kinds of status, not a single character may be made up** (the `state` field has exactly these four values,
+the classification criterion is in `git.rs::归类`, the words and colors are in the plugin's `STATES` table):
 
-| `state` | 什么时候 | 插件那张表里的词 / 语气 |
+| `state` | When | Words / tone in the plugin's table |
 |---|---|---|
 | `untracked` | `??` | `未跟踪` / `muted` |
-| `staged` | 只有 `index` 那一列有字 | `已暂存` / `success` |
-| `staged-dirty` | `index` 和 `work` 两列都有字 | `已暂存且有新改动` / `warn` |
-| `modified` | 只有 `work` 那一列有字 | `已修改` / `warn` |
+| `staged` | only the `index` column has text | `已暂存` / `success` |
+| `staged-dirty` | both the `index` and `work` columns have text | `已暂存且有新改动` / `warn` |
+| `modified` | only the `work` column has text | `已修改` / `warn` |
 
-⚠️ `entries` 是 **Lua 数组**（下标从 **1** 起，`ipairs` / `#` 按这个算）；
-`orig` 那条**只有重命名/复制才有这个键**（没有时是 `nil`，
-插件里正好写 `e.orig and T("原名：%s", e.orig) or ""`）。
-⚠️ **别拿 `state` 当"工作区/暂存区"两个布尔用**：它已经把两列压成四种情况了。
+⚠️ `entries` is a **Lua array** (indices start at **1**, `ipairs` / `#` are counted this way);
+the `orig` entry **only has this key for rename/copy** (when absent it is `nil`,
+which is exactly what the plugin writes as `e.orig and T("原名：%s", e.orig) or ""`).
+⚠️ **Do not use `state` as two booleans for "workspace/staging area"**: it has already compressed the two columns into four cases.
 
-`log_graph` 的 `rows` 也是 Lua 数组，一行一项：
+`log_graph`'s `rows` is also a Lua array, one item per line:
 
-| 键 | 有谁有 | 说明 |
+| Key | Who has it | Description |
 |---|---|---|
-| `art` | 全都有 | 左边那截图线，**原样字符串**（空格是画图的一部分，别 `trim`） |
-| `hash` | 只有提交行 | ⚠️ **没有这个键 = 这是一条纯连接线行**（图上那两个字符什么提交都不是）。判据是"有没有 `hash`"，不是"字是不是空的" |
-| `parent` | 提交行 | **第一个父提交**的短哈希；**根提交是空串 `""`**，不是缺字段 |
-| `refs` | 提交行 | 分支/标签标签，**两头的括号和空格已经被去掉**（`HEAD -> main`） |
-| `subject` | 提交行 | 提交标题 |
+| `art` | all of them | the graph line on the left, **verbatim string** (spaces are part of the drawing, do not `trim`) |
+| `hash` | only commit lines | ⚠️ **absence of this key = this is a pure connector line** (the two characters in the graph are not any commit). The criterion is "whether `hash` is present", not "whether the text is empty" |
+| `parent` | commit lines | short hash of the **first parent commit**; **for a root commit it is the empty string `""`**, not a missing field |
+| `refs` | commit lines | branch/tag labels, **the parentheses and spaces on both ends have already been removed** (`HEAD -> main`) |
+| `subject` | commit lines | commit title |
 
-⚠️ 合并提交的键通向**第一个父**（`parent` 就是它），
-"它和另一个父之间改了什么"这条路由**不存在**——要那个得 `run({ "diff", A, B })` 自己拼。
-⚠️ **方向要插件自己理正**：`git log` 是**从新到旧**排的，直接拿
-"先点的那颗 → 后点的那颗"去跑 `git diff A B`，"红 = 删"就会有一半是假的。
-`plugins/git/main.lua::set_compared` 用 `git merge-base --is-ancestor` 判完再把顺序摆正，
-那是这个判据的唯一一处。
+⚠️ The key of a merge commit leads to the **first parent** (`parent` is it),
+the route for "what changed between it and another parent" **does not exist** — for that you must assemble `run({ "diff", A, B })` yourself.
+⚠️ **The plugin must get the direction right itself**: `git log` is sorted **from newest to oldest**, so directly taking
+"the one clicked first → the one clicked later" to run `git diff A B` will make "red = deleted" half false.
+`plugins/git/main.lua::set_compared` uses `git merge-base --is-ancestor` to decide and then puts the order right;
+that is the only place for this criterion.
 
-⚠️⚠️ **注意：`ok` 这个键不是每张表都有。** 结果表的构造点不一样：
+⚠️⚠️ **Note: the `ok` key is not present in every table.** The construction points of the result table differ:
 
-| 谁 | `code` | 取文本的键 | `stderr` | **`ok`** |
+| Who | `code` | Key for getting text | `stderr` | **`ok`** |
 |---|---|---|---|---|
-| `run` 成功 | 进程退出码 | `stdout` | ✅ | ✅ `code == 0` |
-| `status` 成功 | 进程退出码 | `raw` | ✅ | ❌ **没有这个键** |
-| `diff` 成功 | 进程退出码 | `text` | ✅ | ❌ **没有这个键** |
-| `log_graph` | 进程退出码 | `rows` | ✅ | ✅ `code == 0` |
-| `parse_status` | **没有 `code`** | `entries` / `branch` | — | — |
-| 上面几个「没有工作目录」 | **`-1`** | 各自那个键 = **`""`**（`parse_status` 除外：它不碰 git，没有这条） | ✅ 原因 | ✅ `false` |
+| `run` success | process exit code | `stdout` | ✅ | ✅ `code == 0` |
+| `status` success | process exit code | `raw` | ✅ | ❌ **no such key** |
+| `diff` success | process exit code | `text` | ✅ | ❌ **no such key** |
+| `log_graph` | process exit code | `rows` | ✅ | ✅ `code == 0` |
+| `parse_status` | **no `code`** | `entries` / `branch` | — | — |
+| the several "no working directory" cases above | **`-1`** | each respective key = **`""`** (except `parse_status`: it does not touch git and has no such entry) | ✅ reason | ✅ `false` |
 
-（`git.rs:69-74` / `:91-95` / `:112-116` / `没有工作目录的结果()` `:146-157`。）
+(`git.rs:69-74` / `:91-95` / `:112-116` / `没有工作目录的结果()` `:146-157`.)
 
-**所以判断失败一律用 `r.code ~= 0`，不用 `r.ok`。**
-在 `status()` / `diff()` 成功的那条路上 `r.ok` 是 **`nil`**（假值），
-写 `if r.ok then` 会把"成功"判成"失败"。
+**So for failure checks, always use `r.code ~= 0`, not `r.ok`.**
+On the success path of `status()` / `diff()`, `r.ok` is **`nil`** (a falsy value),
+writing `if r.ok then` would judge "success" as "failure".
 
-⚠️ `parse_status` 是**唯一的纯函数**（一段文本进、一张表出，不碰 git 也不碰磁盘），
-所以它**没有失败这一说**，也就没有 `code` / `ok` / `stderr` 三个键——
-它和 `nota.diff` 那张表是同一类（§11.2）。
+⚠️ `parse_status` is the **only pure function** (a piece of text in, a table out; it touches neither git nor disk),
+so it **has no such thing as failure**, and therefore has no `code` / `ok` / `stderr` keys—
+it belongs to the same category as the `nota.diff` table (§11.2).
 
-⚠️ 现状的实证：`plugins/git/main.lua` 里判失败用的是 `r.code`
+⚠️ Empirical evidence of the current state: in `plugins/git/main.lua`, failure is judged using `r.code`
 （`refresh` / `review_blocks` / `panel_content` / `commit` / `init_repo` / `set_identity`
-等处），写 `r.ok` 的两处都是**亲手给全了 `ok` 的那两张表**
-（`run_diff` 的 `nota.git.run`、`graph_blocks` 的 `nota.git.log_graph`）。
-所以这个注意点**今天没有触发**。它是那种"下一个人按习惯写 `if r.ok` 就会出错"的注意点。
+and elsewhere), and the two places that write `r.ok` are both **the two tables where `ok` was filled in by hand in full**
+(`run_diff`'s `nota.git.run`, `graph_blocks`'s `nota.git.log_graph`).
+So this caveat **has not been triggered today**. It is the kind of caveat where "the next person writes `if r.ok` out of habit and gets it wrong".
 
-⚠️ **「没有工作目录」的结果表为什么要把空串给全**（`git.rs:141-145`）：
-插件拿到的表要长得**跟成功时一样**，少一个键会让 Lua 那边在 `..` 拼接时失败于
-`attempt to concatenate a nil value`——**那才是把环境问题伪装成插件 bug 的做法**。
+⚠️ **Why the result table for "no working directory" must fill in the empty strings in full** (`git.rs:141-145`):
+the table the plugin receives must look **the same as on success**; a missing key would make the Lua side fail during `..` concatenation at
+`attempt to concatenate a nil value`—**that is exactly how you disguise an environment problem as a plugin bug**.
 
-⚠️ `repo_root()` 是唯一一个"拿不到就给 `nil`"的：工作目录未知、
-或者 `rev-parse` 非零（不是仓库）都返回 `nil`，**不抛错**（`git.rs:122-134`）。
-所以 `plugins/git/main.lua:159-161` 直接 `return { path = nota.git.repo_root() }`——
-`path` 可能是 `nil`，前端要能接住。
+⚠️ `repo_root()` is the only one that "returns `nil` when it can't get it": if the working directory is unknown,
+or `rev-parse` is nonzero (not a repository), it returns `nil`, **without throwing** (`git.rs:122-134`).
+So `plugins/git/main.lua:159-161` directly `return { path = nota.git.repo_root() }`—
+`path` may be `nil`, and the frontend must be able to handle it.
 
-⚠️ **`repo_root()` 返回的是 `stdout.trim()` 过的**（`git.rs:132`），
-其余三个函数的文本**都是原样、没有 trim**。
+⚠️ **`repo_root()` returns `stdout.trim()`'d** (`git.rs:132`),
+while the text of the other three functions **is all as-is, not trimmed**.
 
 ---
 
-## 8. `nota.ui`（需 `ui.notify` / `ui.panel` / `ui.menu` 中**任意一个**）
+## 8. `nota.ui` (requires **any one** of `ui.notify` / `ui.panel` / `ui.menu`)
 
-这张表一共有五个成员：`notify`（§8.1）· `register_panel`（§8.2）· `register_menu`（§8.3）
-· **`refresh` 与 `review`**（同归 `ui.panel`，§8.6）。
+This table has five members in total: `notify` (§8.1) · `register_panel` (§8.2) · `register_menu` (§8.3)
+· **`refresh` and `review`** (both under `ui.panel`, §8.6).
 
-### 8.1 `nota.ui.notify(msg, level)` —— 需 `ui.notify`
+### 8.1 `nota.ui.notify(msg, level)` — requires `ui.notify`
 
-| 参数 | 类型 | 说明 |
+| Parameter | Type | Description |
 |---|---|---|
-| `msg` | string | 必填 |
-| `level` | string（可选） | 归一化，见下 |
+| `msg` | string | required |
+| `level` | string (optional) | normalized, see below |
 
-**返回值**：无。**失败**：发事件失败 → 抛 `发通知失败：{e}`（`ui.rs:48`）。
+**Return value**: none. **Failure**: emitting the event fails → throws `发通知失败：{e}` (`ui.rs:48`).
 
-**`level` 归一化表**（`normalise_level()`，`ui.rs:188-201`）：
+**`level` normalization table** (`normalise_level()`, `ui.rs:188-201`):
 
-| 传进去 | 得到的 |
+| Passed in | Result |
 |---|---|
-| `"warn"` 或 `"warning"` | `warn` |
+| `"warn"` or `"warning"` | `warn` |
 | `"error"` | `error` |
 | `"success"` | `success` |
-| **其它任何东西**（含 `nil`、拼错的词） | `info` |
+| **Anything else** (including `nil`, misspelled words) | `info` |
 
-⚠️ **认不出的一律当 `info`，不报错**——这是刻意的（`ui.rs:186-187`）：
-"别把插件的笔误变成一次报错，那会让人为了一个无关紧要的通知层级去读栈"。
+⚠️ **Anything unrecognized is treated as `info`, without error**—this is deliberate (`ui.rs:186-187`):
+"don't turn a plugin's typo into an error; that would make people read a stack trace over an inconsequential notification level".
 
-**发出去的事件**（`ui.rs:38-52`）：`nota:notify` —— **这是 `nota.ui` 三条里唯一推事件的**
+**The event emitted** (`ui.rs:38-52`): `nota:notify` — **this is the only one of the three `nota.ui` that pushes an event**
 
 ```json
 { "plugin": "nota.git", "message": "已提交", "level": "success" }
 ```
 
-⚠️ `plugin` 字段是**清单里的原样 id**（不归一化——归一化只用在**事件名**上）。
+⚠️ The `plugin` field is **the raw id from the manifest** (not normalized—normalization is only applied to the **event name**).
 
-⚠️⚠️ **它是「推」的，所以存在时序竞争**：在 `on_load` 里调 `notify`，
-那一刻 WebView 还没起来，**这条提示会静默丢掉**（Tauri 的 `emit`
-对没有监听者的频道是成功返回的）。想报"插件已加载"这类话，用 `nota.log.info`。
+⚠️⚠️ **It is a "push", so there is a timing race**: calling `notify` in `on_load`,
+at that moment the WebView is not up yet, **and this notification is silently dropped** (Tauri's `emit`
+returns success for a channel with no listeners). To report things like "plugin loaded", use `nota.log.info`.
 
-### 8.2 `nota.ui.register_panel(spec)` —— 需 `ui.panel`
+### 8.2 `nota.ui.register_panel(spec)` — requires `ui.panel`
 
 ```lua
 nota.ui.register_panel({
@@ -808,114 +808,114 @@ nota.ui.register_panel({
 })
 ```
 
-| `spec` 字段 | 必填？ | 默认 | 说明 |
+| `spec` field | Required? | Default | Description |
 |---|---|---|---|
-| `id` | **必填** | — | 缺 → 抛 `register_panel 需要 \`id\` 字段` |
-| `title` | 可选 | **`id`** | 侧栏上显示的名字 |
-| `icon` | 可选 | `nil` | |
-| `location` | 可选 | **`"right"`** | `"right"` = 右侧插件栏；**别的值不会报错**，但那块面板会落进右栏的「没有落脚处」那一组（用来把"声明的面板没人要"摆出来） |
-| `render` | 可选 | `nil` | **不写就是一块空面板**。写了就是一个**每次拉都现调**的函数，返回一串内容块（§8.5） |
-| `wide` | 可选 | `false` | `true` → 这一页摊到**编辑区**里时占得宽（`nota.ui.review`，§8.6）。⚠️ **只管摊到编辑区那一处**：插件栏里那 260px 宽的页签不看这个值。给"预览"这类要留画面地方的面板用（`plugins/slidev`） |
-| `live` | 可选 | `false` | `true` → 宿主**每秒**喊一次"该重拉了"，也就是这一页的 `render` **每秒跑一遍**（`heartbeat.rs`，`docs/12` §4.7a）。给"要跟着时间动"的面板用（`plugins/stats`） |
+| `id` | **required** | — | missing → throws `register_panel 需要 \`id\` 字段` |
+| `title` | optional | **`id`** | the name shown on the sidebar |
+| `icon` | optional | `nil` | |
+| `location` | optional | **`"right"`** | `"right"` = the right-side plugin bar; **other values do not error**, but that panel falls into the right bar's "no place to land" group (used to surface "a declared panel that nobody wants") |
+| `render` | optional | `nil` | **if omitted, it is an empty panel**. If provided, it is a function **called fresh on every pull**, returning a list of content blocks (§8.5) |
+| `wide` | optional | `false` | `true` → when this page is spread into the **editor area** it takes more width (`nota.ui.review`, §8.6). ⚠️ **only affects the spread-into-editor-area spot**: the 260px-wide tab in the plugin bar ignores this value. Use it for panels like "preview" that need room for the picture (`plugins/slidev`) |
+| `live` | optional | `false` | `true` → the host shouts "time to re-pull" **every second**, i.e. this page's `render` **runs once per second** (`heartbeat.rs`, `docs/12` §4.7a). Use it for panels that "need to move with time" (`plugins/stats`) |
 
-⚠️ **`render` 是"现跑"，不是"加载时算一次"**——它是个函数，不是一张表，
-宿主每次要面板内容都重调一遍（`ui.rs` 的 `面板内容()`，有用例钉着这条）。
-所以里面必须是**此刻**的状态：该问 git 就问 git，该读设置就读设置。
-把结果缓存到一个 `local` 里再返回它，症状是"面板显示的是几分钟前的东西，
-而且看着像是对的"——两份内置插件都在文件头把这条写死了。
+⚠️ **`render` is "run fresh", not "computed once at load"**—it is a function, not a table,
+and the host re-calls it every time it needs the panel content (`ui.rs`'s `面板内容()`, with a test case pinning this down).
+So inside it must be the state **at this moment**: ask git when git is needed, read settings when settings are needed.
+Caching the result in a `local` and returning that gives the symptom "the panel shows something from a few minutes ago,
+and it looks correct"—both built-in plugins hard-code this rule at the top of their files.
 
-⚠️ **`live` 只影响 `render` 被拉的频率，它不改变任何别的语义**。宿主那边只有
-**一个**每秒的心跳线程，而且它**只喊 `live` 的那些页**——不筛的话 git 那块面板
-会一秒起一个子进程（`docs/12` §4.6）。三条代价一并记着：
+⚠️ **`live` only affects how often `render` is pulled; it changes no other semantics**. On the host side there is only
+**one** per-second heartbeat thread, and it **only shouts at pages with `live`**—without that filter the git panel
+would spawn a subprocess every second (`docs/12` §4.6). Keep three costs in mind together:
 
-1. **`render` 里的东西会每秒跑一遍。** `plugins/stats` 里跑的是几次加减乘除
-   （全在内存里），所以无所谓；哪天要往 `render` 里加一次子进程或网络请求，
-   先回头看这一行。
-2. **它在 `plugins` 锁里跑**（`docs/12` §4.7a），所以越短越好——
-   它每慢一秒，别处就多等一秒。
-3. ⚠️⚠️ **它不是一个 timer。** 插件仍然收不到宿主事件，仍然没有自己的时间；
-   "现在过了多久"只能从 `nota.document.stats().clock_ms` 拿（§5.1），
-   **不能靠"每次加 1"数出来**——没有任何东西保证"正好一秒"。
+1. **Things in `render` run once per second.** What runs in `plugins/stats` is a few arithmetic operations
+(all in memory), so it doesn't matter; if someday you want to add a subprocess or network request to `render`,
+look back at this line first.
+2. **It runs inside the `plugins` lock** (`docs/12` §4.7a), so the shorter the better—
+every second it is slow, everything else waits an extra second.
+3. ⚠️⚠️ **It is not a timer.** The plugin still receives no host events and still has no time of its own;
+"how much time has passed" can only be obtained from `nota.document.stats().clock_ms` (§5.1),
+**and must not be counted by "add 1 each time"**—nothing guarantees "exactly one second".
 
-**返回值**：无。**失败**：缺 `id` → 抛（上表）；**`id` 与本插件已声明的重名 → 抛**
-`插件 {id} 重复注册面板 \`{id}\``。
+**Return value**: none. **Failure**: missing `id` → throws (table above); **`id` duplicates one already declared by this plugin → throws**
+`插件 {id} 重复注册面板 \`{id}\``.
 
-⚠️⚠️ **它不发事件，它写 registry（BUG-13）。** `register_panel` / `register_menu`
-走的是「**声明是状态 → 拉**」：内容写进 Lua registry 的 `nota_panels`，
-前端挂载后调 `nota_plugin_panels` **拉**一次。原先那两条事件
-（`nota:plugin-panel` / `nota:plugin-menu`）**已经删掉了**——
+⚠️⚠️ **It does not emit events; it writes the registry (BUG-13).** `register_panel` / `register_menu`
+follow "**declaration is state → pull**": the content is written into the Lua registry's `nota_panels`,
+and after mounting, the frontend calls `nota_plugin_panels` to **pull** once. The original two events
+(`nota:plugin-panel` / `nota:plugin-menu`) **have been deleted**—
 
-**为什么必须是这样**：注册发生在**插件加载时**（`setup()` 阶段），
-前端订阅发生在**挂载之后**。推的话必然漏，且**漏得静默**——
-界面显示正常，只是永远空着，日志里没有任何痕迹。
-判据一句话：**需要靠"幂等"或"重放"来兜底的设计，通常意味着状态被存了两份。**
-（本仓真按"记账 + 重放"写过一版，落地时被推翻，见 `docs/07` BUG-13。）
+**why it must be this way**: registration happens **at plugin load time** (the `setup()` stage),
+while frontend subscription happens **after mounting**. Pushing would inevitably miss, and **miss silently**—
+the UI looks normal, it is just forever empty, with no trace in the logs.
+The criterion in one sentence: **a design that needs "idempotence" or "replay" as a fallback usually means the state is stored twice.**
+(This repo really did write a version following "bookkeeping + replay", which was overturned on landing, see `docs/07` BUG-13.)
 
-⚠️ **`id` 重复注册会当场报错，不是静默覆盖。** 理由同 `nota.command.register`：
-多半是复制粘贴改漏了，静默覆盖会让人对着"点下去跑的是另一个函数"排查很久；
-面板这边还多一层——重名会让前端两张卡片抢同一个 key。
-（⚠️ 这条 2026-09-22 之前的行为是**反的**，那时文档写着"重复注册不报错"。）
+⚠️ **`id` duplicate registration errors on the spot, it does not silently overwrite.** The reason is the same as `nota.command.register`:
+it is mostly a copy-paste that missed an edit; silent overwriting would make people spend a long time debugging "clicking it runs another function";
+the panel side has one more layer—a duplicate name makes two frontend cards fight over the same key.
+(⚠️ Before 2026-09-22 this behavior was **the opposite**; back then the docs said "duplicate registration does not error".)
 
-### 8.3 `nota.ui.register_menu(spec)` —— 需 `ui.menu`
+### 8.3 `nota.ui.register_menu(spec)` — requires `ui.menu`
 
 ```lua
 nota.ui.register_menu({ label = "提交…", command = "commit", menu = "plugins" })
 ```
 
-| `spec` 字段 | 必填？ | 默认 | 说明 |
+| `spec` field | Required? | Default | Description |
 |---|---|---|---|
-| `label` | **必填** | — | 缺 → 抛 `register_menu 需要 \`label\` 字段`。**也是重名的判据**（同一个 `label` 注册两次 → 抛） |
-| `command` | **必填** | — | 缺 → 抛 `register_menu 需要 \`command\` 字段`。**必须是本插件注册过的命令名**——前端点下去时按这个名回调宿主，宿主再找插件要 |
-| `menu` | 可选 | **`"plugins"`** | 放到哪个菜单下。⚠️ **目前只认 `"plugins"`**，见下 |
-| `accelerator` | 可选 | `nil` | 快捷键，写法同内置菜单（`"Ctrl+Shift+K"`） |
-| `prompt` | 可选 | `nil` | 点击后先询问一次，同 §8.5 那张表（**字段完全一样**） |
+| `label` | **required** | — | missing → throws `register_menu 需要 \`label\` 字段`. **Also the duplicate-name criterion** (registering the same `label` twice → throws) |
+| `command` | **required** | — | missing → throws `register_menu 需要 \`command\` 字段`. **Must be a command name registered by this plugin**—when the frontend clicks, it calls back to the host by this name, and the host then asks the plugin for it |
+| `menu` | optional | **`"plugins"`** | which menu to put it under. ⚠️ **currently only `"plugins"` is recognized**, see below |
+| `accelerator` | optional | `nil` | shortcut key, written the same way as built-in menus (`"Ctrl+Shift+K"`) |
+| `prompt` | optional | `nil` | ask once before clicking, same as the table in §8.5 (**fields are exactly the same**) |
 
-**返回值**：无。**失败**：缺字段 → 抛（上表）；`label` 重复 → 抛
-`插件 {id} 重复注册菜单 \`{label}\``。
+**Return value**: none. **Failure**: missing field → throws (table above); `label` duplicate → throws
+`插件 {id} 重复注册菜单 \`{label}\``.
 
-**和 `register_panel` 一样写 registry —— 不发事件（BUG-13）**，
-落在 `nota_menus`，由 `nota_plugin_menus` 拉。
+**Writes the registry just like `register_panel` — does not emit events (BUG-13)**,
+lands in `nota_menus`, pulled by `nota_plugin_menus`.
 
-**✅ 2026-09-24 接进菜单栏了**（`docs/07` 第 42 项）：拉回来的条目合成
-**一栏「插件」**，插在「关于」前面。合成与摆放的规则在
-`src/ui/pluginMenus.ts`（含"`menu` 写别的值怎么办"），要点三条：
+**✅ Wired into the menu bar on 2026-09-24** (`docs/07` item 42): the pulled entries are merged into
+**one "Plugins" column**, inserted before "About". The merging and placement rules are in
+`src/ui/pluginMenus.ts` (including "what to do if `menu` writes another value"), with three key points:
 
-| 事 | 规矩 |
+| Thing | Rule |
 |---|---|
-| `menu = "plugins"` | 进「插件」栏 |
-| `menu` 写别的值 | **不静默丢掉**：照样摆进「插件」栏，标签后缀「（想挂到「X」栏，暂不支持）」，**而且是灰的** |
-| 灰不灰的判据 | 就一条：`App.tsx` 的 `menuHandlers` 里有没有它的 id。**没有 = 灰**——不为插件单开第二条判据 |
+| `menu = "plugins"` | goes into the "Plugins" column |
+| `menu` writes another value | **not silently dropped**: still placed in the "Plugins" column, with the label suffixed "(wanted to attach to the "X" column, not yet supported)", **and it is grayed out** |
+| Criterion for grayed out | just one: whether its id is in `App.tsx`'s `menuHandlers`. **Not there = gray**—no second criterion opened just for plugins |
 
-⚠️ **键位冲突的处理**：`accelerator` 走的是内置菜单**同一条**索引
-（`ui/accel.ts::buildAccelIndex`，因为它拿到的就是同一份菜单数组），
-规则因此也是同一条：**先到先得**，撞了在 `console.warn` 里点名两条命令、
-**前一条生效**。「插件」栏排在「关于」之前、也就是排在所有内置栏之后，
-所以**内置键位永远赢**——插件无法占用 `Ctrl+B`，只会得到一条警告。
+⚠️ **Handling key conflicts**: `accelerator` goes through the **same** index as built-in menus
+(`ui/accel.ts::buildAccelIndex`, because what it gets is the same menu array),
+so the rule is also the same: **first come, first served**; on a collision, name the two commands in `console.warn`,
+**the earlier one takes effect**. The "Plugins" column is placed before "About", i.e. after all built-in columns,
+so **built-in keybindings always win**—plugins cannot occupy `Ctrl+B`, they only get a warning.
 
-⚠️ `command` 那个字段**不做校验**：写一个没注册过的名字不会当场报错，
-点了才得到 `插件 {id} 没有注册命令 \`{name}\``。**注册菜单之前需要先注册命令。**
+⚠️ The `command` field **is not validated**: writing an unregistered name does not error on the spot,
+and only on click do you get `插件 {id} 没有注册命令 \`{name}\``. **You need to register the command before registering the menu.**
 
-### 8.4 ⚠️ 表的存在性：两层判据
+### 8.4 ⚠️ Existence of the table: two layers of criteria
 
-| 层 | 判据 |
+| Layer | Criterion |
 |---|---|
-| **`nota.ui` 这张表** | `ui.notify` **或** `ui.panel` **或** `ui.menu` —— `装_ui吗()`（`api/mod.rs:301-310`） |
-| **表里的成员** | 各自再判一次（`ui.rs:35` / `:56` / `:61`） |
+| **the `nota.ui` table** | `ui.notify` **or** `ui.panel` **or** `ui.menu` — `装_ui吗()` (`api/mod.rs:301-310`) |
+| **members in the table** | each judged again (`ui.rs:35` / `:56` / `:61`) |
 
-**两层是相乘的**：只申请 `ui.panel` 的插件表是有的、`register_panel` 有、
-但 `register_menu` 是 `nil`（调了就是 `attempt to index a nil value`）。
+**The two layers multiply**: a plugin that only requests `ui.panel` has the table, `register_panel` is present,
+but `register_menu` is `nil` (calling it gives `attempt to index a nil value`).
 
-⚠️ **所以第二层列了几条 `ui.*` 判据，第一层就得列几条。** 这是唯一一处**手工维护**、
-也是唯一一处漏过东西的地方：
+⚠️ **So however many `ui.*` criteria the second layer lists, the first layer must list the same number.** This is the only place that is **manually maintained**,
+and the only place that has ever missed something:
 
-⚠️ **BUG-8：这两层曾经对不上。** `api/mod.rs` 那个条件**漏了 `ui.menu`**，
-所以**只**申请 `ui.menu` 的插件连 `nota.ui` 都拿不到，`ui.menu` 这条能力形同虚设。
-两个内置插件都申请了 `ui.panel`，所以一直没暴露。
+⚠️ **BUG-8: these two layers once did not match.** The `api/mod.rs` condition **missed `ui.menu`**,
+so a plugin requesting **only** `ui.menu` could not even get `nota.ui`, and the `ui.menu` capability was effectively useless.
+Both built-in plugins request `ui.panel`, so it was never exposed.
 
-**✅ 已在 2026-09-22 修掉**，而且修法不是"直接补一个 `||`"，是**让两层同源**：
-第一层的判据由一张能力清单产生，那张清单的项数还要与 `ui.rs` 里的判据个数对得上。
-判据同时剥成了纯函数，好让用例能钉住它（`build()` 要真的 `AppHandle`、构造不出来，
-而这条判断是纯的）：
+**✅ Fixed on 2026-09-22**, and the fix was not "just add a `||`", but **making the two layers share one source**:
+the first layer's criteria are generated from a capability list, and the number of items in that list must also match the number of criteria in `ui.rs`.
+The criteria were also extracted into a pure function so test cases can pin it down (`build()` needs a real `AppHandle`, which cannot be constructed,
+while this judgment is pure):
 
 ```rust
 /// ⚠️ `ui.rs` 里每多一个 `manifest.has(Capability::Ui…)`，这里就要多一项。
@@ -925,128 +925,128 @@ const UI能力: [Capability; 3] = [Capability::UiNotify, Capability::UiPanel, Ca
 fn 装_ui吗(manifest: &Manifest) -> bool { UI能力.iter().any(|c| manifest.has(*c)) }                // api/mod.rs:308-310
 ```
 
-`api/mod.rs:102-110` 现在留了一段注释专门记这件事，末尾一句是本节最需要留意的：
-**"里面有判据、外面也得有——两处是相乘的关系，不是一个能代替另一个。"**
+`api/mod.rs:102-110` now keeps a comment specifically recording this, and its last sentence is the most important thing to note in this section:
+**"If there are criteria inside, there must be criteria outside too—the two are multiplicative, one cannot replace the other."**
 
-回归用例有 4 条（`lua::api::tests`，`cargo test` 因此从 32 条变 36 条，
-计数只在 `docs/06` 记）：
+There are 4 regression test cases (`lua::api::tests`, so `cargo test` goes from 32 to 36 cases,
+the count is only recorded in `docs/06`):
 
-| 用例 | 钉住什么 |
+| Test case | What it pins down |
 |---|---|
-| `lua::api::tests::每一条_ui_能力都能单独装出_nota_ui` | **BUG-8 的回归**：遍历 `UI能力` 逐项造清单，每一条都必须能单独装出 `nota.ui` |
-| `lua::api::tests::没申请_ui_能力就不装_nota_ui` | 反向：一个 `ui.*` 都没申请时**不该**有表（按能力装表、不装空壳） |
-| `lua::api::tests::ui_能力清单要和_ui_rs_对得上` | `UI能力` 的项数必须等于 `ui.rs` 里 `manifest.has(Capability::Ui…)` 的出现次数——**Rust 没有反射，这条推不出来，所以退一步钉"数量"**（注释与断言消息里都写明了"这是提醒不是证明"）；将来谁往 `ui.rs` 加第四个 `ui.*` 判据，它就会失败 |
-| `lua::api::tests::能力的_serde_名字与_parse_说同一套话` | `#[serde(rename)]` 与 `Capability::parse()` 的两套名字同口径 |
+| `lua::api::tests::每一条_ui_能力都能单独装出_nota_ui` | **Regression for BUG-8**: iterate `UI能力` item by item to build the list, each one must be able to install `nota.ui` on its own |
+| `lua::api::tests::没申请_ui_能力就不装_nota_ui` | Reverse: when no `ui.*` is requested, there **should not** be a table (install tables by capability, not empty shells) |
+| `lua::api::tests::ui_能力清单要和_ui_rs_对得上` | the number of items in `UI能力` must equal the number of occurrences of `manifest.has(Capability::Ui…)` in `ui.rs`—**Rust has no reflection, this cannot be derived, so we settle for pinning the "count"** (both the comment and the assertion message state "this is a reminder, not a proof"); if anyone in the future adds a fourth `ui.*` criterion to `ui.rs`, it will fail |
+| `lua::api::tests::能力的_serde_名字与_parse_说同一套话` | the two sets of names in `#[serde(rename)]` and `Capability::parse()` use the same convention |
 
-⚠️ 于是"**加一个新的 `ui.*` 能力**"变成了一件有编译器/用例参与的事：
-往 `ui.rs` 加判据 → 对不上 → 用例失败 → 去 `UI能力` 补一项 → 外面那层自动带上。
-`docs/08` §6 讲新增能力那类改动时也是这条路子。
+⚠️ Thus "**adding a new `ui.*` capability**" becomes something the compiler/test cases participate in:
+add a criterion to `ui.rs` → mismatch → test case fails → go add an item to `UI能力` → the outer layer picks it up automatically.
+`docs/08` §6 follows this same path when discussing changes like adding capabilities.
 
-### 8.5 面板 DSL：`render` 返回什么
+### 8.5 Panel DSL: what `render` returns
 
-一块内容是一个表，`kind` 字段决定它是哪一种。**只有下面这些**
-（`src/ui/panel-nodes.ts::normalise` 是真相源）：
+A content block is a table, and the `kind` field determines which kind it is. **Only the following**
+(`src/ui/panel-nodes.ts::normalise` is the source of truth):
 
-| `kind` | 字段 | 画成 |
+| `kind` | Fields | Drawn as |
 |---|---|---|
-| `heading` | `text` | 一小行加粗的标题 |
-| `text` | `text`，`tone` | 一段正文，按 `tone` 上色 |
-| `fields` | `items = { { label, value, tone } … }` | 左标签右值的几行（设置、状态） |
-| `list` | `items = { { title, subtitle, badge, tone } … }` | 一列条目，`subtitle` / `badge` 可省 |
-| `buttons` | `items = { { label, command, args, prompt, style, disabled } … }` | 一排按钮，点了调 `command` |
-| `toggle` | `label`，`value`，`command`，`arg`，`args` | 一行开关；切换时把布尔值放进 `args[arg]` 并调用 `command`。 |
-| `select` | `label`，`value`，`options = { { label, value } … }`，`command`，`arg`，`args` | 一行自绘选择框；选择后把值放进 `args[arg]` 并调用 `command`。 |
-| `file` | `label`，`buttonLabel`，`accept`，`command`，`arg`，`args` | 用户主动选择本地文本文件后，把 `{ name, text }` 放进 `args[arg]`；不扩大插件的文件系统权限。 |
-| `empty` | `text` | 居中的一句"这里没有东西" |
-| `separator` | — | 一条分隔线 |
-| `message` | `text`，`from`，`copy` | 一问一答里的一条消息（2026-09-24，AI 对话框要的）。⚠️ `copy = true` → 宿主在那一句底下画一颗「复制」（2026-10-10 加：插件那套 API 里没有剪贴板，而"把这段回答拿走"是现代对话框里最常用的一颗按钮） |
-| `diff` | `items = { { op, text } … }` | 一块增删对照（2026-09-24） |
-| `input` | `arg`，`submit`，`submit_label`，`placeholder`，`hint`，`multiline`，`chips` | 输入框 ＋ 发送键（2026-09-24）。⚠️ `chips`（2026-10-10 加）是卡片里那排小按钮，形状与 `buttons` 的 `items` 一模一样 |
-| `tabs` | `items = { { label, active, pick, close } … }`，`new = { command, args, title }` | **一排标签页**（2026-10-10 加，AI 插件的对话要的）：点字面切过去、点右边那颗小叉关掉它，末尾那颗「＋」是"再来一个"。⚠️ 一颗标签是**两件事**（切 / 关），所以它是一个 `kind`（同 `graph` 当初的理由）；`close = null` 就是**不画那颗叉** |
-| `hero` | `title`，`subtitle` | 空态那行**大字 ＋ 小字**（2026-10-10 加）：现代 AI 对话框在一句都没聊时画的就是这个。⚠️ 与 `empty` 的差别是**份量**：那个是"这里没有东西"的小灰字，这个是"这一屏现在就是让你开始" |
-| `frame` | `url`，`alive`，`height` | 嵌一块**本机开发服务器**的画面（2026-09-25，`nota.devserver` 要的，§13）。2026-10-31 起 iframe 允许 `fullscreen` / `autoplay`，并用 `contain: layout paint style` 把持续动画隔离在框内 |
-| `heatmap` | `title`，`unit`，`days`，`to`，`weeks` | 一格一天的**热力图**（2026-09-27，写作统计的长期那本账要的）：一列一周、从周一起，最后一列画到 `to` 那天为止。⚠️ `days` 是**一个字符串**，不是一天一项——宿主那个面板节点上限（200）装不下 26 周；形状见 `ui/heatmap.ts::读热力记录`。⚠️ 它**不认识“今天”**，右端由 `to` 定 |
-| `graph` | `items = { { art, text, tone, picked, bond, pick } … }` | 一棵**提交树**（2026-09-26，git 插件要的，见下） |
-| `network` | `nodes = { { id, label, kind, group, focus, action } … }`，`edges = { { source, target, both } … }` | 一张**笔记关系图**（2026-10-31，知识图谱插件要的）：宿主负责力导向布局、缩放、平移、节点拖动、搜索、邻接高亮和点击动作。⚠️ `kind` 只认 `note` / `missing`；`action` 与普通按钮动作同形，可为 `null` |
-| `chart` | `value`，`unit`，`label`，`caption`，`points`，`xTicks`，`yTicks` | 一块**会动的数字 ＋ 曲线**（2026-09-26，写作统计要的，§14.4）。⚠️ `points` 是**纯数字数组**、不是坐标对：x 按下标等分，y 按**这一串自己的 min/max** 归一（**不写死 0**——"速度从 0 起跳"和"累计字数从某个非零值起跳"两种曲线，底本来就不一样）。⚠️ **少于两个点不画曲线**（一个点画出来是条横贯的直线，读着像"速度恒定"）。⚠️ 这一段**最大值＝最小值**时曲线摆在中线，不是贴着底（贴底读着像"掉到零了"）。⚠️ `value = ""` 是"这一格**没有数**"（画破折号），**不是 `0`**——写 `0` 的意思是"有结论，就是没在打"。⚠️ **两轴刻度**（2026-09-27 加，用户：「横纵坐标的刻度要标」）：`xTicks` 是 `{ { at = 0.5, label = "-3 分" } … }`，`at` 是 **0~1 的比例**、`label` 是插件自己的一句话（时刻、`-N 分`、`现在`）；不写就是没有横轴刻度（**正常状态，不是坏掉**）。`yTicks` **通常不用写**——空着时宿主按 `points` 的极值推三档（`ui/chart-ticks.ts`），写给那些"纵轴不是数据本身"的图。⚠️ 刻度画成**真值**：位置由数据算，标签是真数——标着 100 的那条线就在 100 的高度上 |
-| `cards` | `title`，`items = { { icon, value, unit, caption, points } … }`，`total = { label, value, unit }` | 一串**记录卡**（2026-10-04 加，写作统计要的，§14.4）。版式出自用户当天给的两张运动手表「运动记录」截图：**一条记录一个圆角框**，左边一颗圆图标（`icon` 取 `round` / `today` / `long` / `doc` / `record`，认不出的画成秒表）、右边一个大数 ＋ 一行小字；框底下那行 `total` 是**汇总**。⚠️ 与 `fields` 的分工是**主次**：一个大数配一行小字用 `cards`，几行平级的读数用 `fields`；与 `share` 的分工是**去处**：`cards` 画在面板里，`share` 是那张能发出去的图。⚠️ `total` **不是各条之和**——三条记录的区间互相包着（长期 ⊇ 今日 ⊇ 本轮），加起来是个没有意义的数（写作统计给的是「整篇文档」，标签**故意不写「总计」**）。⚠️ `points` 与 `chart` 同一个形状（**纯数字数组**），折成一张 36px 高的**窄曲线**、**没有刻度**（那个高度摆不下）；少于两个点不画（同 `chart` 那条）。⚠️ `title` 是空串时**不画那行小标题**——`items` 空着的屏幕上没有框给它当标题，但 `total` 照画（那是那种屏上唯一的数） |
-| `share` | `title`，`subtitle`，`date`，`label`，`value`，`unit`，`points`，`xTicks`，`stats`，`foot`，`file` | 一张**分享图**（1080×1350 的卡片，2026-09-27 加，写作统计要的，§14.4）。⚠️ **插件只给字段，画的全是宿主**（`ui/share-card.ts`）：版式、配色、品牌、那条被幂函数压过的曲线都在宿主里——理由与"宿主不认识 Markdown"同一条（插件说**什么**、宿主说**怎么显示**）。⚠️ `stats` 是**最多三格** `{ { k, v, small } … }`（版式就是三格，第四格没地方放，多出来的丢掉）；`v` 是**字符串**（怎么格式化是插件的事，同 `chart.value`）。⚠️ `file` 只是**建议**文件名，宿主还要消毒一遍（插件给的字符串会进"另存为"对话框）。⚠️ 卡片上的**纵轴刻度是宿主按 `points` 推的**（`xTicks` 才是插件给的），因为那条轴被 `pow(比, 0.42)` 压过——不压的话一片 20–30 字/分钟的平台会贴着底压成一条直线 |
+| `heading` | `text` | a small line of bold heading |
+| `text` | `text`, `tone` | a paragraph of body text, colored according to `tone` |
+| `fields` | `items = { { label, value, tone } … }` | several rows of label on the left, value on the right (settings, status) |
+| `list` | `items = { { title, subtitle, badge, tone } … }` | a column of entries, `subtitle` / `badge` optional |
+| `buttons` | `items = { { label, command, args, prompt, style, disabled } … }` | a row of buttons, clicking calls `command` |
+| `toggle` | `label`, `value`, `command`, `arg`, `args` | a row of switches; on toggle, put the boolean into `args[arg]` and call `command`. |
+| `select` | `label`, `value`, `options = { { label, value } … }`, `command`, `arg`, `args` | a row of self-drawn select boxes; after selection, put the value into `args[arg]` and call `command`. |
+| `file` | `label`, `buttonLabel`, `accept`, `command`, `arg`, `args` | after the user actively selects a local text file, put `{ name, text }` into `args[arg]`; does not expand the plugin's filesystem permissions. |
+| `empty` | `text` | a centered line "there is nothing here" |
+| `separator` | — | a separator line |
+| `message` | `text`, `from`, `copy` | one message in a question-and-answer exchange (2026-09-24, requested by the AI dialog). ⚠️ `copy = true` → the host draws a "Copy" button under that sentence (added 2026-10-10: the plugin API has no clipboard, and "take this answer away" is the most-used button in a modern dialog) |
+| `diff` | `items = { { op, text } … }` | a block of additions/deletions diff (2026-09-24) |
+| `input` | `arg`, `submit`, `submit_label`, `placeholder`, `hint`, `multiline`, `chips` | input box + send button (2026-09-24). ⚠️ `chips` (added 2026-10-10) is the row of small buttons in the card, with exactly the same shape as `buttons`'s `items` |
+| `tabs` | `items = { { label, active, pick, close } … }`, `new = { command, args, title }` | **a row of tabs** (added 2026-10-10, requested by the AI plugin's conversations): click the text to switch to it, click the small cross on the right to close it, and the "＋" at the end means "one more". ⚠️ A tab is **two things** (switch / close), so it is a `kind` (same reason as `graph` back then); `close = null` means **do not draw that cross** |
+| `hero` | `title`, `subtitle` | the empty-state line of **large text + small text** (added 2026-10-10): this is what a modern AI dialog draws when not a single message has been exchanged. ⚠️ The difference from `empty` is **weight**: that one is small gray text saying "there is nothing here", this one says "this screen is now here to get you started" |
+| `frame` | `url`, `alive`, `height` | Embed a **local dev server** view (2026-09-25, requested by `nota.devserver`, §13). Starting 2026-10-31, the iframe allows `fullscreen` / `autoplay`, and uses `contain: layout paint style` to isolate continuous animations inside the frame |
+| `heatmap` | `title`, `unit`, `days`, `to`, `weeks` | A **heatmap** with one cell per day (2026-09-27, requested by the long-term ledger of writing statistics): one column per week, starting from Monday, with the last column drawn up to the day `to`. ⚠️ `days` is **a single string**, not one item per day—the host's panel node limit (200) cannot hold 26 weeks; for the shape see `ui/heatmap.ts::读热力记录`. ⚠️ It **does not know "today"**; the right end is determined by `to` |
+| `graph` | `items = { { art, text, tone, picked, bond, pick } … }` | A **commit tree** (2026-09-26, requested by the git plugin, see below) |
+| `network` | `nodes = { { id, label, kind, group, focus, action } … }`, `edges = { { source, target, both } … }` | A **note relationship graph** (2026-10-31, requested by the knowledge graph plugin): the host handles force-directed layout, zooming, panning, node dragging, search, adjacency highlighting, and click actions. ⚠️ `kind` only recognizes `note` / `missing`; `action` has the same shape as an ordinary button action and may be `null` |
+| `chart` | `value`, `unit`, `label`, `caption`, `points`, `xTicks`, `yTicks` | A block of **animated numbers + a curve** (2026-09-26, requested by writing statistics, §14.4). ⚠️ `points` is a **plain numeric array**, not coordinate pairs: x is divided evenly by index, and y is normalized by **this sequence's own min/max** (**not hardcoded to 0**—the two kinds of curves, "speed starts from 0" and "cumulative word count starts from some nonzero value", have different baselines to begin with). ⚠️ **Fewer than two points means no curve is drawn** (a single point is drawn as a horizontal line across the whole width, which reads like "constant speed"). ⚠️ When **max = min** in this segment, the curve sits at the midline, not against the bottom (against the bottom it reads like "it dropped to zero"). ⚠️ `value = ""` means "this cell **has no number**" (draw a dash), **not `0`**—writing `0` means "there is a conclusion, it's just that no typing was happening". ⚠️ **Ticks on both axes** (added 2026-09-27, user: "the horizontal and vertical axis ticks must be labeled"): `xTicks` is `{ { at = 0.5, label = "-3 分" } … }`, `at` is a **0–1 ratio**, and `label` is a one-line string from the plugin itself (time, `-N 分`, `现在`); if omitted, there are no horizontal-axis ticks (**a normal state, not broken**). `yTicks` **usually does not need to be written**—when empty, the host derives three levels from the extrema of `points` (`ui/chart-ticks.ts`); write it for charts where "the vertical axis is not the data itself". ⚠️ Ticks are drawn as **true values**: positions are computed from the data, labels are the real numbers—the line labeled 100 is at height 100 |
+| `cards` | `title`, `items = { { icon, value, unit, caption, points } … }`, `total = { label, value, unit }` | A series of **record cards** (added 2026-10-04, requested by writing statistics, §14.4). The layout comes from two sports-watch "workout record" screenshots the user provided that day: **one record per rounded box**, with a round icon on the left (`icon` takes `round` / `today` / `long` / `doc` / `record`, unrecognized ones are drawn as a stopwatch), a large number + a line of small text on the right; the line `total` below the box is the **summary**. ⚠️ The division of labor with `fields` is **primary vs. secondary**: one large number with a line of small text uses `cards`, several peer-level readings use `fields`; the division of labor with `share` is **destination**: `cards` is drawn in the panel, `share` is the image that can be sent out. ⚠️ `total` is **not the sum of the entries**—the intervals of the three records contain one another (long-term ⊇ today ⊇ this round), so adding them up gives a meaningless number (writing statistics provides "the whole document", and the label **deliberately does not say "total"**). ⚠️ `points` and `chart` have the same shape (**plain numeric array**), folded into a 36px-high **narrow curve** with **no ticks** (that height cannot fit them); fewer than two points means no drawing (same as the `chart` rule). ⚠️ When `title` is an empty string, **that small heading line is not drawn**—with `items` empty there is no box on screen to serve as its title, but `total` is still drawn (it is the only number on that kind of screen) |
+| `share` | `title`, `subtitle`, `date`, `label`, `value`, `unit`, `points`, `xTicks`, `stats`, `foot`, `file` | A **share image** (a 1080×1350 card, added 2026-09-27, requested by writing statistics, §14.4). ⚠️ **The plugin only supplies fields; everything drawn is the host's** (`ui/share-card.ts`): layout, color scheme, branding, and that curve compressed by a power function all live in the host—for the same reason as "the host does not understand Markdown" (the plugin says **what**, the host says **how to display it**). ⚠️ `stats` is **at most three** `{ { k, v, small } … }` (the layout is exactly three cells; there is no room for a fourth, so extras are dropped); `v` is a **string** (formatting is the plugin's business, same as `chart.value`). ⚠️ `file` is only a **suggested** filename; the host sanitizes it again (the string from the plugin goes into the "Save As" dialog). ⚠️ The **vertical-axis ticks on the card are derived by the host from `points`** (`xTicks` is what the plugin supplies), because that axis has been compressed by `pow(比, 0.42)`—without compression, a platform sitting at 20–30 characters/minute would be squashed into a straight line against the bottom |
 
-`tone` 取 `normal` / `muted` / `success` / `warn` / `danger`（`info` `error`
-`warning` 是别名，见下）。`style` 取 `normal` / `primary` / `danger`。
+`tone` takes `normal` / `muted` / `success` / `warn` / `danger` (`info` `error`
+`warning` is an alias, see below). `style` takes `normal` / `primary` / `danger`.
 
-**2026-09-24 新加的那三种**：
+**The three kinds newly added on 2026-09-24**:
 
-| | 说明 |
+| | Description |
 |---|---|
-| `message` | ⚠️ **2026-10-10 换了左右**：`from = "user"` **靠右的一条气泡**（淡底色、圆角、最宽 88%），`from = "ai"` **靠左、不加气泡**（回答通常很长，套一层底色会让整栏变成一块大色斑）。**认不出的 `from` 当 `ai`**。文本**保留换行**（`white-space: pre-wrap`），长词硬折行。⚠️ 上限比别的块宽（20000 字，见下）。⚠️ `copy = true` 时底下多一颗「复制」（**宿主做**：`navigator.clipboard`） |
-| `diff` | 五种 `op`（见 §11.3 那张表）：`del` 红底 `-`、`add` 绿底 `+`、`ctx` 上下文（不上色）、`hunk` 蓝字、`meta` 灰字——**认不出的 `op` 当 `add`**。是 `<pre>`：**行首空格保留**、长了**不折行**（横向滚动，2026-09-26 起；编辑区那份同样）。⚠️ 它**只是一块显示**——不认识 `nota-diff` 那份格式，也不知道点了按钮会怎样 |
-| `input` | `arg` / `submit` **缺一个整块就不画**（跟 `prompt` 同一条规矩：问了也送不出去，不如不弹）。`multiline = true` → `textarea`（**回车换行、Ctrl/Cmd+Enter 发送**）；否则单行（**回车发送**）。发出去的动作就是"调 `submit` 命令，参数 `{ [arg] = 输入 }`"——**与按钮无区别**，只是值来自输入框。⚠️ **画成一张圆角卡片**（2026-10-10）：框、那排 `chips`、发送键装在同一个壳里（`.panel-input-wrap`），发送键是**一颗圆钮 ＋ 一个箭头**（`submit_label` 成了它的 `title` / `aria-label`）。⚠️ `chips` 里的每一颗**与 `buttons` 一样是"点了就跑一条命令"**，不是"开关这一轮的模式"——要那种效果得由插件自己记住状态并画成 `style = "primary"` |
-| `graph` | **唯一一种"一行的两头各是一颗可点的东西"**的块（2026-09-26 加，git 插件那棵提交树要的）：`art` 是左边那截图线（**等宽原样画，空格不折**）、`text` 是右边那串字、`picked = true` 的行加一层底色；`bond` / `pick` 是两颗动作，**各自可以为 `null`**（那一头就画成纯文字——⚠️ 与 `buttons` 那条"没写 `command` 也画成灰的"**故意不同**：树上"这一头没有动作"是正常状态，画成灰的会让整棵树布满灰块）。一颗动作是 `{ command, args, title }`：**没有 `prompt`**（树上的点击都是"看一眼"），**没有 `label`**（那串字是内容不是按钮名），`title` 只当鼠标提示。⚠️ 它**不是画布**：条目内容仍然全是插件给的字符串、由 React 转义，没有任何一条路能把它们变成 HTML 或属性 |
-| `network` | **宿主自绘的 canvas 关系图**（2026-10-31 加，知识图谱插件要的）。插件只提交节点与边；颜色由文档/界面主题推导，第一层目录决定色相，`missing` 节点画空心圆，`focus` 节点用强调色。交互包括滚轮缩放、拖背景平移、拖动节点、搜索淡化、悬停高亮相邻节点，以及点击 / Enter 执行 `action`。⚠️ **`nodes` / `edges` 各自最多 800 项**，其余面板数组仍是 200；悬空边与自环由前端丢弃。⚠️ canvas 里只画插件给的标签文字，没有任何 HTML 注入路径 |
-| `frame` | **唯一一处"把外部内容嵌进 DOM"**，所以口子开在这儿、也只开到这么大。⚠️⚠️ **`url` 只能由宿主填**：插件在自己的 `render` 里写 `url` 没用——宿主会把它整个抹掉，再按"**这个插件自己那场 devserver 会话**"填上（`lua/api/devserver.rs::填_frame`）。所以"嵌别人的页面"这条路由**不存在**：没有会话就没有地址。⚠️ 前端还会再判一次（只认 `http://localhost:…` / `127.0.0.1`，别的当"没有地址"）——那不是用来防插件的，是因为这份 JSON 也可能来自别处（手改过的数据、测试）。⚠️ CSP 那边也钉着（`tauri.conf.json` 的 `frame-src` 只列了这两个主机）。⚠️ `alive = false` 表示会话已经收了；`height` 只认数字、夹在 120–2000 之间 |
+| `message` | ⚠️ **Left and right were swapped on 2026-10-10**: `from = "user"` is **a bubble aligned to the right** (light background, rounded corners, max width 88%), `from = "ai"` is **aligned to the left with no bubble** (answers are usually long, and wrapping them in a background color would turn the whole column into one big color blotch). **An unrecognized `from` is treated as `ai`**. Text **preserves line breaks** (`white-space: pre-wrap`), and long words are hard-wrapped. ⚠️ The limit is wider than other blocks (20000 characters, see below). ⚠️ When `copy = true`, an extra "Copy" button appears below (**done by the host**: `navigator.clipboard`) |
+| `diff` | Five kinds of `op` (see the table in §11.3): `del` red background `-`, `add` green background `+`, `ctx` context (no color), `hunk` blue text, `meta` gray text—**an unrecognized `op` is treated as `add`**. It is `<pre>`: **leading spaces are preserved**, and long lines **do not wrap** (horizontal scrolling, since 2026-09-26; the same applies to the editor copy). ⚠️ It is **only a display block**—it does not understand the format of `nota-diff`, nor does it know what happens when a button is clicked |
+| `input` | If either `arg` / `submit` is missing, **the whole block is not drawn** (same rule as `prompt`: if asking would not let it be sent anyway, better not to show it). `multiline = true` → `textarea` (**Enter inserts a newline, Ctrl/Cmd+Enter sends**); otherwise single-line (**Enter sends**). The send action is just "invoke the `submit` command with argument `{ [arg] = 输入 }`"—**no different from a button**, except the value comes from the input box. ⚠️ **Drawn as a rounded card** (2026-10-10): the box, that row of `chips`, and the send button are housed in the same shell (`.panel-input-wrap`), and the send button is **a round button + an arrow** (`submit_label` becomes its `title` / `aria-label`). ⚠️ Each item in `chips` **is, like `buttons`, "click and run a command"**, not "toggle the mode for this round"—for that effect, the plugin must remember the state itself and draw it as `style = "primary"` |
+| `graph` | The **only block where each end of a line is a clickable thing** (added 2026-09-26, requested by the commit tree of the git plugin): `art` is the screenshot line on the left (**drawn as-is in monospace, spaces do not wrap**), `text` is the string of text on the right, and the row `picked = true` gets a background color; `bond` / `pick` are two actions, **each of which may be `null`** (that end is then drawn as plain text—⚠️ **deliberately different** from the `buttons` rule "without `command` it is also drawn gray": on the tree, "this end has no action" is a normal state, and drawing it gray would cover the whole tree with gray blocks). An action is `{ command, args, title }`: **no `prompt`** (clicks on the tree are all "take a look"), **no `label`** (that string is content, not a button name), and `title` is only used as a mouse tooltip. ⚠️ It **is not a canvas**: the item content is still entirely strings supplied by the plugin and escaped by React; there is no path that can turn them into HTML or attributes |
+| `network` | A **host-drawn canvas relationship graph** (added 2026-10-31, requested by the knowledge graph plugin). The plugin only submits nodes and edges; colors are derived from the document/UI theme, the first-level directory determines the hue, `missing` nodes are drawn as hollow circles, and `focus` nodes use the accent color. Interactions include wheel zoom, dragging the background to pan, dragging nodes, search dimming, hovering to highlight adjacent nodes, and clicking / Enter to execute `action`. ⚠️ **`nodes` / `edges` are each capped at 800 items**, while other panel arrays remain at 200; dangling edges and self-loops are discarded by the frontend. ⚠️ Only the label text supplied by the plugin is drawn in the canvas; there is no HTML injection path |
+| `frame` | The **only place where external content is embedded into the DOM**, so the opening is here, and it is only opened this wide. ⚠️⚠️ **`url` can only be filled in by the host**: it is useless for the plugin to write `url` in its own `render`—the host wipes it out entirely and fills it in according to "**this plugin's own devserver session**" (`lua/api/devserver.rs::填_frame`). So the route of "embedding someone else's page" **does not exist**: no session, no address. ⚠️ The frontend checks once more (only `http://localhost:…` / `127.0.0.1` are recognized; anything else is treated as "no address")—that is not meant to guard against plugins, but because this JSON may also come from elsewhere (hand-edited data, tests). ⚠️ CSP also pins it down (`tauri.conf.json`'s `frame-src` lists only these two hosts). ⚠️ `alive = false` means the session has been closed; `height` only accepts numbers, clamped between 120–2000 |
 
-⚠️ `message` / `diff` / `input` **在插件里看起来是"能说话、能改文档"的东西，
-但一件都不是宿主给的能力**：`message` 和 `diff` 只画，`input` 只是把一段文本
-变成一个命令调用的参数。**面板 DSL 里没有任何一条路能绕过能力清单。**
-`frame` 是唯一一个"外面进来"的口子，而它的地址是**宿主填的**（见上）。
+⚠️ `message` / `diff` / `input` **look like things that "can talk and can modify documents" inside the plugin,
+but none of them is a capability granted by the host**: `message` and `diff` only draw, and `input` merely turns a piece of text
+into an argument for a command invocation. **There is no path in the panel DSL that can bypass the capability list.**
+`frame` is the only opening that "comes from outside", and its address is **filled in by the host** (see above).
 
-⚠️ **认不出的 `kind` 会如实画成"不认识这种内容块"**，不静默丢掉，
-也不猜它是哪一种——所以不要写不在上表里的名字，也不要指望它长得像某一个。
-字段类型不对则**退回默认值**（`text` 是数字 → 空串），不会让整块消失。
+⚠️ **An unrecognized `kind` is faithfully drawn as "unknown content block"**, not silently dropped,
+nor guessed as to which kind it is—so do not write names that are not in the table above, and do not expect it to look like any particular one.
+If a field has the wrong type, it **falls back to the default value** (`text` being a number → empty string), and the whole block does not disappear.
 
-**三条硬规矩**（`panel-nodes.ts` 文件头有完整理由）：
+**Three hard rules** (the full rationale is in the header of the `panel-nodes.ts` file):
 
-1. **没有任何一条路能把字符串变成 HTML 或属性。** 全文没有
-   `dangerouslySetInnerHTML`，插件塞的额外键**一概不往 DOM 上带**。
-   面板里的富文本不是"以后再说"，是**不做**——要表达力就给新 `kind`。
-2. **`args` 原样带着，宿主不解析**：它的形状是插件与自己的命令之间的约定。
-3. **上限是两侧各自把关**：宿主截大小（文本 20000 字符、每块 200 项、嵌套 6 层），
-   前端再截一刀（防手改过的数据）。超了是**截断不是报错**。
+1. **There is no path that can turn a string into HTML or an attribute.** Throughout the text there is no
+`dangerouslySetInnerHTML`; extra keys stuffed in by the plugin **are never carried onto the DOM**.
+Rich text in panels is not "for later", it is **not being done**—if expressiveness is needed, add a new `kind`.
+2. **`args` is carried as-is; the host does not parse it**: its shape is the contract between the plugin and its own commands.
+3. **Limits are enforced on both sides**: the host truncates sizes (text 20000 characters, 200 items per block, 6 levels of nesting),
+and the frontend truncates once more (to guard against hand-edited data). Exceeding them is **truncation, not an error**.
 
-⚠️ **那个文本上限 2026-09-24 从 4000 抬到 20000**（`ui.rs::面板文本上限`）：
-一条 `message` 就是模型的**一整段回答**，4000 字在长回答上会被**静默截断**
-（只留一个 `…`），而用户会以为模型就写了这么多。抬到 20000 之后，
-前端那条兜底（`panel-nodes.ts::消息上限`）也调成同一个数；插件那一侧自己
-再压在 15000 以下，好让"后面还有内容"这句话由**插件**说出来
-（见 `plugins/ai/main.lua` 里 `messages_blocks` 那段注释）。
+⚠️ **That text limit was raised from 4000 to 20000 on 2026-09-24** (`ui.rs::面板文本上限`):
+one `message` is the model's **entire answer**, and 4000 characters would be **silently truncated** on long answers
+(leaving only a `…`), while the user would think the model only wrote that much. After raising it to 20000,
+the frontend's fallback (`panel-nodes.ts::消息上限`) was also set to the same number; the plugin side itself
+further keeps it below 15000, so that the sentence "there is more content below" is said by **the plugin**
+(see the comment on `messages_blocks` in `plugins/ai/main.lua`).
 
-**`prompt`：点击后先询问一次**（面板按钮和菜单项**共用**这一套字段）：
+**`prompt`: ask once before clicking** (panel buttons and menu items **share** this set of fields):
 
-| 字段 | 必填？ | 说明 |
+| Field | Required? | Description |
 |---|---|---|
-| `arg` | **必填** | 答案放进 `args[arg]`。**缺了 `arg` 整个 `prompt` 当没写**——问了也送不出去，不如不弹 |
-| `label` | 可选 | 输入框上面那行字，默认 `"请输入"` |
-| `placeholder` / `hint` | 可选 | 占位符 / 底下那句解释 |
-| `secret` | 可选 | `true` → 输入框遮屏（`type=password`）。**只遮蔽输入框的显示，不改变存储方式**——`nota.settings` 是明文的 |
-| `secondArg` | 可选 | **第二个值**放进 `args[secondArg]`（2026-09-26 加） |
-| `secondLabel` | 可选 | 第二个输入框上面那行字。⚠️ **它同时是"要不要问第二个"的开关** |
-| `secondPlaceholder` | 可选 | 第二个框的占位符 |
+| `arg` | **Required** | The answer goes into `args[arg]`. **If `arg` is missing, the entire `prompt` is treated as not written**—if asking would not let it be sent anyway, better not to show it |
+| `label` | Optional | The line of text above the input box, defaults to `"请输入"` |
+| `placeholder` / `hint` | Optional | Placeholder / the explanatory line below |
+| `secret` | Optional | `true` → input box is masked (`type=password`). **Only masks the display of the input box; does not change how it is stored**—`nota.settings` is plaintext |
+| `secondArg` | Optional | **The second value** goes into `args[secondArg]` (added 2026-09-26) |
+| `secondLabel` | Optional | The line of text above the second input box. ⚠️ **It is also the switch for "whether to ask for a second one"** |
+| `secondPlaceholder` | Optional | Placeholder for the second box |
 
-⚠️ **第二个字段：`secondArg` 和 `secondLabel` 两个都给才算数，只给一个等于没给**
-（`second*` 三个都当空串，框上只画一行）。理由与 `arg` 那条同源：缺了键名，
-用户填的值没有地方放；而宿主的 `PromptDialog` 是"给了 `secondLabel` 才画第二行"，
-只给键名的话那个值会被悄悄丢掉。判据只有一处：`plugin/mod.rs::读提示`。
+⚠️ **Second field: it only counts if both `secondArg` and `secondLabel` are given; giving only one is the same as giving none**
+(`second*` treats all three as empty strings, and only one line is drawn on the box). The reason is the same as the `arg` rule: without the key name,
+there is nowhere to put the value the user fills in; and the host's `PromptDialog` is "only draw the second line if `secondLabel` is given",
+so if only the key name is given, that value would be silently dropped. There is only one place for the check: `plugin/mod.rs::读提示`.
 
-**为什么加它**：Git 要的两个值（`user.name` + `user.email`）是**一对**，
-分两次问会得到"填了名字没填邮箱"的中间状态，而那不是合法状态。
-**也到此为止**：三个以上的值该是插件自己的设置页（`nota.settings`），
-不是一个越滚越长的对话框。
+**Why add it**: the two values Git needs (`user.name` + `user.email`) are **a pair**,
+and asking in two separate steps would produce an intermediate state of "name filled in but email not filled in", which is not a valid state.
+**And it stops there**: three or more values should be the plugin's own settings page (`nota.settings`),
+not a dialog that keeps growing longer.
 
-⚠️ **用户取消时该命令根本不会被调用**，不是"收到一个空值"。
-所以命令里不需要处理"没填"这种情况——**除非**这个命令还能被别处调用。
-（这一条只有一个实现：`src/ui/plugin-prompt.ts::问参数`，面板和菜单都走它，
-免得同一个"取消"在两处有两种解释。）
+⚠️ **When the user cancels, the command is not invoked at all**, not "receives an empty value".
+So the command does not need to handle the "not filled in" case—**unless** this command can also be invoked from elsewhere.
+(There is only one implementation of this rule: `src/ui/plugin-prompt.ts::问参数`; both the panel and the menu go through it,
+so that the same "cancel" does not have two interpretations in two places.)
 
-⚠️ **面板按钮的 `prompt` 在前端归一化，菜单项的 `prompt` 在宿主归一化**
-（菜单那条路不经过前端白名单）。**两边的字段名必须一样**，因为它们最后
-都进同一个 `问参数`——改一处忘了另一处，症状是"菜单里问得出、面板里问不出"。
-目前两边都是 **camelCase**（`secondArg`，不是 `second_arg`）：
-宿主那个结构体上挂着 `#[serde(rename_all = "camelCase")]`（`plugin/mod.rs`），
-`lua/api/ui.rs` 有两个用例按着它（`两个字段的_prompt_读得回来` /
-`第二个字段只给一半等于没给`）。
+⚠️ **The panel button's `prompt` is normalized in the frontend, and the menu item's `prompt` is normalized in the host**
+(the menu path does not go through the frontend whitelist). **The field names on both sides must be the same**, because they ultimately
+all go into the same `问参数`—change one and forget the other, and the symptom is "it can ask in the menu but not in the panel".
+Currently both sides use **camelCase** (`secondArg`, not `second_arg`):
+the host struct carries `#[serde(rename_all = "camelCase")]` (`plugin/mod.rs`),
+and `lua/api/ui.rs` has two test cases pinning it down (`两个字段的_prompt_读得回来` /
+`第二个字段只给一半等于没给`).
 
-**一个现成的两个字段的例子**（`plugins/git/main.lua::panel_content` 那截）：
+**A ready-made example with two fields** (the `plugins/git/main.lua::panel_content` section):
 
 ```lua
 prompt = {
@@ -1056,58 +1056,58 @@ prompt = {
 }
 ```
 
-### 8.6 `nota.ui.refresh(id)` / `nota.ui.show(id)` / `nota.ui.review(id)` / `nota.ui.stream(text)` —— 同上，都需 `ui.panel`
+### 8.6 `nota.ui.refresh(id)` / `nota.ui.show(id)` / `nota.ui.review(id)` / `nota.ui.stream(text)` — same as above, all require `ui.panel`
 
-前两条是"声明是状态 → 拉"那条路上的补充（同 §8.2）：**它们不推内容，只推"该重拉了"**。
-第三条是**唯一一条推内容的**，下面单独说。
+The first two are supplements to the "declare it is state → pull" path (same as §8.2): **they do not push content, only push "it should be re-pulled"**.
+The third is **the only one that pushes content**, discussed separately below.
 
-| 函数 | 参数 | 干什么 |
+| Function | Parameters | What it does |
 |---|---|---|
-| `refresh(id)` | 面板 id（可省，省略 = 你这个插件唯一那块） | 告诉界面"我这边的面板内容变了"——前端收到就**重拉**一次 `nota_plugin_panel_content`（`render` 现跑，§8.2）。⚠️ 面板那一页**没开着**时不必调：切过去时会现拉（`ui/PluginDock.tsx`）。⚠️ 它是**失效信号，不带内容**：判据是"丢掉它，打开面板仍然对" |
-| `show(id)` | 面板 id（必填） | 打开右侧插件栏并切到这个面板。宿主先确认它是本插件**已经在册**的面板，再发 `nota:plugin-panel-focus`；前端只负责切页，内容仍按普通 `panel_content` 拉。插件打开自己的主面板时默认用这条，例如知识图谱菜单项。⚠️ 不需要新能力，仍归 `ui.panel` |
-| `review([id])` | 面板 id；**传 `nil` 收起来** | 把**已经在册的**这块面板摊到**编辑区**里看（`ui/ReviewPane.tsx`）——插件栏那 260px 宽，预览、长对话在那儿都嫌窄。⚠️ 从宿主界面切换视图时，放大动作会收起侧栏、切回侧栏会收起编辑区；插件直接调用本函数只改编辑区那一格。⚠️ **收起来也得插件自己说**（`review(nil)`）：宿主收不了，它不知道面板上那些按钮是什么意思。⚠️ `register_panel` 里的 `wide` 决定摊开时占多宽（§8.2） |
+| `refresh(id)` | Panel id (optional; omitted = your plugin's only panel) | Tells the UI "the content of my panel has changed"—the frontend **re-pulls** `nota_plugin_panel_content` upon receiving it (`render` runs immediately, §8.2). ⚠️ No need to call it when the panel page **is not open**: it will be pulled fresh when switching over (`ui/PluginDock.tsx`). ⚠️ It is an **invalidation signal, carrying no content**: the criterion is "drop it, and opening the panel is still correct" |
+| `show(id)` | Panel id (required) | Opens the right-side plugin bar and switches to this panel. The host first confirms that it is a panel of this plugin **already registered**, then sends `nota:plugin-panel-focus`; the frontend is only responsible for switching pages, and the content is still pulled as an ordinary `panel_content`. This is used by default when a plugin opens its own main panel, e.g. the knowledge graph menu item. ⚠️ No new capability is needed; it still belongs to `ui.panel` |
+| `review([id])` | Panel id; **pass `nil` to collapse** | Expands **this already-registered** panel into the **editor area** for viewing (`ui/ReviewPane.tsx`)—the plugin bar is only 260px wide, which is too narrow for previews and long conversations. ⚠️ When switching views from the host UI, expanding collapses the sidebar, and switching back to the sidebar collapses the editor area; when the plugin calls this function directly, it only changes the editor-area cell. ⚠️ **Collapsing must also be said by the plugin itself** (`review(nil)`): the host cannot collapse it, because it does not know what those buttons on the panel mean. ⚠️ `register_panel`'s `wide` determines how wide it is when expanded (§8.2) |
 | `stream(text)` | One text snapshot; an empty string explicitly clears the preview | This sends content, not just a refresh. It powers live generation previews. See below. |
 
-⚠️ **侧栏与编辑区可以互相切换，而且不需要插件另写命令**：右侧面板标题栏有一颗
-「在编辑区中打开」，编辑区面板标题栏有一颗「侧栏」。后者调宿主自己的
-`nota_plugin_review_close` 并定位到同一个面板，所以插件卡在长命令里时也退得回来。
+⚠️ **The sidebar and the editor area can switch to each other, and no extra command needs to be written by the plugin**: the right-side panel title bar has a
+"Open in editor area" button, and the editor-area panel title bar has a "Sidebar" button. The latter invokes the host's own
+`nota_plugin_review_close` and locate to the same panel, so the plugin can still back out when it is stuck in a long command.
 
-#### ⚠️⚠️ `stream` 是「声明走拉、发生走推」的**唯一例外**（BUG-13）
+#### ⚠️⚠️ `stream` is the **only exception** to "declarations pull, occurrences push" (BUG-13)
 
-规矩本来是「**声明是状态**（面板长什么样、菜单有哪些）走**拉**，**发生**（一条提示、一次刷新）
-走**推**」，而推的那些**只报"发生了"、不带内容**（`bridge/payloads.ts` 顶上那句话）。
-`stream` 破了第二条：**它带的就是内容本身**。
+The rule was originally "**declarations are state** (what the panel looks like, which menus it has) go by **pull**, **occurrences** (a notification, a refresh)
+go by **push**", and the pushed ones **only report 'something happened', without content** (the sentence at the top of `bridge/payloads.ts`).
+`stream` breaks the second rule: **what it carries is the content itself**.
 
-**为什么破**：这条命令跑着的时候（一次 HTTP 请求、几秒钟），宿主一直**握着插件锁**
-（`commands/plugin.rs::nota_plugin_call` 从进函数锁到出函数），而 `nota_plugin_panel_content`
-要的是**同一把锁**——所以这中间前端喊"重拉"**根本回不来**，`refresh()` 在这儿是死路。
+**Why break it**: while this command is running (one HTTP request, a few seconds), the host keeps **holding the plugin lock**
+(`commands/plugin.rs::nota_plugin_call` from entering the function to leaving it), and `nota_plugin_panel_content`
+wants **the same lock** — so in the meantime, the frontend shouting "re-pull" **cannot get back at all**; `refresh()` is a dead end here.
 
 ```
 nota_plugin_call        → 拿锁 ────────────── 发请求、读回包 ────────────── 放锁
 nota_plugin_panel_content →                    等锁 ⏳（一直等到上面放锁）
 ```
 
-**所以只能反过来：宿主**推**给前端。** 通道是 `nota:plugin-stream`，载荷 `{plugin, text}`，
-由 `PluginDock.tsx` 收下、**直接画在面板那列内容的末尾**。
+**So it can only go the other way: the host** pushes **to the frontend.** The channel is `nota:plugin-stream`, the payload is `{plugin, text}`,
+received by `PluginDock.tsx` and **drawn directly at the end of the content in that panel column**.
 
-四条口径：
+Four rules:
 
-* **推的是"到此刻为止的全文"**，不是这一小段的增量。两端都别自己攒——一边攒一边断线就会错位。
+* **What is pushed is 'the full text up to this moment'**, not the increment of this small segment. Neither side should accumulate on its own — accumulating on one side while the connection drops will cause misalignment.
   An empty string explicitly clears the temporary text. On success, a plugin
   may keep the final preview until its refreshed panel content arrives; the
   panel clears it after that pull, avoiding a blank transition frame.
-* **只留最后 8000 个字符**（`ui.rs::实时上限`）。它是**临时的显示数据**，
-  不是第二个"面板内容"口子——真内容仍然要走 `render`。
-* **收工时照样得 `refresh()` 一次**，否则面板上留下的只是最后那一眼。
-* **别拿它干别的**：传进去的东西**不经 `render`**，也就没有 §8.5 那一套节点校验
-  （前端按一条 `message` 处理）。想显示结构化内容，那是 `render` 的事。
+* **Keep only the last 8000 characters** (`ui.rs::实时上限`). It is **temporary display data**,
+not a second "panel content" outlet — real content still has to go through `render`.
+* **When finishing, you still have to `refresh()` once**, otherwise what remains on the panel is only the last glimpse.
+* **Do not use it for anything else**: what is passed in **does not go through `render`**, so it also lacks the §8.5 set of node validation
+(the frontend handles it as one `message`). To display structured content, that is `render`'s job.
 
-⚠️ 正在用它的只有 AI 插件（`plugins/ai/request.lua::stream_request`），当前推送间隔为 32 毫秒。
-⚠️ 三条都归 `ui.panel` 管（`register_panel` 的同一件事），不需要额外能力。
+⚠️ The only one currently using it is the AI plugin (`plugins/ai/request.lua::stream_request`); the current push interval is 32 milliseconds.
+⚠️ All three are managed by `ui.panel` (the same matter as `register_panel`), and no extra capability is needed.
 
 ---
 
-## 9. `nota.http` —— 需 `network.http`
+## 9. `nota.http` — requires `network.http`
 
 ```lua
 local r = nota.http.post({
@@ -1118,67 +1118,67 @@ local r = nota.http.post({
 })
 ```
 
-| 规格字段 | 默认 | 说明 |
+| Spec field | Default | Description |
 |---|---|---|
-| `url` | **必填** | 缺 → 抛。见下面的地址围栏 |
-| `method` | 看调用名 | `get` / `post` 会自动填上；`request` 不填就是 `GET` |
-| `headers` | 空 | 值只收**文本/数字/布尔**，收到表 → 抛（尽早报错） |
-| `body` | 空 | 字符串 = 原样发；**表 = 当 JSON 发**，并自动补 `content-type: application/json` |
-| `timeout_ms` | 30 000 | **上限 180 000**，超了**截到上限**不报错（写一个很大的数意图是"可能很慢"）；`0` → 抛。⚠️⚠️ **它量的是"每一步"，不是"整件事"**（2026-10-10 改的口径，见下） |
+| `url` | **Required** | Missing → throw. See the address fence below |
+| `method` | Depends on call name | `get` / `post` fill it in automatically; if `request` is not filled in, it is `GET` |
+| `headers` | Empty | Values accept only **text/number/boolean**; receiving a table → throw (report the error as early as possible) |
+| `body` | Empty | String = send as-is; **table = send as JSON**, and automatically add `content-type: application/json` |
+| `timeout_ms` | 30 000 | **Upper limit 180 000**; if exceeded, **truncate to the limit** without error (writing a very large number means "may be very slow"); `0` → throw. ⚠️⚠️ **It measures 'each step', not 'the whole thing'** (the rule changed on 2026-10-10, see below) |
 
-⚠️⚠️ **`timeout_ms` 量的是每一步**（2026-10-10 改，起因是用户报的一句
-`读响应失败（响应体上限 …）：timeout: global`）：**DNS 解析 / 建连接 / 等响应头 /
-读响应体时两次数据之间**，每一步最多安静这么久。它**不是**"整件事从开始到读完
-只能花这么久"。
+⚠️⚠️ **`timeout_ms` measures each step** (changed on 2026-10-10, caused by a sentence reported by a user
+`读响应失败（响应体上限 …）：timeout: global`): **DNS resolution / connection establishment / waiting for response headers /
+between two pieces of data while reading the response body**, each step may be silent for at most this long. It is **not** "the whole thing from start to finish
+may only take this long".
 
-⇒ 一个**边写边吐五分钟**的长回答不会被掐掉（只要数据一直在来）；对面**彻底不吭声**
-时才会失败，而那句失败会**说清**是哪一档（`读响应超时（180 秒之内没有收到新数据）`
-/ `响应体超了上限（…）` / `读响应失败：…`——三档分开说，从前是同一句，
-于是"超时"看着像"响应太大了"）。
+⇒ A long answer that **streams for five minutes** will not be cut off (as long as data keeps coming); only when the other side **goes completely silent**
+will it fail, and that failure will **state clearly** which tier it was (`读响应超时（180 秒之内没有收到新数据）`
+/ `响应体超了上限（…）` / `读响应失败：…` — the three tiers are stated separately; previously it was the same sentence,
+so "timeout" looked like "the response is too large").
 
-⚠️ 从前那个"整件事总时限"对一问一答合适、对**流式**是错的：长回答每一秒都有数据，
-却照样会在第 N 秒被总时限掐掉，而服务器什么都没做错。分步计时的实现与那条回归用例
-（一个慢慢吐 30 块、总时长超过时限的桩服务器）在 `http.rs` 文件头与 `http/tests.rs`
-（用例名：`慢慢吐的长回答不该被总时限掐掉`）。
+⚠️ The former "overall time limit for the whole thing" was suitable for question-and-answer, but wrong for **streaming**: a long answer has data every second,
+yet it would still be cut off at second N by the overall time limit, while the server did nothing wrong. The implementation of per-step timing and that regression case
+(a stub server that slowly emits 30 chunks and whose total duration exceeds the time limit) are in the `http.rs` file header and `http/tests.rs`
+(case name: `慢慢吐的长回答不该被总时限掐掉`).
 
-三个调用名：`nota.http.request(spec)`、`nota.http.get(url或spec)`、`nota.http.post(url或spec)`。
-**返回一张表**：
+Three call names: `nota.http.request(spec)`, `nota.http.get(url或spec)`, `nota.http.post(url或spec)`.
+**Returns a table**:
 
-| 键 | 说明 |
+| Key | Description |
 |---|---|
-| `code` | HTTP 状态码（integer） |
-| `text` | **原样**的响应体字符串 |
-| `json` | ⚠️ **响应体能解析成 JSON 时才有这个键**：拆好的表，数组下标**从 1 起** |
+| `code` | HTTP status code (integer) |
+| `text` | The response body string **as-is** |
+| `json` | ⚠️ **This key exists only when the response body can be parsed as JSON**: the parsed table, with array indices **starting from 1** |
 
-⚠️ **4xx/5xx 不是错误。** 宿主关掉了 ureq 的 `http_status_as_error`，
-所以配额用完、密钥不对这类话会**原样**回到 `code` + `text` / `json` 里，
-由调用方去读、去显示。只有"连不上 / 超时 / 地址不合法"才抛。
+⚠️ **4xx/5xx are not errors.** The host has turned off ureq's `http_status_as_error`,
+so messages such as quota exhausted or wrong key will come back **as-is** in `code` + `text` / `json`,
+for the caller to read and display. Only "cannot connect / timeout / invalid address" throw.
 
-⚠️ **`json` 解析不了就不给这个键，也不当错误**——4xx 常常回一整页 HTML，
-那时该看的是 `text` 里那段话，而不是一个把原因指错地方的"JSON 解析失败"。
-**有了它才不用在 Lua 里抠 JSON**：Lua 没有 JSON 库，用模式匹配去取
-`\n` 这类转义一定会错（AI 插件读 `r.json.choices[1].message.content` 靠的就是它）。
+⚠️ **If `json` cannot be parsed, this key is not provided, and it is not treated as an error** — 4xx often returns a whole page of HTML,
+and in that case what should be read is the passage in `text`, not a "JSON parse failure" that points the cause in the wrong place.
+**With it, there is no need to dig through JSON in Lua**: Lua has no JSON library, and using pattern matching to extract
+escapes such as `\n` will definitely be wrong (the AI plugin relies on it to read `r.json.choices[1].message.content`).
 
-**两道围栏**：
+**Two fences**:
 
-| 围栏 | 规矩 |
+| Fence | Rule |
 |---|---|
-| 地址 | `https://` 随便；`http://` **只放行回环**（`127.0.0.1` / `localhost` / `::1`，给本机大模型服务用），别的明文地址**直接拒绝**。⚠️ 判定按**主机名**做，`127.0.0.1.evil.com` 不算本机 |
-| 大小 | 请求体 1 MiB、响应体 2 MiB（**超了算失败**，不是截断）；重定向最多 5 跳 |
+| Address | `https://` is unrestricted; `http://` **allows only loopback** (`127.0.0.1` / `localhost` / `::1`, for local large-model services); other plaintext addresses are **rejected directly**. ⚠️ The determination is made by **hostname**; `127.0.0.1.evil.com` does not count as local |
+| Size | Request body 1 MiB, response body 2 MiB (**exceeding counts as failure**, not truncation); at most 5 redirects |
 
-⚠️ **它是阻塞的**：调用发生在 `spawn_blocking` 的线程里（`mlua` 的 `send` 特性），
-所以界面不会冻住——但一次调用要等到对方回话为止。
-长文生成建议把 `timeout_ms` 提到十几万（`plugins/ai/request.lua` 用的是 **180 000**：
-它量的是"每一步"，写满上限只影响"对面多久不吭声才判失败"）。
+⚠️ **It is blocking**: the call happens in `spawn_blocking`'s thread (`mlua`'s `send` feature),
+so the UI will not freeze — but a call has to wait until the other side replies.
+For long-form generation, it is recommended to raise `timeout_ms` to over a hundred thousand (`plugins/ai/request.lua` uses **180 000**:
+it measures "each step"; filling in the upper limit only affects "how long the other side stays silent before it is judged failed").
 
-⚠️ **`nota.http` 拿不到 `ctx`**（不碰文档、不碰设置）。一个能发 HTTP 的插件
-同时能读全文，等于给这条通道加了一个没必要的放大器（`http.rs::build` 的注释）。
+⚠️ **`nota.http` cannot obtain `ctx`** (it does not touch documents or settings). A plugin that can send HTTP
+and can also read the full text at the same time is equivalent to adding an unnecessary amplifier to this channel (the comment in `http.rs::build`).
 
-### 9.1 `nota.http.stream(spec, on_chunk)` —— 边收边给（2026-10-04 加）
+### 9.1 `nota.http.stream(spec, on_chunk)` — give while receiving (added 2026-10-04)
 
-> 2026-10-04 之前这一节写的是「**没有流式**」。第 58 项（「边生成边显示」）把它加上了。
-> 加的是**一个函数**，不是把 `request` 改掉——上面那三段（`code` / `text` / `json`）
-> 一个字都没动，**已有的插件不受影响**。
+> Before 2026-10-04, this section said "**no streaming**". Item 58 ("display while generating") added it.
+> What was added is **one function**, not a change to `request` — the three paragraphs above (`code` / `text` / `json`)
+> were not changed by a single word, and **existing plugins are unaffected**.
 
 ```lua
 local r = nota.http.stream(spec, function(chunk)
@@ -1196,26 +1196,26 @@ end)
 
 | | `request` / `get` / `post` | `stream` |
 |---|---|---|
-| 什么时候回来 | 整份到齐 | 每收到一块就叫一次 `on_chunk` |
-| 返回值 | `{code, text, json}` | 上面三个 ＋ **`chunks = N`**（一共交给了几块） |
-| 中断 | —— | 回调返回 **`false`** |
-| 结果表上多出来的键 | —— | 真被中断时才有的 **`aborted = true`** |
+| When it comes back | The whole thing has arrived | `on_chunk` is called once for each chunk received |
+| Return value | `{code, text, json}` | The above three ＋ **`chunks = N`** (how many chunks were handed over in total) |
+| Interruption | —— | The callback returns **`false`** |
+| Extra key on the result table | —— | **`aborted = true`**, present only when it was actually interrupted |
 
-四条**写插件必须知道**的：
+Four things **plugin authors must know**:
 
-* ⚠️ **块的边界既不是行边界、也不保证落在字符边界上**——**跨 UTF-8 那个由宿主兜住**
-  （`http.rs::切出完整段` 攒够一个完整字符才交），所以插件这一侧**最小单位是一个字符**。
-  但"一行 `data:` 横跨两块"是**常事**，所以上例那个 `buf` 是必需的，不是讲究。
-* ⚠️ **回调返回 `false` 才是中断**（用户/插件不想要了）。返回别的值、
-  或者干脆不返回（`nil`），都是**继续**。
-* ⚠️ **`data: [DONE]` 看见了也别喊停**：SSE 的收尾本来就由服务器关连接。
-  把它当"中断"的话结果表上会多一个 `aborted`，而那**不是**事实。
-* ⚠️ **同一套地址围栏、同一套大小上限（2 MiB）、同一个 `timeout_ms` 口径**——
-  两条路走的是同一个 `build()`。流式**不放松任何一条**。
-  ⚠️ 而那个口径 2026-10-10 起是**分步**的：读响应体那一段量的是"两次数据之间"
-  （见 §9 那张表下面那两段）。⇒ **流式那条路最受益**：一个吐五分钟的长回答只要
-  一直在吐就不会失败——从前它会在总时限那一刻被掐掉（用户 2026-10-10 报的
-  `timeout: global` 就是它）。
+* ⚠️ **Chunk boundaries are neither line boundaries nor guaranteed to fall on character boundaries** — **the host covers the UTF-8 crossing**
+(`http.rs::切出完整段` accumulates enough for one complete character before handing it over), so on the plugin side **the smallest unit is one character**.
+But "one line of `data:` spanning two chunks" is **common**, so the `buf` in the example above is necessary, not a nicety.
+* ⚠️ **Only when the callback returns `false` is it an interruption** (the user/plugin no longer wants it). Returning another value,
+or simply not returning (`nil`), both mean **continue**.
+* ⚠️ **`data: [DONE]` Don't stop it even if you see it**: the end of an SSE stream is naturally the server closing the connection.
+If you treat it as an "interruption", the result table will gain an extra `aborted`, and that is **not** the fact.
+* ⚠️ **The same address fence, the same size cap (2 MiB), the same `timeout_ms` semantics**——
+the two paths go through the same `build()`. Streaming **relaxes none of them**.
+⚠️ And that semantics has been **stepwise** since 2026-10-10: the segment that reads the response body measures "between two chunks of data"
+(see the two paragraphs below the table in §9). ⇒ **The streaming path benefits the most**: a long answer that streams for five minutes only needs to
+keep streaming and it won't fail—previously it would be cut off at the total time limit (the
+`timeout: global` reported by the user on 2026-10-10 was exactly that).
 
 OpenAI-compatible chat streams use SSE lines such as
 `data: {"choices":[{"delta":{"content":"Hello"}}]}` and terminate with
@@ -1228,19 +1228,19 @@ Fields named `content` or `reasoning_content` may be `null` on frames that do
 not carry that kind of text. The final usage object is metadata and is not
 answer text.
 
-⚠️ **`stream` 不会自己往界面上画字**。要"边生成边显示"，得在回调里调
-`nota.ui.stream`（§8.6）——**两件事、两个函数**：`nota.http.stream` 是"别一次等完"，
-`nota.ui.stream` 是"把这一段先画上去"。为什么后者必须是**推**而不是 `refresh`，
-§8.6 那段图讲清楚了。
+⚠️ **`stream` does not draw text onto the UI by itself**. To "display while generating", you have to call
+`nota.ui.stream` in the callback (§8.6)—**two things, two functions**: `nota.http.stream` is "don't wait for it all at once",
+`nota.ui.stream` is "draw this segment first". Why the latter must be a **push** rather than `refresh`,
+the diagram in §8.6 explains clearly.
 
-⚠️ **对方不认流式时它不报错**：回一份普通的整段 JSON、一行 `data:` 都没有，
-这时 `r.text` / `r.json` 就是那份响应（和 `request` 那条路一样）——所以调用方
-**不能**假定"走了 `stream` 就一定拿到了 SSE"。`plugins/ai/request.lua::M.ask`
-那三行就是照这条写的：一个字都没收到时**退回整段再要一次**。
+⚠️ **It does not error when the other side doesn't support streaming**: it returns an ordinary whole-block JSON with not a single `data:` line,
+in which case `r.text` / `r.json` is that response (the same as the `request` path)—so the caller
+**must not** assume "going through `stream` means you definitely got SSE". `plugins/ai/request.lua::M.ask`
+those three lines are written exactly for this: when not a single character is received, **fall back to requesting the whole block again**.
 
 ---
 
-## 10. `nota.settings` —— 需 `settings.own`
+## 10. `nota.settings` —— requires `settings.own`
 
 ```lua
 local key = nota.settings.get("api_key")      -- 没设过 → nil
@@ -1249,68 +1249,68 @@ nota.settings.set("api_key", nil)             -- 删掉这一项（不报错）
 local all = nota.settings.all()               -- 一张普通表
 ```
 
-**一个插件一个文件**：`~/.config/nota/plugin-settings/<安全化后的 id>.toml`
-（`nota.ai` → `nota.ai.toml`），**文件 0600、目录 0700**。
+**One file per plugin**: `~/.config/nota/plugin-settings/<安全化后的 id>.toml`
+(`nota.ai` → `nota.ai.toml`), **file 0600, directory 0700**.
 
-| 规矩 | 说明 |
+| Rule | Description |
 |---|---|
-| 键名 | **只认 ASCII 字母数字和下划线**，且**不含点**。`a.b` 在 TOML 里是嵌套表，读回来形状就变了 → 抛 |
-| 值的类型 | 文本 / 数字 / 布尔。**表不行**（要存结构就自己序列化成文本） |
-| 落盘时机 | **每次 `set` 立刻写**。没有"退出时统一保存"，也就没有"崩了丢设置" |
-| 越界 | 只能碰**自己那个文件**——`build()` 拿的是本插件的 id，别的插件的设置够不着 |
+| Key name | **Only ASCII letters, digits, and underscores**, and **no dots**. `a.b` is a nested table in TOML, so the shape changes when read back → throw |
+| Value type | Text / number / boolean. **Tables are not allowed** (to store a structure, serialize it to text yourself) |
+| When to persist | **Write immediately on every `set`**. There is no "save everything on exit", and therefore no "lose settings on crash" |
+| Scope | Can only touch **its own file**—`build()` gets this plugin's id, other plugins' settings are out of reach |
 
-### 10.1 ⚠️⚠️ 这份文件从 2026-10-04 起有**两个写者**
+### 10.1 ⚠️⚠️ This file has had **two writers** since 2026-10-04
 
-| 谁 | 什么时候 | 走哪儿 |
+| Who | When | Through where |
 |---|---|---|
-| 插件自己 | `nota.settings.set(k, v)` | `lua/api/settings.rs` → 立刻落盘 |
-| **宿主** | 用户在「设置 → 拓展」上拖那根滑杆 | `commands/plugin.rs::nota_plugin_setting_set` → 同一个落盘函数 |
+| The plugin itself | `nota.settings.set(k, v)` | `lua/api/settings.rs` → persist immediately |
+| **The host** | The user drags that slider in "Settings → Extensions" | `commands/plugin.rs::nota_plugin_setting_set` → the same persist function |
 
-宿主那一半是给**清单里声明了 `[[settings]]`** 的插件用的（形状与硬规矩见
-`docs/11` §2.5）：那一格的界面由宿主画，值也由宿主写。两条口子**同时开着的
-插件是正常的**（写作统计就是这样：窗口那根滑杆归宿主，别的键归它自己），
-键各是各的、文件是同一个。
+The host half is for plugins that **declare `[[settings]]` in their manifest** (for the shape and hard rules see
+`docs/11` §2.5): that cell's UI is drawn by the host, and the value is written by the host too. A plugin with both openings **open at the same time
+is normal** (writing statistics is like this: the slider in the window belongs to the host, the other keys belong to itself),
+the keys are each their own, the file is the same one.
 
-**一致性靠一张进程级的注册表**（`lua/api/settings.rs::注册表()`）：
-`plugin id → Arc<Mutex<存储>>`，两个写者拿到的是**同一份内存**，谁也看不见
-"盘上是一份、内存里是另一份"。三条口径：
+**Consistency relies on a process-level registry** (`lua/api/settings.rs::注册表()`):
+`plugin id → Arc<Mutex<存储>>`, the two writers get **the same copy in memory**, and neither can see
+"one copy on disk, another in memory". Three rules:
 
-1. **锁序**：注册表那把锁是**外层**的，只用来取 `Arc`，取到就放；
-   存储那把锁是内层。**不许在握着存储锁的时候回头去要注册表锁。**
-2. **值没变就不写盘**：宿主那一侧每次 `onChange` 都会调过来（滑杆拖动时很密），
-   同值比较挡在写盘之前。
-3. **键的合法性是唯一一道门**：`键规则()` 被两个写者共用（宿主写进来和插件写进来
-   走的是同一个 `写进格`）。宿主那边**还多一道**——只认清单里声明过的键，
-   写一个没声明的键直接报错（"没声明过"不是"忘了"，见 `docs/11` §2.5）。
+1. **Lock order**: the registry lock is the **outer** one, used only to fetch `Arc`, released once fetched;
+the storage lock is the inner one. **You must not go back and ask for the registry lock while holding the storage lock.**
+2. **Don't write to disk if the value hasn't changed**: the host side calls over on every `onChange` (very dense while dragging the slider),
+the same-value comparison blocks it before writing to disk.
+3. **Key validity is the only gate**: `键规则()` is shared by both writers (the host writing in and the plugin writing in
+go through the same `写进格`). The host side **has one more gate**—it only accepts keys declared in the manifest,
+writing an undeclared key errors out directly ("never declared" is not "forgot", see `docs/11` §2.5).
 
-⚠️ 宿主写完之后会发一条 `nota:plugin-panel`（`EVENT_PANEL_DIRTY`，payload 里 `id = nil`）：
-"这一页该重拉了"。插件**每一枪现读**那个值（不是在 `on_load` 里读一次缓起来），
-所以拖完滑杆下一枪就是新值——这条是那一格"拖了当场看得见"的全部机制。
+⚠️ After the host writes, it emits a `nota:plugin-panel` (`EVENT_PANEL_DIRTY`, with `id = nil` in the payload):
+"this page should be re-pulled". The plugin **reads that value fresh on every shot** (not read once and cached in `on_load`),
+so the next shot after dragging the slider is the new value—this is the entire mechanism behind that cell "being visible immediately after dragging".
 
-⚠️ **明文，没有加密。** 这是有意的取舍：密钥要和插件的运行环境放在一起，
-而这个环境能读的东西，能读到插件文件的人也能读——加密只能把钥匙藏在同一台机器上，
-挡不住真能读这些文件的人。**它挡的是"这台机器上的其他用户"**（靠 0600），
-以及"设置被不小心贴进 issue"（靠 UI 遮屏）。完整理由见 `docs/12` §插件设置。
+⚠️ **Plaintext, no encryption.** This is a deliberate trade-off: the key has to live together with the plugin's runtime environment,
+and whatever that environment can read, anyone who can read the plugin files can read too—encryption can only hide the key on the same machine,
+it can't stop people who can actually read these files. **What it stops is "other users on this machine"** (via 0600),
+and "settings accidentally pasted into an issue" (via UI masking). For the full rationale see `docs/12` §Plugin Settings.
 
-⚠️ **`set(k, nil)` 是"删掉"，不是"存一个 nil"**——TOML 里没有 `nil` 这种东西。
-删掉之后 `get` 回到 `nil`，插件那边通常该回落到自己的默认值。
+⚠️ **`set(k, nil)` is "delete", not "store a nil"**—there is no such thing as `nil` in TOML.
+After deletion `get` returns to `nil`, and the plugin side usually should fall back to its own default value.
 
 ---
 
-## 11. `nota.diff` —— 改动块与 unified diff（永远可用）
+## 11. `nota.diff` —— change blocks and unified diff (always available)
 
-> 2026-09-24 新增。实现 `src-tauri/src/lua/api/diff.rs`（487 行，含 13 条用例）。
+> Added 2026-09-24. Implements `src-tauri/src/lua/api/diff.rs` (487 lines, including 13 test cases).
 
-**一张"文本进、文本出"的纯函数表**，不需要任何能力：它不碰文档、不碰磁盘、
-不碰网络，拿它做不出清单之外的事（跟 `nota.log` 同一类）。
+**A pure-function table of "text in, text out"**, requiring no capability: it doesn't touch documents, doesn't touch disk,
+doesn't touch the network, and you can't do anything outside the manifest with it (same category as `nota.log`).
 
-三个函数、两份格式：`parse` / `apply` 认的是**模型写的改动块**（§11.1、§11.2），
-`parse_unified` 认的是 **`git diff` 那套**（§11.3）。⚠️ 两份格式**别混用**，
-它们的容错方向是相反的（一份"认不出就当正文"，一份"认不出就丢掉"）。
+Three functions, two formats: `parse` / `apply` recognize **change blocks written by the model** (§11.1, §11.2),
+`parse_unified` recognizes **the `git diff` set** (§11.3). ⚠️ **Don't mix up** the two formats,
+their fault-tolerance directions are opposite (one "treat as body text if unrecognized", one "drop if unrecognized").
 
-### 11.1 改动块长什么样
+### 11.1 What a change block looks like
 
-一段普通文本，**最末尾**附一个围栏包起来的块：
+A piece of ordinary text, with a fenced block appended at **the very end**:
 
 ~~~text
 我把第二句改短了。
@@ -1321,31 +1321,31 @@ local all = nota.settings.all()               -- 一张普通表
 ```
 ~~~
 
-**三条规矩**（`diff.rs` 文件头有同一张表，`plugins/ai/prompt.lua` 的
-system prompt 里也有——**改一处要改三处**）：
+**Three rules** (the `diff.rs` file header has the same table, and `plugins/ai/prompt.lua`'s
+system prompt has it too—**change one place, change three places**):
 
-| # | 规矩 | 为什么 |
+| # | Rule | Why |
 |---|---|---|
-| 1 | **失败 = 什么都没做**：要么给新全文，要么给一句原因，**绝不给半截结果** | "改了一半"比"没改"坏得多：用户按 Ctrl+Z 都不知道该退到哪一步 |
-| 2 | `-` 那几行要和文档里**连续的一段逐字一致**（行首的 `-` 和紧跟的一个空格截掉，`-foo` 也收） | 模型常常修改标点、补空格。宁可报"没找到"，也不拿一段近似的文字去猜 |
-| 3 | **没有 `-` 行 = 追加到文末** | 没有落点就别猜位置 |
+| 1 | **Failure = nothing done**: either give the new full text, or give a one-line reason, **never give a half-done result** | "Half-changed" is much worse than "not changed": the user pressing Ctrl+Z doesn't even know which step to go back to |
+| 2 | The `-` lines must be **verbatim identical to a contiguous segment** in the document (the leading `-` and the single space right after it are stripped, `-foo` is also accepted) | The model often changes punctuation and adds spaces. Better to report "not found" than to guess with an approximate piece of text |
+| 3 | **No `-` line = append to the end of the document** | If there's no anchor, don't guess the position |
 
-**围栏之外的字**（`正文`）就是"可以直接读的那段话"——它跟改动是两件事：
-正文画成对话里的一条 `message`，改动画成一块 `diff`。
+**Text outside the fence** (`正文`) is "the passage that can be read directly"—it's two separate things from the change:
+the body text is drawn as a `message` in the conversation, the change is drawn as a `diff` block.
 
-容错的地方（**都是"认不出就当普通文本/忽略"，不报错**）：
+Fault-tolerant spots (**all are "treat as ordinary text / ignore if unrecognized", no error**):
 
-- 收尾的 ` ``` ` **漏写也认**（到文末为止都算改动块）；
-- 围栏行**前后允许有空白**（`trim` 之后整行相等才算数）；
-- **空的改动块当没写**（模型偶尔画一个空块表示"不用改"）；
-- 围栏里既不 `-` 也不 `+` 的行**数出来（`bad`）、不当改动**——多半是模型混进
-  一句解释，或者行首少了标记。面板要把这个数**如实说出来**，不要静默吞掉；
-- 多个围栏 = 多处改动，**按出现顺序应用**；第二处先从上一次的落点往后找，
-  找不到**再从头找一遍**（模型把顺序写反了）；
-- **CRLF 的文档**按行截掉 `\r` 再匹配、join 的时候补回去；换行风格跟着原文走，
-  结尾那个换行有就保留（往文末加过行的话也补一个）。
+- The closing ` ``` ` **is accepted even if omitted** (everything up to the end of the text counts as the change block);
+- Fence lines **may have whitespace before and after** (only counts if the whole line is equal after `trim`);
+- **An empty change block counts as not written** (the model occasionally draws an empty block to mean "no change needed");
+- Lines inside the fence that are neither `-` nor `+` are **counted (`bad`) and not treated as changes**—most likely the model mixed in
+a sentence of explanation, or the line is missing its leading marker. The panel must **report this count truthfully**, not silently swallow it;
+- Multiple fences = multiple changes, **applied in order of appearance**; the second one searches forward from the previous anchor first,
+and if not found **searches from the beginning again** (the model wrote the order backwards);
+- **CRLF documents** strip `\r` per line before matching, and add it back when joining; the newline style follows the original text,
+the trailing newline is kept if present (and one is added if lines were appended to the end).
 
-### 11.2 两个函数
+### 11.2 The two functions
 
 ```lua
 -- ⚠️ 局部名一律 ASCII（§0.6）：`local 新全文` 是**语法错**，不是"能跑但取不到"。
@@ -1353,99 +1353,99 @@ local p = nota.diff.parse(answer)        -- { text = 正文, hunks = {...}, bad 
 local new_text, why = nota.diff.apply(nota.document.get_text(), p.hunks)
 ```
 
-| 函数 | 参数 | 返回 |
+| Function | Parameter | Returns |
 |---|---|---|
-| `parse(answer)` | 一段文本 | `{ text = 正文, hunks = {...}, bad = 数字 }`。⚠️ 一个改动块都没有时 `hunks` 是**空表不是 `nil`**，调用方不用分情况 |
-| `apply(text, hunks)` | 文档全文 ＋ `parse` 给的那个 `hunks` | 成功给**新全文**；失败给 `nil, why` |
+| `parse(answer)` | A piece of text | `{ text = 正文, hunks = {...}, bad = 数字 }`. ⚠️ When there are no change blocks, `hunks` is **an empty table, not `nil`**, so the caller doesn't need to branch |
+| `apply(text, hunks)` | The full document text ＋ the `hunks` given by `parse` | On success gives **the new full text**; on failure gives `nil, why` |
 
-每个 `hunk` 的形状是 `{ del = {"…"}, add = {"…"} }`（行数组，**两边行数可以不一样**：
-`add` 空 = 纯删除、`del` 空 = 纯插入）。
+The shape of each `hunk` is `{ del = {"…"}, add = {"…"} }` (an array of lines, **the two sides can have different line counts**:
+`add` empty = pure deletion, `del` empty = pure insertion).
 
-⚠️ **`apply` 失败是"返回值"不是抛错**（`nil, 原因` 两个值）：`没找到` 是一个
-**正常结果**（用户改了文档、而模型看的是旧版），命令那一侧该把它画成一条对话
-消息，而不是一次"命令报错"。原因那句是中文人话，形如：
+⚠️ **`apply` failure is a "return value", not a thrown error** (`nil, 原因` two values): `没找到` is a
+**normal result** (the user changed the document, while the model was looking at an old version), and the command side should draw it as a conversation
+message, not as a "command error". The reason sentence is plain Chinese, of the form:
 
-> 第 1 处改动没找到能对上的原文（`-` 那几行要和文档里连续的一段逐字一致），比如 `他慢慢地走了过来。`
+> Change #1 could not find matching original text (the `-` lines must be verbatim identical to a contiguous segment in the document), e.g. `他慢慢地走了过来。`
 
-⚠️ `hunks` 里出现非表/非字符串的东西 → **抛错**（那是调用方的 bug，不是模型的
-格式问题，所以走另一条通道：见 §0.2）。
+⚠️ If something that is neither a table nor a string appears in `hunks` → **throw an error** (that's the caller's bug, not the model's
+format problem, so it goes through another channel: see §0.2).
 
-### 11.3 `nota.diff.parse_unified` —— 另一份格式：`git diff` 那套
+### 11.3 `nota.diff.parse_unified` —— another format: the `git diff` set
 
 ```lua
 local files = nota.diff.parse_unified(git_output)
 -- { { path = "a.md", added = true, deleted = false, lines = { { op = "del", text = "…" }, … } }, … }
 ```
 
-**它跟 §11.1 那份不是一个格式**，也别指望一个函数认两种：`diff.rs` 管的是
-**模型写的改动块**（可以少围栏、可以混一句解释），这里管的是 `git diff` / `diff -u`
-吐出来的 `---` / `+++` / `@@`（**机器生成的**，它不会写错，只会出现没预料到的行）。
-两处只共用两样：**挂在同一张 `nota.diff` 下**（作者只需要记一个名字）、
-**输出同一个形状**（五元组，见下，也就是 `kind = "diff"` 那块内容块要的行）。
+**It is not the same format as the one in §11.1**, and don't expect one function to recognize both: `diff.rs` handles
+**change blocks written by the model** (may omit fences, may mix in a sentence of explanation), while this handles the `---` / `+++` / `@@`
+emitted by `git diff` / `diff -u` (**machine-generated**, it won't write it wrong, it only produces unexpected lines).
+The two share only two things: **they hang under the same `nota.diff`** (the author only needs to remember one name),
+**they output the same shape** (a five-tuple, see below, i.e. the lines that the `kind = "diff"` content block needs).
 
-| 返回字段 | 说明 |
+| Return field | Description |
 |---|---|
-| `path` | 显示给用户看的路径：**已经掐掉 `a/`、`b/` 前缀和尾部那个制表符** |
-| `added` | 这份文件是**新加的**（`--- /dev/null`） |
-| `deleted` | 这份文件被**整个删掉**（`+++ /dev/null`，此时 `path` 是旧路径） |
-| `lines` | 逐行，**五种 `op`**（下表）。⚠️ **空数组 = 这份真的一行都没有**（正常只出现在"两份一模一样"这种解析不出来的情况）；二进制文件现在**也有**三行可看 |
+| `path` | The path shown to the user: **already stripped of `a/`, the `b/` prefix, and the trailing tab** |
+| `added` | This file is **newly added** (`--- /dev/null`) |
+| `deleted` | This file is **deleted entirely** (`+++ /dev/null`, in which case `path` is the old path) |
+| `lines` | Line by line, **five kinds of `op`** (table below). ⚠️ **An empty array = this really has not a single line** (normally only appears in the unparseable case of "the two are identical"); binary files now **also** have three lines to show |
 
-`op` 的五个取值（2026-09-26 起，对齐 Folio 那个 Git 拓展的差异视图）：
+The five values of `op` (since 2026-09-26, aligned with the diff view of the Folio Git extension):
 
-| `op` | 是什么 | 画成 |
+| `op` | What it is | Drawn as |
 |---|---|---|
-| `del` / `add` | 被换掉的原行 / 换上来的新行 | 红底删除线 / 绿底下划线 |
-| `ctx` | hunk 里**没变**的那部分（上下文） | 正文色，**没有任何装饰** |
-| `hunk` | `@@ -1,4 +1,4 @@`——只标"改在哪一段" | 蓝字 |
-| `meta` | `diff --git` / `index` / `---` / `+++` / `\ No newline …` | 灰字 |
+| `del` / `add` | The replaced original line / the replacement new line | Red background strikethrough / green background underline |
+| `ctx` | The **unchanged** part in the hunk (context) | Body text color, **no decoration at all** |
+| `hunk` | `@@ -1,4 +1,4 @@`—only marks "which segment changed" | Blue text |
+| `meta` | `diff --git` / `index` / `---` / `+++` / `\ No newline …` | Gray text |
 
-⚠️ `text` 对 `del` / `add` / `ctx` **不含行首那个标记**（界面自己补 `+` / `-` / 空格），
-对 `hunk` / `meta` 是**整行原样**。
+⚠️ `text` for `del` / `add` / `ctx` **does not include the leading marker** (the UI adds `+` / `-` / space itself),
+for `hunk` / `meta` it is **the whole line verbatim**.
 
-**三条规矩**（`unified_diff.rs` 文件头有同一张表）：
+**Three rules** (the `unified_diff.rs` file header has the same table):
 
-| # | 规矩 | 为什么 |
+| # | Rule | Why |
 |---|---|---|
-| 1 | **只为 `diff --git` 开出来的段落认 `---` / `+++`** | 被删掉的一行完全可能长成 `--- 这一行`（原文是 `-- 这一行`）。判据不是"长得像文件头"，而是"它出现在 `diff --git` 之后、第一个 `@@` 之前"。代价：**裸的 `diff -u`（没有 `diff --git` 行）解析出来是空的**——宁可不画，也不能把正文当文件头 |
-| 2 | **上下文行也画**（2026-09-26 改的口径） | 从前只认 `del` / `add`，代价是看不出"改在哪一段"——而紧挨着改动的那几行是谁，正是判断"这一改对不对"要看的东西。现在跟着 hunk 一起画，**额度按画出来的行算**（插件那边 `MAX_TOTAL` 的注释写着这条）。⚠️ 想再加一种 `op` 的话**必须先改前端**：`PanelDiffLine` 的 `op` 是五元联合，多出来的值会被**静默当成 `add`**（画成绿的） |
-| 3 | 路径要关掉 git 的转义 | 默认 `core.quotePath=true` 时中文文件名写成 `"\344\270\255…"`、`+++` 行还带引号，那样掐不掉 `b/` 前缀。宿主在 `nota.git` 里统一加了 `-c core.quotePath=false`（§7） |
+| 1 | Only recognize `---` / `+++` for paragraphs opened by `diff --git` | A deleted line can perfectly well look like `--- 这一行` (the original text is `-- 这一行`). The criterion is not "looks like a file header", but "it appears after `diff --git` and before the first `@@`". Cost: **a bare `diff -u` (without a `diff --git` line) parses to empty**—better not to draw than to treat body text as a file header |
+| 2 | **Context lines are drawn too** (semantics changed 2026-09-26) | Previously only `del` / `add` were recognized, at the cost of not being able to see "which segment changed"—and the lines right next to the change are exactly what you need to judge "whether this change is right". Now they're drawn along with the hunk, **the quota is counted by drawn lines** (the comment on `MAX_TOTAL` on the plugin side says this). ⚠️ To add another kind of `op` you **must change the frontend first**: `PanelDiffLine`'s `op` is a five-way union, and extra values are **silently treated as `add`** (drawn green) |
+| 3 | Paths must disable git's escaping | By default `core.quotePath=true` writes Chinese filenames as `"\344\270\255…"`, and `+++` lines also carry quotes, so the `b/` prefix can't be stripped. The host uniformly adds `-c core.quotePath=false` in `nota.git` (§7) |
 
-⚠️ 它一样是**纯函数、不需要任何能力、不碰文档**——一份文本进、一张表出。
+⚠️ It is likewise a **pure function, requires no capability, doesn't touch documents**—one piece of text in, one table out.
 
-### 11.4 ⚠️ 为什么这件事在宿主里，不在 AI 插件里
+### 11.4 ⚠️ Why this lives in the host, not in the AI plugin
 
-它跟 AI 插件一起长出来的，但**不是 AI 专有的**：
+It grew up together with the AI plugin, but **it is not AI-exclusive**:
 
-1. 任何"建议把文档改成这样"的插件都要同一样东西，而界面上那块
-   `kind = "diff"` 的渲染**早就是宿主的**（§8.5 的白名单里就有它）。
-   一份格式两处实现迟早会漂，漂的症状是"明明一模一样的两行，它说没找到"；
-2. 它是**唯一会改坏用户文档**的地方，所以必须能拿单元测试一条条钉住。
-   Rust 那边一条 `#[test]` 就够，写在 Lua 里需要先造一个宿主环境；
-   `diff.rs` 那 13 条用例就是钉它的（那一轮 `cargo test` 从 121 条变 134 条；
-   ⚠️ 那是**当时**的数，总数只在 `docs/06` 记，**当前值以那里为准**）；
-3. AI 插件那份文件还要守 1000 行上限（`docs/09` §4）——搬走这 200 行是
-   **按职责拆**（插件管对话、宿主管格式），不是为凑行数。
+1. Any plugin that "suggests changing the document to this" needs the same thing, and that block on the UI
+`kind = "diff"`'s rendering **has long been the host's** (it's in the whitelist of §8.5).
+One format implemented in two places will drift sooner or later, and the symptom of drift is "two lines that are clearly identical, yet it says not found";
+2. It is **the only place that can corrupt the user's document**, so it must be pinned down line by line with unit tests.
+On the Rust side one `#[test]` is enough; written in Lua it would need a host environment built first;
+those 13 test cases of `diff.rs` are what pins it down (that round `cargo test` went from 121 to 134;
+⚠️ that's the number **at the time**, the total is only recorded in `docs/06`, **the current value there is authoritative**);
+3. The AI plugin's file also has to stay under the 1000-line cap (`docs/09` §4)—moving these 200 lines away is
+**splitting by responsibility** (the plugin handles conversation, the host handles format), not to pad the line count.
 
-⚠️ **`nota.diff` 只是"解析与应用"**：它**不碰文档**。写进去的那一句
-（`nota.document.set_text`）永远在**插件**手里，也就是说——**永远要用户点一下
-确认**。这是本项目从第一版起就写着的一条产品原则（**AI 的输出不许直接落进
-文档**，样例见 §14.2 文件头那一段）：模型会犯错，而"文档被悄悄改掉、
-用户按了 Ctrl+Z 才发现"是最坏的一种错。
+⚠️ **`nota.diff` is only "parsing and applying"**: it **doesn't touch documents**. The line that writes it in
+(`nota.document.set_text`) is always in the **plugin's** hands, which means—**the user always has to click
+to confirm**. This is a product principle written down since the first version of this project (**AI output must not land directly in
+the document**, for an example see the paragraph at the top of §14.2): the model makes mistakes, and "the document was quietly changed,
+and the user only finds out after pressing Ctrl+Z" is the worst kind of mistake.
 
 ---
 
-## 12. `nota.i18n` —— 插件自己的文案（永远可用）
+## 12. `nota.i18n` —— the plugin's own copy (always available)
 
-> 2026-09-25 新增。实现 `src-tauri/src/lua/api/i18n.rs`（含 6 条用例），
-> 语言怎么挑在 `src-tauri/src/lang.rs`。
+> Added 2026-09-25. Implements `src-tauri/src/lua/api/i18n.rs` (including 6 test cases),
+> how the language is chosen is in `src-tauri/src/lang.rs`.
 
-用户那一轮的原话是：
+The user's exact words that round were:
 
-> 优化界面国际化系统。支持多语言。插件也支持。**插件必须包含英语**。
-> 如果应用语言在插件语言列表内，则**直接使用**；否则，显示"此插件不支持您的语言"，
-> 并且**使用英语**。
+> Optimize the UI internationalization system. Support multiple languages. Plugins support it too. **Plugins must include English**.
+> If the app language is in the plugin's language list, **use it directly**; otherwise, show "this plugin does not support your language",
+> and **use English**.
 
-### 12.1 规矩只有一条：**键就是原文，缺键就用原文**
+### 12.1 There is only one rule: **the key is the original text, and a missing key falls back to the original text**
 
 ```lua
 local T = function(s) return s end          -- 模块级存根（那时 `nota` 还没到手）
@@ -1457,70 +1457,70 @@ T = function(fmt, ...)
 end
 ```
 
-`nota.i18n.text(key)` 查不到给 **`nil`**（不是空串、不是键名）——所以那句惯用的
-`or 原文` 接得住。带来的三件事：
+`nota.i18n.text(key)` returns **`nil`** when not found (not an empty string, not the key name)—so the idiomatic
+`or 原文` catches it. Three consequences:
 
-1. 表**只写要翻译的那些键**：`lang/zh-CN.toml` 里就是 `"Stop preview" = "停止预览"`。
-   ⚠️ **2026-09-28 起英语是原文**（用户定），所以译文表通常是**中文那一份**、
-   英语那份不写；作者原文本来就是中文的插件反过来（`zh-CN.toml` 几乎空的，
-   写个 `name` 就够）；
-2. "表里少了这条"、"语言文件写坏了"、"压根没声明 `langs`"三种情况退化成
-   **同一个行为**：看见作者写下的原文。这比"宿主替它兜底"结实——兜底得有东西可兜，
-   而**宿主不认识插件的键**；
-3. 作者**零成本入场**：不必先学一套 `panel.title` 那样的命名约定。
+1. The table **only writes the keys that need translating**: in `lang/zh-CN.toml` it's `"Stop preview" = "停止预览"`.
+⚠️ **Since 2026-09-28 English is the original text** (decided by the user), so the translation table is usually **the Chinese one**,
+the English one is not written; for plugins whose author's original text is Chinese it's the reverse (`zh-CN.toml` is almost empty,
+writing a `name` is enough);
+2. "This entry is missing from the table", "the language file is broken", "`langs` was never declared" all three cases degrade to
+**the same behavior**: seeing the original text the author wrote. This is more solid than "the host provides a fallback"—a fallback needs something to fall back on,
+and **the host doesn't know the plugin's keys**;
+3. Authors **enter at zero cost**: they do not need to first learn a naming convention like `panel.title`.
 
-⚠️ 代价说在明处：**改了原文就等于改了一个键**，那份翻译会**静默失效**（表现为退回
-原文、不报错）。所以译文表里的键是"那一刻的原文"——`tools/i18n-check.sh` ③ 就是
-来查这个的（表里有、代码里找不到 = 废键 = FAIL）。
+⚠️ The cost is stated plainly: **changing the source text is equivalent to changing a key**, and that translation will **silently become invalid** (manifesting as falling back to
+the source text, with no error). So the keys in the translation table are "the source text at that moment"—`tools/i18n-check.sh` ③ is exactly
+for checking this (present in the table but not found in the code = dead key = FAIL).
 
-⚠️ Lua 的**标识符不许有非 ASCII 字符**：`local 一句 = …` 是**语法错误**，
-不是"能跑但不规范"（§0.6）。语言本身允许中文注释和字符串，但 Nota 仓库内的
-新代码注释仍按项目约定使用简洁英语。
+⚠️ Lua **identifiers must not contain non-ASCII characters**: `local 一句 = …` is a **syntax error**,
+not "it runs but is nonstandard" (§0.6). The language itself allows Chinese comments and strings, but new code comments
+in the Nota repository still use concise English per project convention.
 
-### 12.2 四个成员
+### 12.2 The four members
 
-| 成员 | 是什么 |
+| Member | What it is |
 |---|---|
-| `app_lang` | 宿主此刻在说哪种语言（`zh-CN` / `en`…）。**永远在**，哪怕没声明 `langs` |
-| `lang` | 这次实际用的那份表的名字（`"zh-CN"`）。⚠️ **没声明 `langs` 时是 `nil`**——"没得协商"不等于"不知道自己在说什么语言" |
-| `ok` | 应用语言**在不在清单的 `langs` 里**。`false` 时界面要说那句「此插件不支持您的语言」 |
-| `text(key)` | 取一条文案。查不到 → `nil` |
+| `app_lang` | Which language the host is currently speaking (`zh-CN` / `en`…). **Always present**, even if `langs` is not declared |
+| `lang` | The name of the table actually used this time (`"zh-CN"`). ⚠️ **When `langs` is not declared, it is `nil`**—"no room for negotiation" does not mean "not knowing what language one is speaking" |
+| `ok` | Whether the application language **is in the manifest's `langs`**. When `false`, the UI must show the message "This plugin does not support your language" |
+| `text(key)` | Retrieve a piece of text. Not found → `nil` |
 
-⚠️⚠️ **`ok` 只看清单，不看文件在不在。** 文件缺失 → 表是空的 → 那个语言下全是原文，
-这**恰好**就是 `langs = ["en"]`、一份表都不带的那种插件该有的样子。拿文件缺失去判
-`ok = false`，会让这类插件平白挂上一句「此插件不支持您的语言」，恰好把它说反。
-文件读不到会**记一条**（走调试闸门，`NOTA_DEBUG=1` 才看得见）。
-⚠️ 推论：**`ok` 是"清单成员资格"，不是"翻译齐不齐"**——一份只有三行译文的
-`zh-CN.toml` 照样 `ok = true`。
+⚠️⚠️ **`ok` only looks at the manifest, not whether the file exists.** File missing → table is empty → everything under that language is source text,
+which is **exactly** how `langs = ["en"]`, a plugin that ships no tables at all, should behave. Using file absence to determine
+`ok = false` would make such plugins wrongly display "This plugin does not support your language", which is exactly backwards.
+Failure to read the file will **log one entry** (through the debug gate, visible only when `NOTA_DEBUG=1`).
+⚠️ Corollary: **`ok` is "manifest membership", not "translations complete"**—a
+`zh-CN.toml` with only three lines of translation still counts as `ok = true`.
 
-### 12.3 `langs` 与协商（宿主那一侧）
+### 12.3 `langs` and negotiation (the host side)
 
-清单里写 `langs = ["zh-CN", "en"]`。三条规矩：
+Write `langs = ["zh-CN", "en"]` in the manifest. Three rules:
 
-| 规矩 | 为什么 |
+| Rule | Why |
 |---|---|
-| **必须含 `en`** | 英语是没命中时的兜底。⚠️ 准确说是 **`lang.rs` 的 `插件兜底`**（= `en`）——2026-09-26 起宿主里**另有一个 `应用兜底`**（**应用自己**的落点：设置里「跟系统走」而系统语言认不出来时界面落到哪一门。它 2026-09-26 那天走过 `en` → `zh-CN` → `en` 一个来回，今天也是 `en`；📌 2026-09-28 前端语言翻转之后它**不再有条件**了，见 `docs/11` §2.4）。那一条**与插件无关**：**插件侧看到的兜底永远是 `en`**，`应用兜底` 取什么值都不影响本节。作者一定写得出英语、写不出所有语言——这不是"英语优先"，是"总得有一个谁都得给的"（缺了宿主直接判这份清单**不合法**） |
-| 清单里的语言**不要求**有对应文件 | 没有就是"这个语言下全是原文"，不报错 |
-| **不写 `langs` 就不协商** | 插件栏里不会出现那句话，一律显示 `main.lua` 里的原文——第三方插件按自己的意思来，这是留给它们的自由 |
+| **Must include `en`** | English is the fallback when nothing matches. ⚠️ Precisely, it is **`lang.rs`'s `插件兜底`** (= `en`)—since 2026-09-26 the host has **another `应用兜底`** (**the application's own** landing point: where the UI lands when "follow system" is set in settings and the system language cannot be recognized. On 2026-09-26 it went through a round trip of `en` → `zh-CN` → `en`, and today it is also `en`; 📌 after the 2026-09-28 frontend language flip it **no longer has conditions**, see `docs/11` §2.4). That one is **unrelated to plugins**: **the fallback seen on the plugin side is always `en`**, and whatever value `应用兜底` takes does not affect this section. Authors can always write English but cannot write all languages—this is not "English first", it is "there must always be one that everyone must provide" (if missing, the host directly judges this manifest **invalid**) |
+| Languages in the manifest **do not require** corresponding files | Absence means "everything under this language is source text", no error |
+| **Without `langs`, no negotiation** | That message will not appear in the plugin bar; the source text from `main.lua` is always shown—third-party plugins do as they please, and this is the freedom left to them |
 
-**怎么匹配**（`lang.rs::匹配`，两边同一套）：
+**How matching works** (`lang.rs::匹配`, the same set on both sides):
 
-- 语言标记一律按 **BCP-47 短横线写法**比（`zh-CN`）：清单里写 `zh_CN` 也认，文件名
-  仍要按规范写法（`lang/zh-CN.toml`）——不然同一门语言会同时存在几个写法；
-- **先精确，再按主语言前缀**：应用 `zh-CN`、插件只有 `zh` → 命中（反过来也成立）；
-- ⚠️ 前缀匹配**只往"更粗"的一侧退**（`zh-CN` 命中 `zh`），**不做** `zh` 命中
-  `zh-CN` 那种猜测：`zh` 的文案未必是给 `zh-CN` 写的（可能是 `zh-TW` 的用词），
-  猜错用户看到的是**另一种中文**，比看到英语更让人莫名其妙。
+- Language tags are always compared in **BCP-47 hyphenated form** (`zh-CN`): writing `zh_CN` in the manifest is also accepted; file names
+must still use the canonical form (`lang/zh-CN.toml`)—otherwise the same language would exist under several spellings at once;
+- **Exact first, then by primary language prefix**: application `zh-CN`, plugin only `zh` → match (and vice versa);
+- ⚠️ Prefix matching **only falls back to the "coarser" side** (`zh-CN` matches `zh`), and **does not** do the guess where `zh` matches
+`zh-CN`: the text of `zh` may not be written for `zh-CN` (it may use `zh-TW`'s wording),
+and if guessed wrong, the user sees **another kind of Chinese**, which is more baffling than seeing English.
 
-**那句提示在哪出现**：插件栏里这一页的页签名旁边 + 面板顶上。文案由**前端**出
-（中文表里那一条，今天住在 `src/i18n/zh-ui.ts`——`zh.ts` 只是四份表的汇总出口）。
+**Where that message appears**: next to the page title in the plugin bar on this page + at the top of the panel. The text is produced by the **frontend**
+(the entry in the Chinese table, which today lives in `src/i18n/zh-ui.ts`—`zh.ts` is just the aggregate exit for the four tables).
 
-⚠️⚠️ **一个反直觉的推论**：插件**必须**含 `en`，而应用语言就两种（`zh-CN` / `en`）——
-所以**应用语言是 `en` 时那句提示不可能出现**（匹配 `en` 永远成功）。它今天实际只在
-"英文源的插件（`langs = ["en"]`）＋ 中文界面"这一种组合下出现。**那句提示的英文版
-因此暂时打不出来**——留着是给以后加语言时用的。
+⚠️⚠️ **A counterintuitive corollary**: plugins **must** include `en`, and there are only two application languages (`zh-CN` / `en`)—
+so **when the application language is `en`, that message cannot appear** (matching `en` always succeeds). Today it actually appears only under
+the single combination "English-source plugin (`langs = ["en"]`) + Chinese UI". **The English version of that message
+therefore cannot be produced for now**—it is kept for when languages are added later.
 
-### 12.4 表在哪、叫什么
+### 12.4 Where the tables are and what they are called
 
 ```text
 plugins/你的插件id/
@@ -1530,58 +1530,58 @@ plugins/你的插件id/
   main.lua
 ```
 
-- 文件名是**规范过的语言标记**（`zh-CN.toml`）；
-- ⚠️ **英语那份 `lang/en.toml` 不写了**（2026-09-28 起）：英语是**原文**，
-  那份表活着的每一天都只是在把 `main.lua` 里的字抄一遍。四个内置插件的那一份
-  翻转时都删了。⚠️ `langs` **仍然要含 `en`**（上一张表那条要求没变），
-  只是**不再要求有对应的文件**——"清单里的语言不要求有对应文件"那条规矩
-  现在对 `en` 尤其成立；
-- 一份表就是一个**平的** `键 = "字"` 文件（TOML）。⚠️ 键里可以有 `=`、可以有引号，
-  但**不要**写嵌套表——`lang::读语言文件` 只收平的那一层；
-- **保留键 `name`** = 这个插件**在这个语言下叫什么名字**（插件栏的页签名、插件列表
-  那一行都由它覆盖清单里的 `name`）。⚠️ 它**不覆盖 id**：id 是身份，事件通道、
-  命令名、账本全靠它，一个字都不能随语言变；
-- **保留键 `description`**（2026-09-27 加）= 这个插件**在这个语言下的简介**（插件列表里那一行小字）。规矩与 `name` 全同：只覆盖清单里的 `description`、**改不了 id**；主语言是英语，所以清单里写英语、中文挪进 `lang/zh-CN.toml`，**英语表通常不必写这两条**（§12.3 那三张表里的 `langs` 只管语言，保留键只管名字与简介，两件事）；
-- 译文里的 `%` 写成 `%%`（插件的 `T` 走 `string.format`，见 §12.1 那段存根）。
-  ⚠️ 占位符的**个数与顺序必须与原文一致**（`T` 是把**译文**丢给 `string.format`
-  再把原文的参数喂进去，少一个就错位）；但**宽度可以按目标语言的习惯改**——
-  写作统计那条日期就是现成的例子：原文 `"%d-%02d-%02d %02d:%02d"`（给英语的
-  `2026-09-28 19:45`），中文写成 `"%d年%d月%d日 %02d:%02d"`（`9月28日` 不补零，
-  2026-09-28 就是这么定的）。
+- File names are **canonicalized language tags** (`zh-CN.toml`);
+- ⚠️ **The English `lang/en.toml` is no longer written** (since 2026-09-28): English is the **source text**,
+and every day that table lived it was merely copying the text from `main.lua`. The copies in the four built-in plugins
+were all deleted during the flip. ⚠️ `langs` **still must include `en`** (the requirement from the previous table is unchanged),
+it is just **no longer required to have a corresponding file**—the rule "languages in the manifest do not require corresponding files"
+now holds especially for `en`;
+- A table is a **flat** `键 = "字"` file (TOML). ⚠️ Keys may contain `=` and may be quoted,
+but **do not** write nested tables—`lang::读语言文件` only accepts the flat level;
+- **Reserved key `name`** = what this plugin **is called under this language** (the page title in the plugin bar and the row in the plugin list
+are both overridden by it over the manifest's `name`). ⚠️ It **does not override the id**: the id is identity; event channels,
+command names, and ledgers all depend on it, and not a single character may vary with language;
+- **Reserved key `description`** (added 2026-09-27) = this plugin's **description under this language** (the small line in the plugin list). The rules are identical to `name`: it only overrides the manifest's `description` and **cannot change the id**; the primary language is English, so write English in the manifest and move Chinese into `lang/zh-CN.toml`; **the English table usually does not need to write these two entries** (`langs` in the three tables of §12.3 only governs language; reserved keys only govern name and description—two separate matters);
+- `%` in translations is written as `%%` (the plugin's `T` goes through `string.format`, see the stub in §12.1).
+⚠️ The **number and order of placeholders must match the source text** (`T` passes the **translation** to `string.format`
+and then feeds in the source text's arguments; missing one causes misalignment); but **width may be changed according to the target language's conventions**—
+the date in the writing statistics is a ready example: the source text `"%d-%02d-%02d %02d:%02d"` (for English
+`2026-09-28 19:45`), Chinese writes `"%d年%d月%d日 %02d:%02d"` (`9月28日` does not zero-pad,
+as decided on 2026-09-28).
 
-### 12.5 ⚠️ 改语言要重启
+### 12.5 ⚠️ Changing language requires a restart
 
-`应用语言` 是**启动时算一次**的（`lib.rs` 读设置 → `lang::有效语言` → 塞进
-`HostContext.应用语言` / `AppState.app_lang`），插件在 `on_load` 里就把表装好了。
-前端跟着宿主走（`nota_app_lang`），所以两边一起换，不会出现"界面英文、插件中文"
-的中间态。理由写在 `settings/general.rs::language`。
+`应用语言` is **computed once at startup** (`lib.rs` reads settings → `lang::有效语言` → stuffed into
+`HostContext.应用语言` / `AppState.app_lang`), and plugins load their tables in `on_load`.
+The frontend follows the host (`nota_app_lang`), so both sides switch together, and there will be no intermediate state of "English UI, Chinese plugin"
+The rationale is written in `settings/general.rs::language`.
 
-### 12.6 它**不需要任何能力**
+### 12.6 It **requires no capabilities**
 
-和 `nota.diff` 同一条判据：它只读**插件自己目录里**那份 `lang/<tag>.toml`——那是
-作者自己带的文件，不是用户的文档、不是任意路径。⚠️ 插件**不能**拿它读别的路径：
-`text` 收的是**键**，路径由宿主自己拼（`dir/lang/<规范过的 tag>.toml`）。
+Same criterion as `nota.diff`: it only reads the `lang/<tag>.toml` in **the plugin's own directory**—that is
+a file the author ships, not the user's documents, not an arbitrary path. ⚠️ Plugins **cannot** use it to read other paths:
+`text` accepts a **key**, and the host assembles the path itself (`dir/lang/<规范过的 tag>.toml`).
 
 ---
 
-## 13. `nota.devserver` —— 起一个本机开发服务器（需 `process.devserver`）
+## 13. `nota.devserver` — start a local development server (requires `process.devserver`)
 
-> 2026-09-25 新增。机制的实现在 `src-tauri/src/devserver.rs`（946 行），
-> 这张表在 `src-tauri/src/lua/api/devserver.rs`。
-> Windows 上的开发服务器进程同样从 `proc::background_command` 启动并使用
-> `CREATE_NO_WINDOW`，不会再为后台 Node / npm / npx 弹出控制台窗口。
+> Added 2026-09-25. The mechanism is implemented in `src-tauri/src/devserver.rs` (946 lines),
+> and this table is in `src-tauri/src/lua/api/devserver.rs`.
+> On Windows, the development server process is likewise started from `proc::background_command` and uses
+> `CREATE_NO_WINDOW`, and no console window will pop up for background Node / npm / npx.
 
-### 13.1 它是**通用机制**，不是给某个插件开的后门
+### 13.1 It is a **general mechanism**, not a backdoor for a particular plugin
 
-"预览当前文档"这件事**不只 Slidev 一家**：Marp、mdBook、VitePress、自己写的静态站点
-生成器要的都是同一套——挑一个空闲端口、把当前文档写成入口、起进程、等它通、嵌进面板。
-所以**机制留宿主，命令与话术归插件**。`plugins/slidev/` 是第一个用它的（也是内置的
-那份活样例）。
+"Preview the current document" is **not only Slidev**: Marp, mdBook, VitePress, and self-written static site
+generators all need the same set—pick a free port, write the current document as the entry, start the process, wait for it to be reachable, embed it in the panel.
+So **the mechanism stays in the host, commands and wording belong to the plugin**. `plugins/slidev/` is the first to use it (and is the built-in
+live example).
 
-### 13.2 ⚠️ 能力放行的是"清单里那一条命令"
+### 13.2 ⚠️ The capability permits "that one command in the manifest"
 
-程序名与参数模板写在 `plugin.toml` 的 `[devserver]` 段里，随插件一起安装、一起过
-签名校验；**Lua 这边交不出第二个程序名来**——`start` 只收"哪份文档"（同 `nota.git`）：
+The program name and argument template are written in the `[devserver]` section of `plugin.toml`, installed with the plugin and subject to
+signature verification together; **the Lua side cannot supply a second program name**—`start` only accepts "which document" (same as `nota.git`):
 
 ```toml
 [devserver]
@@ -1594,33 +1594,33 @@ probe_env     = { npm_config_offline = "true" }
 project_marker = "node_modules/@slidev/theme-"
 ```
 
-⚠️ `project_marker` 是**粗**的一把尺子：它只回答"根里有没有这样的东西"（上例是
-"有没有 `@slidev/theme-*` 目录"），回答不了"**文档要的那一个**在不在"。后者**逐份
-文档都不一样**（`theme: seriph` 的文档和没写主题的文档要的不是同一个包），写不进
-清单——所以它是**每次调用带上来的**入参，见 §13.3b。
+⚠️ `project_marker` is a **coarse** ruler: it only answers "is there such a thing in the root" (in the example above,
+"is there a `@slidev/theme-*` directory"), and cannot answer "is **the one the document needs** present". The latter **differs from document to
+document** (a `theme: seriph` document and a document without a theme do not need the same package), and cannot be written into
+the manifest—so it is an input parameter **passed on each call**, see §13.3b.
 
-⚠️ 反过来说：一份**签过名的恶意插件**仍可以把那条命令写成任意东西。这道门挡的是
-"插件偷偷起别的进程"，**不是"插件干了坏事"**——后者归安装那一步的信任判定管
-（`docs/12`）。**别把这一层当沙箱。**
+⚠️ Conversely: a **signed malicious plugin** can still write that command as anything. This gate blocks
+"a plugin secretly starting other processes", **not "a plugin doing bad things"**—the latter is governed by the trust decision at the installation step
+(`docs/12`). **Do not treat this layer as a sandbox.**
 
-### 13.3 六个函数
+### 13.3 Six functions
 
-| 函数 | 参数 | 干什么 | 会不会等 |
+| Function | Parameters | What it does | Does it wait |
 |---|---|---|---|
-| `probe{}` | — | 拿一份**已经探过的结论**（不联网、不起服务器） | **不等**——没有结论就先回一句"正在检查" |
-| `probe{root=}` | 目录 | 同上，并指定拿哪个目录当项目根 | 不等 |
-| `probe{need=}` | 相对路径 | 同上，并多问一件事："这个路径在项目根**或它的任一层父目录**里有没有"（§13.3b） | 不等 |
-| `probe{force=true}` | — | 这台机器**现在**能不能跑，**当场探** | 最多 20 秒 |
-| `start{doc=, vars=}` | 文档 id；optional manifest argument variables | Start the server and return only after its port is reachable. | At most 180 seconds |
-| `status()` | — | 现在这场会话（没在跑就是 `nil`） | 立刻 |
-| `open_in_browser()` | — | 把**这场会话**的地址交给系统浏览器 | 立刻 |
-| `log()` | — | 进程输出的最后 30 行 | 立刻 |
-| `stop()` | — | 收摊（杀整棵进程树 ＋ 删入口文件） | 立刻 |
+| `probe{}` | — | Get an **already-probed conclusion** (no network, no server) | **Does not wait**—if there is no conclusion, first return "checking" |
+| `probe{root=}` | directory | Same as above, and specify which directory to use as the project root | Does not wait |
+| `probe{need=}` | relative path | Same as above, and additionally asks: "does this path exist in the project root **or any of its parent directories**" (§13.3b) | Does not wait |
+| `probe{force=true}` | — | Whether this machine **can** run it **right now**, **probed on the spot** | At most 20 seconds |
+| `start{doc=, vars=}` | document id; optional manifest argument variables | Start the server and return only after its port is reachable. | At most 180 seconds |
+| `status()` | — | The current session (`nil` if not running) | Immediately |
+| `open_in_browser()` | — | Hand **this session's** address to the system browser | Immediately |
+| `log()` | — | The last 30 lines of process output | Immediately |
+| `stop()` | — | Tear down (kill the entire process tree + delete the entry file) | Immediately |
 
-⚠️⚠️ **`start` 会阻塞**（和它的前身故意相反：前身由 Tauri 同步命令调着，等就是冻
-界面，所以等待被推给了前端轮询；现在这条路走插件命令，本来就在 `spawn_blocking`
-上，等得起，那条 500ms 轮询及其竞态一起没了）。**别在 `on_load` 里 `start`**——
-插件加载是同步走的，在那儿等 180 秒会把启动卡住。
+⚠️⚠️ **`start` blocks** (deliberately the opposite of its predecessor: the predecessor was called by a Tauri synchronous command, and waiting would freeze
+the UI, so waiting was pushed to frontend polling; now this path goes through plugin commands, which are already on `spawn_blocking`
+and can afford to wait, so that 500ms polling and its races are gone together). **Do not `start` in `on_load`**—
+plugin loading is synchronous, and waiting 180 seconds there would stall startup.
 
 `vars` supplies values for manifest argument placeholders. A placeholder that
 occupies an entire `[devserver] args` item is omitted when its value is absent.
@@ -1628,353 +1628,353 @@ For example, `args = ["--theme", "{theme_arg}"]` only passes the theme value
 when `start{vars={theme_arg="none"}}` is used. Values never pass through a
 shell and always remain one argv item.
 
-### 13.3a `probe` 的两个档，与四档 `state`
+### 13.3a The two modes of `probe`, and the four modes of `state`
 
-⚠️ **`probe{}` 与 `probe{force=true}` 的区别是「谁在等」**，2026-09-26 才劈开的
-（起因：面板的 `render` 里同步探一次会让那一页**画不出任何东西**，正常 1.3 秒、
-最坏 20 秒，`docs/07` BUG-36）：
+⚠️ **The difference between `probe{}` and `probe{force=true}` is "who is waiting"**, split apart only on 2026-09-26
+(cause: a synchronous probe in the panel's `render` would make that page **render nothing**, normally 1.3 seconds,
+worst case 20 seconds, `docs/07` BUG-36):
 
-- **`probe{}` 不等。** 有结论就回；没有就**回一张 `state = "checking"`** 并在后台开
-  一条，探完**宿主发事件**让前端重拉那一页。所以"探完了"这件事**只有宿主喊得动**——
-  ⚠️ **Lua 沙箱里既没有 timer，插件也收不到宿主事件**（宿主插件只能 `nota.event`
-  往**前端**发），想"探完自己再画一趟"是**做不到**的。
-- **`probe{force=true}` 才等**（最多 20 秒）。用在"用户刚点了一下"的场合（`start`、
-  面板上的「重新检测」）：那一刻给的结论必须是**此刻的**。
+- **`probe{}` does not wait.** If there is a conclusion, return it; otherwise **return a `state = "checking"`** and start
+one in the background; when probing finishes, **the host emits an event** to make the frontend refetch that page. So "probing finished" **can only be signaled by the host**—
+⚠️ **the Lua sandbox has no timer, and plugins cannot receive host events** (host plugins can only `nota.event`
+to the **frontend**), so "probe and then redraw by itself" is **impossible**.
+- **`probe{force=true}` waits** (at most 20 seconds). Used when "the user just clicked" (`start`,
+the "recheck" button on the panel): the conclusion given at that moment must be **the current one**.
 
-`state` 一共**四个**词，别当成三个：
+`state` has **four** words in total, do not treat it as three:
 
-| `state` | 意思 |
+| `state` | Meaning |
 |---|---|
-| `ready` | 探通了：命令拿得到，项目根也找得到 |
-| `missing` | 探通了，但**跑不起来**：命令不存在／目录不是那个项目的 |
-| `unknown` | **没结论**（20 秒没回话）——⚠️ 措辞**不许**暗示"没装" |
-| `checking` | **不是结论**，是"后台正在探"。⚠️ 这一档只有 `probe{}` 给得出来 |
+| `ready` | Probe succeeded: the command is available and the project root is found |
+| `missing` | Probe succeeded, but **it cannot run**: the command does not exist / the directory is not that project's |
+| `unknown` | **No conclusion** (no response within 20 seconds)—⚠️ the wording **must not** imply "not installed" |
+| `checking` | **Not a conclusion**, but "probing in the background". ⚠️ Only `probe{}` can produce this mode |
 
-⚠️ **`checking` 那张表只带 `state` / `command` / `root`**，**故意不给**
-`version` / `detail` / `marker_found` / `need_found`：还没看过的事不许提前摆在事实表里。
-⚠️ **结论有缓存，但缓存不过期**——插件这边没有可靠的时间可用（沙箱里**没有 `os`**；
-`nota.document.stats().clock_ms` 是 2026-09-26 才补上的，而这条缓存比它早，§5.1）。顶掉旧结论的
-是**用户动作**：换项目根会重探（`root` 对不上就丢掉），`force = true` 也能顶。
-详见 `docs/12` 那一节。
+⚠️ **The `checking` table only carries `state` / `command` / `root`**, and **deliberately does not give**
+`version` / `detail` / `marker_found` / `need_found`: things not yet observed must not be placed in the fact table in advance.
+⚠️ **Conclusions are cached, but the cache does not expire**—the plugin side has no reliable time available (the sandbox has **no `os`**;
+`nota.document.stats().clock_ms` was only added on 2026-09-26, and this cache predates it, §5.1). What displaces old conclusions
+is **user action**: changing the project root triggers a re-probe (discard if `root` does not match), and `force = true` can also displace it.
+See the section on `docs/12` for details.
 
-### 13.3b `need`：插件要问"这份文档还缺什么"
+### 13.3b `need`: the plugin asks "what else does this document lack"
 
-**"机器能跑"和"这份文档能跑"是两件事。** 前者是 `probe{}` 一直在回答的（命令在不在、
-项目根对不对）；后者 2026-09-26 才补上，起因是用户实测的一场：
+**"The machine can run it" and "this document can run" are two different things.** The former is what `probe{}` has always answered (is the command present,
+is the project root correct); the latter was only added on 2026-09-26, prompted by a real user test:
 
 ```text
 [nota] $ npx @slidev/cli /home/lqy/.nota-slidev-1.md --port 32791 --no-open
 The theme "@slidev/theme-default" was not found and cannot prompt for installation
 ```
 
-面板说"能跑"（项目里确实有 `node_modules/@slidev/theme-`），进程两秒后自己退出。
-病因：那份文档一个字没写主题 ⇒ Slidev 要 `@slidev/theme-default`，而装的是
-`theme-seriph`——**"有一个 `@slidev/theme-*`"和"有文档要的那一个"不是同一件事**。
+the panel said "can run" (the project indeed had `node_modules/@slidev/theme-`), and the process exited by itself two seconds later.
+Cause: that document did not specify a theme at all ⇒ Slidev needs `@slidev/theme-default`, but what was installed was
+`theme-seriph`—**"there is a `@slidev/theme-*`" and "there is the one the document needs" are not the same thing**.
 
 ```lua
 -- 插件把自己要问的东西**拼成一条相对路径**交上去（Slidev 那份就是这么写的）
 nota.devserver.probe({ need = "node_modules/@slidev/theme-default" })
 ```
 
-回报多一格 `need_found`，**三档，别当两档看**：
+The report has one more field, `need_found`, **three modes, do not read it as two**:
 
-| `need_found` | 意思 |
+| `need_found` | Meaning |
 |---|---|
-| `nil` | **没问**（这次没传 `need`，或者传进来的不是一条合法的相对路径） |
-| `true` | 问了，**有** |
-| `false` | 问了，**没有** |
+| `nil` | **Not asked** (`need` was not passed this time, or what was passed is not a valid relative path) |
+| `true` | Asked, **present** |
+| `false` | Asked, **absent** |
 
-⚠️ **`nil` 与 `false` 必须分开**：给 `nil` 的场合硬填 `false`，就等于宿主替插件下了
-结论"它缺东西"。插件那边的 `describe_probe` 也正是靠这一格分辨"这份文档要的主题包
-没装"和"只问过'是不是个项目'"（两句话不一样，事实表里那一格也不一样）。
+⚠️ **`nil` and `false` must be kept separate**: forcing `false` into a `nil` situation is equivalent to the host drawing the conclusion
+"it is missing something" on the plugin's behalf. The plugin's `describe_probe` also relies on this field to distinguish "the theme package this document needs
+is not installed" from "only asked 'is it a project'" (the two sentences differ, and that field in the fact table differs too).
 
-⚠️ **相对路径，而且是从项目根往下数的**：宿主会拿它**连各层父目录一起**找
-（Node 解析 `node_modules` 就是从当前目录一层层往上的）。宿主**只回答"在不在"**，
-不解释那是什么东西——"这是主题"归插件知道。
-⚠️ 绝对路径、`..`、反斜杠、空段一律**不回答**（算"没问"）：那条路的正当用途一个都没有，
-判据在 `devserver/probe.rs::合法的相对路径`。
-⚠️ **为什么不让插件自己找**：`nota.fs` 是**工作区根**底下的、且**不收绝对路径**，
-插件沿不了文档的父目录往上走；文档的绝对路径只在宿主手里。
+⚠️ **Relative path, and counted downward from the project root**: the host will look for it **together with each level of parent directories**
+(Node resolving `node_modules` goes up level by level from the current directory). The host **only answers "present or not"**,
+and does not explain what that thing is—"this is a theme" is for the plugin to know.
+⚠️ Absolute paths, `..`, backslashes, and empty segments are all **not answered** (counted as "not asked"): there is no legitimate use for that path,
+and the criterion is in `devserver/probe.rs::合法的相对路径`.
+⚠️ **Why not let the plugin find it itself**: `nota.fs` is under the **workspace root** and **does not accept absolute paths**,
+so the plugin cannot walk up the document's parent directories; the document's absolute path is only in the host's hands.
 
-⚠️ 缓存是**按（项目根 ＋ 要问的东西）**算的：同一台机器上换一份文档（要的包变了）
-会重探一次——所以同一次面板 `render` 里两次 `probe{}` 给的是**各自那一份的结论**。
+⚠️ The cache is computed **by (project root + what is being asked)**: switching to another document on the same machine (the required package changes)
+triggers a re-probe—so two `probe{}` calls in the same panel `render` give **the conclusion for each respective one**.
 
-⚠️ **一个插件最多一场会话**（键就是插件 id）。⚠️ 入口文件写在**文档自己的目录**里
-（服务器拿它的父目录当项目根，`![](./img.png)` 才解析得对），点号开头（不该在用户的
-文件树里显眼）。
+⚠️ **One plugin has at most one session** (the key is the plugin id). ⚠️ The entry file is written in **the document's own directory**
+(the server uses its parent directory as the project root, so that `![](./img.png)` resolves correctly), starting with a dot (it should not be conspicuous in the user's
+file tree).
 
-### 13.4 `kind = "frame"`：把画面嵌进面板
+### 13.4 `kind = "frame"`: embed the view into the panel
 
-面板里写一块 `{ kind = "frame", height = 320 }` 就够——⚠️ **`url` 不用写、写了也没用**：
-宿主会把它抹掉，再按"你这个插件自己那场会话"填（§8.5 那张表里 `frame` 那行有完整
-理由）。没有会话就没有地址，所以"嵌别人的页面"这条路由**不存在**。
+In the panel, writing one `{ kind = "frame", height = 320 }` block is enough—⚠️ **`url` does not need to be written, and writing it has no effect**:
+The host will erase it, then fill it in according to "this plugin's own session" (the `frame` row in the table in §8.5 has the complete
+reason). Without a session there is no address, so the "embed someone else's page" route **does not exist**.
 
-⚠️ 「在浏览器里打开」走 `open_in_browser()`（本插件自己那场会话的地址，属于
-`process.devserver`），**不是** `nota.ui.open_url`——后者只放行 `https`，
-**故意**不放行 `http://localhost`（§8 末尾那条注释）。
+⚠️ "Open in browser" uses `open_in_browser()` (the address of this plugin's own session, which belongs to
+`process.devserver`), **not** `nota.ui.open_url`—the latter only allows `https`,
+and **deliberately** does not allow `http://localhost` (the note at the end of §8).
 
 ---
 
-## 14. 四个活样例（按行号）
+## 14. Four live examples (by line number)
 
-> ⚠️ 行号会随文件改动漂移。对不上时**按函数名找**。
-> ⚠️⚠️ **2026-10-09：源码在插件仓库 `Nota-plugins` 里**（与主仓库同级，见
-> §1 与 `docs/11` §1.1），本仓库的 `plugins/` 底下已经没有它了。
-> **下面这张表的行号是那天在那边现数的**——上一版对应的是 2026-09-29 拆 `diff.lua`
-> **之前**的文件，整片偏了两百来行（这张表一直没人重数过）。
+> ⚠️ Line numbers drift as the file changes. When they do not match, **find by function name**.
+> ⚠️⚠️ **2026-10-09: the source code is in the plugin repository `Nota-plugins`** (at the same level as the main repository, see
+> §1 and `docs/11` §1.1); it is no longer under `plugins/` in this repository.
+> **The line numbers in the table below were counted there on that day**—the previous version corresponded to the file from 2026-09-29, before `diff.lua` was split off,
+> **before** the split, and the whole section was off by about two hundred lines (this table has never been recounted).
 
-### 14.1 `Nota-plugins/plugins/git/main.lua`（799 行 ＋ `diff.lua` 270 行）—— "一个插件到底怎么写"
+### 14.1 `Nota-plugins/plugins/git/main.lua` (799 lines + `diff.lua` 270 lines)—"how exactly to write a plugin"
 
-> ⚠️ 2026-09-26 这一份长得很快（提交树 / `git init` / Git 身份），2026-09-29 按
-> 行数规矩把**差异预览那一整块**搬去了同目录的 `diff.lua`（`docs/12` §5.9）。
-> 所以下表里带 `diff.lua` 的那几行，行号是**那个文件**的。
+> ⚠️ This one grew quickly on 2026-09-26 (commit tree / `git init` / Git identity), and on 2026-09-29, according to
+> the line-count rule, **the entire diff preview block** was moved to `diff.lua` in the same directory (`docs/12` §5.9).
+> Therefore, for the rows below marked with `diff.lua`, the line numbers are those of **that file**.
 
-| 行 | 内容 | 值得学的地方 |
+| Line | Content | What is worth learning |
 |---|---|---|
-| **`59-61`** | **三个显示状态：`show_graph` / `picked` / `compared`** | ⚠️⚠️ **全文件最该先读的一段**（2026-10-09）。这四个声明（含 `diff.lua` 那个 `show_diff`）一度挤在同一个块里，拆文件时被**整块**删掉了：没声明的名字**不是语法错误**、只是一次全局赋值，而一个插件一个 Lua 状态，名字撞不到别人——于是它**撑了十天**，直到用户点开提交树时 `#nil` 当场抛 `attempt to get length of a nil value (global 'picked')`。判据：`Nota-plugins/tools/git-panel-test.lua` ＋ `tools/undeclared-globals.lua` |
-| `80-85` | `STATES` 那张表 | **四种 `state` → 一句人话 ＋ 一种语气，判据只有这一处**。从前 `describe` 和 `tone_of` 各写一套 `if`，改一处忘一处就会出现"列表里写着已暂存、颜色却是警示色" |
-| `82-84` | `label` **同时是数据** | `refresh` 把它塞进 `e.describe` 广播给别的插件——翻译它 = 别的插件读到的也是译文，这是**有意的**（一个界面只该有一种语言） |
-| `87-101` | `describe(entry)` / `count_untracked(entries)` | ⚠️ 这两个都只查那张表，不自己判状态 |
-| `109-139` | `refresh(nota, silent)` | **`silent` 参数**：`on_load` 时用户还没开文件夹，"不是 git 仓库"是理所当然的，**不该弹警告** |
-| `110` | 用 `r.code ~= 0` 判失败 | §7.4 那个注意点——`status()` 的表里**没有 `ok`** |
-| `116` | `nota.ui.notify("这里不是 git 仓库：" .. r.stderr, "warn")` | 把 git 的原始报错**接着自己的话**给出去 |
-| `126` | `nota.git.parse_status(r.raw)` | ⚠️ **原来是 40 行手写的切分，2026-09-26 搬去宿主机**（§7.4） |
-| `136` | `nota.event.emit("git:status", parsed)` | ⚠️ 通道真名是 `plugin:nota-git:git:status`；⚠️ 今天**后端没人听**（§4.2） |
-| `139` | `nota.ui.refresh()` | 推给**界面**的那一句。与上一行是两件事：`event` 给插件、`refresh` 给界面 |
-| `102-123`（`diff.lua`） | `run_diff(nota, argv)` | 跑一次 git 拿差异文本，`r.ok`（`run` 的表有这个键） |
-| `143-241`（`diff.lua`） | `diff_blocks(nota, text, cmd, untracked)` | 五种 `op` 分档上色；⚠️ 未跟踪的文件数在这里单独说一句，否则"有个新文件、差异里找不到"像个 bug |
-| `242-255`（`diff.lua`） | `diff_section(nota, …)` | ⚠️ **必须写在 `diff_blocks` 之后**：那是 `local function`，写在前面的话调用会被编译成**全局**查找——加载照样成功，一画差异就报 `attempt to call a nil value` |
-| `175` | `MAX_GRAPH = 60` | 树最多画 60 行；上限**另在宿主那边也夹一次**（`log_graph` 的 `n` 夹在 1–200） |
-| `182-212` | `row_text` / `is_picked` / `bond_action` | 树上一行**右边**那串字（短哈希 ＋ 分支标签 ＋ 标题）与**左边**那颗键。⚠️ 根提交（`parent == ""`）**也有键**，只是通向"空树"（`git show`） |
-| `214-266` | `graph_blocks(nota)` | ⚠️ 只做两件事：这一行该说哪句话、点了跑哪条命令。**图线怎么切、连接线行怎么认全是宿主的事**（§7.4） |
-| `221` | `rev-parse --verify -q HEAD` 判"还没有第一次提交" | **不认 git 那句英文**——那句话会随版本和语言变，认它等于把一句译文当协议 |
-| `279-285` | `set_compared(nota, a, b)` | ⚠️ **方向理正**：用 `merge-base --is-ancestor` 把早的排在前面，否则「红 = 删」有一半是假的（§7.4） |
-| `319-338` | `not_repo_blocks()` | **右栏和编辑区共用一份**（各写一遍的话，加一颗按钮就得记得加两处）。里面那颗「初始化仓库」就是"全在界面里做完"的第一步 |
-| `340-352` | `has_identity(nota)` | 判据是 `git var GIT_AUTHOR_IDENT` 的**退出码**，不是去认那句**本地化**的报错 |
-| `354-376` | `review_blocks(nota)` | 编辑区那一份：**只画差异**（用户 2026-09-25 要的"在编辑区直接预览"）；点了树上的键时摊开的是**那一对**，不是工作区那份 |
-| `378-526` | `panel_content(nota)` | 每次读都现跑。⚠️ 三块"要人动手"的地方各自给一条出路：不是仓库 →「初始化仓库」；身份没配 →「填身份…」；有改动 →「提交…」 |
-| `417-460` | 身份那一截 ＋ 两个字段的 `prompt` | 不能等提交失败才说（那时用户已经在想"这功能是不是坏的"）。两个字段的写法见 §8.5 |
-| `528-559` | `M.commit(nota, message)` | 先 `add -A` 再 `commit -m`；⚠️ 身份闸在 `add` **之后**（`add` 都不成功说明这儿根本不是仓库，那时说"先填身份"是答非所问）；⚠️ `"nothing to commit"` 单独识别成"没有改动需要提交"，**不是错误** |
-| `590-606` | `init_repo` 命令 | `nota.git.run({ "init" })`——⚠️ **分支名不写死**（`git init` 自己会听 `init.defaultBranch`，那是用户的配置） |
-| `608-627` | `set_identity` 命令 | 两个都要填；`git config` **不带 `--global`**（写进这个仓库的 `.git/config`，不碰 `~/.gitconfig`）——全局配置是用户机器上的公共资源，一个编辑器插件替他改不合适 |
-| `735-760` | 两次 `register_panel` | `id = "git"`（`location = "right"`）与 `id = "review"`（`location = "main"`）。⚠️ `location` 写的是**这一块属于哪儿**，不是"现在就摊开"——摊开是 `review_diff` 命令干的。⚠️ `"right"` 是默认值，写出来只为可读：它原先写 `"sidebar"`，那一页搬走后就成了 BUG-14（面板哪儿都不出现） |
-| `762-787` | 两次 `register_menu` | ⚠️ 两个菜单项分别指向**已经注册过的**命令 `commit` / `refresh`；「提交…」带 `prompt`，**和面板上那颗按钮是同一份** |
-| **`789-792`** | **`pcall(refresh, nota, true)` + `nota.log.warn`** | **全文件最值得套用的一段**：`on_load` 末尾的调用一定要兜底，否则"环境不具备"会变成"插件加载失败"（§7.3）。⚠️ 也正因为 `refresh` 会走到 `notify`，而 `on_load` 时前端还没起来——见 §8.1 那条推/拉的提醒 |
-| `795-798` | 空的 `on_unload` | 没有要落盘的状态——**空着是正确做法**，不需要刻意补内容 |
+| **`59-61`** | **Three display states: `show_graph` / `picked` / `compared`** | ⚠️⚠️ **The section in the whole file that should be read first** (2026-10-09). These four declarations (including the `show_diff` of `diff.lua`) were once crammed into the same block and were **deleted as a whole block** when the file was split: an undeclared name **is not a syntax error**—it is just a global assignment, and since a plugin has one Lua state, the name cannot collide with anyone else's—so it **survived for ten days**, until the user opened the commit tree and `#nil` threw `attempt to get length of a nil value (global 'picked')` on the spot. Criterion: `Nota-plugins/tools/git-panel-test.lua` + `tools/undeclared-globals.lua` |
+| `80-85` | The table of `STATES` | **Four kinds of `state` → one plain-language sentence + one tone; the criterion exists in only this one place**. Previously `describe` and `tone_of` each wrote their own set of `if`, so changing one and forgetting the other produced "the list says staged, but the color is a warning color" |
+| `82-84` | `label` **is also data** | `refresh` stuffs it into `e.describe` and broadcasts it to other plugins—translating it means other plugins also read the translation; this is **intentional** (one interface should have only one language) |
+| `87-101` | `describe(entry)` / `count_untracked(entries)` | ⚠️ Both only consult that table and do not determine the state themselves |
+| `109-139` | `refresh(nota, silent)` | **`silent` parameter**: when `on_load`, the user has not opened a folder yet, so "not a git repository" is only natural and **should not pop up a warning** |
+| `110` | Use `r.code ~= 0` to determine failure | The caveat in §7.4—the table of `status()` **does not have `ok`** |
+| `116` | `nota.ui.notify("这里不是 git 仓库：" .. r.stderr, "warn")` | Pass along git's raw error **following one's own words** |
+| `126` | `nota.git.parse_status(r.raw)` | ⚠️ **Originally 40 lines of hand-written splitting; moved to the host on 2026-09-26** (§7.4) |
+| `136` | `nota.event.emit("git:status", parsed)` | ⚠️ The channel's real name is `plugin:nota-git:git:status`; ⚠️ today **no one on the backend is listening** (§4.2) |
+| `139` | `nota.ui.refresh()` | The sentence pushed to the **interface**. It is two different things from the previous line: `event` is for plugins, `refresh` is for the interface |
+| `102-123` (`diff.lua`) | `run_diff(nota, argv)` | Run git once to get the diff text, `r.ok` (the table of `run` has this key) |
+| `143-241` (`diff.lua`) | `diff_blocks(nota, text, cmd, untracked)` | Five kinds of `op` are colored by category; ⚠️ the number of untracked files is mentioned separately here, otherwise "there is a new file but it cannot be found in the diff" looks like a bug |
+| `242-255` (`diff.lua`) | `diff_section(nota, …)` | ⚠️ **Must be written after `diff_blocks`**: that is `local function`; if written before, the call will be compiled into a **global** lookup—loading still succeeds, but drawing the diff reports `attempt to call a nil value` |
+| `175` | `MAX_GRAPH = 60` | The tree draws at most 60 lines; the upper limit **is also clamped once more on the host side** (`log_graph`'s `n` is clamped to 1–200) |
+| `182-212` | `row_text` / `is_picked` / `bond_action` | The string of text on the **right** of a tree row (short hash + branch label + title) and the key on the **left**. ⚠️ The root commit (`parent == ""`) **also has a key**, it just leads to the "empty tree" (`git show`) |
+| `214-266` | `graph_blocks(nota)` | ⚠️ Does only two things: what sentence this row should say, and which command to run when clicked. **How to split the graph lines and how to recognize connector rows is entirely the host's business** (§7.4) |
+| `221` | `rev-parse --verify -q HEAD` determines "there is no first commit yet" | **Does not recognize git's English sentence**—that sentence changes with version and language; recognizing it amounts to treating a translation as a protocol |
+| `279-285` | `set_compared(nota, a, b)` | ⚠️ **Get the direction right**: use `merge-base --is-ancestor` to put earlier ones first, otherwise "red = deleted" is half false (§7.4) |
+| `319-338` | `not_repo_blocks()` | **The right column and the edit area share one copy** (if each wrote its own, adding a button would require remembering to add it in two places). The "Initialize repository" button inside is the first step of "do everything inside the interface" |
+| `340-352` | `has_identity(nota)` | The criterion is the **exit code** of `git var GIT_AUTHOR_IDENT`, not recognizing that **localized** error message |
+| `354-376` | `review_blocks(nota)` | The copy in the edit area: **draws only the diff** (what the user asked for on 2026-09-25: "preview directly in the edit area"); when a key in the tree is clicked, what unfolds is **that pair**, not the working-tree copy |
+| `378-526` | `panel_content(nota)` | Runs fresh on every read. ⚠️ The three places that "need human action" each provide a way out: not a repository → "Initialize repository"; identity not configured → "Fill in identity…"; there are changes → "Commit…" |
+| `417-460` | The identity section + the `prompt` of the two fields | Cannot wait until commit fails to say it (by then the user is already thinking "is this feature broken?"). For how to write the two fields, see §8.5 |
+| `528-559` | `M.commit(nota, message)` | First `add -A`, then `commit -m`; ⚠️ the identity gate is **after** `add` (if `add` does not succeed, it means this is not a repository at all, and saying "fill in identity first" then answers the wrong question); ⚠️ `"nothing to commit"` is separately recognized as "no changes to commit", **not an error** |
+| `590-606` | `init_repo` command | `nota.git.run({ "init" })`—⚠️ **do not hard-code the branch name** (`git init` itself listens to `init.defaultBranch`, which is the user's configuration) |
+| `608-627` | `set_identity` command | Both must be filled in; `git config` **does not carry `--global`** (writes `.git/config` into this repository, does not touch `~/.gitconfig`)—global configuration is a shared resource on the user's machine, and it is inappropriate for an editor plugin to change it on the user's behalf |
+| `735-760` | Two `register_panel` | `id = "git"` (`location = "right"`) and `id = "review"` (`location = "main"`). ⚠️ `location` says **where this block belongs**, not "unfold it now"—unfolding is done by the `review_diff` command. ⚠️ `"right"` is the default value, written out only for readability: it originally wrote `"sidebar"`, and after that page was moved away it became BUG-14 (the panel does not appear anywhere) |
+| `762-787` | Two `register_menu` | ⚠️ The two menu items point respectively to the **already registered** commands `commit` / `refresh`; "Commit…" carries `prompt`, **the same copy as the button on the panel** |
+| **`789-792`** | **`pcall(refresh, nota, true)` + `nota.log.warn`** | **The section in the whole file most worth applying**: the call at the end of `on_load` must have a fallback, otherwise "the environment is not available" becomes "plugin failed to load" (§7.3). ⚠️ Also precisely because `refresh` will reach `notify`, and at `on_load` the frontend has not started yet—see the push/pull reminder in §8.1 |
+| `795-798` | Empty `on_unload` | There is no state to persist—**leaving it empty is the correct approach**; there is no need to deliberately fill in content |
 
 ### 14.2 `Nota-plugins/plugins/ai/` - prompt, requests, chat, storage and panel
 
-> 2026-09-24 大改：从"一问一答 ＋ 预览"改成**多对话对话框 ＋ 末尾附改动块**。
-> 改动块的**格式与实现搬去了 §11**，这一块里只剩两句转发。
+> Major revision on 2026-09-24: changed from "one question and one answer + preview" to **a multi-conversation dialog + a change block appended at the end**.
+> The **format and implementation of the change block were moved to §11**; only two forwarding lines remain in this block.
 >
-> ⚠️ **2026-10-10 又一次改版**（用户：「修改AI插件……要让它更现代，类似这种」＋
-> 「**API等设置专门放一个窗口**」＋「**对话用标签页管理，在上方**」，参照的是工作区里
-> 那份 `markra-ref` 的 AI 面板）：面板换了形状（**上方的对话标签页** ＋ 空态的 `hero`
-> ＋ 圆角输入卡片里的预设小按钮与圆形发送键 ＋ 每条消息的「复制」＋ 最后一条回答底下
-> 的「重试」），**那五格设置整块搬去了「设置 → 拓展」**（宿主照 `plugin.toml` 底下
-> 五段 `[[settings]]` 画，见 `docs/11` §2.5）。⇒ 这个插件**成了"两种设置写法都用"的
-> 第一个样例**：今天它只**读**设置（`util.read_setting`），一个字节都不写。
+> ⚠️ **Another revision on 2026-10-10** (the user: "Modify the AI plugin…… make it more modern, similar to this" +
+> "**Put API and other settings in a dedicated window**" + "**Manage conversations with tabs, at the top**", referencing the
+> AI panel of `markra-ref` in the workspace): the panel changed shape (**conversation tabs at the top** + the empty-state `hero`
+> + preset small buttons and a circular send button in the rounded input card + "Copy" on each message + below the last answer
+> "Retry"), and **the entire five-cell settings block was moved to "Settings → Extensions"** (the host draws it according to the
+> five `[[settings]]` sections under `plugin.toml`, see `docs/11` §2.5). ⇒ This plugin **has become the first example of "using both ways of writing settings"**:
+> today it only **reads** settings (`util.read_setting`) and does not write a single byte.
 >
 > The extension is split by responsibility into **eight Lua modules**.
-> 拆的线是「**谁碰什么**」——这也是这一族最值得学的地方（`docs/12` §5.9）：
+> The dividing line is "**who touches what**"—this is also the most worth-learning part of this family (`docs/12` §5.9):
 >
-> | 文件 | 管什么 | 碰什么 |
+> | File | What it manages | What it touches |
 > |---|---|---|
-> | `main.lua` | 插件外壳：`on_load` / 命令注册 / 菜单与面板声明 | 什么都不碰，只管接线 |
-> | `util.lua` | 公共词汇：设置项的键与默认值、`read_setting` / `join_url` / `len` / `cut` / `trim` / `clean_error` / `now_ms` / **`stream_on`** | 只读设置 |
-> | **`request.lua`** | **发一次请求**（2026-10-04 从 `chat.lua` 拆出）：整段/流式两条路、组规格、解回包 | 网络（唯一一处） |
+> | `main.lua` | Plugin shell: `on_load` / command registration / menu and panel declarations | Touches nothing; only handles wiring |
+> | `util.lua` | Shared vocabulary: setting keys and default values, `read_setting` / `join_url` / `len` / `cut` / `trim` / `clean_error` / `now_ms` / **`stream_on`** | Read-only settings |
+> | **`request.lua`** | **Send one request** (split out from `chat.lua` on 2026-10-04): the two paths of whole-segment/streaming, assembling the spec, parsing the response packet | Network (the only place) |
 > | **`prompt.lua`** | System instructions, document identity, history labels and extension format notes | Pure prompt assembly |
-> | `chat.lua` | 对话状态（`chats` / `cur` / `next_id`）、`M.send`、改动块的解析与应用、几条改状态的命令 | 文档 ＋ 网络（经 `request`） |
-> | `store.lua` | 对话**落盘**：一份自定的行格式 ＋ 编解码 | `nota.data` |
-> | `scope.lua` | 「AI 可读的文件」：列 `.md`、开关、拼进系统消息 | `nota.fs`（只读） |
-> | `panel.lua` | 把对话画成右侧栏那一列内容块 | **只读，一个字节都不改** |
+> | `chat.lua` | Conversation state (`chats` / `cur` / `next_id`), `M.send`, parsing and applying change blocks, several state-changing commands | Document + network (via `request`) |
+> | `store.lua` | Conversation **persistence**: a custom line format + encoding/decoding | `nota.data` |
+> | `scope.lua` | "Files readable by AI": list `.md`, toggle, splice into the system message | `nota.fs` (read-only) |
+> | `panel.lua` | Draw the conversation as the column of content blocks in the right sidebar | **Read-only, does not change a single byte** |
 >
-> ⚠️ **依赖方向是单向的**：`request` / `chat` / `scope` / `store` / `panel` → `util`；
-> `chat` → `request` / `scope` / `store`。**没有反向的边**——`store` 不认识"对话"
-> 之上的东西（它只搬字符串），`request` 也不认识"对话"（它收下的是一张消息表）。
+> ⚠️ **The dependency direction is one-way**: `request` / `chat` / `scope` / `store` / `panel` → `util`;
+> `chat` → `request` / `scope` / `store`. **There are no reverse edges**—`store` does not know about anything
+> above "conversation" (it only moves strings), and `request` does not know about "conversation" either (what it receives is a message table).
 >
-> ⚠️ **拆的位置不是"随便对半切"**，是**这一份单独拿出去也讲得通**：`request.lua`
-> 单独看就是"怎么跟一个 OpenAI 兼容接口说话"，`chat.lua` 剩下的那一半是
-> "一个对话里有什么、怎么存"。拆的**触发点**是 `docs/09` §4 那条 300–800 行——
-> 第 58 项那批代码把 `chat.lua` 从 744 顶到 977，离 1000 只剩 23 行。
+> ⚠️ **The split point is not "cut it in half arbitrarily"**; it is **something that still makes sense when taken out on its own**: `request.lua`
+> viewed alone is "how to talk to an OpenAI-compatible interface", and the remaining half of `chat.lua` is
+> "what is in a conversation and how to store it". The **trigger** for the split was the 300–800 line rule in `docs/09` §4—
+> the batch of code for item 58 pushed `chat.lua` from 744 to 977, leaving only 23 lines to 1000.
 
-`main.lua`（328 行）逐块：
+`main.lua` (328 lines) block by block:
 
-| 行 | 内容 | 值得学的地方 |
+| Line | Content | What is worth learning |
 |---|---|---|
-| `1-95` | 文件头 | 走任何 OpenAI 兼容接口（**密钥明文存**）、一次回答的两段结构、**AI 的输出不许直接落进文档**、多对话（2026-10-04 起**落盘**）、**变量名不许用中文**（§0.6）——外加**那张"七份文件"表**（上面那张表就是从这儿抄的） |
-| `96-118` | 转接与文案 | `local util/chat/panel/store/scope/request = require(...)`；⚠️ **拆完第一件事就是这个**：那几份各自有一份 `T`，`on_load` 里要**逐个 `bind_text`**——**漏一个不报错**，只是那块里的英文在中文界面上不翻。⚠️ 这里**从前还有一个 `save_setting`**（写 `api_key` / `base_url` / …）——五格设置搬去设置页之后**整块删掉了**，见下 |
-| `119-318` | `on_load` | 依次：绑 `T`（六个模块逐个）→ **`chat.load(nota)` 把上次的对话读回来**（顺序要紧：面板第一次拉内容时那份记录得已经在手里）→ 注册命令（五个预设 / `send` / `new_chat` / `switch_chat` / `close_chat` / `reopen_chat` / `del_chat` / `expand_msg` / `toggle_scope` / **`toggle_scope_view`** / **`toggle_closed_view`** / **`retry_last`** / `apply_patch` / `discard_patch` / `review_patch`）→ `register_panel`（`render = function() return panel.content(nota) end`，§8.2 那条"现跑"）→ 把五个预设＋「新对话」放进菜单。⚠️ **命令体全都只有两三行**（调 `chat.xxx` 或 `panel.xxx` 再 `nota.ui.refresh()`）：逻辑在模块里，外壳只接线 |
-| `319-328` | `on_unload` | ⚠️ **密钥与对话都故意不删**：卸载插件不该把用户填的东西、聊过的记录一起扔掉（设置与对话都已经在盘上） |
+| `1-95` | File header | Talks to any OpenAI-compatible interface (**key stored in plaintext**), the two-part structure of one answer, **AI output must not be written directly into the document**, multiple conversations (**persisted** since 2026-10-04), **variable names must not use Chinese** (§0.6)—plus **that "seven files" table** (the table above was copied from here) |
+| `96-118` | Wiring and copy | `local util/chat/panel/store/scope/request = require(...)`; ⚠️ **The first thing to do after splitting is this**: each of those files has its own `T`, and in `on_load` you must **register them one by one with `bind_text`** — **missing one does not raise an error**; it just means the English in that block is not translated on the Chinese UI. ⚠️ There **used to be a `save_setting` here** (writing `api_key` / `base_url` / …) — after the five-cell settings moved to the settings page, **the whole block was deleted**; see below |
+| `119-318` | `on_load` | In order: bind `T` (one by one for the six modules) → **`chat.load(nota)` reads the previous conversation back** (order matters: when the panel first pulls content, that record must already be in hand) → register commands (five presets / `send` / `new_chat` / `switch_chat` / `close_chat` / `reopen_chat` / `del_chat` / `expand_msg` / `toggle_scope` / **`toggle_scope_view`** / **`toggle_closed_view`** / **`retry_last`** / `apply_patch` / `discard_patch` / `review_patch`) → `register_panel` (`render = function() return panel.content(nota) end`, the "run now" item in §8.2) → put the five presets plus "New conversation" into the menu. ⚠️ **Every command body is only two or three lines** (call `chat.xxx` or `panel.xxx` and then `nota.ui.refresh()`): the logic lives in the modules, and the shell only does the wiring |
+| `319-328` | `on_unload` | ⚠️ **Keys and conversations are deliberately not deleted**: uninstalling the plugin should not throw away what the user entered or the records they chatted (settings and conversations are already on disk) |
 
-`chat.lua` / `request.lua` / `panel.lua` 里最值得看的那几处：
+The most worthwhile places to look at in `chat.lua` / `request.lua` / `panel.lua`:
 
-| 文件 · 行 | 值得学的地方 |
+| File · Line | What is worth learning |
 |---|---|
-| `chat.lua 68-84` | 上限：`SHOW_MSGS` / `SHOW_DIFF_LINES` / `MAX_CHATS` / `HISTORY_MAX`。⚠️ 每个数都是"面板放不下/发得太贵"，且都写明了超了会怎样 |
-| `chat.lua 85-126` | `PRESET_ORDER` ＋ `PRESETS`。⚠️ 顺序**另写一张数组**而不是 `pairs` 遍历：`pairs` 顺序不保证，界面上那排按钮会每次重开都换位置，而且不报错。⚠️ 预设 `ask` 写的是**用户会说的那句话**——它要以用户消息的身份出现在对话里 |
+| `chat.lua 68-84` | Limits: `SHOW_MSGS` / `SHOW_DIFF_LINES` / `MAX_CHATS` / `HISTORY_MAX`. ⚠️ Every number is "the panel cannot fit it / sending it is too expensive", and each states what happens when it is exceeded |
+| `chat.lua 85-126` | `PRESET_ORDER` + `PRESETS`. ⚠️ The order is **written as a separate array** instead of iterating with `pairs`: `pairs` order is not guaranteed, so that row of buttons on the UI would change position every time it is reopened, and no error would be raised. ⚠️ The preset `ask` writes **the sentence the user would say** — it must appear in the conversation as a user message |
 | `prompt.lua` | Owns the stable system prompt, compact GFM contract, current-document block, history labels and extension format notes. The diff contract is mirrored in `diff.rs` and §11. |
-| `chat.lua 201-329` | 对话状态。⚠️ 身份用**编号**不用下标（删掉一个之后下标整体前移，而面板按钮里存的是编号）；下标越界**拉回第一个**不报错；⚠️ 身份还是**闭包干净**的（`chat_is_fresh` 换 `cur` 时要认 id，不然两个对话的"新鲜度"会互相污染） |
-| `chat.lua 421-495` | `M.send`——**所有走网络的路都收在这一个函数**（网络那一截现在只是 `request.ask` 一行）。失败也**留在对话里**（`role = "error"`），不是"面板闪一下、输入的内容也丢了"；⚠️ 新回复里**没有改动块 → 上一处作废**（留着它，几轮之后点的「应用」会是过时的那一处）。⚠️ 第四个参数 `again`（2026-10-10 加）＝"**不再往对话里追加一条用户消息**"，「重试」走的就是它——**不在 `retry_last` 里抄一份 `send`**：抄第二份就一定有一处会漂 |
+| `chat.lua 201-329` | Conversation state. ⚠️ Identity uses **numbers**, not indexes (after one is deleted, all indexes shift forward, while the panel buttons store numbers); an out-of-range index **falls back to the first one** without an error; ⚠️ identity is also **closure-clean** (when `chat_is_fresh` changes `cur`, it must recognize the id, otherwise the "freshness" of two conversations will contaminate each other) |
+| `chat.lua 421-495` | `M.send` — **all network paths are collected in this one function** (the network part is now just one line of `request.ask`). Failures also **stay in the conversation** (`role = "error"`), rather than "the panel flashes and the entered content is lost"; ⚠️ if the new reply **has no change block → the previous one is invalidated** (if it is kept, the "Apply" clicked a few turns later will be the outdated one). ⚠️ The fourth parameter `again` (added 2026-10-10) = "**no longer append a user message to the conversation**"; "Retry" goes through it — **do not copy a `send` inside `retry_last`**: if you copy a second one, one of them will definitely drift |
 | `chat.lua` send/stream completion | `request.ask(...)` streams full snapshots. On failure, clear the temporary preview explicitly; on success, keep it until the refreshed panel replaces it. Half replies (`r.partial`) still enter the transcript. See §9.1. |
-| `chat.lua 510-539` | `M.retry_last`（2026-10-10 加）：把**最后一条回答**丢掉、拿上一条用户消息重发。⚠️ 判据是"**最后一条是 `assistant`**"——末尾是错误说明时不给（重试一次还是同样结果）；⚠️ 那条**待应用的改动一起作废**（它多半就是这条回答带出来的，而重试会带来新的一份） |
-| `panel.lua 502-` | `M.content`：整栏的次序（**标签页 → 模型那一行 → 消息/空态 → 待应用的改动 → 输入卡片 → 两张次要开关 → 摊开的那两块 → "设置在哪"**）。⚠️ 那两块（可读文件 / 已关掉的对话）**默认收着**，状态住在本模块（`show_scope` / `show_closed`，同 `diff.lua` 那份 `show_diff`）：摊开时各占半屏，而主视线只该有"消息 ＋ 输入框" |
-| `request.lua 56-79` | 段注释：**两条路一张表**（整段 / 流式各什么时候走）。⚠️ 两条路的**输出形状完全一样**，所以 `chat.lua::M.send` 不需要知道走的是哪条——判断只在 `M.ask` 里做一次 |
-| `request.lua 80-97` | `build_spec`。⚠️ ⚠️ **`stream = true` 只在流式那条路上写**：整段那条路写上它，某些服务会改回一份 SSE 正文，而那条路**没有一行行拆的代码**，整份当 JSON 解只会得到"不是 JSON"。少写一个键，两边都少一处能错的地方 |
-| `request.lua 104-126` | `preflight`：**两条路都要走的那两项检查**抽成一处——抄漏一处的表现是"流式那条路上地址少了 `https` 直接崩一个栈给用户看" |
-| `request.lua 245-331` | `stream_request`。⚠️ 四处细节缺一不可：**`buf` 攒到换行才算一行**（块边界不是行边界）、`
-` 要掐（SSE 就是 `\r\n`）、**`[DONE]` 不喊停**（那是服务器的收尾，不是中断）、**推的是全文不是增量** |
-| `request.lua 336-352` | `M.ask`——**"这一轮走哪条路"的判断只在这一处**。⚠️ 退回整段那三行的判据是 `partial == ""`：**收到过字就不退回**（那是"答到一半断了"，再发一次会把同一段话要两遍，按量计费的服务上这是真花钱） |
-| `panel.lua 495-578` | `M.content(nota)`：设置 → 对话清单 → 消息 → 待应用改动 → **可读的文件** → 预设 → 输入框。⚠️ **没密钥时连输入框都不画**：画了的话用户敲一段、按发送、等几秒、拿到一句"还没填密钥" |
-| `panel.lua 176-270` | 一条消息怎么画。⚠️ assistant 那条显示的是**拆掉改动块之后的正文**（改动块在下面单独画一遍，两处都画用户要读的东西就被夹在中间了）；⚠️ `clip(body, 15000)` 这个数是**跟两头对齐过的**（宿主与前端对一条文本的兜底都是 20000，见 §8.5） |
-| `panel.lua 402-494` | `settings_blocks`：**五行现状 ＋ 五颗按钮**（2026-10-04 起第五行是「边生成边显示」的现状、第五颗是开关它的那颗）。⚠️ `secret = true` 遮蔽的是**输入框的显示**，不改变存储（§10） |
+| `chat.lua 510-539` | `M.retry_last` (added 2026-10-10): discard the **last answer** and resend using the previous user message. ⚠️ The criterion is "**the last item is `assistant`**" — if the end is an error explanation, do not offer it (retrying once gives the same result); ⚠️ that **pending change is also invalidated** (it most likely came from this answer, and retrying will bring a new one) |
+| `panel.lua 502-` | `M.content`: the order of the whole column (**tabs → model row → messages/empty state → pending changes → input card → two secondary toggles → the two expanded blocks → "where are the settings"**). ⚠️ Those two blocks (readable files / closed conversations) are **collapsed by default**, and the state lives in this module (`show_scope` / `show_closed`, same as `diff.lua`'s `show_diff`): when expanded, each takes half the screen, while the main focus should only be "messages + input box" |
+| `request.lua 56-79` | Section comment: **two paths, one table** (when each of whole-response / streaming is used). ⚠️ The **output shape of the two paths is exactly the same**, so `chat.lua::M.send` does not need to know which path was taken — the decision is made only once in `M.ask` |
+| `request.lua 80-97` | `build_spec`. ⚠️ ⚠️ **`stream = true` is written only on the streaming path**: if the whole-response path writes it, some services will switch back to an SSE body, and that path **has no line-by-line parsing code**, so parsing the whole thing as JSON only yields "not JSON". One fewer key written means one fewer place that can go wrong on both sides |
+| `request.lua 104-126` | `preflight`: **the two checks that both paths must perform** are extracted into one place — the symptom of missing one copy is "on the streaming path, the address lacks `https` and a stack trace is thrown directly at the user" |
+| `request.lua 245-331` | `stream_request`. ⚠️ Four details are all indispensable: **`buf` accumulates until a newline before it counts as a line** (block boundaries are not line boundaries), `
+` 要掐（SSE 就是 `\r\n`）、**`[DONE]` does not stop** (that is the server's wrap-up, not an interruption), **what is pushed is the full text, not an increment** |
+| `request.lua 336-352` | `M.ask` — **the decision of "which path this round takes" is made only here**. ⚠️ The criterion for falling back to the whole-response path is `partial == ""`: **once any text has been received, do not fall back** (that is "the answer was cut off halfway"; sending again would request the same passage twice, and on usage-billed services this costs real money) |
+| `panel.lua 495-578` | `M.content(nota)`: settings → conversation list → messages → pending changes → **readable files** → presets → input box. ⚠️ **When there is no key, not even the input box is drawn**: if it were drawn, the user would type something, press send, wait a few seconds, and get "no key has been entered yet" |
+| `panel.lua 176-270` | How a message is drawn. ⚠️ The assistant message displays **the body text after removing the change block** (the change block is drawn separately below; if both places drew it, what the user needs to read would be sandwiched in between); ⚠️ the number `clip(body, 15000)` is **aligned with both ends** (the fallback for a piece of text on both the host and the frontend is 20000, see §8.5) |
+| `panel.lua 402-494` | `settings_blocks`: **five rows of current state + five buttons** (since 2026-10-04, the fifth row is the current state of "display while generating", and the fifth button toggles it). ⚠️ `secret = true` masks **the display of the input box** and does not change storage (§10) |
 
-⚠️ **联调它要一个桩服务**：`tools/stub-openai.py`（可 `--mode stream` 造 SSE，
-配方在 `docs/06` §5.13）；**流式那条路的逻辑**另有 `tools/ai-stream-test.lua` 无头跑
-（桩宿主，毫秒级）。两条路验的不是一件事，见那份脚本的文件头。
+⚠️ **Testing it end to end requires a stub service**: `tools/stub-openai.py` (can use `--mode stream` to generate SSE,
+the recipe is in `docs/06` §5.13); **the logic of the streaming path** is additionally run headlessly by `tools/ai-stream-test.lua`
+(stub host, millisecond level). The two paths do not verify the same thing; see the file header of that script.
 
-### 14.3 `plugins/slidev/main.lua`（508 行）—— "要一个外部工具的插件怎么写"
+### 14.3 `plugins/slidev/main.lua` (508 lines) — "how to write a plugin that needs an external tool"
 
-> 2026-09-25 新增：**从程序本体里拆出来的插件**（那之前 `slidev.rs` /
-> `commands/slidev.rs` / 三个前端文件都是宿主的）。它是 `process.devserver`
-> 那条通用机制的第一份样例，也是**文案那套写法**（§12）最完整的一份。
+> Added 2026-09-25: **a plugin split out from the program itself** (before that, `slidev.rs` /
+> `commands/slidev.rs` / the three frontend files were all part of the host). It is the first sample of the generic mechanism `process.devserver`
+> and also the most complete example of **that copy-writing approach** (§12).
 
-| 大块 | 值得学的地方 |
+| Block | What is worth learning |
 |---|---|
-| 文件头 | "**删掉这个目录，"预览"在 Nota 里一点痕迹都不剩**"——拆插件的判据（用户的原话），以及"申请四条能力、每条都要有实际用到的地方" |
-| `local T` 存根 + `on_load` 里重绑 | §12.1 那份写法的完整版：**重绑必须是 `on_load` 的第一件事**（`nota` 到那时才到手）；译文里 `%` 要写 `%%` |
-| 装没装那一块 | 调 `nota.devserver.probe{}`（**不等**，§13.3a）拿一个 **`Probe` 事实表**（`state` / `version` / `command` / `root` / `marker_found` / `need_found` / `detail`——⚠️ **没有 `message`**；⚠️ `state` 有**四个**词，`checking` 只有不等那一路给得出来），再由插件自己的 `describe_probe` 把它翻成**五档** ＋ 一句人话 ＋ 一张事实表。⚠️ **判词归插件、事实归宿主**：`detail` 里那句"没找到 `x`"是宿主写的原文，插件**按它分流**（没找到命令＝多半没装 Node；命令在但离线跑不通＝多半没装 Slidev），所以两边的措辞改一处要想着另一处（`devserver.rs` 的那个分支）；`missing` 时**不是硬性阻断**——按钮换成「仍然试一次」（探测是有根据的猜测，不是证明），旁边另有一颗「重新检测」，**「没装」那两档还多一颗「去官网看安装指南」**（`open_guide` 命令 → `nota.ui.open_url`，2026-09-26 补的，`docs/07` BUG-35）。⚠️ **`checking` 那一档只给一颗按钮**（「立刻检测」＝ `probe{force=true}` 那一路），而且**不画事实表**——还没看过的东西不许摆上去。⚠️ 第五档（`notheme`，2026-09-26 补）走的是上面 §13.3b 那条 `need`：文档 frontmatter 里的 `theme:` 翻成一个包名交上去问（`theme: none` 不问、带 `/` 的路径也不问），缺了就说"这份文档要的主题包没装"并给出装它/改文档两条路——⚠️ 这一档**不给**「去官网看安装指南」（官网那条指南治不了"少一个包"），但一样是「仍然试一次」 |
-| 起预览 | `nota.devserver.start{ doc = id }`——⚠️ **它会阻塞到端口通**，所以这条路必须由**命令**发起（命令跑在 `spawn_blocking` 上），**不能在 `on_load` 里调** |
-| 面板 | `register_panel{ wide = true, render = … }`：一块 `kind = "frame"`（`url` 由宿主填，§13.4）＋ 状态 ＋ 按钮；「在浏览器里打开」走 `nota.devserver.open_in_browser()` |
-| 收摊 | 面板上那颗「停止预览」调 `stop()`；⚠️ 插件的 `on_unload` **故意什么都不做**——会话是宿主的，进程退出时 `RunEvent::Exit` → `stop_all()` 兜底收（杀整个进程组）。⚠️ **没有 `nota.ui.review`**：这个插件不往编辑区摊东西（那份是 AI 插件的改动预览用的，§8.6） |
+| File header | "**Delete this directory, and 'Preview' leaves no trace in Nota**" — the criterion for splitting out a plugin (the user's own words), and "request four capabilities, each of which must have a place where it is actually used" |
+| `local T` stub + rebinding in `on_load` | The complete version of the approach in §12.1: **rebinding must be the first thing `on_load` does** (`nota` only arrives at that point); in the translation, `%` must write `%%` |
+| The installed-or-not block | Call `nota.devserver.probe{}` (**without waiting**, §13.3a) to get a **`Probe` fact table** (`state` / `version` / `command` / `root` / `marker_found` / `need_found` / `detail` — ⚠️ **there is no `message`**; ⚠️ `state` has **four** words, and `checking` can only be produced by the non-waiting path), and then the plugin's own `describe_probe` translates it into **five levels** + one plain-language sentence + a fact table. ⚠️ **The verdict belongs to the plugin, the facts belong to the host**: the sentence "`x` not found" in `detail` is the host's original text, and the plugin **branches on it** (command not found = probably Node is not installed; command exists but fails offline = probably Slidev is not installed), so changing the wording on one side requires thinking about the other side (the branch at `devserver.rs`); at `missing` it is **not a hard block** — the button changes to "Try anyway" (probing is an educated guess, not proof), and there is another "Re-detect" button next to it; **the two "not installed" levels also have an extra "See installation guide on the official site"** (`open_guide` command → `nota.ui.open_url`, added 2026-09-26, `docs/07` BUG-35). ⚠️ **The `checking` level gets only one button** ("Detect now" = the `probe{force=true}` path), and **does not draw the fact table** — things that have not been seen yet must not be put on display. ⚠️ The fifth level (`notheme`, added 2026-09-26) goes through the `need` path in §13.3b above: the `theme:` in the document frontmatter is translated into a package name and submitted for query (`theme: none` is not queried, and paths containing `/` are not queried either); if it is missing, say "the theme package required by this document is not installed" and give two options: install it or change the document — ⚠️ this level **does not provide** "See installation guide on the official site" (that guide on the official site cannot fix "missing a package"), but it is still "Try anyway" |
+| Start preview | `nota.devserver.start{ doc = id }` — ⚠️ **it blocks until the port is reachable**, so this path must be initiated by a **command** (commands run on `spawn_blocking`), and **must not be called in `on_load`** |
+| Panel | `register_panel{ wide = true, render = … }`: one `kind = "frame"` block (`url` is filled in by the host, §13.4) + status + buttons; "Open in browser" goes through `nota.devserver.open_in_browser()` |
+| Shutdown | The "Stop preview" button on the panel calls `stop()`; ⚠️ the plugin's `on_unload` **deliberately does nothing** — the session belongs to the host, and when the process exits, `RunEvent::Exit` → `stop_all()` cleans up as a fallback (killing the entire process group). ⚠️ **There is no `nota.ui.review`**: this plugin does not spread anything into the editor area (that is used by the AI plugin's change preview, §8.6) |
 
-### 14.4 `plugins/stats/main.lua`（**2026-10-07 现数**：902 行 ＋ `ticks.lua` 269 ＋ `share.lua` 262 ＋ `ledger.lua` 170 ＋ `long.lua` 172 ＋ `cards.lua` **155** ＋ `plugin.toml` 91 行）—— "要跟着时间动"的插件怎么写
+### 14.4 `plugins/stats/main.lua` (**current count on 2026-10-07**: 902 lines + `ticks.lua` 269 + `share.lua` 262 + `ledger.lua` 170 + `long.lua` 172 + `cards.lua` **155** + `plugin.toml` 91 lines) — "how to write a plugin that needs to move with time"
 
-> 2026-09-26 新增，**同日晚第二轮改成"一轮"**（用户：「心电图参考运动手表的运动
-> 记录。有一个开始、暂停、终止」），**2026-09-27 第三轮加"今日那本账"与分享图**
-> （用户：「心电图分享支持全日状态，也应该支持某一次的记录的状态。另外横纵坐标
-> 的刻度要标」），**2026-10-04 第五轮把面板本身改成运动手表那套版式**
-> （用户甩来两张「运动记录」的截图 ＋ 一句「参考」，并定下版式：一条记录一个
-> **框**、按钮收成一颗开关），**2026-10-04 稍后第六轮：大数字的窗口改成可调的 Δt**
-> （用户：「统计打字速度，不要统计全局的，应该统计某一个德尔塔 t 内的打字数量。
-> 这个德尔塔 t 可以在拓展的设置页面更改，默认为 5 秒。应该是一个托条，从 1 秒到
-> 1 分钟可选。」）——这一批同时让**宿主第一次有了"替插件画一格设置"**这件事
-> （`[[settings]]` ＋ `settings.own`，见 `docs/11` §2.5）。写作统计是**四个内置插件里
-> 最小的一个**（四条能力、没有网络、没有菜单），也是唯一一个 `live = true` 的。
-> 它值得当样例的地方不是"功能怎么做"，而是**它把"实时"这条路走通了，并且把
-> 代价写在了自己头上**。
+> Added 2026-09-26, **changed to "one round" in the second round on the same evening** (user: "The ECG references a sports watch's exercise
+> record. There is a start, pause, and stop"), **the third round on 2026-09-27 added "today's ledger" and the share image**
+> (user: "ECG sharing supports the all-day state, and should also support the state of a particular record. Also the horizontal and vertical axes'
+> tick marks should be labeled"), **the fifth round on 2026-10-04 changed the panel itself to the sports-watch layout**
+> (the user sent two screenshots of "exercise records" + one word "reference", and settled the layout: one record per
+> **box**, buttons reduced to one toggle), **later on 2026-10-04, the sixth round: the large-number window changed to an adjustable Δt**
+> (user: "Count typing speed, not globally, but the number of characters typed within a certain delta t.
+> This delta t can be changed on the extension's settings page, default 5 seconds. It should be a slider, from 1 second to
+> 1 minute.") — this batch also gave **the host, for the first time, the ability to "draw a settings cell for a plugin"**
+> (`[[settings]]` + `settings.own`, see `docs/11` §2.5). Writing statistics is **the smallest of the four built-in plugins**
+> (four capabilities, no network, no menu), and the only one that is `live = true`.
+> What makes it worth using as a sample is not "how the feature is done", but **that it got the "real-time" path working and wrote
+> the cost on its own head**.
 >
-> ⚠️ 它是**"面板按钮"最完整的一个例子**：五个状态一共**七颗**按钮（`idle` 1 ／
-> `running` 2 ／ `paused` 2 ／ `done` 1 ／ `share` 1），全靠 `kind = "buttons"`
-> ＋ `nota.command.register`，**按钮不占任何能力**。⚠️ 第五轮把「开始记录／再来
-> 一轮」与「暂停／继续」**收成了一颗开关**（用户：「合成一颗开关：『开始/暂停/
-> 继续』一颗按钮加『结束』」）——合并的理由不只是少一颗按钮：原来那两句不同的话
-> 走的**是同一支代码**（`start`），它们在状态图上本来就是同一个动作的两个名字；
-> 收成一颗开关之后，"这一颗把这一轮往前推一格"在 `TOGGLE` 那张表上就是一行。
+> ⚠️ It is **the most complete example of "panel buttons"**: five states with **seven** buttons in total (`idle` 1 /
+> `running` 2 / `paused` 2 / `done` 1 / `share` 1), all relying on `kind = "buttons"`
+> + `nota.command.register`, **buttons consume no capabilities**. ⚠️ The fifth round merged "Start recording / Go another
+> round" and "Pause / Resume" **into one toggle** (user: "Combine into one toggle: 'Start/Pause/
+> Resume' one button plus 'End'") — the reason for merging is not just one fewer button: the original two different sentences
+> **went through the same branch of code** (`start`); on the state diagram they were originally two names for the same action;
+> after merging into one toggle, "this one pushes this round forward by one step" is one row in the `TOGGLE` table.
 >
-> ⚠️ **它是四个里唯一落盘的**（第三轮起）：一份按天追加的纯文本账
-> （`days.txt`，`nota.data` ＋ `data.own` 能力）。一轮的账**仍然只在内存里**
-> ——一轮是"刚才那场运动"，重启之后还在才是怪的。
+> ⚠️ **It is the only one of the four that persists to disk** (since the third round): a plain-text ledger appended by day
+> (`days.txt`, `nota.data` + `data.own` capabilities). A round's ledger **still lives only in memory**
+> — a round is "the exercise just now"; it would be strange if it were still there after a restart.
 >
-> ⚠️ **它 2026-09-27 拆成了四份、2026-10-04 又加了第五份**（`main.lua` ＋
+> ⚠️ **It was split into four parts on 2026-09-27, and a fifth part was added on 2026-10-04** (`main.lua` +
 > `ticks.lua` ＋ `ledger.lua` ＋ `long.lua` ＋ `cards.lua`）：
-> 那天宿主刚学会 `require`（`docs/12` §5.9），而这份插件的 `main.lua` 正贴着 1000 行
-> 那条硬线（999 行，"加一行就得先删一行"）。第一次拆的是**唯一不碰状态**的一截——
-> 刻度与"数怎么写"（`num_text` / `clock_span` / `date_text` / `stamp_text` / `spread` /
+> that day the host had just learned `require` (`docs/12` §5.9), and this plugin's `main.lua` was right up against the 1000-line
+> hard line (999 lines, "to add a line you must first delete a line"). The first thing split off was **the only part that does not touch state** —
+> ticks and "how numbers are written" (`num_text` / `clock_span` / `date_text` / `stamp_text` / `spread` /
 > `three_ticks` / `round_tick` / `clock_tick` / `day_ticks` / `window_ticks` →
-> `ticks.lua`，拆完 `main.lua` 910 行）；**同一天又照同一条判据拆了两次**——
-> `days.txt` 的文件格式那一半（`ledger.lua` 170 行）与长期那本账的算法（`long.lua`
-> 172 行，窗口怎么定、日均怎么算），最终 `main.lua` **938 行**（它后来又长回去了，
-> 因为第三、四轮的功能都加在它自己身上）。⚠️ 后两次**都没遇到新问题**——`require`
-> 的机制一次就对了，这正是拿"唯一不碰状态的那一截"当第一个用户换来的。
-> ⚠️ **第五轮（2026-10-04）又拆了一次，判据一模一样**：这一批把面板改成运动手表那
-> 套版式，`main.lua` 顶到 1055 行（超了 1000 那条硬线），于是把"② 小字数据概览 ＋
-> ④ 记录卡"搬去了 `cards.lua`（141 行，`main.lua` 回落到 985）。
-> ⚠️ 这一份与前面四份**不同**：它要读 `main.lua` 的状态，所以用**一张显式递进去的
-> `ctx` 表**（`main.lua` 的 `card_ctx()`）而不是上值——`require` 是单向的，反过来引
-> 就是一个环。⚠️ `ctx` **只许读**：那几个函数往回写的话就成了"藏在参数里的状态"，
-> 那正是"拆唯一不碰状态的那一截"这条判据要躲开的东西。
-> ⚠️ `ticks.lua` **不认识 `nota`**：译文那一侧它自己那份 `T` 先是个"原样返回"的桩，
-> 由 `main.lua` 在 `on_load` 里 `bind_text(T)` 换掉（模块加载时 `nota` 还没到手）。
-> ⚠️⚠️ **拆出去的每个 `.lua` 都要补进 `tools/doc-sync-check.sh` 的 `PAIRS`**，而且
-> **在"拆"的那一步就补**——那道闸（⑤）只扫 `src` 与 `src-tauri/src`，**不看
-> `plugins/`**，插件全靠 `PAIRS` 逐条写。这个坑在**这一个插件上犯过两次**
-> （09-26 整个目录漏登记、09-27 `ledger`/`long` 两个文件漏登记），详见 `docs/11` §1.3.1。
-> ⚠️ 它也是那次改名的对象：**插件名「写作心电图」→「写作统计」，目录 `plugins/heartbeat/`
-> → `plugins/stats/`，id `nota.heartbeat` → `nota.stats`，面板 id `heartbeat` → `stats`**
-> （用户 2026-09-27：「心电图插件改个名，叫写作统计插件」＋「没事你到时候改吧，现在还没有用户」）。
-> ⚠️ **id 是存储键**（数据目录、启用状态、来路记录都按它索引），改它本该配一条一次性搬家；
-> 这一次因为"还没有用户"**故意没写**——将来真有了用户再改 id，那就必须先写搬家。
+> `ticks.lua`, after the split `main.lua` was 910 lines); **on the same day it was split twice more by the same criterion** —
+> the file-format half of `days.txt` (`ledger.lua` 170 lines) and the long-term ledger algorithm (`long.lua`
+> 172 lines, how the window is determined, how the daily average is calculated), finally `main.lua` was **938 lines** (it later grew back,
+> because the features of the third and fourth rounds were all added to it itself). ⚠️ The latter two times **encountered no new problems** — `require`
+> mechanism was right the first time, and that is exactly what was gained by using "the only part that does not touch state" as the first user.
+> ⚠️ **The fifth round (2026-10-04) split it again, with exactly the same criterion**: this batch changed the panel to the sports-watch
+> layout, and `main.lua` hit 1055 lines (exceeding the 1000-line hard line), so "② small-text data overview +
+> ④ record card" were moved to `cards.lua` (141 lines, `main.lua` fell back to 985).
+> ⚠️ This part is **different** from the previous four: it needs to read `main.lua`'s state, so it uses **an explicitly passed-in
+> `ctx` table** (`main.lua`'s `card_ctx()`) instead of an upvalue — `require` is one-way, and referencing back
+> would be a cycle. ⚠️ `ctx` **may only read**: if those functions wrote back, it would become "state hidden in parameters",
+> which is exactly what the criterion "split off the only part that does not touch state" is meant to avoid.
+> ⚠️ `ticks.lua` **does not recognize `nota`**: on the translation side, its own `T` is first a "return as-is" stub,
+> Replaced by `main.lua` inside `on_load` (`nota` was not yet available at module load time).
+> ⚠️⚠️ **Every `.lua` that gets split out must be added to `tools/doc-sync-check.sh`'s `PAIRS`**, and
+> **add it at the "split" step**—that gate (⑤) only scans `src` and `src-tauri/src`, and **does not look at
+> `plugins/`**; plugins rely entirely on `PAIRS` to write each entry one by one. This pitfall has been hit **twice on this one plugin**
+> (09-26 the entire directory was left unregistered, 09-27 `ledger`/`long` two files were left unregistered), see `docs/11` §1.3.1 for details.
+> ⚠️ It was also the target of that rename: **plugin name "Writing ECG" → "Writing Stats", directory `plugins/heartbeat/`
+> → `plugins/stats/`, id `nota.heartbeat` → `nota.stats`, panel id `heartbeat` → `stats`**
+> (user 2026-09-27: "rename the ECG plugin, call it Writing Stats plugin" + "it's fine, you can change it later, there are no users yet").
+> ⚠️ **The id is a storage key** (data directory, enabled state, and provenance records are all indexed by it); changing it should have come with a one-time migration;
+> this time, because "there are no users yet", it was **deliberately not written**—if there are real users in the future and the id is changed then, a migration must be written first.
 
-| 大块 | 值得学的地方 |
+| Area | What is worth learning |
 |---|---|
-| 文件头 | 三件事写成了一张表：**要加什么在宿主**（`heartbeat.rs` ＋ `nota.document.stats()`，后者 2026-09-27 多了个 `words`）／**插件这边加了什么**（第三轮起：`nota.time` 与 `nota.data` 两张**通用**表，不是给这个插件开的专用口子——理由在 `lua/api/time.rs` / `api/data.rs` 的文件头）。⚠️ 那句「**不给 Lua 加 timer**」的理由是核心：给插件一个 timer 就等于把"**插件是被叫起来跑的**"换成"**插件自己能醒来**"，锁、线程、报错、停用四条全要重定（`docs/12` §4.7a） |
-| **一轮（round）** | ⚠️ **第二轮之前它是"自动连续计时"的**：面板一开着就采，没有起点也没有终点。现在是**四态状态机**：`idle → running ⇄ paused → done →`（「再来一轮」）`running`。⚠️ `done` 是**留着结果给人看**的状态、不是清零——曲线和那几个数都还在，直到按「再来一轮」才走 `reset_round()`。⚠️ **暂停是"状态"，不是"停掉了什么"**：宿主照旧每秒拉、`tick` 照旧被调，只是那一支不累加 |
-| 谁让表停下来 | ⚠️ **换文档 ＝ 自动暂停**（不是终止）：原料是 `stats().words`，也就是**当前这一份文档**的「字/词」数，切走之后那个数与本轮的开头再没关系，采下去会记出一笔凭空的增量。选"暂停"不选"终止"是因为用户多半只是去看一眼别的文件。⚠️ 两个都没存过盘的新文档 `path` 都是空串、**分不出来**，这时不暂停（已知的粗糙处，写在文件头） |
-| 没开着的时候 | ⚠️ 面板**没显示**时前端不来拉（`docs/12` §4.6：只有活动页被拉），`tick` 也就不跑。⚠️⚠️ 这**与"暂停"不是一回事**：那段时间照旧进**总数与时长**（用户确实在写），但**不落点、不算峰值**——中间没有采样，画出来会是一根假尖刺（把五分钟的量算成"这一秒打了 300 个字"）。所以断档（`GAP_MS`）那一支**只累加** |
-| 数的是什么 | ⚠️ **不读键盘**。数的是 `stats().words` 比上次多了多少。于是四条：别的窗口里打的字不算／删字不算／**中文一字、英文一词各算 1**／**粘一大段算**（`words` 是宿主给的唯一长度信号，分不出来，也不该硬分）。⚠️ 这四条写在文件头的表格里，不是散在代码里——它们是**这件事的定义**。<br>⚠️ **2026-09-27 之前读的是 `stats().chars`（码点）**，用户那天点名改成按词（「注意，如果是英文的话要统计词」）——规则与代价见 §5.1a。⚠️ 于是 `days.txt` 里**老日期的数字是码点数、新日期的数字是字/词数**，同一个文件里两套口径：**没有做换算、也没有加版本字段**（那时还没有用户，`days.txt` 是本机自己的记录），但**别拿老数据和今天的比** |
-| 图上那个 s | 用户原话是「s 是打字数量」，而这里每个点画的是**那一次的瞬时速度**（字/分钟）。理由是「累计曲线是一条一直往上的斜线，不像心电图」。⚠️ **大数字与曲线上最后一点刻意不是一个数**：大数字是最近 Δt 秒的**时间加权平均**（稳，答"现在多快"），曲线是逐次采样（跳，答"刚才一路怎么过来的"）。这句话不写下来，下一个人就会去"修"它 |
-| 大数字两个意思 | `running`／`paused` 时是**最近 Δt 秒**（要"实时"，而本轮平均在刚开跑时几乎不动），`done` 时换成**整轮**平均（标签也跟着变「本轮平均速度」）——同一份数据换窗口，正是运动手表的做法（跑时看当前配速、完了看平均配速） |
-| ⭐ **Δt 窗口**（第六轮，2026-10-04） | 用户：「不要统计全局的，应该统计**某一个德尔塔 t 内的打字数量**」＋「这个德尔塔 t 可以在拓展的设置页面更改，默认为 5 秒……是一个托条，从 1 秒到 1 分钟可选」。于是那个写死的 `WINDOW_MS = 60000` 换成一格设置：清单里一段 `[[settings]]`（宿主画滑杆，§2.5 of `docs/11`），插件这边由 `window_ms()` **每一枪现读** `nota.settings.get("window_seconds")`。⚠️ **现读、不缓存**：宿主写完会发一条"该重拉了"，缓存的话用户拖完滑杆得等重启——"拖了没反应"正是这一格最不该有的表现（测试 (24a) 就是钉这一条的：同一个时刻换窗口，读数必须当场跟着变）。⚠️ **外面来的数一律不信**：设置文件用户可以拿编辑器直接改，写进去 `0` / `"五秒"` / `999` / 干脆删掉那一行，都**不许**让这一枪算出一个荒唐的除法——统一走"不是数就默认 5 秒、然后夹进 1..60"（`window_ms()`，测试 (24b) 逐条钉着）。⚠️ **默认值两边都有一份**（清单的 `default` 与插件里那个 `DEFAULT_WINDOW_S`）：清单那份是给界面画的，插件那份是文件被改坏时的兜底；两份不一致的表现是"滑杆能拖到 60、插件按 20 算"，界面上完全看不出来 |
-| **冻结** | ⚠️⚠️ `paused` 时大数字**直接用冻住的那个值**（`frozen_rate`），**不能再调一次 `average_rate`**。理由：暂停期间样本一个都没删，而"最近 Δt 秒"那个窗口是按 `now` 算的，秒针一走就有样本滑出去——不冻的话它会**在用户眼皮底下自己往下掉**（实测 69 → 53 还在降；不是掉成破折号，是一路滑）。⚠️ 这个 bug 是 `tools/stats-state-test.lua` 抓出来的，开窗那一帧看不出来。⚠️ 第六轮之后多了一条**同一个家族的**（(23) 那一组）：刚「继续」时 `live` 是 `nil`，而 `shown = live or frozen_rate` 会把**暂停前那个旧值**端出来（Lua 里 `0` 是真、`nil` 才是假）——所以「继续」和「开始」一样要清那个值 |
-| 采样 | `take_sample` 先看状态（不是 `running` 就直接返回、只重设基线），再判三条"重新开始"：**换文档**（`path` 变了）／**第一次**（`last_t == nil`）／**断档**（隔了 `GAP_MS`）。⚠️ 断档那条不是洁癖：不重置的话五分钟的量会被算进**最后一次**采样的间隔里，曲线上出现一根假的尖刺。⚠️ 两处小心的除法：`dt <= 0`（同一个毫秒里被拉两次 → `inf`）与 `add < 0`（一次大删把平均速度拽下去）。⚠️ **累加在断档判断之前**——这正是"断档也算进总数"那条口径的落点 |
-| 加权怎么算 | ⚠️ 存的是 `{t, dt, add}` 而**不是**算好的速度：平均速度要按**时间加权**（`(add1+add2)/(dt1+dt2)`），把速度存下来再平均是错的——采样间隔不等长（心跳一秒一次，但用户切过来那一下会额外拉一次），先算速度再平均会偏向间隔短的那几段。⚠️ 整轮平均走 `total_add / elapsed_ms`、**不是**对 `samples` 求和：`samples` 只留三分钟，而且**故意不含断档那几段** |
-| 太短不给数 | 样本跨度不够就返回 `nil`，面板画破折号。⚠️ **两处都用它**（最近 Δt 秒与整轮）：两秒打了三个字乘出来是 90 字/分钟，那不是任何人的写作速度，是一个除法。⚠️ **门槛是 `min(Δt, MIN_SPAN_MS)`，不是写死的 10 秒**：写死的话 Δt 拖到 1 秒那一档就永远出不来数（要 10 秒的样本才给 1 秒的窗口算平均，等于这根滑杆的下半截是坏的）。反过来 Δt 拖到 60 秒时门槛仍是 10 秒——**不是**"窗口多大就要等多大的跨度"：那会让用户拖到 60 之后盯着破折号坐一分钟（测试 (24c) 两头都钉着） |
-| 按钮 | `开始记录`／`暂停`／`继续`／`再来一轮`／`终止`／`制作本轮分享图`／`制作今日分享图`／`返回`——⚠️ 前四颗是**同一颗开关的四副面孔**，`TOGGLE` 那张表按 `phase` 挑一副。⚠️ 这一截 2026-10-04 搬进了 `share.lua`（`share.buttons_for(ctx, phase)` ／ `share.share_buttons(ctx)`）：它和分享图那块卡片是同一件事的两半（**这一屏上摆什么**），跟着 `main.lua` 一起过 1000 行是拆它的直接理由；搬的时候遵守与 `ticks.lua`／`cards.lua` 同一条规矩——**只读**，`ctx` 是宿主现搭的一张值表，模块不回写。⚠️ 面板里**只画当前能按的那几颗**，灰着的按钮不如不画。⚠️ 分享那两颗还有一层**插件自己的**判据（`needs`：`can_share`）——**没有东西可分享时那颗按钮根本不出现**（`total_add == 0` 的一轮、今天还没写过字），理由写在 `SHARE_BUTTONS` 上面那句：一颗"点了只得到一句空话"的按钮比灰按钮更坏。⚠️ `needs` **不发给前端**，是插件自己在 `buttons_for` 里筛掉的。⚠️ 每个命令都先改状态、再调 `nota.ui.refresh(PANEL_ID)` 让这一页**立刻**重画（不然要等下一拍心跳，按下去像没反应） |
-| **面板的四块**（第五轮，2026-10-04） | 顺序是 ① 热力图 ② 小字数据概览 ③ 按钮 ④ 记录卡。⚠️ 用户给的参考是**运动手表**那两屏，所以 ④ 是**一条记录一个框**（`kind = "cards"`：圆图标 ＋ 大数 ＋ 小字，底下那行是汇总）——**原来那块独立的曲线（`kind = "chart"`）折进了本轮那条卡里**（36px 高的窄曲线，没有刻度：那个高度摆不下"第几分钟"）。⚠️ 三条记录的大字**各是一个不同的东西**，这是有意的：本轮那头是**速度**（用户第一句话就是「大红字数字/分钟」），今日与长期那两头是**字数**——它们是"账"，不是"此刻多快"；把本轮也改成字数的话，这块面板上就再也没有"现在多快"了。⚠️ 「整篇文档」那个数**只在记录卡底下那行汇总里**出现一次（以前它在这块和分享图上各写过一遍——同一个数写在两个地方，迟早有一处忘了改）。⚠️ 一条记录都没有时**那行汇总照发**：idle 那一屏上它原本是唯一的数——（下面这条把它改了）📌 **2026-10-07（用户原话「默认手表界面哦」）改了一处**：**idle 那一屏也摆成同一块表盘**，② 那四行小字（全 0）与 ④ 那条本轮卡（大数写 `0`、曲线空着、小字「本轮 · 0 字 · 0 秒」）以前在 idle 是**整块跳过去**的，屏幕上只剩一句说明 ＋ 一颗按钮，看不出这块面板是干什么的。⇒ **四个相位现在是"同一块表盘，只是数不同"**（真手表开机也是 00:00）。⚠️ idle 那个大字**不能走 `num_text(shown)`**（idle 时 `shown` 是 `nil`、会画成破折号——那是 `running` 刚起步的形状，不是"还没开始"）。📌 **同日第二句：「"长期记录"也要默认显示哦」**⇒ **① 那张热力图也改了**：以前 `share.lua::long_blocks` 上有一条 `st.days <= 0`，"一个字都没写"就连那一块都不发——现在**空账本照画**（一整片空格子 ＋「最近 N 周，你在 0 天里写下了 0 个字」）。⚠️ 判据没变的只有"连日期都读不出来"那一条（`long.stats` 给 `nil` 时仍然一个块都不发：没有日期轴就没法铺格子）。⚠️ 长期那条**记录卡**的门槛照旧（`days >= 2`，与分享按钮同一条） |
-| `render` | ⚠️ 每次被拉**现跑**（§8.2），所以 `local` 里存的只有**历史**（`samples`）与**累加器**，没有"算好的结果"。⚠️ 用到了**五个**面板块：`cards`（第五轮的 ④；`value = ""` 表达"还没有结论"，**不能写 0**，那是"有结论、就是没在打"）／`heatmap`（长期那本账，由 `long_blocks()` 发）／`fields`（② 那三行小字）／`buttons` ／`text`（§8.5）——⚠️ 第五轮之后**它不再用 `chart`，也不再用 `separator`**：原来那块独立的曲线折进了本轮那条记录卡（`cards` 里那条窄曲线）。⚠️ `chart` 这个块类型**仍然在**（§8.5 那份白名单是公共词汇表，不是这一份插件的清单），只是此刻**一个消费者都没有** |
-| 一句必要的诚实 | `{ kind = "text", tone = "muted", text = T("只在面板开着的时候记录。") }`。⚠️ **不写它，用户切走半小时再回来会看到一条空曲线，而面板上没有任何东西解释那一段为什么是空的**——面板**没显示**时前端不来拉（`docs/12` §4.6：只有活动页被拉），所以这个插件记的是"用户盯着这块面板看的那段时间"，不是"这份文档的完整历史" |
-| 注册 | `register_panel{ live = true, render = … }`——⚠️ **`live = true` 那一行就是"实时"的全部来源**，删掉它这块面板就退化成"切过去才拉一次"（§8.2 那三条代价同看） |
-| **两本账**（第三轮） | ⚠️ 「本轮」与「今日」是**两本**，口径必须一样才敢并排放：都在 `take_sample` 那一支 `running` 里累加（同一行代码喂两本）。分开的地方只有三处：账本在**内存 vs 落盘**、曲线是**逐次采样 vs 按分钟**（今日那份是"第几分钟写了几个字"的桶）、横轴标签是**相对 vs 钟点**。⚠️ **暂停不计入**（那一支提前返回）——"净打字时间"这四个字就是这个意思 |
-| **跨零点**（第三轮） | 今日那本按 `nota.time.now().ymd` 分桶，换天时把上一本**先存了再开新的一本**。⚠️ 一轮**算在它开始的那一天**：22:00 开始、次日 00:30 结束，这一轮的字数与轮数落在**前一天**（用户当时的直觉是"今天还没有写过"）。这条判据在 `roll_day()` 里，测试第一节就在钉它 |
-| **`days.txt`**（第三轮） | ⚠️ **纯文本、人能看懂、能直接删**：一行头（`d <ymd> <字数> <毫秒> <轮数> <峰值>`）＋ 每分钟一行（`m <ymd> <当天的第几分钟> <字数>`），文件头一行 `v1`。选它不选二进制库的理由（"凡是有用户看不见的状态的地方都要写明代价"）在 `lua/api/data.rs` 文件头。⚠️ 用户删了它**不会坏事**：今天的账从头开始，老的图不受影响 |
-| ⚠️ **`prune_days` 的顺序**（第三轮） | 只留最近 `KEEP_DAYS`（7）天。⚠️ 它**必须定义在 `load_ledger` 前面**：Lua 是先声明后使用，写在后面就是一个没声明的全局名——症状是**读得回账的人反而加载不了插件**（`attempt to call a nil value`），而空账的人一切正常，所以在开发机上永远冒不出来。这个 bug 是 `tools/stats-state-test.lua` 抓出来的（加载真实 `days.txt` 的那几组） |
-| **分享图**（第三轮） | 插件**只给字段**（`kind = "share"`，十六种面板块里的一种），画的是宿主（`ui/share-card.ts`，1080×1350）。⚠️ 两种范围两张卡：`share_round`（本轮）／`share_day`（今日），共用 `share_scope` 一个变量——⚠️ 它**盖在 `phase` 上面**，`phase` 一动不动，所以看完图按「返回」能原样回到刚才那一屏。⚠️ 进这一屏时**先落一次盘**：卡片上的数取内存（已经是最新），但"关掉 Nota 之前最后看到的图"与"重启之后账上有的数"该是同一份 |
-| **卡片上的两轴刻度**（第三轮） | ⚠️ 横轴是**插件给的**（`x_ticks`）；纵轴是**宿主按极值推的**（那条轴被 `pow(比, 0.42)` 压过，位置不等距，但每一档标的都是**真值**，与对数轴同理） |
-| **刻度做成"仪器的标尺"**（第四轮，2026-09-27） | 用户：「那个刻度我想做成像是仪表标尺那样」＋「如果是全天的话，那就一个小时为一个单位的横坐标标尺」＋「到小时就用稍微大一点的字体标出来是几小时」。落成三件事：① 本轮那张卡仍是**三档**（`开始 / N 分 / 结束`；一轮跑到整小时才把中间那档改写成「2 小时」并带上 `big`）；② **今日那张卡换成整点标尺**（`ticks.day_ticks`：按跨度挑 1/2/3/4/6/8/12 小时一档，每一档都是**整点**、都带 `big = true`）——⚠️ **摆不满两档就退回三档**：今天只写了七八分钟时，整点标尺上只有一个 `22:00`，比刻度还难读；③ 两张卡都带上 `x_minor = 4`（主刻度之间再切 4 格 = 每小时 15 分钟一格，但**小格只有线、没有字**）。⚠️ `big` 与 `x_minor` 都是**语义**："这一档是整点"／"一格主刻度再分几格"——**字号与线长是宿主的**（`ui/share-card.ts`：`24` → `30`，`大单位` 只认 `=== true`） |
-| **`three_ticks` 的两条脾气** | ⚠️ ① **后写的赢**：点很少时"中间"与"最后"会落到同一个槽，留着中间的话右端就写不成「结束」（换的是**整个刻度项**，不是只换标签——不然"小字"那个 `big = nil` 会留下来）；② `label_of` 可以返回字符串，也可以返回 `{ label = …, big = true }`，"整点"就是这么带上去的 |
-| **为什么"今日"整套都可能有、也可能没有** | `nota.time` 拿不到（`pcall` 失败）时**整套今日都不出现**，而不是显示一个假日期——"一个会写错日期的账本比没有账本糟得多"（`wall_clock()` 那段注释）。⚠️ 能力上这条一次都不会发生（`nota.time` 不需要能力），写它是为了与 `document.stats()` 同一条规矩：**拿不到就别说** |
-| **怎么验的** | ⚠️ 这一批的行为全在"**时间怎么走**"上，而 `GAP_MS`（15 秒）、`MIN_SPAN_MS`（10 秒）、跨零点、7 天裁剪四条分支**手点摆不出来**。所以主力是**无头状态测试** `tools/stats-state-test.lua`（桩掉 `nota`、时钟由测试自己推，**24 组 / 198 条断言**，覆盖两本账的口径、`days.txt` 的字节、两张卡片的字段与刻度、跨零点、重载与裁剪、全天那条整点标尺、**Δt 窗口的现读与夹紧**）；开窗那一遍只管"画得对不对"。⚠️ 插件拆出 `ticks.lua` 之后，这份测试**多了一行 `package.path`**（宿主那个 `require` 是沙箱里的，真的 Lua `require` 得自己把 `plugins/stats/` 加进搜索路径），并在每次 `load` 前清掉 `package.loaded.ticks` / `long` / `ledger` / `cards` / **`share`**（沙箱里每份插件一份新 Lua，缓存本来就不跨实例；这五份各自有一份 `T` 的桩，不清就会串味）。⚠️⚠️ **它的断言写的是中文，而中文来自 `lang/zh-CN.toml`**：桩里那句 `i18n.text` 2026-09-28 插件翻成"代码里写英语、中文进表"之后**一直返回 `nil`**，于是 `T()` 全都退回英语原文，而断言写的是中文——**整份测试静默烂掉了 67 条**（它不在那四道闸里，没人发现）。2026-10-04 修成**桩真读那张表**：于是断言里的中文同时是两件事的证据——"这句原文在表里"和"译文就是这句"。⚠️ **改文案（英语原文或译文）必须同批改这里**。⚠️ 第六轮那四组（24a–24d）验的是**宿主写、插件读**那一格：测试的桩多了一个 `opts.settings`（`{ get = … }`），于是"拖滑杆"这件事在无头测试里就是**换一张 settings 表再推一枪**——这正是不开窗也能验它的原因。跑法：`docs/06` §5.29b |
-| 文案 | `local T` 存根 ＋ `on_load` 里重绑，用的是 §12.1 那份最简写法（与另三个内置插件同一份）。`plugin.toml` 里 `langs = ["zh-CN", "en"]`——⚠️ **必须含 `en`**（没命中时的兜底，缺了宿主判这份清单不合法） |
+| File header | Three things were written into one table: **what to add on the host side** (`heartbeat.rs` + `nota.document.stats()`, the latter gained a `words` on 2026-09-27) / **what was added on the plugin side** (from round three: two **generic** tables, `nota.time` and `nota.data`—not a dedicated opening made for this plugin; the reasoning is in the file headers of `lua/api/time.rs` / `api/data.rs`). ⚠️ The reasoning in the sentence "**do not add a timer to Lua**" is the core: giving a plugin a timer is equivalent to changing "**the plugin is called to run**" into "**the plugin can wake itself up**", and all four of locks, threads, errors, and disabling would have to be redefined (`docs/12` §4.7a) |
+| **Round** | ⚠️ **Before round two it was "automatic continuous timing"**: as long as the panel was open it collected, with no start and no end. Now it is a **four-state state machine**: `idle → running ⇄ paused → done →` ("another round") `running`. ⚠️ `done` is the state that **keeps the results for people to see**, not a reset—the curve and those numbers are all still there, and only pressing "another round" goes through `reset_round()`. ⚠️ **Pause is a "state", not "something stopped"**: the host still pulls every second and `tick` is still called, only that branch does not accumulate |
+| What makes the table stop | ⚠️ **Switching documents = automatic pause** (not termination): the raw material is `stats().words`, that is, the "characters/words" count of **the current document**; after switching away, that number no longer has anything to do with the start of this round, and continuing to collect would record a fabricated increment. "Pause" was chosen over "terminate" because the user is most likely just taking a look at another file. ⚠️ For two new documents that have never been saved, `path` is both an empty string and **cannot be distinguished**; in that case it does not pause (a known rough edge, written in the file header) |
+| When it is not open | ⚠️ When the panel is **not displayed**, the frontend does not pull (`docs/12` §4.6: only the active page is pulled), so `tick` does not run either. ⚠️⚠️ This **is not the same as "pause"**: during that time it still goes into the **total and duration** (the user really is writing), but **no points are recorded and no peak is computed**—there is no sampling in between, and drawing it would produce a fake spike (counting five minutes' worth as "300 characters typed in this second"). So the gap branch (`GAP_MS`) **only accumulates** |
+| What is counted | ⚠️ **It does not read the keyboard**. It counts how much more `stats().words` is than last time. Hence four rules: characters typed in other windows do not count / deleted characters do not count / **one Chinese character and one English word each count as 1** / **pasting a large block counts** (`words` is the only length signal the host provides; it cannot be distinguished, and it should not be forcibly distinguished). ⚠️ These four rules are written in the table in the file header, not scattered in the code—they are **the definition of this thing**. <br>⚠️ **Before 2026-09-27 it read `stats().chars` (code points)**; the user explicitly asked that day to change it to count by word ("note, if it is English, count words")—the rules and costs are in §5.1a. ⚠️ Therefore in `days.txt` **numbers on old dates are code points and numbers on new dates are character/word counts**; two conventions in the same file: **no conversion was done and no version field was added** (there were no users then, and `days.txt` is this machine's own record), but **do not compare old data with today's** |
+| The s on the chart | The user's exact words were "s is the typing quantity", while each point here plots **the instantaneous speed at that moment** (characters/minute). The reason is "a cumulative curve is a line that keeps going up, not like an ECG". ⚠️ **The big number and the last point on the curve are deliberately not the same number**: the big number is the **time-weighted average** over the most recent Δt seconds (stable, answering "how fast now"), while the curve is per-sample (jumpy, answering "how it went just now"). If this sentence is not written down, the next person will go "fix" it |
+| The big number has two meanings | In `running`/`paused` it is **the most recent Δt seconds** (it needs to be "real-time", and the round average barely moves right after starting), while in `done` it switches to the **whole-round** average (the label changes accordingly to "this round's average speed")—the same data with a different window, exactly what a sports watch does (look at current pace while running, average pace when done) |
+| ⭐ **Δt window** (round six, 2026-10-04) | User: "do not count globally, count **the typing quantity within a certain delta t**" + "this delta t can be changed on the extension's settings page, default 5 seconds... it is a slider, selectable from 1 second to 1 minute". So that hard-coded `WINDOW_MS = 60000` was replaced with a settings entry: a `[[settings]]` in the manifest (the host draws the slider, §2.5 of `docs/11`), and on the plugin side `window_ms()` **reads `nota.settings.get("window_seconds")` fresh on every shot**. ⚠️ **Read fresh, do not cache**: after the host writes it, it sends a "should re-pull" signal; if cached, the user would have to restart after dragging the slider—"dragged it and nothing happened" is exactly the behavior this entry should least have (test (24a) pins this: change the window at the same moment, and the reading must change on the spot). ⚠️ **Never trust numbers from outside**: the settings file can be edited directly by the user with an editor, writing `0` / `"五秒"` / `999` / or simply deleting that line; none of these may **be allowed** to make this shot compute an absurd division—they all go through "if it is not a number, default to 5 seconds, then clamp into 1..60" (`window_ms()`, with test (24b) pinning each case). ⚠️ **The default value exists on both sides** (`default` in the manifest and that `DEFAULT_WINDOW_S` in the plugin): the manifest copy is for drawing the UI, the plugin copy is the fallback when the file is corrupted; the symptom of the two being inconsistent is "the slider can be dragged to 60, but the plugin computes with 20", which is completely invisible in the UI |
+| **Freeze** | ⚠️⚠️ In `paused` the big number **directly uses the frozen value** (`frozen_rate`), and **must not call `average_rate` again**. Reason: during pause not a single sample is deleted, and the "most recent Δt seconds" window is computed by `now`, so as the second hand moves, samples slide out—without freezing it would **drop by itself right before the user's eyes** (measured 69 → 53 and still dropping; not dropping to a dash, but sliding all the way). ⚠️ This bug was caught by `tools/stats-state-test.lua`; it is not visible in the frame when the window opens. ⚠️ After round six there is one more of **the same family** (the (23) group): right after "continue", `live` is `nil`, and `shown = live or frozen_rate` will bring out **the old value from before the pause** (in Lua `0` is true and `nil` is false)—so "continue", like "start", must clear that value |
+| Sampling | `take_sample` first checks the state (if it is not `running`, return directly and only reset the baseline), then checks three "restart" conditions: **document switched** (`path` changed) / **first time** (`last_t == nil`) / **gap** (`GAP_MS` elapsed). ⚠️ The gap rule is not fussiness: without resetting, five minutes' worth would be counted into the interval of **the last** sample, producing a fake spike on the curve. ⚠️ Two careful divisions: `dt <= 0` (pulled twice within the same millisecond → `inf`) and `add < 0` (a large deletion dragging the average speed down). ⚠️ **Accumulation happens before the gap check**—this is exactly where the convention "gaps also count toward the total" lands |
+| How weighting is computed | ⚠️ What is stored is `{t, dt, add}` and **not** the computed speed: average speed must be **time-weighted** (`(add1+add2)/(dt1+dt2)`); storing speeds and then averaging them is wrong—sampling intervals are unequal (the heartbeat is once per second, but the moment the user switches over there is an extra pull), and computing speed first and then averaging biases toward the segments with short intervals. ⚠️ The whole-round average goes through `total_add / elapsed_ms` and **not** by summing `samples`: `samples` keeps only three minutes, and **deliberately excludes the gap segments** |
+| Too short, no number | If the sample span is insufficient, return `nil` and the panel draws a dash. ⚠️ **Both places use it** (the most recent Δt seconds and the whole round): three characters in two seconds multiplies out to 90 characters/minute, which is not anyone's writing speed, it is a division. ⚠️ **The threshold is `min(Δt, MIN_SPAN_MS)`, not a hard-coded 10 seconds**: if hard-coded, then when Δt is dragged to the 1-second notch a number would never appear (requiring 10 seconds of samples to compute an average for a 1-second window is equivalent to the lower half of this slider being broken). Conversely, when Δt is dragged to 60 seconds the threshold is still 10 seconds—**not** "however large the window is, you must wait for a span that large": that would make the user drag to 60 and then sit staring at a dash for a minute (test (24c) pins both ends) |
+| Buttons | `开始记录`/`暂停`/`继续`/`再来一轮`/`终止`/`制作本轮分享图`/`制作今日分享图`/`返回`—⚠️ The first four are **four faces of the same toggle**, and the table in `TOGGLE` picks one face by `phase`. ⚠️ This section moved into `share.lua` on 2026-10-04 (`share.buttons_for(ctx, phase)` / `share.share_buttons(ctx)`): it and the share-image card are two halves of the same thing (**what to put on this screen**), and crossing 1000 lines together with `main.lua` was the direct reason for splitting it out; when moving it, the same rule as `ticks.lua`/`cards.lua` was followed—**read-only**, `ctx` is a value table the host builds on the fly, and the module does not write back. ⚠️ The panel **draws only the buttons that can currently be pressed**; a grayed-out button is worse than not drawing it. ⚠️ The two share buttons also have a layer of **the plugin's own** criteria (`needs`: `can_share`)—**when there is nothing to share, that button does not appear at all** (`total_add == 0`'s round, no writing yet today); the reason is written in the sentence above `SHARE_BUTTONS`: a button that "only yields an empty message when clicked" is worse than a gray button. ⚠️ `needs` **is not sent to the frontend**; the plugin itself filters it out in `buttons_for`. ⚠️ Every command first changes the state, then calls `nota.ui.refresh(PANEL_ID)` to make this page redraw **immediately** (otherwise it would have to wait for the next heartbeat, and pressing it would feel unresponsive) |
+| **The panel's four blocks** (round five, 2026-10-04) | The order is ① heatmap ② small-text data overview ③ buttons ④ record cards. ⚠️ The user's reference was those two **sports watch** screens, so ④ is **one box per record** (`kind = "cards"`: round icon + big number + small text, with the summary on the line below)—**the formerly separate curve block (`kind = "chart"`) was folded into this round's card** (a narrow 36px-high curve with no scale: that height cannot fit "which minute"). ⚠️ The big numbers of the three records **are each a different thing**, and this is intentional: this round's end is **speed** (the user's first sentence was "big red number/minute"), while today's and long-term ends are **character counts**—they are "accounts", not "how fast right now"; if this round were also changed to a character count, this panel would no longer have "how fast now" anywhere. ⚠️ The "whole document" number **appears only once, in the summary line below the record cards** (previously it was written once in this block and once on the share image—the same number written in two places will sooner or later have one place forgotten). ⚠️ When there is not a single record, **that summary line is still sent**: on the idle screen it was originally the only number—(the following item changed that)📌 **2026-10-07 (user's exact words "default to the watch interface") changed one thing**: **the idle screen is also laid out as the same watch face**; the four lines of small text in ② (all 0) and the this-round card in ④ (big number shows `0`, curve empty, small text "this round · 0 characters · 0 seconds") used to be **skipped entirely** in idle, leaving only one explanatory sentence + one button on the screen, so you could not tell what this panel was for. ⇒ **The four phases are now "the same watch face, just different numbers"** (a real watch also shows 00:00 when powered on). ⚠️ The idle big number **must not go through `num_text(shown)`** (in idle `shown` is `nil` and would be drawn as a dash—that is the shape of `running` just starting, not "not started yet"). 📌 **Second sentence the same day: "'long-term records' should also be shown by default"**⇒ **The heatmap in ① was also changed**: previously there was a `st.days <= 0` on `share.lua::long_blocks`, and "not a single character written" meant that block was not sent at all—now **an empty ledger is still drawn** (a whole field of empty cells + "in the last N weeks, you wrote 0 characters on 0 days"). ⚠️ The only criterion that has not changed is "even the date cannot be read" (when `long.stats` gives `nil`, still not a single block is sent: without a date axis the cells cannot be laid out). ⚠️ The threshold for the long-term **record card** is as before (`days >= 2`, the same as the share button) |
+| `render` | ⚠️ **Runs fresh on every pull** (§8.2), so what is stored in `local` is only **history** (`samples`) and **accumulators**, with no "computed results". ⚠️ It uses **five** panel blocks: `cards` (round five's ④; `value = ""` expresses "no conclusion yet", and **must not write 0**, which would mean "there is a conclusion, just not typing") / `heatmap` (the long-term ledger, sent by `long_blocks()`) / `fields` (the three lines of small text in ②) / `buttons` / `text` (§8.5)—⚠️ After round five **it no longer uses `chart`, nor `separator`**: the formerly separate curve block was folded into this round's record card (the narrow curve in `cards`). ⚠️ The `chart` block type **still exists** (the whitelist in §8.5 is a shared vocabulary, not this plugin's list), it just has **no consumers at the moment** |
+| A necessary honesty | `{ kind = "text", tone = "muted", text = T("只在面板开着的时候记录。") }`. ⚠️ **Without writing it, a user who switches away for half an hour and comes back will see an empty curve, and there will be nothing on the panel explaining why that stretch is empty**—when the panel is **not displayed**, the frontend does not pull (`docs/12` §4.6: only the active page is pulled), so what this plugin records is "the time the user spent staring at this panel", not "the complete history of this document" |
+| Registration | `register_panel{ live = true, render = … }`—⚠️ **That line `live = true` is the entire source of "real-time"**; delete it and this panel degrades to "pull once only when switching over" (see the three costs in §8.2 as well) |
+| **Two ledgers** (round three) | ⚠️ "This round" and "today" are **two** ledgers, and their conventions must be the same before they dare to sit side by side: both accumulate in that branch `running` of `take_sample` (the same line of code feeds both). They differ in only three places: the ledger is **in memory vs persisted**, the curve is **per-sample vs per-minute** (today's is a bucket of "how many characters were written in which minute"), and the horizontal-axis labels are **relative vs clock time**. ⚠️ **Pause is not counted** (that branch returns early)—that is what the four words "net typing time" mean |
+| **Crossing midnight** (round three) | Today's ledger is bucketed by `nota.time.now().ymd`, and when the day changes, the previous ledger is **saved first, then a new one is opened**. ⚠️ A round **counts on the day it started**: starting at 22:00 and ending at 00:30 the next day, this round's character count and round count land on **the previous day** (the user's intuition at the time was "I have not written anything today"). This criterion is in `roll_day()`, and the first section of the tests pins it |
+| **`days.txt`** (round three) | ⚠️ **Plain text, human-readable, directly deletable**: one header line (`d <ymd> <字数> <毫秒> <轮数> <峰值>`) + one line per minute (`m <ymd> <当天的第几分钟> <字数>`), with one line `v1` in the file header. The reason for choosing it over a binary library ("wherever there is state the user cannot see, the cost must be written down") is in the `lua/api/data.rs` file header. ⚠️ If the user deletes it, **nothing breaks**: today's ledger starts over, and old charts are unaffected |
+| ⚠️ **The order of `prune_days`** (round three) | Keep only the most recent `KEEP_DAYS` (7) days. ⚠️ It **must be defined before `load_ledger`**: Lua declares before use, and writing it later makes it an undeclared global name—the symptom is that **people who can read the ledger back cannot load the plugin instead** (`attempt to call a nil value`), while people with an empty ledger are all fine, so it never shows up on the development machine. This bug was caught by `tools/stats-state-test.lua` (the groups that load the real `days.txt`) |
+| **Share image** (round three) | The plugin **only provides fields** (`kind = "share"`, one of the sixteen panel block types); the host draws it (`ui/share-card.ts`, 1080×1350). ⚠️ Two ranges, two cards: `share_round` (this round) / `share_day` (today), sharing one variable `share_scope`—⚠️ It **covers `phase`**, and `phase` does not move at all, so after viewing the image, pressing "back" returns to exactly the screen you were on. ⚠️ When entering this screen, **persist once first**: the numbers on the card come from memory (already the latest), but "the last image seen before closing Nota" and "the numbers on the ledger after restart" should be the same copy |
+| **The two-axis scale on the card** (round three) | ⚠️ The horizontal axis is **provided by the plugin** (`x_ticks`); the vertical axis is **inferred by the host from the extremes** (that axis is compressed by `pow(比, 0.42)`, positions are not equally spaced, but every tick label is a **true value**, same principle as a logarithmic axis) |
+| **Make the scale like an "instrument ruler"** (round four, 2026-09-27) | User: "I want that scale to look like an instrument ruler" + "if it is the whole day, then use one hour as the unit for the horizontal-axis ruler" + "at the hour, use a slightly larger font to mark which hour it is". It landed as three things: ① this round's card is still **three ticks** (`开始 / N 分 / 结束`; only when a round runs to a whole hour is the middle tick rewritten as "2 hours" and given `big`); ② **today's card switches to an hourly ruler** (`ticks.day_ticks`: choose 1/2/3/4/6/8/12 hours per tick by span, every tick is **on the hour** and carries `big = true`)—⚠️ **if fewer than two ticks fit, fall back to three ticks**: when only seven or eight minutes have been written today, the hourly ruler has only one `22:00`, which is harder to read than the scale; ③ both cards carry `x_minor = 4` (subdivide between major ticks into 4 cells = one cell per 15 minutes, but **minor cells have only lines, no text**). ⚠️ `big` and `x_minor` are both **semantic**: "this tick is on the hour" / "how many cells a major tick is subdivided into"—**font size and line length belong to the host** (`ui/share-card.ts`: `24` → `30`, `大单位` only recognizes `=== true`) |
+| **The two quirks of `three_ticks`** | ⚠️ ① **Later writes win**: when there are few points, "middle" and "last" land in the same slot; keeping the middle would make the right end unable to say "end" (what is replaced is **the entire tick item**, not just the label—otherwise the "small text" `big = nil` would be left behind); ② `label_of` can return a string or return `{ label = …, big = true }`, which is how "on the hour" is carried |
+| **Why the whole "today" set may or may not be present** | When `nota.time` cannot be obtained (`pcall` fails), **the entire today set does not appear**, rather than showing a fake date—"a ledger that writes the wrong date is much worse than no ledger" (the comment at `wall_clock()`). ⚠️ Capability-wise this can never happen (`nota.time` requires no capability); it is written to follow the same rule as `document.stats()`: **if you cannot get it, do not say it** |
+| **How it was verified** | ⚠️ This batch's behavior is all about "**how time moves**", and the four branches `GAP_MS` (15 seconds), `MIN_SPAN_MS` (10 seconds), crossing midnight, and 7-day trimming **cannot be set up by hand-clicking**. So the main force is the **headless state test** `tools/stats-state-test.lua` (stubbing `nota`, with the clock advanced by the test itself, **24 groups / 198 assertions**, covering the conventions of the two ledgers, the bytes of `days.txt`, the fields and scales of the two cards, crossing midnight, reload and trimming, the whole-day hourly ruler, and **fresh reading and clamping of the Δt window**); the window-opening pass only checks "whether it draws correctly". ⚠️ After the plugin split out `ticks.lua`, this test **gained one line `package.path`** (the host's `require` is in the sandbox, and the real Lua `require` has to add `plugins/stats/` to the search path itself), and before every `load` it clears `package.loaded.ticks` / `long` / `ledger` / `cards` / **`share`** (in the sandbox each plugin gets a fresh Lua, and the cache does not cross instances anyway; these five each have a stub for `T`, and if not cleared they cross-contaminate). ⚠️⚠️ **Its assertions are written in Chinese, and the Chinese comes from `lang/zh-CN.toml`**: after the plugin was changed on 2026-09-28 to "write English in code, put Chinese in the table", the line `i18n.text` in the stub **kept returning `nil`**, so `T()` all fell back to the English original, while the assertions were written in Chinese—**the entire test silently rotted for 67 assertions** (it is not among those four gates, so nobody noticed). On 2026-10-04 it was fixed so that **the stub really reads that table**: thus the Chinese in the assertions is evidence of two things at once—"this original sentence is in the table" and "the translation is this sentence". ⚠️ **Changing copy (English original or translation) must change this in the same batch**. ⚠️ The four groups in round six (24a–24d) verify the **host writes, plugin reads** entry: the test's stub gained a `opts.settings` (`{ get = … }`), so "dragging the slider" in the headless test is just **swapping in a settings table and pushing another shot**—which is exactly why it can be verified without opening a window. How to run: `docs/06` §5.29b |
+| Copy | `local T` stub + rebinding in `on_load`, using the simplest form from §12.1 (the same one as the other three built-in plugins). `langs = ["zh-CN", "en"]` in `plugin.toml`—⚠️ **must include `en`** (the fallback when nothing matches; without it the host judges this manifest invalid) |
 
 ---
 
-## 15. 速查：能力 → 函数
+## 15. Quick reference: capability → function
 
-| 能力（清单里的字面量） | 解锁 |
+| Capability (literal in the manifest) | Unlocks |
 |---|---|
-| *(不需要)* | `nota.version` / `nota.api_version` / `nota.plugin_id` / **`nota.assets.read`**（§1.1） / `nota.log.{info,warn,error}` / `nota.command.register` / `nota.event.emit` / `nota.diff.parse` / `nota.diff.apply` / `nota.diff.parse_unified` （§11） / **`nota.i18n.*`** （§12） / **`nota.time.now()`** （§16.1） / **`nota.json.decode`** （§17） |
-| **`data.own`** | **`nota.data.dir` / `read` / `write` / `remove`**（§16.2）——⚠️ 只放行**插件自己的**那个目录，与 `fs.*` 不是一回事 |
-| `document.read` | `nota.document.get_text` / `get_path` / `get_title` / `get_revision` / `is_dirty` / **`stats`** / **`get_selection`**（§5.1；⚠️ 返的是**选中的那段字**，不是偏移量） |
-| `document.write` | `nota.document.set_text` / `append_text`（**整篇替换**）／ **`insert_at_cursor`**（⚠️ **不改镜像**——发编辑意图，由编辑器落一笔真事务，§5.2 ＋ `docs/05` §5.2b） |
+| *(Not required)* | `nota.version` / `nota.api_version` / `nota.plugin_id` / **`nota.assets.read`** (§1.1) / `nota.log.{info,warn,error}` / `nota.command.register` / `nota.event.emit` / `nota.diff.parse` / `nota.diff.apply` / `nota.diff.parse_unified` (§11) / **`nota.i18n.*`** (§12) / **`nota.time.now()`** (§16.1) / **`nota.json.decode`** (§17) |
+| **`data.own`** | **`nota.data.dir` / `read` / `write` / `remove`** (§16.2) — ⚠️ only the **plugin's own** directory is allowed through; this is not the same thing as `fs.*`
+| `document.read` | `nota.document.get_text` / `get_path` / `get_title` / `get_revision` / `is_dirty` / **`stats`** / **`get_selection`** (§5.1; ⚠️ returns the **selected text segment**, not an offset) |
+| `document.write` | `nota.document.set_text` / `append_text` (**whole-document replacement**) / **`insert_at_cursor`** (⚠️ **does not modify the mirror** — it emits an edit intent, and the editor commits a real transaction; §5.2 + `docs/05` §5.2b) |
 | `fs.read` | `nota.fs.read` / `exists` / `list` / `root` / `relative` / `open` |
 | `fs.write` | `nota.fs.write` / `remove` |
 | `process.git` | `nota.git.run` / `status` / `parse_status` / `log_graph` / `diff` / `repo_root` |
-| **`process.devserver`** | **`nota.devserver.probe`（`{}` 不等、`{force=true}` 等，§13.3a）/ `start` / `status` / `open_in_browser` / `log` / `stop`** （§13；⚠️ 放行的是**清单里那一条命令**） |
-| `network.http` | `nota.http.request` / `get` / `post` （§9）／ **`stream`**（§9.1，2026-10-04 加） |
+| **`process.devserver`** | **`nota.devserver.probe` (`{}` does not match, `{force=true}` matches, §13.3a) / `start` / `status` / `open_in_browser` / `log` / `stop`** (§13; ⚠️ what is allowed through is **the one command in the list**) |
+| `network.http` | `nota.http.request` / `get` / `post` (§9) / **`stream`** (§9.1, added 2026-10-04) |
 | **`ai.context.read`** | **`nota.ai.format_context`**（§19） |
 | **`ai.context.write`** | **`nota.ai.add_format_context` / `clear_format_context`**（§19） |
 | `ui.notify` | `nota.ui.notify` |
-| `ui.panel` | `nota.ui.register_panel` / `refresh` / **`show`** / `review` / **`stream`** （+ `render` 面板 DSL，§8.5；+ `wide`；+ **`live`**） |
+| `ui.panel` | `nota.ui.register_panel` / `refresh` / **`show`** / `review` / **`stream`** (+ `render` panel DSL, §8.5; + `wide`; + **`live`**) |
 | `ui.menu` | `nota.ui.register_menu` （+ `prompt`） |
 | `settings.own` | `nota.settings.get` / `set` / `all` （§10） |
 
-⚠️ 表的**存在性**与表里**成员的存在性**是两层，见 `docs/11` §3.4 与本文 §8.4。
-⚠️ 这张表描述的是**宿主 API 的可见性**，不是"插件能做的事的上限"——
-`io` / `os` 那些旁路见 `docs/12` §5。
+⚠️ The **existence of the table** and the **existence of the members in the table** are two separate layers; see `docs/11` §3.4 and §8.4 of this document.
+⚠️ This table describes **the visibility of the host API**, not "the upper limit of what a plugin can do" —
+For those side channels such as `io` / `os`, see `docs/12` §5.
 
 ---
 
-## 16. `nota.time` 与 `nota.data`（2026-09-27 加）
+## 16. `nota.time` and `nota.data` (added 2026-09-27)
 
-两节一起写，因为它们是**同一件事的两半**：写作统计要做「今日」那本账
-（`docs/07` 第 65 项第二轮），于是发现插件手上缺两样东西——**"今天是哪一天"**
-和**"把我这串账存哪儿"**。两样都不该拿现成的凑。
+The two sections are written together because they are **two halves of the same thing**: writing statistics needs to keep the "today" ledger
+(`docs/07` item 65, second round), and then it was discovered that the plugin lacks two things — **"which day today is"**
+and **"where to store this string of ledger entries"**. Neither should be improvised from what is already available.
 
-⚠️ 两节的能力要求**故意不一样**：`nota.time` 永远可用，`nota.data` 要申请
-`data.own`。判据见各自的开头。
+⚠️ The capability requirements of the two sections are **intentionally different**: `nota.time` is always available, while `nota.data` requires applying for
+`data.own`. See the beginning of each for the criteria.
 
-### 16.1 `nota.time.now()` —— 墙钟（**不需要任何能力**）
+### 16.1 `nota.time.now()` — wall clock (**requires no capability**)
 
 ```lua
 local t = nota.time.now()
@@ -1989,44 +1989,44 @@ local t = nota.time.now()
 -- }
 ```
 
-| 字段 | 类型 | 干什么用 |
+| Field | Type | Purpose |
 |---|---|---|
-| `now_ms` | 整数 | 给记录盖时间戳、算"距今多久" |
-| `day_start_ms` | 整数 | 判断某条记录算不算"今天"（`now_ms >= day_start_ms`；跨零点那一刻它自己会跳） |
-| `ymd` | 字符串 `"YYYY-MM-DD"` | 按天分桶的**键**。⚠️ 已经是字符串了，比较大小直接 `==` 或 `<`，**不用再解析** |
-| `y` `mo` `d` `hh` `mi` `ss` | 整数 | 拼给人看的日期。⚠️ `mo` / `d` / `hh` 这些**不补前导零**，要 `22:14` 这种就得自己 `string.format("%02d", t.hh)` |
-| `wday` | 整数 0~6 | **0 = 周一**、6 = 周日。⚠️ 这个起点是**钉死的**（`time.rs` 里用它查表），换个起点会让"周三"整体挪一天，而那种错只在特定日期看得出来 |
-| `tz_offset_min` | 整数 | 排查"日期怎么不对"时一眼看得出机器的时区。⚠️ 它是**副产品**，不是一条独立的身份信息 |
+| `now_ms` | integer | Timestamp records and compute "how long ago" |
+| `day_start_ms` | integer | Determine whether a record counts as "today" (`now_ms >= day_start_ms`; it changes by itself at the moment of crossing midnight) |
+| `ymd` | string `"YYYY-MM-DD"` | The **key** for bucketing by day. ⚠️ It is already a string; compare it directly with `==` or `<`, **no need to parse it again** |
+| `y` `mo` `d` `hh` `mi` `ss` | integer | Assemble a human-readable date. ⚠️ `mo` / `d` / `hh` **do not pad with leading zeros**; if you need something like `22:14`, you must do the `string.format("%02d", t.hh)` yourself |
+| `wday` | integer 0–6 | **0 = Monday**, 6 = Sunday. ⚠️ This starting point is **fixed** (it is used for table lookup in `time.rs`); changing the starting point would shift "Wednesday" by a whole day, and that kind of error is only visible on specific dates |
+| `tz_offset_min` | integer | Lets you see the machine's time zone at a glance when troubleshooting "why is the date wrong". ⚠️ It is a **by-product**, not an independent piece of identity information |
 
-#### ⚠️ 为什么一次调用给一整套，而不是 `now_ms()` / `today()` 分开
+#### ⚠️ Why one call returns a whole set instead of separate `now_ms()` / `today()`
 
-因为**跨零点**。分成好几个函数的话，插件可能从第一个拿到"昨天"、从第二个拿到
-"今天"，两套值自相矛盾，而错在哪一半完全看不出来。所以入口只有一个，
-表里那几格**保证来自同一个瞬间**（`time.rs` 文件头那段）。
+Because of **crossing midnight**. If it were split into several functions, the plugin might get "yesterday" from the first one and
+"today" from the second; the two sets of values would contradict each other, and it would be impossible to tell which half was wrong. So there is only one entry point,
+and those cells in the table are **guaranteed to come from the same instant** (the paragraph at the top of the `time.rs` file).
 
-#### ⚠️ 为什么是**本地**日期，不是 UTC
+#### ⚠️ Why it is the **local** date, not UTC
 
-`plugin/package.rs::今天()` 用的是 UTC，那里只在信任表上记一笔 `added_at`（**验签不读、
-界面不显示**），差一天无所谓。这里**完全不同**：这个日期会被画进**分享图**，
-用户会把它发出去——"今天是 9 月 26 日"错一天，是**分享给别人之后**才被指出来的
-那种错。所以这一处值当引 chrono。
+`plugin/package.rs::今天()` uses UTC; there it only records a `added_at` entry in the trust table (**signature verification does not read it,
+and the UI does not display it**), so being off by a day does not matter. Here it is **completely different**: this date will be drawn into the **share image**,
+and the user will send it out — "today is September 26" being off by one day is the kind of error that is only pointed out
+**after it has been shared with others**. So this is one place where it is worth pulling in chrono.
 
-#### ⚠️ 它不需要能力，但它也不是"没有代价"
+#### ⚠️ It requires no capability, but it is not "cost-free" either
 
-它不读文档、不读磁盘、不读用户的任何数据——只是把系统时钟报一遍，判据与
-`nota.diff` / `nota.i18n` 那两张表一样（见 `api/mod.rs` 顶上的清单）。
+It does not read documents, does not read the disk, and does not read any of the user's data — it just reports the system clock; the criteria are the same as
+those two tables `nota.diff` / `nota.i18n` (see the list at the top of `api/mod.rs`).
 
-⚠️ 反过来说**它给不了插件"用户在哪"**：时区偏移是"这台机器此刻的本地时间"的
-副产品。真要问 `Asia/Shanghai` 那种名字，这里没有，将来也得另开一条能力。
+⚠️ Conversely, **it cannot tell the plugin "where the user is"**: the time zone offset is a by-product of "this machine's local time at this moment".
+If you really want to ask for a name like `Asia/Shanghai`, it is not here, and a separate capability will have to be opened in the future.
 
-#### 沙箱里为什么不能自己算
+#### Why it cannot be computed by itself in the sandbox
 
-`os` / `date` / `require` 全在**摘掉**的白名单里（`lua/mod.rs::硬化的_lua()`）。
-插件手上唯一的另一个时间是 `nota.document.stats()` 给的 `clock_ms`——
-那是**单调钟**（从应用启动算起的毫秒）：做差是对的，但**回答不了"现在是哪一天"**，
-它从 0 开始、没有时区、没有纪元，跨零点时照样一格一格往上走。
+`os` / `date` / `require` are all on the **removed** whitelist (`lua/mod.rs::硬化的_lua()`).
+The only other time available to the plugin is the `clock_ms` provided by `nota.document.stats()` —
+That is a **monotonic clock** (milliseconds since application start): taking differences is correct, but it **cannot answer "what day is it now"**,
+it starts from 0, has no time zone, no epoch, and keeps ticking upward one tick at a time even across midnight.
 
-### 16.2 `nota.data` —— 插件**自己那份数据**（需 `data.own`）
+### 16.2 `nota.data` — the plugin's **own copy of the data** (requires `data.own`)
 
 ```lua
 nota.data.dir                     -- 字符串：那座目录本身的路径
@@ -2035,71 +2035,71 @@ nota.data.write(name, text)       -- → true
 nota.data.remove(name)            -- → true（**本来就没有也是 true**）
 ```
 
-落点固定在：
+The location is fixed at:
 
 ```text
 $XDG_DATA_HOME/nota/plugin-data/<插件 id>/
 # 本机就是 ~/.local/share/nota/plugin-data/nota.stats/
 ```
 
-⚠️ `<插件 id>` 要过 `paths::安全文件名`（非 ASCII 一律换成 `_`），所以 id 里就算
-混进 `/` 也带不出路径。
+⚠️ `<插件 id>` must pass through `paths::安全文件名` (all non-ASCII is replaced with `_`), so even if the id
+has `/` mixed in, it cannot carry out a path.
 
-#### 为什么另开一张表，不用现成的那两张
+#### Why open a separate table instead of using the two existing ones
 
-| 现成的 | 为什么不行 |
+| Existing | Why it doesn't work |
 |---|---|
-| `nota.fs` | 它**围在一棵树里**（`resolve_in`：canonicalize 之后必须落在那棵树之下）。⚠️ 2026-10-10 起那棵树是**工作区根 → 活动文档所在目录**（见 §6.1 那一段），所以"没开文件夹、只开了一份文档"时它照样能用 |
-| `nota.settings` | 那是**设置**：能存的类型故意很小（文本、数字、布尔，**没有表、没有数组**）。而一条写作记录天然是**一串**记录，拿设置文件当数据库用就把它变成了一个没有 schema 的 blob |
+| `nota.fs` | It is **enclosed within a tree** (`resolve_in`: after canonicalize it must fall under that tree). ⚠️ As of 2026-10-10 that tree is **workspace root → the directory containing the active document** (see the paragraph in §6.1), so it still works when "no folder is open, only a single document is open" |
+| `nota.settings` | That is **settings**: the types it can store are deliberately small (text, numbers, booleans, **no tables, no arrays**). But a writing record is naturally **a series** of records; using the settings file as a database turns it into a blob with no schema |
 
-所以这是**第三样东西**：一个目录 ＋ 一串文本文件。插件自己定格式（想存 JSON 就
-自己拼），宿主只保证"**这是你的、别人碰不到、跨重启还在**"。
+So this is a **third thing**: a directory + a series of text files. The plugin defines its own format (if it wants to store JSON, it
+assembles it itself), and the host only guarantees "**this is yours, others cannot touch it, and it survives restarts**".
 
-#### 为什么是"一串文本文件"而不是"一个键值库"
+#### Why "a series of text files" instead of "a key-value store"
 
-因为需要它的第一个用户（写作统计）要的是**按天追加的一段账**，而文本文件的
-优点是**能被人当场看懂、能直接删**。一个二进制库会把"插件数据"变成一个用户
-没法排查的黑盒。⚠️ 与之配套的是 `paths::plugin_data_dir` 那条口径：**删掉这个
-目录，后果只是那个插件的记忆没了**（今天的记录从头开始），文档正文一个字节都不
-受影响——插件的数据**不许**成为"删了就丢文档"的东西。
+Because the first user that needed it (writing statistics) wanted **a per-day appended ledger**, and text files
+have the advantage of being **understandable to a human on the spot and directly deletable**. A binary store would turn "plugin data" into a black box that users
+cannot troubleshoot. ⚠️ Paired with this is the rule in `paths::plugin_data_dir`: **deleting this
+directory only means that plugin's memory is gone** (today's records start from scratch), and not a single byte of the document body is
+affected — plugin data **must not** become something where "deleting it loses the document".
 
-#### 三条硬边界
+#### Three hard boundaries
 
-1. **名字只认 ASCII 字母数字与 `.` `-` `_`**，长度 ≤ 64，不含分隔符，不许是
-   `.` / `..`。⚠️ 与 `settings.rs::键合法吗` **故意不一样**：这里多放了 `.`
-   ——数据文件是**文件**，`day-2026-09-27.txt` 这种名字里有个后缀很正常；设置键
-   不许带点是因为 TOML 拿它当嵌套表的语法。⚠️ **不支持子目录**——要分门别类请
-   自己用文件名前缀（`day-2026-09-27.txt`），一旦允许多级路径，"目录穿越"那个
-   话题就得在这里重新回答一遍，而它没有任何真实需求。
-2. **写是原子的**：先写 `<名字>.tmp`（fsync）再 rename。插件崩在写盘中间时，
-   用户看到的应该是"上一次那份账"，不是一份被截断的账。⚠️ 后缀是**宿主加的**，
-   所以插件不可能拿它去覆盖别人。⚠️ 落盘顺序是 **fsync 再 rename**，反过来的话
-   掉电时可能出现"名字已经指向新文件、而内容还在页缓存里"的空文件。
-   ⚠️ 权限 0600、目录 0700，与 `plugin-settings` 同一套。
-3. **一次读写 1 MiB 封顶**。这是**防呆**不是防恶意——插件本来就能每秒调一次，
-   没有上限的话一个写错的循环能把用户的磁盘写满。⚠️ 超限时**报错而且一个字节
-   都不落**（检查写在 `ensure_dir` 之前，所以连目录都不建）。真要存更大的东西
-   （比如一张图）得先想清楚存哪，那是另一个决定。
+1. **Names accept only ASCII letters, digits, and `.` `-` `_`**, length ≤ 64, no separators, and must not be
+`.` / `..`. ⚠️ **Deliberately different** from `settings.rs::键合法吗`: here `.` is additionally allowed
+— data files are **files**, and a name like `day-2026-09-27.txt` having a suffix is perfectly normal; settings keys
+must not contain dots because TOML treats them as nested-table syntax. ⚠️ **Subdirectories are not supported** — to categorize, please
+use filename prefixes yourself (`day-2026-09-27.txt`); once multi-level paths are allowed, the "directory traversal" topic
+would have to be answered again here, and there is no real requirement for it.
+2. **Writes are atomic**: first write `<名字>.tmp` (fsync), then rename. When the plugin crashes in the middle of writing to disk,
+what the user sees should be "the previous ledger", not a truncated ledger. ⚠️ The suffix is **added by the host**,
+so the plugin cannot use it to overwrite someone else. ⚠️ The write order is **fsync then rename**; the reverse
+could, on power loss, produce an empty file where "the name already points to the new file while the content is still in the page cache".
+⚠️ Permissions 0600, directory 0700, the same set as `plugin-settings`.
+3. **A single read or write is capped at 1 MiB**. This is **foolproofing**, not defense against malice — the plugin can already call once per second,
+and without a cap a buggy loop could fill the user's disk. ⚠️ When the limit is exceeded, **an error is reported and not a single byte
+is written** (the check happens before `ensure_dir`, so not even the directory is created). To really store something larger
+(such as an image), you must first decide where to store it; that is another decision.
 
-#### ⚠️ 三个"看起来该报错、其实不报"的地方
+#### ⚠️ Three places that "look like they should error but actually don't"
 
-| 情况 | 结果 | 为什么 |
+| Case | Result | Why |
 |---|---|---|
-| `read` 的文件不存在 | `nil` | "还没记过、从零开始"是**正常状态**，不是错误。⚠️ 但**读不出来**（权限、不是 UTF-8、超上限）**要报错**：那两种情况的含义正相反（"这份账坏了、该让用户知道" vs "还没记过"），静默合并成一种就会**把坏账当成新的一天** |
-| `remove` 的文件不存在 | `true` | 与 `settings.set(k, nil)` 同一条口径：`remove` 的语义是"**保证它不在了**"，不是"删掉一个存在的文件" |
-| 目录还不存在 | 建 | `write` 会先 `ensure_dir`。⚠️ 只有 `write` 会建——`read` / `remove` 不建（读一个还没有的目录就该得到 `nil`） |
+| The file for `read` does not exist | `nil` | "Never recorded yet, starting from zero" is a **normal state**, not an error. ⚠️ But **failing to read it** (permissions, not UTF-8, over the limit) **must error**: those two cases mean the opposite things ("this ledger is broken, the user should know" vs "never recorded yet"), and silently merging them into one would **treat a broken ledger as a new day** |
+| The file for `remove` does not exist | `true` | The same rule as `settings.set(k, nil)`: the semantics of `remove` is "**guarantee it is not there**", not "delete an existing file" |
+| The directory does not exist yet | Create | `write` will first `ensure_dir`. ⚠️ Only `write` creates it — `read` / `remove` do not (reading a directory that does not exist yet should yield `nil`) |
 
-#### ⚠️ 它和 `fs.*` 不是一回事，两条能力是**两扇门**
+#### ⚠️ It is not the same thing as `fs.*`; the two capabilities are **two doors**
 
-`data.own` **只放行上面那一个目录**。装了它**仍然碰不到**用户的文档——
-`fs` 那一对围的是工作区，这一条围的是插件自己的角落。两条**都要**才是
-"什么都能写"；只有这一条的话，插件连文档目录的门都摸不到。
+`data.own` **only grants access to the one directory above**. With it installed, the user's documents are **still unreachable** —
+the `fs` pair encloses the workspace, while this one encloses the plugin's own corner. Only with **both** is it
+"can write anything"; with only this one, the plugin cannot even reach the door of the document directory.
 
-⚠️ 这一条也是 `docs/10` §11.2「**插件读写任意路径**」那一行的判据来源：
-插件能碰磁盘的地方一共**三块，互相独立**（工作区 / 自己的设置文件 / 自己的数据
-目录），没有第四块，也没有哪一块能换到另一块。
+⚠️ This is also the source of the criterion for the row "**plugin reads and writes arbitrary paths**" in `docs/10` §11.2:
+there are altogether **three mutually independent** places where a plugin can touch the disk (the workspace / its own settings file / its own data
+directory); there is no fourth, and no one of them can be exchanged for another.
 
-#### ⚠️ 第一层的判据（`lua/api/mod.rs`）
+#### ⚠️ The first-layer criterion (`lua/api/mod.rs`)
 
 ```rust
 if manifest.has(Capability::DataOwn) {
@@ -2107,13 +2107,13 @@ if manifest.has(Capability::DataOwn) {
 }
 ```
 
-⭐ 这条**没有第二层**（对比 `nota.ui` 的四条能力各判一次）：这张表里就四个函数，
-**四个一起出现一起消失**——因为它们围的是同一个目录，不像 `ui.*` 那样四条能力
-各管一件事。没申请 `data.own` 时 `nota.data` 是 `nil`，不是一张"调用才报错"的空表。
+⭐ This one **has no second layer** (compare `nota.ui`, where each of the four capabilities is judged once): this table has just four functions,
+**all four appear together and disappear together** — because they enclose the same directory, unlike `ui.*` where the four capabilities
+each govern one thing. When `data.own` is not requested, `nota.data` is `nil`, not an empty table that "errors only when called".
 
 ---
 
-## 17. `nota.json`（永远可用，2026-10-04 加）
+## 17. `nota.json` (always available, added 2026-10-04)
 
 ```lua
 local v, why = nota.json.decode('{"a":[1,2,"三"]}')
@@ -2123,45 +2123,45 @@ end
 -- v.a[1] == 1、v.a[2] == 2、v.a[3] == "三"（⚠️ 数组下标从 1 起）
 ```
 
-| 参数 | 返回 |
+| Parameter | Return |
 |---|---|
-| 一段**文本** | 成功：**一个值**（表 / 字符串 / 数字 / 布尔）；失败：**`nil, "原因"`**（一句中文人话，带出错位置） |
+| A piece of **text** | Success: **one value** (table / string / number / boolean); failure: **`nil, "原因"`** (a plain Chinese sentence with the error location) |
 
-⭐ **不需要任何能力。** 它不认识文档、不碰磁盘、不联网——判据与 `nota.diff` /
-`nota.time` / `nota.i18n` 一样：这一条只是"把一份文本看成一张表"，没有新的门要开。
+⭐ **Requires no capability.** It does not know about documents, does not touch the disk, does not go online — the criterion is the same as `nota.diff` /
+`nota.time` / `nota.i18n`: this one merely "views a piece of text as a table", and there is no new door to open.
 
-#### ⚠️ 失败**不抛**，给 `nil, 原因`——这是刻意的
+#### ⚠️ Failure **does not throw**; it returns `nil, 原因` — this is deliberate
 
-§0.2 那两条通道：**环境失败返回、作者写错才抛**。"这段文本不是合法 JSON"是**环境**
-（回包是网关的 HTML 错误页、模型多打了一个逗号），插件该有能力**接住它、说人话**，
-而不是让一个栈飘到用户面前。所以：
+The two channels in §0.2: **environment failures return, author mistakes throw**. "This text is not valid JSON" is an **environment**
+issue (the response is the gateway's HTML error page, the model added an extra comma), and the plugin should be able to **catch it and say something human**,
+rather than letting a stack trace float in front of the user. Therefore:
 
-| 传进去的东西 | 结果 |
+| What is passed in | Result |
 |---|---|
-| `"{"` （半截） | `nil, "…第 2 个字符处就断了…"` |
+| `"{"` (half of it) | `nil, "…第 2 个字符处就断了…"` |
 | `"不是 JSON"` | `nil, "…"` |
-| `{a = 1}` （**一张表**） | **抛** —— 作者把参数写错了 |
-| `true` | **抛** —— 同上 |
-| `"123"` | `123`（数字）—— ⚠️ 合法 JSON 的顶层可以是个数字 |
-| `"null"` | 一个 `nil`，**没有第二个返回值**——⚠️ 见下 |
+| `{a = 1}` (**a table**) | **Throws** — the author wrote the parameter wrong |
+| `true` | **Throws** — same as above |
+| `"123"` | `123` (a number) — ⚠️ the top level of valid JSON can be a number |
+| `"null"` | a `nil`, **no second return value** — ⚠️ see below |
 
-⚠️ **顶层是 `null` 时给的是"一个 `nil`、没有原因"**，和失败长得**很像**：
-`local v, why = nota.json.decode(s)` 这种情况下 `v == nil` 而 `why == nil`。
-判据是 **`why == nil` 就是"真的解出来了，答案就是 `null`"**。
-（把它和失败合并成一种是不行的：`null` 是一个**正常的** JSON 值，
-"回包是 `null`"和"回包不是 JSON"是两件事，插件对它们的反应也完全不同。）
+⚠️ **When the top level is `null`, what is returned is "a `nil` with no reason"**, which looks **very much like** a failure:
+in this case `local v, why = nota.json.decode(s)` while `v == nil` and `why == nil`.
+The criterion is **`why == nil` means "it really was parsed, and the answer really is `null`"**.
+(Merging it with failure into one is not acceptable: `null` is a **normal** JSON value,
+"the response is `null`" and "the response is not JSON" are two different things, and the plugin reacts to them completely differently.)
 
-#### ⚠️ 为什么要加它（而不是让插件自己写一个解码器）
+#### ⚠️ Why add it (instead of letting the plugin write its own decoder)
 
-宿主**本来就在做这件事**（`lua/api/http.rs::json_to_lua`——`r.json` 就是它给的），
-插件再手写一份是同一件事写两遍。而**手写的那一份坏了不会有人发现**：
-它只在某一种转义、某一种嵌套上错，测试里那几条恰好都不碰它，
-表现是"偶尔有一条回答显示成乱码"。
+The host **is already doing this** (`lua/api/http.rs::json_to_lua` — `r.json` is what it provides),
+and a plugin hand-writing another copy is writing the same thing twice. And **no one would notice if the hand-written copy broke**:
+it would be wrong only on some particular escape or some particular nesting, the few test cases would happen not to touch it,
+and the symptom would be "occasionally one answer shows up as garbled text".
 
-⚠️ **只解不编。** 要往外**发** JSON，走 §9 那条"`body` 写一张表、宿主当 JSON 发"
-（`content-type` 也由宿主补）。这条是有意的：把 Lua 表编成 JSON 有几处**必须做决定**
-的地方（空表是 `[]` 还是 `{}`？`nil` 怎么办？），而那个决定**没有正确答案**——
-不如不做，让作者用"表体当 JSON"那条已经定好口径的路。
+⚠️ **Decode only, do not encode.** To **send** JSON outward, go through the §9 route "`body` writes a table, the host sends it as JSON"
+(`content-type` is also filled in by the host). This is intentional: encoding a Lua table into JSON has several places where **a decision must be made**
+(is an empty table `[]` or `{}`? What about `nil`?), and that decision **has no correct answer** —
+better not to do it, and let the author use the already-defined route of "table body as JSON".
 
-⚠️ 它是**纯函数**：同一条文本解两遍得到两个互不相干的表，改了其中一个
-不会影响另一个（没有共享状态）。
+⚠️ It is a **pure function**: parsing the same text twice yields two unrelated tables, and modifying one
+does not affect the other (no shared state).

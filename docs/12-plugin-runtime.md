@@ -1,120 +1,120 @@
-# 12 · 插件运行时
+# 12 · Plugin Runtime
 
-> 最后同步：2026-09-26
+> Last synced: 2026-09-26
 >
-> 这份讲**为什么**：为什么是 Lua、为什么一个插件一个 `Lua` 状态、沙箱的墙到底画在哪、
-> 以及**墙上有哪些洞**。
+> This document explains **why**: why Lua, why one `Lua` state per plugin, where exactly the sandbox wall is drawn,
+> and **what holes exist in the wall**.
 >
-> - 「怎么写一个插件」= **`docs/11-writing-a-plugin.md`**（操作手册）
-> - 「每个 `nota.*` 函数的签名与失败行为」= **`docs/13-lua-api.md`**（参考手册）
-> - 运行时的源码 = **`src-tauri/src/lua/`**（`mod.rs` 是引擎，`api/` 是那几张表）
+> - "How to write a plugin" = **`docs/11-writing-a-plugin.md`** (operations manual)
+> - "The signature and failure behavior of each `nota.*` function" = **`docs/13-lua-api.md`** (reference manual)
+> - The runtime source = **`src-tauri/src/lua/`** (`mod.rs` is the engine, `api/` is those tables)
 >
-> ⚠️ **2026-10-09 起，那四个内置插件的源码在另一个仓库**（`Nota-plugins`，与主仓库同级）：
-> 本文件里凡是写 `plugins/<id>/…` 的地方，指的**都是那个仓库里的路径**，不是本仓库的。
-> 宿主怎么找到它们（`NOTA_PLUGINS_DIR` → 同级仓库 → 老落点 → 资源目录）见 `docs/11` §1.1。
+> ⚠️ **As of 2026-10-09, the source code of those four built-in plugins is in another repository** (`Nota-plugins`, at the same level as the main repository):
+> wherever this document writes `plugins/<id>/…`, it **always** refers to a path in that repository, not in this repository.
+> How the host finds them (`NOTA_PLUGINS_DIR` → sibling repository → legacy location → resource directory) is described in `docs/11` §1.1.
 >
-> ⚠️ **这份文档的第 5 节推翻了源码注释里的一句话**，而且是三处注释 + 一份文档都写错的那句。
-> 只读一节的话，读 §5。
+> ⚠️ **Section 5 of this document overturns a statement in the source code comments**, and it is the statement that three comments plus one document all got wrong.
+> If you read only one section, read §5.
 
 ---
 
-## 1. 为什么是 Lua
+## 1. Why Lua
 
-### 1.1 一句话
+### 1.1 In one sentence
 
-因为**插件的作者不是 Rust 开发者**。一个 Markdown 编辑器的插件生态，
-主力是"想把某件每天重复的小事自动化"的人——他愿意写二十行脚本，
-不会愿意装一套 Rust 工具链、学一遍生命周期、为改一个字符串重编 30 秒。
+Because **plugin authors are not Rust developers**. In the plugin ecosystem of a Markdown editor,
+the main group is people who "want to automate some small thing they repeat every day"—they are willing to write twenty lines of script,
+but not willing to install a Rust toolchain, learn lifetimes, and wait 30 seconds for a recompile just to change one string.
 
-### 1.2 与其它方案的对比
+### 1.2 Comparison with other options
 
-| 方案 | 优点 | 失败原因 |
+| Option | Advantages | Reason for failure |
 |---|---|---|
-| **Lua**（选它） | 解释器小、嵌入成本低（mlua 一行 `Lua::new()`）、**纯文本单文件、改完存盘就是新版本**、语法足够写"解析 git 输出"这种活 | 动态类型：插件作者写错字段名要到运行期才知道；⚠️ 另外 mlua 的"安全子集"**自带完整文件系统与进程能力**（§5）——**本仓已自己收紧，见 `docs/07` BUG-10** |
-| 进程内 C ABI（`.so`） | 最快、无障碍调宿主 | 要编译工具链 + 稳定的 C ABI + **段错误就是宿主的段错误**。这是 Folio 走的路（`AGENTS.md` §1 那张对比表），它要的是性能与原生 GTK 控件的接入；Nota 这边没有这个诉求 |
-| WASM | 隔离最干净（内存沙箱 + 指令计数都是白送的） | 要引入一整个运行时，宿主 API 需要先序列化过界、再在 wasm 侧重新做一套绑定；**"插件就是一串字符串"这个最简单的卖点没了** |
-| 嵌入式 JS（QuickJS） | 心智与前端一致 | 宿主里多一个 JS 引擎，而**前端 WebView 里本来就有一个 JS**——两边的 `nota` 不是同一个对象，插件作者容易混淆。文档需要花半页解释"插件里的 JS 跑在 Rust 里，不是前端那个 JS" |
-| 纯声明式（只留 TOML） | 没有代码就没有沙箱问题 | 表达力不够。`plugins/git/main.lua` 要按 `-z` 分割 NUL、按状态字母归类、拼命令行——**这是逻辑，不是配置** |
+| **Lua** (chosen) | Small interpreter, low embedding cost (mlua is one line of `Lua::new()`), **plain-text single file, save it and it is the new version**, syntax is sufficient for tasks like "parsing git output" | Dynamic typing: plugin authors only find out at runtime that they misspelled a field name; ⚠️ additionally, mlua's "safe subset" **comes with full filesystem and process capabilities** (§5)—**this repository has tightened it itself, see `docs/07` BUG-10** |
+| In-process C ABI (`.so`) | Fastest, unobstructed access to the host | Requires a compilation toolchain + a stable C ABI + **a segfault is the host's segfault**. This is the path Folio took (the comparison table in `AGENTS.md` §1); it wants performance and integration with native GTK controls; Nota has no such requirement |
+| WASM | Cleanest isolation (memory sandbox + instruction counting come for free) | Requires introducing an entire runtime; host APIs must first be serialized across the boundary and then rebound on the wasm side; **the simplest selling point of "a plugin is just a string" is gone** |
+| Embedded JS (QuickJS) | Mental model consistent with the frontend | Adds another JS engine to the host, while **the frontend WebView already has a JS**—the `nota` on the two sides are not the same object, and plugin authors easily confuse them. The documentation would need half a page to explain "the JS in plugins runs in Rust, not the JS in the frontend" |
+| Purely declarative (TOML only) | No code means no sandbox problem | Insufficient expressiveness. `plugins/git/main.lua` needs to split NUL according to `-z`, classify by status letter, and assemble the command line—**this is logic, not configuration** |
 
-⚠️ **另有一条不好写进表里的理由**：工作区里的 Folio 也用了 Lua
-（见 `docs/01-architecture.md` 的家族说明）。**同一位作者的两个项目用同一套插件语言**，
-意味着插件作者的心智模型、遇到过的问题、写文档的口径都能复用。这条对"选什么语言"的影响
-通常比技术指标大。
+⚠️ **There is another reason that is hard to put in the table**: Folio in the workspace also uses Lua
+(see the family description in `docs/01-architecture.md`). **Two projects by the same author using the same plugin language**
+means the plugin author's mental model, the problems they have encountered, and the documentation conventions can all be reused. This factor's influence on "which language to choose"
+is usually greater than technical metrics.
 
-### 1.3 代价（选之前要知道的）
+### 1.3 Costs (what you should know before choosing)
 
-| 代价 | 具体表现 |
+| Cost | Concrete manifestation |
 |---|---|
-| **动态类型** | 能力名拼错、命令名拼错、函数签名记错，**都在运行期才知道**。宿主能做的只有把错误信息写清楚（`docs/11` §2.2、§6.5） |
-| **一门新语言要学** | 对只写前端/后端的用户，Lua 的表/元表/`pcall` 是需要另学的一套东西。所以 `plugins/` 里那**四个**内置插件（Git / AI 助手 / Slidev 演示 / **写作统计**）**同时是样例**——照抄比读文档快。⚠️ 2026-09-26 从三个变四个：写作统计是**最小**的一个（它只申请两条能力），拿它入门比拿 Git 那个 999 行的快 |
-| **宿主 API 要手工维护两层判据** | 每加一个 `nota.*` 成员，就要在"表装不装"和"成员装不装"两处各判一次能力。⚠️ **BUG-8 就是这个手工维护漏掉的一项**（§4.3） |
-| **同进程**（§5、§6） | 故障隔离做到了；安全隔离**曾经没做到，2026-09-22 起做到了**（BUG-10）。⚠️ 但**内存与死循环仍不隔离** |
+| **Dynamic typing** | Misspelled capability names, misspelled command names, misremembered function signatures—**all are only discovered at runtime**. All the host can do is write clear error messages (`docs/11` §2.2, §6.5) |
+| **A new language to learn** | For users who only write frontend/backend, Lua's tables/metatables/`pcall` are a separate set of things to learn. That is why the **four** built-in plugins in `plugins/` (Git / AI assistant / Slidev presentation / **writing statistics**) **also serve as samples**—copying is faster than reading documentation. ⚠️ As of 2026-09-26 it went from three to four: writing statistics is the **smallest** one (it requests only two capabilities), so it is faster to get started with than the 999-line Git one |
+| **The host API must manually maintain two layers of criteria** | Every time a `nota.*` member is added, the capability must be checked once in "whether the table is installed" and once in "whether the member is installed". ⚠️ **BUG-8 is exactly one item missed by this manual maintenance** (§4.3) |
+| **Same process** (§5, §6) | Fault isolation is achieved; security isolation **was once not achieved, and has been achieved since 2026-09-22** (BUG-10). ⚠️ But **memory and infinite loops are still not isolated** |
 
 ---
 
-## 2. 一个插件一个 `Lua` 状态
+## 2. One `Lua` state per plugin
 
-### 2.1 事实
+### 2.1 Facts
 
 ```
 LuaPlugin { manifest, lua: Lua, state, has_unload }     // src-tauri/src/lua/mod.rs 的 `struct LuaPlugin`
 ```
 
-每个插件**自己一个** `Lua`——`LuaPlugin::load()` 里调 `硬化的_lua()`（**曾经是
-`Lua::new()`，见 §5 与 `docs/07` BUG-10**）。不是共享池、不是按需创建：
-`rejected()`（撞名被拒的插件）甚至都要先建一个空状态，
-代价换的是"两种失败对界面来说长得一样"。
+Each plugin has **its own** `Lua`—`LuaPlugin::load()` calls `硬化的_lua()` (**it used to be
+`Lua::new()`, see §5 and `docs/07` BUG-10**). It is not a shared pool, not created on demand:
+`rejected()` (a plugin rejected for name collision) even has to create an empty state first;
+the cost buys "the two kinds of failure look the same to the UI".
 
-### 2.2 ⚠️ 这是与 Folio **有意相反**的设计
+### 2.2 ⚠️ This is a design **intentionally opposite** to Folio
 
 | | Folio | Nota |
 |---|---|---|
-| 插件形态 | 进程内 C ABI（`.so`） | Lua 状态 |
-| 隔离粒度 | **没有隔离**（无沙箱） | **Lua 状态** |
-| 宿主 API 可见性 | 插件能链到的符号都能调 | 按能力**装配**（§4） |
-| 插件崩了 | **宿主一起死** | 这个插件判失败，宿主继续跑 |
+| Plugin form | In-process C ABI (`.so`) | Lua state |
+| Isolation granularity | **No isolation** (no sandbox) | **Lua state** |
+| Host API visibility | Anything the plugin can link to can be called | **Assembled** by capability (§4) |
+| Plugin crashes | **The host dies with it** | This plugin is marked failed, the host keeps running |
 
-（上表前两行的对比照 `AGENTS.md` §1「与 Folio 的关键差别」。
-那条表还提醒了一句：**不能照搬那边的结论**——这里正是它指的地方。）
+(The comparison in the first two rows of the table above follows `AGENTS.md` §1 "Key differences from Folio".
+That table also reminds us: **do not copy conclusions from over there**—this is exactly where it points.)
 
-`src-tauri/src/lua/mod.rs` 的模块注释把这条对比写进了源码：
+The module comment of `src-tauri/src/lua/mod.rs` writes this comparison into the source code:
 
-> 整个 chunk 用 `pcall` 包着跑——**插件炸了不能带走宿主**
-> （这条与 Folio 的 C 插件相反：那边同进程无沙箱，插件的段错误就是宿主的段错误）。
+> The whole chunk runs wrapped in `pcall`—**a plugin blowing up must not take the host with it**
+> (this is the opposite of Folio's C plugins: there, same process with no sandbox, a plugin's segfault is the host's segfault).
 
-### 2.3 收益（照 `lua/mod.rs` 模块注释里"一插件一状态"那三条）
+### 2.3 Benefits (following the three points under "one state per plugin" in the `lua/mod.rs` module comment)
 
-1. **隔离**：一个插件把脚本写崩（栈溢出、抛错），影响不到别的插件，也影响不到宿主。
-   ⚠️ 注意原文里"栈溢出"这个词——实际上 Lua 层的栈溢出是被 `pcall` 变成错误的，
-   而 **C 栈溢出 / OOM / `os.exit()` 不在隔离范围内**（§5）。
-2. **能力放行是天然的**：`nota.document` 这张表**只在插件申请了
-   `document.read`/`document.write` 时才存在**——不是"存在但调用时报错"。没申请
-   `process.git` 的插件，`nota.git` 那张表就是 `nil`，"写不出来也绕不过去"。
-3. **卸载 = 丢掉这个 `Lua`**：不用做引用计数、不用管谁还拿着回调。
-   ⚠️ 2026-09-25 起这条**天天在用**：用户的「停用」就是一次真卸载
-   （`LuaPlugin::disabled`，见 `docs/11` §1.6.7），不只是退出时那一次。
+1. **Isolation**: one plugin crashing its script (stack overflow, thrown error) does not affect other plugins, nor the host.
+⚠️ Note the phrase "stack overflow" in the original text—in fact, a Lua-level stack overflow is turned into an error by `pcall`,
+while **C stack overflow / OOM / `os.exit()` are not within the isolation scope** (§5).
+2. **Capability granting is natural**: the `nota.document` table **exists only when the plugin has requested
+`document.read`/`document.write`**—it is not "exists but errors when called". For a plugin that has not requested
+`process.git`, the `nota.git` table is `nil`, so "you cannot write it and cannot bypass it".
+3. **Unloading = dropping this `Lua`**: no reference counting, no worrying about who still holds a callback.
+⚠️ Since 2026-09-25 this point is **in daily use**: the user's "disable" is a real unload
+(`LuaPlugin::disabled`, see `docs/11` §1.6.7), not just the one at exit.
 
-第 2 条是这套设计里收益最大的一处，**但它的前提在 §5 被推翻了**——
-按能力装配管的是"宿主递给插件什么"，管不了"插件自己能拿什么"。
-模块注释里那句"脚本能做的事 = 清单申请到的事，没有旁路"**曾经是假的**
-（`os.execute` 就是旁路）——**2026-09-22 收紧标准库之后它才成立**（§5、BUG-10）。
+Point 2 is the greatest benefit of this design, **but its premise is overturned in §5**—
+assembly by capability governs "what the host hands to the plugin", not "what the plugin can obtain by itself".
+The sentence in the module comment "what a script can do = what the manifest requested, no bypass" **used to be false**
+(`os.execute` was the bypass)—**it only became true after the standard library was tightened on 2026-09-22** (§5, BUG-10).
 
-### 2.4 代价
+### 2.4 Costs
 
-| 代价 | 说明 |
+| Cost | Description |
 |---|---|
-| **内存**：每插件一份解释器 + 一份标准库 | 内置插件只有两个，感知不到；⚠️ **没有上限、没有池化、没有共享只读段**。装几十个插件的用户会看到内存随插件数线性上涨 |
-| **没有跨插件的共享内存** | 插件之间的协作只能过宿主（而宿主那半还没实现，见 `docs/11` §7） |
-| **重复建表** | 每个插件的 `nota.*` 都重新构造一遍（`api::build`）。命令表、面板表、菜单表也都是每插件一份 |
-| **编译好的 chunk 不能共享** | 每个状态都从头 `load` 一次入口脚本 |
+| **Memory**: one interpreter + one standard library per plugin | There are only two built-in plugins, so it is imperceptible; ⚠️ **no upper limit, no pooling, no shared read-only segments**. Users with dozens of plugins will see memory rise linearly with the number of plugins |
+| **No shared memory across plugins** | Collaboration between plugins can only go through the host (and that half of the host is not implemented yet, see `docs/11` §7) |
+| **Repeated table construction** | Each plugin's `nota.*` is rebuilt from scratch (`api::build`). The command table, panel table, and menu table are also one copy per plugin |
+| **Compiled chunks cannot be shared** | Each state `load`s the entry script from scratch |
 
-⚠️ **代价的量级判断**：两份内置插件一共不到 350 行 Lua。这个取舍今天是明显划算的
-（用一点内存换掉整个 C ABI 稳定性问题）；**它是否划算取决于插件数量**，
-所以这是将来该回看的一条，不是永久结论。
+⚠️ **Judging the magnitude of the cost**: the two built-in plugins total less than 350 lines of Lua. This trade-off is clearly worthwhile today
+(spending a little memory to eliminate the entire C ABI stability problem); **whether it is worthwhile depends on the number of plugins**,
+so this is something to revisit in the future, not a permanent conclusion.
 
 ---
 
-## 3. 为什么必须开 mlua 的 `send`
+## 3. Why mlua's `send` must be enabled
 
 ```toml
 # send：Lua 状态要放进 Tauri 的 managed state（跨线程），不加这个 feature
@@ -122,93 +122,93 @@ LuaPlugin { manifest, lua: Lua, state, has_unload }     // src-tauri/src/lua/mod
 mlua = { version = "0.12", features = ["lua54", "vendored", "serialize", "send"] }
 ```
 
-（`src-tauri/Cargo.toml` 的 `mlua = …` 那一行及其上方注释。）
+(The `mlua = …` line in `src-tauri/Cargo.toml` and the comment above it.)
 
-### 3.1 精确的因果链
+### 3.1 The precise causal chain
 
-1. `LuaPlugin` 存在 `PluginHost` 里；
-2. `PluginHost` 进 Tauri 的 managed state（`lib.rs` 里 `app.manage(...)`）；
-3. Tauri 的 managed state 要求 `Send + Sync`；
-4. **不开 `send`，`mlua::Lua` 不是 `Send`** → 第 2 步编译不过。
+1. `LuaPlugin` exists in `PluginHost`;
+2. `PluginHost` goes into Tauri's managed state (`app.manage(...)` in `lib.rs`);
+3. Tauri's managed state requires `Send + Sync`;
+4. **Without `send`, `mlua::Lua` is not `Send`** → step 2 does not compile.
 
-mlua 对这个 feature 的定义（`README.md`）：
+mlua's definition of this feature (`README.md`):
 
 > `send`: make `mlua::Lua: Send + Sync`
 > (adds `Send` requirement to `mlua::Function` and `Send + Sync` to `mlua::UserData`)
 
-⚠️ 注意后半句：它**附带把要求加到了 `Lua` 之外的类型上**。所以哪天要给插件做
-`UserData`（把 Rust 结构体暴露成 Lua 对象），那个结构体也得是 `Send + Sync`。
-这是开了这个 feature 之后才生效的约束，加新类型时会被编译器提醒。
+⚠️ Note the second half: it **additionally adds the requirement to types other than `Lua`**. So if someday we want to do
+`UserData` for plugins (exposing Rust structs as Lua objects), that struct must also be `Send + Sync`.
+This constraint only takes effect after enabling this feature, and the compiler will remind you when adding new types.
 
-### 3.2 ⚠️ `send` 不是"线程安全"，只是"能跨线程移动"
+### 3.2 ⚠️ `send` is not "thread-safe", only "movable across threads"
 
-`send` 是**类型层面的开关**，不是运行时锁。它让 `Lua` 可以放进 `Mutex` 里被多个线程
-持有，**不等于**可以并发地进入同一个 `Lua`。
+`send` is a **type-level switch**, not a runtime lock. It lets `Lua` be placed in `Mutex` and held by multiple threads,
+**which does not mean** the same `Lua` can be entered concurrently.
 
-真正管住并发的是这三样，都是本仓自己写的：
+What actually governs concurrency is these three things, all written by this repository itself:
 
-| 手段 | 在哪 |
+| Means | Where |
 |---|---|
-| `Arc<Mutex<DocumentStore>>` / `Arc<Mutex<Settings>>` / `Arc<Mutex<Option<PathBuf>>>` | `HostContext`（`lua/mod.rs` 的 `struct HostContext`），`HostContext` 本身 `#[derive(Clone)]`——每个闭包克隆一份，**里面共享的是同一批 `Arc`** |
-| **锁序不变量**：`plugins → documents → settings`，只能从左往右 | `lua/mod.rs` 的 `struct HostContext` 文档注释与 `state.rs` 的文件头各写了一遍 |
-| 命令调用走 `PluginHost` 的锁 | `plugin/mod.rs` |
+| `Arc<Mutex<DocumentStore>>` / `Arc<Mutex<Settings>>` / `Arc<Mutex<Option<PathBuf>>>` | `HostContext` (`struct HostContext` of `lua/mod.rs`), `HostContext` itself is `#[derive(Clone)]`—each closure clones one copy, **what is shared inside is the same batch of `Arc`** |
+| **Lock-order invariant**: `plugins → documents → settings`, only from left to right | Written once in the `struct HostContext` doc comment of `lua/mod.rs` and once in the file header of `state.rs` |
+| Command invocation goes through the lock of `PluginHost` | `plugin/mod.rs` |
 
-⚠️ **锁序那一条值得单独说明**：违反它的后果是**死锁，而且是最难查的那种**——
-平时不触发，只在插件的 Lua 回调（持着 `plugins`，要读 `documents`）和存盘流程
-（持着 `documents`，要读 `settings`）**碰巧同时跑**时才卡住。
-它不会报错，只会让界面停在那儿。
+⚠️ **The lock-order point deserves a separate explanation**: violating it results in **deadlock, and the hardest kind to diagnose**—
+it does not trigger normally, only when a plugin's Lua callback (holding `plugins`, needing to read `documents`) and the save flow
+(holding `documents`, needing to read `settings`) **happen to run at the same time**.
+It does not report an error; it just leaves the UI stuck there.
 
-### 3.3 `vendored` 是另一个"没得选"
+### 3.3 `vendored` is another "no choice"
 
 ```toml
 # vendored：把 Lua 5.4 源码一起编进来，不依赖系统 liblua（容器里也没有）。
 ```
 
-（`Cargo.toml` 的 `vendored` 那行注释。）这条不需要解释得太细：**容器里没有系统 liblua**，
-所以不 vendored 就是构建直接失败。⚠️ 附带的好处是**版本锁死**——
-`lua54` 指的是 Lua 5.4 的语义，宿主带的是自己编的那一份，
-不会因为用户机器上的 liblua 是 5.3 而行为不同。
+(The comment on the `vendored` line of `Cargo.toml`.) This one does not need much explanation: **the container has no system liblua**,
+so without vendoring, the build simply fails. ⚠️ The side benefit is **version pinning**—
+`lua54` refers to Lua 5.4 semantics, and the host ships its own compiled copy,
+so behavior does not differ because the user's machine has liblua 5.3.
 
 ---
 
-## 4. 沙箱的墙画在哪：**按能力装配**，不是黑名单
+## 4. Where the sandbox wall is drawn: **assembly by capability**, not a blacklist
 
-### 4.1 口径
+### 4.1 The stated policy
 
-`lua/api/mod.rs` 的模块注释（「一条硬规矩：**按能力装表，不装空壳**」那段）把口径写得很清楚，两层：
+The module comment of `lua/api/mod.rs` (the paragraph "One hard rule: **install tables by capability, do not install empty shells**") states the policy very clearly, in two layers:
 
-1. **按能力装表，不装空壳。** 没申请 `document.read`，`nota.document` 就是 `nil`——
-   不是"存在但调用时报错"。理由：前者让插件作者**在开发期**就发现问题，后者写完才失败；
-   也让"权限"变成一道**结构上的隔离**，而不是一句运行时的检查。
-2. **每个能力对应一张表的一部分**，表里的成员各自再判一次。
+1. **Install tables by capability, do not install empty shells.** Without requesting `document.read`, `nota.document` is `nil`—
+it is not "exists but errors when called". The reason: the former lets plugin authors discover the problem **during development**, while the latter fails only after it is written;
+it also turns "permission" into a **structural isolation**, rather than a runtime check.
+2. **Each capability corresponds to part of a table**, and the members in the table are checked once more individually.
 
-一个推论值得单独说：**没有"删全局变量"这道工序**。
-宿主不往 Lua 里塞危险东西、也就不需要去删什么——
-黑名单的毛病是"默认开、漏一个就是一个洞"，而且事后审计得逐行读代码才知道谁有什么权限；
-白名单是"默认关、显式开"，权限清单就是清单文件本身。
+One corollary deserves separate mention: **there is no "delete global variables" step**.
+The host does not stuff dangerous things into Lua, so there is nothing to delete—
+the problem with a blacklist is "on by default, one miss is one hole", and post-hoc auditing requires reading code line by line to know who has what permission;
+a whitelist is "off by default, explicitly on", and the permission list is the manifest file itself.
 
-⚠️ **但这个口径有个隐含前提：墙外的世界是空的。** 如果 Lua 状态里已经有一整套
-文件系统与进程能力，那么"删全局变量"这道工序不是"不必要"，而是**"还没做"**——
-而 `Lua::new()` 给的正是那样一个世界。§5 是证据，**本仓后来就把这道工序补上了**
-（`硬化的_lua()` 里那个 `必须为空的全局` 循环）。
+⚠️ **But this policy has an implicit premise: the world outside the wall is empty.** If the Lua state already contains a full set of
+filesystem and process capabilities, then the "delete global variables" step is not "unnecessary" but **"not done yet"**—
+and what `Lua::new()` provides is exactly such a world. §5 is the evidence; **this repository later added that step**
+(the `必须为空的全局` loop in `硬化的_lua()`).
 
-### 4.2 两层判据
+### 4.2 Two layers of criteria
 
-| 层 | 判据写在哪 | 内容 |
+| Layer | Where the criterion is written | Content |
 |---|---|---|
-| **表装不装** | `lua/api/mod.rs` 的 `fn build()` 里那一串 `if manifest.has(…)` | `document`（`document.read` 或 `document.write`）、`fs`（`fs.read` 或 `fs.write`）、`git`（`process.git`）、`ui`（`ui.notify` 或 `ui.panel` 或 `ui.menu`——三条都在，见 §4.3）、`devserver`（`process.devserver`）、`http` / `settings` / **`data`**（各自的单项能力；`data.own` 2026-09-27 加，⚠️ 它**没有第二层**——那四个函数围的是同一个目录，见 `docs/13` §16.2） |
-| **不需要能力的那几张** | 同一个 `build()` 里，**没有 `if`** | 身份三项 `version` / `api_version` / `plugin_id`、`log` / `command` / `event` / **`diff`**（2026-09-24 加的：`nota.diff` 是**纯函数**——一段文本进、一段文本出，不碰文档不碰磁盘，拿它做不出清单之外的事）、**`i18n`**（2026-09-25）、**`time`**（2026-09-27 加的：只把系统时钟报一遍，不读文档不读磁盘——⚠️ 时区偏移是"这台机器此刻的本地时间"的副产品，不是"用户在哪"，见 `docs/13` §16.1） |
-| **表里成员装不装** | `document.rs` / `fs.rs` / `ui.rs` 各自开头 | 例如 `ui.rs` 的 `build()` 里三处判据各守一个成员：`UiNotify` → `notify`、`UiPanel` → `register_panel`、`UiMenu` → `register_menu` |
+| **Whether the table is installed** | The series of `if manifest.has(…)` in `fn build()` of `lua/api/mod.rs` | `document` (`document.read` or `document.write`), `fs` (`fs.read` or `fs.write`), `git` (`process.git`), `ui` (`ui.notify` or `ui.panel` or `ui.menu`—all three are present, see §4.3), `devserver` (`process.devserver`), `http` / `settings` / **`data`** (their respective individual capabilities; `data.own` was added on 2026-09-27, ⚠️ it **has no second layer**—those four functions surround the same directory, see `docs/13` §16.2) |
+| **The few that need no capability** | In the same `build()`, **without `if`** | The three identity items `version` / `api_version` / `plugin_id`, `log` / `command` / `event` / **`diff`** (added 2026-09-24: `nota.diff` is a **pure function**—a piece of text in, a piece of text out, touching neither documents nor disk, so it cannot be used to do anything outside the manifest), **`i18n`** (2026-09-25), **`time`** (added 2026-09-27: only reports the system clock once, reads neither documents nor disk—⚠️ the timezone offset is a byproduct of "this machine's local time right now", not "where the user is", see `docs/13` §16.1) |
+| **Whether members in the table are installed** | The beginning of each of `document.rs` / `fs.rs` / `ui.rs` | For example, the three criteria in `build()` of `ui.rs` each guard one member: `UiNotify` → `notify`, `UiPanel` → `register_panel`, `UiMenu` → `register_menu` |
 
-**两层是相乘的**：只申请 `ui.panel` 的插件，`nota.ui` 表存在、`register_panel` 存在，
-但 `register_menu` 是 `nil`。
+**The two layers multiply**: a plugin that requests only `ui.panel` has the `nota.ui` table and `register_panel`,
+but `register_menu` is `nil`.
 
-⚠️ **所以"表装不装"这层的判据必须把该表下面的**每一条**能力都列上。**
-这是本节唯一一处**手工维护**的地方，也是唯一一处漏过东西的地方（§4.3）。
+⚠️ **Therefore the criterion for the "whether the table is installed" layer must list **every** capability under that table.**
+This is the only **manually maintained** place in this section, and the only place where something was missed (§4.3).
 
-### 4.3 ⚠️ BUG-8：第一层曾经漏了一格（已修）
+### 4.3 ⚠️ BUG-8: the first layer once missed one cell (fixed)
 
-第一层那行条件**曾经**是：
+The condition on the first-layer line **used to** be:
 
 ```rust
 if manifest.has(Capability::UiNotify) || manifest.has(Capability::UiPanel) {
@@ -216,21 +216,21 @@ if manifest.has(Capability::UiNotify) || manifest.has(Capability::UiPanel) {
 }
 ```
 
-**漏了 `Capability::UiMenu`**，而 `ui.rs` 里 `register_menu` 那一个成员是**按 `UiMenu` 装的**。
-于是两层判据对不上：
+**`Capability::UiMenu` was missing**, while the one member `register_menu` in `ui.rs` is **installed according to `UiMenu`**.
+So the two layers of criteria did not match:
 
-- 插件**只**申请 `ui.menu` → `nota.ui` 是 **`nil`** →
-  `nota.ui.register_menu{...}` 报 `attempt to index a nil value (global 'nota.ui')`。
-  **`ui.menu` 这条能力形同虚设。**
-- 申请了 `ui.menu` **加** `ui.notify` 或 `ui.panel` → 一切正常。
+- A plugin requests **only** `ui.menu` → `nota.ui` is **`nil`** →
+`nota.ui.register_menu{...}` reports `attempt to index a nil value (global 'nota.ui')`.
+**The `ui.menu` capability is effectively useless.**
+- Requesting `ui.menu` **plus** `ui.notify` or `ui.panel` → everything works normally.
 
-两个内置插件都申请了 `ui.panel`（`plugins/git/plugin.toml`、`plugins/ai/plugin.toml`），
-所以一直没暴露。
+Both built-in plugins requested `ui.panel` (`plugins/git/plugin.toml`, `plugins/ai/plugin.toml`),
+so it was never exposed.
 
-#### 修法是"两层同源"，不是补一个 `||`
+#### The fix is "both layers from the same source", not adding one `||`
 
-**✅ 已在 2026-09-22 修掉**。做法不是直接补一个条件，而是让**第一层的判据由一张能力
-清单产生**，并且让那张清单与 `ui.rs` 里的判据**数量挂钩**——这样以后不会再漏：
+**✅ Fixed on 2026-09-22**. The approach was not to directly add a condition, but to make **the first-layer criterion generated from a capability
+list**, and to tie that list to the **count** of criteria in `ui.rs`—so it will not be missed again:
 
 ```rust
 /// 装 `nota.ui` 这张表需要哪些能力。
@@ -243,269 +243,269 @@ const UI能力: [Capability; 3] = [Capability::UiNotify, Capability::UiPanel, Ca
 fn 装_ui吗(manifest: &Manifest) -> bool { UI能力.iter().any(|c| manifest.has(*c)) }
 ```
 
-（`api/mod.rs` 的 `const UI能力` 与 `fn 装_ui吗`。剥成纯函数的原因写在注释里：`build()` 要真的 `AppHandle`、
-构造不出来，而这条判断是纯的，正是最该被用例钉住的那一条。）
+(`const UI能力` and `fn 装_ui吗` of `api/mod.rs`. The reason for extracting it into a pure function is written in the comment: `build()` needs a real `AppHandle`,
+which cannot be constructed, while this judgment is pure and is exactly the one most deserving of being pinned down by test cases.)
 
-**同批加的 4 条回归用例都在 `lua::api::tests`：**
+**The 4 regression cases added in the same batch are all in `lua::api::tests`:**
 
-| 用例 | 钉住什么 |
+| Case | What it pins down |
 |---|---|
-| `每一条_ui_能力都能单独装出_nota_ui` | 遍历 `UI能力` 逐项造清单 —— **BUG-8 的回归** |
-| `没申请_ui_能力就不装_nota_ui` | 反向：一个 `ui.*` 都没申请就不该有表（按能力装表、不装空壳） |
-| `ui_能力清单要和_ui_rs_对得上` | `UI能力` 的项数 == `ui.rs` 里 `manifest.has(Capability::Ui` 的出现次数。⚠️ **Rust 没有反射，这条推不出来，所以退一步钉"数量"**——谁往 `ui.rs` 加第四个 `ui.*` 判据，它就会失败 |
-| `能力的_serde_名字与_parse_说同一套话` | `#[serde(rename)]` 与 `Capability::parse()` 的两套名字必须同口径 |
+| `每一条_ui_能力都能单独装出_nota_ui` | Iterate over `UI能力` and build the manifest item by item—**regression for BUG-8** |
+| `没申请_ui_能力就不装_nota_ui` | Reverse: if no `ui.*` is requested, there should be no table (install tables by capability, do not install empty shells) |
+| `ui_能力清单要和_ui_rs_对得上` | The number of items in `UI能力` == the number of occurrences of `manifest.has(Capability::Ui` in `ui.rs`. ⚠️ **Rust has no reflection, so this cannot be derived; hence the fallback of pinning the "count"**—whoever adds a fourth `ui.*` criterion to `ui.rs` will make it fail |
+| `能力的_serde_名字与_parse_说同一套话` | The two sets of names, `#[serde(rename)]` and `Capability::parse()`, must use the same convention |
 
-**测试数因此从 32 条变成 36 条**（计数只在 `docs/06` 记）。
-`docs/07` 的 **BUG-8** 登记的就是这条缺陷，编号永久保留、状态列改成已修。
+**The test count therefore went from 32 to 36** (the count is recorded only in `docs/06`).
+**BUG-8** in `docs/07` registers exactly this defect; the number is kept permanently and the status column is changed to fixed.
 
-📌 这条附带留了个**方法论教训**（`docs/07` §4 的漂移登记表里记的是同一次事故）：
-核对时只 `grep -n` 到下一行的 `set(...)`、**没看上一行的 `if`**，就会得出
-"无条件调用、文档有误"这种**完全相反**的结论。判断"这里没有条件"必须看上下文几行。
+📌 This also left a **methodological lesson** (the drift register in `docs/07` §4 records the same incident):
+when checking, if you only `grep -n` to the `set(...)` on the next line and **do not look at the `if` on the previous line**, you will conclude
+The **completely opposite** conclusion of "unconditional call, documentation is wrong." Judging "there is no condition here" requires looking at several lines of context.
 
-### 4.4 ⚠️ 两张假表的历史（已于 2026-09-24 结清）
+### 4.4 ⚠️ The history of the two fake tables (settled on 2026-09-24)
 
-`nota.http` / `nota.settings` 在 2026-09-24 之前是**故意装出来的假表**：
-用 `__index` 元表兜住任意方法名，**任何一次调用都抛**一句带文档条目号的错误。
+Before 2026-09-24, `nota.http` / `nota.settings` were **fake tables deliberately staged**:
+a `__index` metatable caught any method name, and **every single call threw** an error carrying a documentation entry number.
 
-**为什么当时给假表而不是不给**：给的是**线索**。有了它，插件作者写
-`nota.http.get(...)` 立刻拿到「网络请求尚未实现（见 docs/07 第 12 项）」；
-没有它，拿到的是 `attempt to index a nil value`——后者会让人**误以为是自己的能力没申请对**，
-从而排查很久。
+**Why give a fake table at the time instead of nothing**: what was given was a **clue**. With it, a plugin author writing
+`nota.http.get(...)` immediately got "network requests not yet implemented (see docs/07 item 12)";
+without it, what they got was `attempt to index a nil value`—the latter would make people **mistakenly think their own capability wasn't requested correctly**,
+and thus troubleshoot for a long time.
 
-**这个做法在当时是对的，但它只适合临时采用。** 空壳终究是空壳：AI 插件因此只能预览、
-存不住密钥，"联网"那半等于没有。**本轮（`docs/07` 第 12、13 项）两样都真做出来了**
-（`lua/api/http.rs`、`lua/api/settings.rs`），`not_implemented()` 与它那套元表
-已经删掉——`api/mod.rs` 里只剩一段注释记着这件事，因为**"当时为什么这么做"值得留下，
-"这么做"不值得**。
+**This approach was right at the time, but it was only suitable as a temporary measure.** An empty shell is still an empty shell: the AI plugin could therefore only preview,
+couldn't store keys, and the "networking" half was as good as absent. **In this round (`docs/07` items 12 and 13) both were actually built**
+(`lua/api/http.rs`, `lua/api/settings.rs`), and `not_implemented()` and its metatable
+have been deleted—only a comment remains in `api/mod.rs` recording this matter, because **"why it was done this way at the time" is worth keeping,
+"doing it this way" is not**.
 
 ---
 
-### 4.5 插件设置为什么不加密
+### 4.5 Why plugin settings are not encrypted
 
-用户的密钥就存在 `~/.config/nota/plugin-settings/<id>.toml`，**没有加密**。
-这是有意的取舍，也不打算以后补上——理由如下，**改动这个决定之前需要先读完本节**。
+The user's keys are stored in `~/.config/nota/plugin-settings/<id>.toml`, **unencrypted**.
+This is a deliberate trade-off, and there is no plan to add it later—the reasons are below, and **this section must be read in full before changing this decision**.
 
-**它能挡住谁**：同机器上的其他用户（文件 0600、目录 0700），
-以及"设置被无意间贴进 issue"（面板上的 `secret = true` 让输入框遮屏）。
-这两件是真实的、经常发生的。
+**Who it keeps out**: other users on the same machine (files 0600, directory 0700),
+and "settings accidentally pasted into an issue" (the `secret = true` on the panel masks the input field).
+These two are real and happen often.
 
-**它挡不住谁**：能读该账号文件的任何人或程序。**而加密也挡不住**——
-插件运行时要拿明文去发请求，密钥就必须能在**进程内存里**被解出来，
-而解密用的那把钥匙也只能存在同一个账号读得到的地方。
-钥匙与密文在同一处，能挡住的仍然只有读不到该账号文件的人。
-**加密在这里换来的是"看起来更安全"，代价是一个可能被丢失的密钥文件
-（丢了就是所有插件设置全部读不出来）。**
+**Who it does not keep out**: anyone or any program that can read that account's files. **And encryption would not keep them out either**—
+the plugin needs plaintext at runtime to send requests, so the key must be decryptable **in process memory**,
+and the key used for decryption can only be stored somewhere the same account can read.
+With the key and the ciphertext in the same place, what it still keeps out is only people who cannot read that account's files.
+**What encryption buys here is "looking more secure," at the cost of a key file that may be lost
+(if lost, all plugin settings become unreadable).**
 
-**真正该做的两件事，是另外两件**：
+**The two things that really should be done are two other things**:
 
-| 事 | 状态 |
+| Thing | Status |
 |---|---|
-| **限制谁能读** | ✅ 文件 0600、目录 0700。这是唯一一条真正有效、且不依赖用户操作的防线 |
-| **让密钥别到处跑** | ✅ `settings.own` 只能读**自己那一个文件**（`build()` 拿到的是本插件的 id），所以 AI 插件拿不到 git 插件的设置 |
-| **让插件的数据别互相串** | ✅ `data.own` 只能读**自己那一个目录**（`~/.local/share/nota/plugin-data/<本插件 id>/`，2026-09-27 加）。⚠️ 它是**第三块**能碰磁盘的地方，与 `settings.own` 不是一回事（那边是"用户该能改的偏好"、在 `config`；这边是"插件自己写的账"、在 `data`），与 `fs.*` 也不是（那边围的是**用户的工作区**）。三块互相独立，见 `docs/13` §16.2 |
-| 上系统密钥环（libsecret / Keychain） | ❌ **不做**，理由见下 |
+| **Limit who can read** | ✅ Files 0600, directory 0700. This is the only truly effective line of defense that does not depend on user action |
+| **Keep keys from running around** | ✅ `settings.own` can only read **its own single file** (what `build()` gets is this plugin's id), so the AI plugin cannot get the git plugin's settings |
+| **Keep plugin data from leaking into each other** | ✅ `data.own` can only read **its own single directory** (`~/.local/share/nota/plugin-data/<本插件 id>/`, added 2026-09-27). ⚠️ It is the **third** place that can touch the disk, and it is not the same thing as `settings.own` (that side is "preferences the user should be able to change," in `config`; this side is "the ledger the plugin itself writes," in `data`), nor is it the same as `fs.*` (that side fences off the **user's workspace**). The three are independent of each other; see `docs/13` §16.2 |
+| Use the system keyring (libsecret / Keychain) | ❌ **Not doing it**, reasons below |
 
-**为什么不上系统密钥环**：那会把"插件设置"从一个纯文本文件变成一个**依赖桌面会话**
-的东西——无头环境、SSH、容器里全都拿不到；解密失败时的症状是"设置无故消失"。
-它还要求每个用户装并解锁一个密钥环服务。**对"存一个 OpenAI key"这件事，代价远大于收益。**
-哪天插件要存的是能直接动钱的凭据，这条要重新判一次——那时也应该是**插件自己**
-去要密钥环，而不是把整张 `nota.settings` 变成密钥环。
+**Why not use the system keyring**: that would turn "plugin settings" from a plain text file into something **dependent on a desktop session**—
+unavailable in headless environments, over SSH, and in containers; the symptom when decryption fails is "settings vanished for no reason."
+It also requires every user to install and unlock a keyring service. **For "storing one OpenAI key," the cost far exceeds the benefit.**
+If someday the plugin needs to store credentials that can directly move money, this rule must be re-evaluated—and even then it should be **the plugin itself**
+asking for the keyring, not turning the entire `nota.settings` into a keyring.
 
-⚠️ **所以文档和界面上都不该称它"安全"。** 该说的是原话：**明文、0600、
-只给这个插件看**。用户有权知道这一点再决定填不填。
+⚠️ **Therefore neither the documentation nor the UI should call it "secure."** What should be said is the literal truth: **plaintext, 0600,
+visible only to this plugin**. Users have the right to know this before deciding whether to fill it in.
 
-### 4.6 面板内容：**一次拉**，不是一个频道
+### 4.6 Panel content: **pulled once**, not a channel
 
-面板这条路被拆成了**两件不同的事**，混起来就是 BUG-13：
+The panel path was split into **two different things**; mixing them up is BUG-13:
 
-| | 声明 | 内容 |
+| | Declaration | Content |
 |---|---|---|
-| 是什么 | "我有这么一块面板，叫 Git" | "它此刻长这样" |
-| 谁写的 | `nota.ui.register_panel` / `register_menu` | `render` 函数的返回值 |
-| 什么时候发生 | `on_load` 里**一次** | **每次有人要就现跑一遍** |
-| 怎么到界面 | 前端挂载后 `nota_plugin_panels` **拉** | `nota_plugin_panel_content(plugin, id)` **拉** |
+| What it is | "I have such a panel, called Git" | "What it looks like right now" |
+| Who writes it | `nota.ui.register_panel` / `register_menu` | The return value of the `render` function |
+| When it happens | **Once** in `on_load` | **Run fresh every time someone asks** |
+| How it reaches the UI | After the frontend mounts, `nota_plugin_panels` **pulls** | `nota_plugin_panel_content(plugin, id)` **pulls** |
 
-两条命令**都是 `async` + `spawn_blocking`**（`commands/plugin.rs`）：`render` 里
-常常要起 `git status` 子进程、发 HTTP 请求，跑在主线程上就是冻界面。
+Both commands are **`async` + `spawn_blocking`** (`commands/plugin.rs`): in `render`
+it often needs to start `git status` subprocesses and send HTTP requests, and running that on the main thread freezes the UI.
 
-**那 `nota.ui.refresh("ai")` 是什么？** 它只做一件事：往界面发一条通知
-「内容变了，去重拉一次」（前端收到 `nota:plugin-panel`，然后调上面那条
-`panel_content`）。⚠️ **它是一条"失效通知"，不是内容的通道**——
-谁都不该往这条事件里塞内容。判据很简单：**把这条事件整个丢掉，面板打开时
-仍然显示正确的东西**（因为打开时本来就会拉一次）。丢掉它就显示不出来的设计，
-说明内容被存了两份。
+**Then what is `nota.ui.refresh("ai")`?** It does only one thing: send a notification to the UI
+"the content changed, pull it again" (the frontend receives `nota:plugin-panel`, then calls the above
+`panel_content`). ⚠️ **It is an "invalidation notification," not a content channel**—
+nobody should stuff content into this event. The test is simple: **throw this event away entirely, and when the panel opens
+it still displays the correct thing** (because opening it already pulls once). A design where throwing it away makes content fail to display
+means the content was stored twice.
 
-⚠️ **`nota.ui.refresh` 的代价是每次都要重跑一遍 `render`**，而 `render` 里通常是
-一个子进程。所以它不适合在循环里调用，也不会顺带更新别的东西。
+⚠️ **The cost of `nota.ui.refresh` is that `render` must be rerun every time**, and `render` usually contains
+a subprocess. So it is not suitable for calling in a loop, and it does not update anything else along the way.
 
-**⚠️ 2026-09-26 多了一档：「跟着时间自己动」（`live`）。** 上面那三个时机都是"发生了什么事"，
-没有一条是"**时间过去了**"——而"实时"要的正是那一条。现在面板可以声明
-`register_panel{ live = true }`（`lua/api/ui.rs`），宿主那边由 **`heartbeat.rs`** 每秒发一条
-**同一个** `nota:plugin-panel`（不是新通道、也不是内容通道）——⚠️ **声明了才会被叫**，
-没声明的一律不受影响。
+**⚠️ 2026-09-26 added a tier: "moves by itself with time" (`live`).** The three timings above are all "something happened,"
+and none of them is "**time has passed**"—yet that is exactly what "real-time" needs. Now a panel can declare
+`register_panel{ live = true }` (`lua/api/ui.rs`), and on the host side **`heartbeat.rs`** sends one every second
+**the same** `nota:plugin-panel` (not a new channel, nor a content channel)—⚠️ **only declared ones get called**,
+undeclared ones are entirely unaffected.
 
-三条代价，写插件的人必须知道：
+Three costs that plugin authors must know:
 
-1. ⚠️ **它的 `render` 每秒被重跑一次。** §4.7a 那句"面板的 `render` 里只许问'现在知道什么'、
-   不许做'现在去查一下'"在这里从**经验**变成**硬约束**：一个 `live` 面板里跑一次
-   `git status`，就是每秒起一个子进程——而且是在握着 `plugins` 锁的时候跑的（§4.7），
-   一秒一次地把**别的插件**堵在后面。
-2. **它不是定时器。** 插件那边仍然没有 timer、仍然收不到宿主事件，代码还是"跑一次、
-   返回一块内容"——别拿它当 `setInterval` 使。
-3. **没有任何东西保证"一秒就是一次"。** 那一拍是 `sleep(1s)` 之后才开始算的，机器忙的时候会漂，
-   所以**时间要以宿主给的为准**，别在插件里自己攒计数。⚠️ 宿主给的时间有**两个**、用途不同：`nota.document.stats().clock_ms` 是**单调钟**（从启动算起，算"过了多久"用它，不受改系统时间影响），`nota.time.now()` 是**墙钟**（2026-09-27 加，回答"现在是哪一天/几点"，见 `docs/13` §16.1）。
+1. ⚠️ **Its `render` is rerun once per second.** The line in §4.7a that "in a panel's `render` you may only ask 'what is known now,'
+you may not do 'go check now'" here goes from **experience** to **hard constraint**: running once in a `live` panel
+`git status` means starting a subprocess every second—and it runs while holding the `plugins` lock (§4.7),
+blocking **other plugins** behind it once per second.
+2. **It is not a timer.** On the plugin side there is still no timer, and the plugin still receives no host events; the code is still "run once,
+return a block of content"—do not use it as `setInterval`.
+3. **Nothing guarantees "one second means exactly one tick."** That beat only starts counting after `sleep(1s)`, and it drifts when the machine is busy,
+so **time must be taken from what the host provides**; do not accumulate your own counter in the plugin. ⚠️ The host provides **two** times with different uses: `nota.document.stats().clock_ms` is the **monotonic clock** (counted from startup; use it for "how much time has passed," unaffected by system time changes), `nota.time.now()` is the **wall clock** (added 2026-09-27, answers "what day/time is it now," see `docs/13` §16.1).
 
-⚠️ 今天只有一个用户：写作统计（`plugins/stats/`，`docs/13` §14.4）。跑法有两遍：**开窗**看画得对不对（`docs/06` §5.29），**无头状态测试**看时间走得对不对（`docs/06` §5.29b —— `GAP_MS` 15 秒与 `MIN_SPAN_MS` 10 秒那两条分支手点摆不出来，所以主力是那份无头测试）。⚠️ 上面第 2 条（"它不是定时器"）在这一轮又验了一次：用户要的「开始／暂停／终止」全部落成插件里的**状态**，宿主照旧每秒拉、拉的时候还是"跑一次、返回一块内容"——**没有一处变成"插件自己能醒来"**。
+⚠️ Today there is only one user: writing statistics (`plugins/stats/`, `docs/13` §14.4). It is run two ways: **windowed** to see whether it draws correctly (`docs/06` §5.29), and a **headless state test** to see whether time advances correctly (`docs/06` §5.29b — the `GAP_MS` 15-second and `MIN_SPAN_MS` 10-second branches cannot be set up by hand, so the headless test is the main one). ⚠️ Item 2 above ("it is not a timer") was verified again this round: the user's requested "start / pause / stop" all became **state** in the plugin, the host still pulls every second, and when pulling it is still "run once, return a block of content"—**nowhere did it become "the plugin can wake itself up."**
 
-**⚠️ 只有"当前那一页"在被拉（2026-09-24）。** 右侧栏改成页签式之后
-（一个插件独占一页，用户要求"两个拓展不能同时占用"，见 `docs/04` §右侧栏），
-前端**只拉活动页**：没显示的那几页的 `render` 不会被调，`nota:plugin-panel`
-的事件也只会让活动页重拉。所以：
+**⚠️ Only "the current page" is being pulled (2026-09-24).** After the right sidebar was changed to a tabbed layout
+(one plugin occupies one page; the user required "two extensions must not occupy it at the same time," see `docs/04` §right sidebar),
+the frontend **only pulls the active page**: `render` of pages not shown is not called, and `nota:plugin-panel`
+events only cause the active page to re-pull. Therefore:
 
-- 好处是"用户不开的面板不花时间"（`render` 里那些子进程不会被空跑）；
-- 代价是**切过去的一瞬间会现拉一次**（慢接口下会闪一下「正在读取…」）。
-  这一次拉是**必须**的，不能依赖"事件刚到过、内容还新鲜"——插件得把
-  **拉到的那一刻**算准（`render` 里不许缓存的另一条理由）。
+- The benefit is "panels the user does not open cost no time" (those subprocesses in `render` are not run for nothing);
+- The cost is that **switching over triggers a fresh pull at that instant** (with a slow interface it flashes "reading…").
+This pull is **mandatory**; you cannot rely on "the event just arrived, the content is still fresh"—the plugin must
+treat **the moment of pulling** as the reference (another reason caching is not allowed in `render`).
 
-**面板内容的大小上限**：宿主那一侧截大小（`ui.rs::面板文本上限` = **20000 字符**、
-每块 200 项、嵌套 6 层）。⚠️ 这个数 **2026-09-24 从 4000 抬上来的**：
-一条 `kind = "message"` 就是模型的一整段回答，4000 字在长回答上会被
-**静默截断**（只留一个 `…`），用户会以为模型就写了这么多。超了是**截断不是报错**，
-所以插件自己该截的还要自己截（AI 插件压到 15000，好让"后面还有内容"这句话
-由插件说出来——见 `docs/13` §8.5）。
+**Size limit for panel content**: the host side truncates size (`ui.rs::面板文本上限` = **20000 characters**,
+200 items per block, 6 levels of nesting). ⚠️ This number **was raised from 4000 on 2026-09-24**:
+one `kind = "message"` is an entire model response, and 4000 characters would be
+**silently truncated** on long responses (leaving only a `…`), and the user would think the model only wrote that much. Exceeding it is **truncation, not an error**,
+so what the plugin itself should truncate, it still must truncate itself (the AI plugin caps at 15000, so that the sentence "there is more content below"
+is said by the plugin—see `docs/13` §8.5).
 
 ---
 
-### 4.7 ⚠️ 插件代码跑在哪个线程上
+### 4.7 ⚠️ Which thread plugin code runs on
 
-**跑在后台阻塞线程上，不是主线程**，而且**不是插件自己的线程**：
+**It runs on a background blocking thread, not the main thread**, and **not the plugin's own thread**:
 
-| 事 | 事实 |
+| Thing | Fact |
 |---|---|
-| 线程 | Tauri 的阻塞线程池（`tauri::async_runtime::spawn_blocking`） |
-| 为什么 | 同步 Tauri 命令跑在主线程上；插件的 Lua 会起 `git` 子进程、发 HTTP，跑主线程上就是**冻界面**——窗口不重绘、按钮不响应，表现就是界面失去响应 |
-| 靠什么搬得动 | mlua 的 `send` feature（§3） |
-| 锁的语义 | ⚠️ **搬出去没改变锁**：仍旧是"跑这个插件的代码时一直握着 `plugins` 锁"，所以 `docs/03` 的锁序不变量照旧 |
-| 一次调用多久 | **没有超时看门狗**（§6）。Lua 死循环会永久挂住那条 IPC，表现是按钮一直转，而且没有取消入口 |
+| Thread | Tauri's blocking thread pool (`tauri::async_runtime::spawn_blocking`) |
+| Why | Synchronous Tauri commands run on the main thread; the plugin's Lua starts `git` subprocesses and sends HTTP, and running that on the main thread **freezes the UI**—the window does not repaint, buttons do not respond, and the symptom is an unresponsive interface |
+| What makes it movable | mlua's `send` feature (§3) |
+| Lock semantics | ⚠️ **Moving it out did not change the lock**: it is still "hold the `plugins` lock the whole time this plugin's code runs," so the lock-order invariant of `docs/03` still holds |
+| How long one call takes | **No timeout watchdog** (§6). A Lua infinite loop hangs that IPC forever; the symptom is a button spinning forever, with no cancel entry point |
 
-📌 **Windows 子进程窗口**：`render` 里的 `git`、`nota.devserver` 会话和其它宿主外部命令
-统一从 `proc::background_command` 启动，使用 `CREATE_NO_WINDOW`。因此后台工作不会在
-Windows 桌面连续闪出控制台黑框；线程与锁的语义不变。
+📌 **Windows subprocess windows**: `git`, `nota.devserver` sessions, and other host external commands in `render`
+are uniformly launched from `proc::background_command`, using `CREATE_NO_WINDOW`. Therefore background work will not
+continuously flash console black boxes on the Windows desktop; thread and lock semantics are unchanged.
 
-⚠️ **推论：多个插件的命令是排着队跑的。** 一个插件的 `render` 卡住
-（比如 git 在一个巨大的仓库上），别的插件的命令都得等——**这不是 bug，
-是"一个 `plugins` 锁"的直接后果**，但它决定了"面板里不做重活"这条经验。
+⚠️ **Corollary: commands from multiple plugins run in a queue.** If one plugin's `render` gets stuck
+(for example, git on a huge repository), other plugins' commands all have to wait—**this is not a bug,
+it is a direct consequence of "one `plugins` lock,"** but it determines the experience rule "do not do heavy work in panels."
 
-⚠️ 另一条推论：`on_load` 是**同步**跑的（加载时，串行），所以里面**不能发 HTTP**。
-要联网就在命令或 `render` 里做，那里才在阻塞线程池上。
+⚠️ Another corollary: `on_load` runs **synchronously** (at load time, serially), so it **must not send HTTP**.
+If you need networking, do it in a command or in `render`, which is where the blocking thread pool is.
 
-### 4.7a ⚠️ "面板里不做重活"这条经验，2026-09-26 落成了一条机制
+### 4.7a ⚠️ The experience rule "do not do heavy work in panels" became a mechanism on 2026-09-26
 
-§4.7 那条"多个插件的命令排着队跑"**不是抽象的**：`plugins/slidev` 的面板原先在
-`render` 里**同步探一次**（那条探测要跑 `npx --version`：缓存命中 1.3 秒、没命中 0.26 秒、
-挂住则 20 秒），于是**第一次打开那个页签什么都画不出来**——没有转圈、没有一句"正在检查"，
-而且那段时间里**别的插件的命令一起排队**（`docs/07` BUG-36）。
+The line in §4.7 that "commands from multiple plugins run in a queue" **is not abstract**: the `plugins/slidev` panel originally
+**synchronously probed once** in `render` (that probe had to run `npx --version`: 1.3 seconds on cache hit, 0.26 seconds on miss,
+20 seconds if it hangs), so **the first time that tab was opened, nothing could be drawn**—no spinner, not a single "checking,"
+and during that time **other plugins' commands queued up too** (`docs/07` BUG-36).
 
-**修法的形状值得记住：插件自己解决不了这件事。**
-考虑过"面板分两趟画、探完由插件喊一声 `nota.ui.refresh`"，**做不到**——
-**Lua 沙箱里既没有 timer，插件也收不到宿主事件**（只能 `nota.event` 往**前端**发），
-所以第二趟**没人能画**。于是**探测搬回宿主**，多了一份托管状态：
+**The shape of the fix is worth remembering: the plugin cannot solve this itself.**
+We considered "draw the panel in two passes, and when the probe finishes the plugin shouts `nota.ui.refresh`," but **it cannot be done**—
+**the Lua sandbox has no timer, and the plugin receives no host events** (it can only use `nota.event` to send to the **frontend**),
+so **nobody can draw the second pass**. Therefore **the probe moved back to the host**, with an extra piece of managed state:
 
-| 事 | 在哪 |
+| Thing | Where |
 |---|---|
-| 结论的缓存 | `ProbeCache`（**第三个不进 `AppState` 的托管状态**，前两个是 `DevServerState` / `ReviewState`，见 `docs/01`） |
-| `probe{}` 不等 | 有结论就回；没有就回一张 `state = "checking"` 并**在后台开一条** |
-| `probe{force=true}` 才等 | "用户刚点了一下"的场合（`start`、「重新检测」）要的是**此刻**的结论 |
-| 探完怎么叫醒界面 | 宿主后台线程发 `EVENT_PANEL_DIRTY`（`nota:plugin-panel`，载荷 `{plugin, id}`；`id` 为 null ＝"这个插件的每块面板都脏了"）→ 前端重拉那一页 |
+| Cache of the conclusion | `ProbeCache` (**the third piece of managed state that does not go into `AppState`**; the first two are `DevServerState` / `ReviewState`, see `docs/01`) |
+| `probe{}` does not wait | If there is a conclusion, return it; if not, return a `state = "checking"` and **start one in the background** |
+| `probe{force=true}` waits | In cases like "the user just clicked" (`start`, "recheck"), what is wanted is the conclusion **at this moment** |
+| How the UI is woken after probing | The host background thread sends `EVENT_PANEL_DIRTY` (`nota:plugin-panel`, payload `{plugin, id}`; `id` being null = "every panel of this plugin is dirty") → the frontend re-pulls that page |
 
-⚠️ **这份缓存的细节（`Slot` / `Peek` / 为什么不设过期时间 / 为什么必须是另一把锁）
-在 `docs/02` 的 `lua/api/devserver.rs` 那一节**；四档 `state` 的语义在 `docs/13` §13.3a。
-⚠️ 一句话版本：**面板的 `render` 里只许问"现在知道什么"，不许做"现在去查一下"** ——
-真要去查，就交给宿主开一条，让界面先画出来。
+⚠️ **The details of this cache (`Slot` / `Peek` / why no expiration time is set / why it must be another lock)
+are in the `lua/api/devserver.rs` section of `docs/02`**; the semantics of the four `state` tiers are in `docs/13` §13.3a.
+⚠️ One-sentence version: **in a panel's `render` you may only ask "what is known now," you may not do "go check now"**—
+if you really need to check, hand it to the host to start one, and let the UI draw first.
 
-### 4.8 插件语言：清单声明 ＋ **加载时**协商（2026-09-25）
+### 4.8 Plugin language: manifest declaration + negotiation **at load time** (2026-09-25)
 
-插件要支持多语言，**作者侧只写两样**：清单里的 `langs` 一行、以及 `lang/<tag>.toml`
-一组文案表。运行时的规矩是这几条（口径的完整版在 `docs/11` §2.4，API 在 `docs/13` §`nota.i18n`）：
+For a plugin to support multiple languages, **the author side writes only two things**: one `langs` line in the manifest, and a set of `lang/<tag>.toml`
+text tables. The runtime rules are these (the full specification is in `docs/11` §2.4, the API is in `docs/13` §`nota.i18n`):
 
-| 事 | 事实 | 为什么是这个形状 |
+| Thing | Fact | Why this shape |
 |---|---|---|
-| **协商发生在加载那一刻** | `i18n::装` 在 `on_load` **之前**跑完 | 于是**换语言要重启**才生效——这是本设计最容易被当成 bug 的一条，写在这里当事实 |
-| **`langs` 必须含 `en`** | 缺了**直接判这份清单不合法**（`plugin/manifest.rs::from_meta`，⚠️ **目前没有用例钉着这条**） | `en` 是没命中时的兜底：用户语言不在清单里就用英语，而且要在界面上**说明**（`ok = false` → 「此插件不支持您的语言」，落在插件栏与面板上） |
-| **`ok` 只看清单，不看文件** | 声明了 `zh-CN` 却没放 `lang/zh-CN.toml` → 照样 `ok = true`，只是**每一条都退回原文** | 「支持这门语言」是**作者的声明**；文件缺失是打包问题，不该被说成"不支持你的语言"（不把话说过头） |
-| **缺键给 `nil`** | `nota.i18n.text(key)` 取不到 → `nil`，标准写法 `nota.i18n.text(s) or s` | 键就是**作者写下的那句原文**，所以"没翻译"退化成的样子是**看见原文**，不报错、不缺字 |
-| **不要能力** | `nota.i18n` **不在任何能力名下** | 路径由宿主拿**插件自己的目录**拼，插件只交键——它拿不到别人的文件，也没有额外的攻击面可给 |
-| **保留键 `name`** | 覆盖清单里的 `name`，**不覆盖 `id`** | 插件名要能被翻译，但 `id` 是身份（签名、信任表、设置段都按它索引），翻译它等于换一个插件 |
-| **保留键 `description`**（2026-09-27 加） | 覆盖清单里的 `description`，同样**不覆盖 `id`** | 理由与 `name` 一模一样——插件列表里那一行小字也要能翻译。⚠️ **主语言是英语**（用户 2026-09-27 定：「英文才是主语言，中文才是翻译包」）：清单里 `name` / `description` 写英语、中文进 `lang/zh-CN.toml`，**英语表通常不必写这两条**（口径在 `docs/11` §2.4 ②，API 在 `docs/13` §12.4） |
+| **Negotiation happens at the moment of loading** | `i18n::装` finishes running **before** `on_load` | Therefore **changing language requires a restart** to take effect—this is the item in this design most easily mistaken for a bug, written here as fact |
+| **`langs` must contain `en`** | If missing, **the manifest is directly judged invalid** (`plugin/manifest.rs::from_meta`, ⚠️ **currently no test case pins this down**) | `en` is the fallback when there is no match: if the user's language is not in the manifest, use English, and **explain it** in the UI (`ok = false` → "this plugin does not support your language," shown in the plugin bar and on the panel) |
+| **`ok` only looks at the manifest, not the files** | Declared `zh-CN` but did not place `lang/zh-CN.toml` → still `ok = true`, only **every entry falls back to the original text** | "Supports this language" is **the author's declaration**; a missing file is a packaging problem and should not be described as "does not support your language" (do not overstate) |
+| **Missing key gives `nil`** | `nota.i18n.text(key)` cannot be found → `nil`, standard form `nota.i18n.text(s) or s` | The key is **the original text the author wrote**, so what "untranslated" degrades to is **seeing the original text**, with no error and no missing characters |
+| **No capability needed** | `nota.i18n` is **not under any capability name** | The path is assembled by the host using **the plugin's own directory**, and the plugin only supplies the key—it cannot get other people's files, and there is no extra attack surface to give |
+| **Reserved key `name`** | Overrides `name` in the manifest, **does not override `id`** | The plugin name must be translatable, but `id` is identity (signatures, trust table, settings section are all indexed by it); translating it is equivalent to swapping in a different plugin |
+| **Reserved key `description`** (added 2026-09-27) | Overrides `description` in the manifest, likewise **does not override `id`** | The reason is exactly the same as `name`—that small line of text in the plugin list must also be translatable. ⚠️ **The primary language is English** (the user decided on 2026-09-27: "English is the primary language, Chinese is the translation pack"): in the manifest `name` / `description` are written in English, Chinese goes into `lang/zh-CN.toml`, and **the English table usually does not need to write these two entries** (specification in `docs/11` §2.4 ②, API in `docs/13` §12.4) |
 
-⚠️ **不写 `langs` 就不协商**：插件栏里不会出现那句话，插件一律显示 `main.lua` 里的原文。
-这是留给第三方插件的自由（它们按自己的意思来），**不是漏了**。
+⚠️ **Without `langs` there is no negotiation**: that sentence will not appear in the plugin bar, and the plugin always displays the original text from `main.lua`.
+This is freedom left to third-party plugins (they do as they see fit), **not an omission**.
 
-⚠️ **宿主自己那一半**（应用界面语言、系统语言探测、`zh_CN.UTF-8 → zh-CN` 这类规范化）
-在 `src-tauri/src/lang.rs`：**宿主与插件的协商都问它**，`lua/api/i18n.rs` 不自己写一套。
-⚠️ 前端那一半走另一条路（`src/i18n/index.ts`：模块级 store ＋ `useSyncExternalStore`，
-`t(原文, …参数)`，**不是 React context**），它的兜底（`兜底`）跟的是宿主的
-**`应用兜底`**，**两边同值**（今天是 `en`）。
-⚠️ **这一格 2026-09-26 一天里更正过两次**：原来写的是「与宿主 `lang::兜底 = "en"`
-**故意不同**」，那句当天作废；随后写成「`应用兜底` = `zh-CN`」，那句在**同一天下午**
-也过期了。经过是：宿主原来只有一个 `兜底 = "en"`，应用与插件共用，于是「跟系统走」
-在认不出系统语言时会把**应用自己**落到英语，界面中英混杂（用户当天报的）——所以拆成
-两个：**`插件兜底` = `en`**（对插件作者的要求，也就是本节上面各条讲的）与
-**`应用兜底`**（应用自己的落点）。拆开时英文表只覆盖插件那一面，`应用兜底` 只能先取
-`zh-CN`；当天下午表铺到整个界面（`tools/i18n-check.sh` 732 / 732、0 欠账）之后，
-它按 `lang.rs` 里写下的条件翻回了 **`en`**。
-⚠️ **两个兜底同值不等于合并**：两个概念、两个常量，各改各的（理由与那两次改动的经过
-在 `lang.rs` 那两条常量的文档注释里）。📌 2026-09-28 前端语言翻转（**英语成了原文**、
-中文成了翻译包）之后，`应用兜底` **那层"覆盖齐没有"的条件不用再看了**——英语界面的
-完整性由构造保证。
-⚠️ **这一节上面各条讲的全是 `插件兜底`**，与 `应用兜底` 取什么值无关。
+⚠️ **The host's own half** (application UI language, system language detection, normalization such as `zh_CN.UTF-8 → zh-CN`)
+is in `src-tauri/src/lang.rs`: **both host and plugin negotiation ask it**, and `lua/api/i18n.rs` does not write its own separate version.
+⚠️ The frontend half takes another path (`src/i18n/index.ts`: module-level store + `useSyncExternalStore`,
+`t(原文, …参数)`, **not React context**), and its fallback (`兜底`) follows the host's
+**`应用兜底`**, **both sides having the same value** (today it is `en`).
+⚠️ **This cell was corrected twice in one day on 2026-09-26**: it originally said "**deliberately different** from the host's `lang::兜底 = "en"`,"
+and that sentence was voided that day; it was then written as "`应用兜底` = `zh-CN`," and that sentence **on the same afternoon**
+also expired. What happened: the host originally had only one `兜底 = "en"`, shared by the app and plugins, so "follow the system"
+when the system language could not be recognized would drop **the app itself** to English, mixing Chinese and English in the UI (reported by the user that day)—so it was split into
+two: **`插件兜底` = `en`** (the requirement for plugin authors, i.e., what the items above in this section discuss) and
+**`应用兜底`** (the app's own fallback). When split, the English table only covered the plugin side, so `应用兜底` could only first take
+`zh-CN`; after the table was extended to the entire UI that afternoon (`tools/i18n-check.sh` 732 / 732, 0 outstanding),
+it flipped back to **`en`** according to the condition written in `lang.rs`.
+⚠️ **Two fallbacks having the same value does not mean merging**: two concepts, two constants, each changed on its own (the reasons and the history of those two changes
+are in the documentation comments of those two constants in `lang.rs`). 📌 After the frontend language flip on 2026-09-28 (**English became the source text**,
+Chinese became the translation pack), `应用兜底` **that layer's "is coverage complete" condition no longer needs to be checked**—the English UI's
+completeness is guaranteed by construction.
+⚠️ **Everything discussed in the items above in this section is about `插件兜底`**, and has nothing to do with what value `应用兜底` takes.
 
 
 ---
 
-## 5. ⚠️⚠️ 第一道闸**曾经是假的**（BUG-10，已修）：实测证据与修法
+## 5. ⚠️⚠️ The first gate **used to be fake** (BUG-10, fixed): measured evidence and the fix
 
-> 📌 本节是**先做的实测、后修的代码**，所以行文保留了「当时」的口吻；
-> 修好之后的状态标在 §5.6 / §5.7 末尾。
+> 📌 This section is **the hands-on test done first, with the code fixed afterward**, so the wording keeps the "at the time" tone;
+> the state after the fix is marked at the end of §5.6 / §5.7.
 
-### 5.1 那句话长什么样
+### 5.1 What that sentence looked like
 
-四处写着同一个意思（"mlua 的安全标准库子集不含 `io`/`os`/`package`"）。
-**下表引的是当时的原文，四处现在都已改掉**（改成了"本仓自己列白名单"）：
+Four places said the same thing ("mlua's safe standard-library subset excludes `io`/`os`/`package`").
+**The table below quotes the original text at the time; all four places have now been changed** (changed to "this repo maintains its own allowlist"):
 
-| 位置 | 原文（当时的） |
+| Location | Original text (at the time) |
 |---|---|
-| `src-tauri/Cargo.toml` 的 `mlua` 那行上方 | `mlua 的 Lua::new() 只加载安全标准库子集（无 io / os / debug / package），` / `这是沙箱的第一道闸；第二道在 src/lua/mod.rs 里按清单声明的能力放行。` |
-| `src-tauri/src/lua/mod.rs` 模块注释「沙箱」那一段 | `**第一道（mlua 给的）**：Lua::new() 只加载安全标准库子集。io、os、debug、package、require **全都不存在**，所以脚本没法自己读文件、起进程、或者 debug.sethook 捣乱。` |
-| `docs/01-architecture.md` §2「沙箱两道闸」那一条 | 同上 |
-| `docs/02-modules.md` 的「沙箱两道闸」那一段 | 同上 |
+| Above the `mlua` line of `src-tauri/Cargo.toml` | `mlua 的 Lua::new() 只加载安全标准库子集（无 io / os / debug / package），` / `这是沙箱的第一道闸；第二道在 src/lua/mod.rs 里按清单声明的能力放行。` |
+| The "sandbox" paragraph in the `src-tauri/src/lua/mod.rs` module comment | `**第一道（mlua 给的）**：Lua::new() 只加载安全标准库子集。io、os、debug、package、require **全都不存在**，所以脚本没法自己读文件、起进程、或者 debug.sethook 捣乱。` |
+| The "two sandbox gates" item in `docs/01-architecture.md` §2 | Same as above |
+| The "two sandbox gates" paragraph in `docs/02-modules.md` | Same as above |
 
-⚠️ 其中 `lua/mod.rs` 模块注释还进一步总结成（**这句现在仍然在，而且现在是成立的**）：
+⚠️ Among them, the `lua/mod.rs` module comment further summarized it as (**this sentence is still there now, and it now holds**):
 
-> 换句话说：脚本能做的事 = 清单申请到的事，**没有旁路**。
+> In other words: what a script can do = what the manifest applies for, **with no bypass**.
 
-📌 **注意这句的地位变化**：它当时是**假的**，现在是真的。所以核对时不能只看
-"这句话还在不在"——**同一句话可以因为代码变了而改变真假，文档与代码的对齐是双向的。**
+📌 **Note how the status of this sentence has changed**: it was **false** at the time, and it is true now. So when verifying, you cannot just look at
+"whether this sentence is still there"—**the same sentence can change truth value because the code changed; the alignment between docs and code is bidirectional.**
 
-### 5.2 实测：这句话是错的
+### 5.2 Hands-on test: this sentence is wrong
 
-**怎么测的**：拿项目**正在用的同一个** mlua 0.12.1、**同一组 feature**
-（`lua54, vendored, serialize, send`），写一个十行的探针程序，`Lua::new()` 之后
-逐个 `type(_G[...])`。下面是原样输出：
+**How it was tested**: take the **exact same** mlua 0.12.1 that the project **is using**, with the **same set of features**
+(`lua54, vendored, serialize, send`), write a ten-line probe program, and after `Lua::new()`
+check each one of `type(_G[...])`. Below is the output verbatim:
 
-| 全局名 | 实测 `type()` | 注释说它在吗 |
+| Global name | Measured `type()` | Does the comment say it is there |
 |---|---|---|
-| `debug` | **`nil`** | 不在 ✅ 唯一说对的一个 |
-| `io` | `table` | 错 ❌ |
-| `io.open` / `io.lines` / `io.popen` | `function` | 错 ❌ |
-| `os` | `table` | 错 ❌ |
-| `os.execute` / `os.exit` / `os.getenv` / `os.remove` / `os.tmpname` | `function` | 错 ❌ |
-| `package` | `table` | 错 ❌ |
-| `require` | `function` | 错 ❌ |
-| `dofile` / `loadfile` / `load` | `function` | 错 ❌ |
-| `coroutine` / `collectgarbage` | `table` / `function` | （注释未提，但存在） |
+| `debug` | **`nil`** | Not there ✅ the only one it got right |
+| `io` | `table` | Wrong ❌ |
+| `io.open` / `io.lines` / `io.popen` | `function` | Wrong ❌ |
+| `os` | `table` | Wrong ❌ |
+| `os.execute` / `os.exit` / `os.getenv` / `os.remove` / `os.tmpname` | `function` | Wrong ❌ |
+| `package` | `table` | Wrong ❌ |
+| `require` | `function` | Wrong ❌ |
+| `dofile` / `loadfile` / `load` | `function` | Wrong ❌ |
+| `coroutine` / `collectgarbage` | `table` / `function` | (Not mentioned in the comment, but present) |
 
-**它能做出实际的动作**（同一探针里跑的）：
+**It can perform actual actions** (run in the same probe):
 
 ```
 os.execute 起进程 => true / code=0          ← os.execute("touch /tmp/mlua-pwned") 真的建了文件
@@ -513,10 +513,10 @@ io.open 读 /etc/hostname => 成功：toolbx     ← 工作区围栏之外的文
 package.cpath => /usr/local/lib/lua/5.4/?.so;...
 ```
 
-### 5.3 机制：为什么注释会写错
+### 5.3 Mechanism: why the comment got it wrong
 
-`Lua::new()` 的内部是 `new_with(StdLib::ALL_SAFE, LuaOptions::default())`
-（mlua `src/state.rs` 里 `Lua::new()` → `new_with` 那一行，0.12.1 是 :340），而：
+The internals of `Lua::new()` are `new_with(StdLib::ALL_SAFE, LuaOptions::default())`
+(the `Lua::new()` → `new_with` line in mlua `src/state.rs`, :340 in 0.12.1), and:
 
 ```rust
 pub const IO: StdLib = StdLib(1 << 2);          // 第 2 位
@@ -526,75 +526,75 @@ pub const DEBUG: StdLib = StdLib(1 << 31);      // 第 31 位
 pub const ALL_SAFE: StdLib = StdLib((1 << 30) - 1);   // = 第 0 到第 29 位
 ```
 
-（mlua `src/stdlib.rs` 里那批 `pub const ALL_SAFE` / `IO` / `OS` / `PACKAGE` / `DEBUG`，0.12.1 在 :26-100。）
+(that batch of `pub const ALL_SAFE` / `IO` / `OS` / `PACKAGE` / `DEBUG` in mlua `src/stdlib.rs`, at :26-100 in 0.12.1.)
 
-`ALL_SAFE` 的掩码是**第 0 到第 29 位**——`IO`、`OS`、`PACKAGE`、`COROUTINE`
-**全都在里面**，唯一被排除的是第 31 位的 `DEBUG`。
-所以"安全子集"实际排除的库**只有一个**：`debug`。
+The mask of `ALL_SAFE` is **bits 0 through 29**—`IO`, `OS`, `PACKAGE`, `COROUTINE`
+**are all in it**, and the only one excluded is `DEBUG` at bit 31.
+So the "safe subset" actually excludes **only one** library: `debug`.
 
-而且 mlua 对 `DEBUG` 不是静默移除，是**直接报错**
-（mlua `src/state.rs` 的 `new_with` 里那道安全检查，错误原文是 ``SafetyError("The unsafe `debug` module can't be loaded using safe `new_with`")``，0.12.1 在 :364-369。）
-这更说明这个掩码不是"逐个审查过哪些库危险"，而是**一个 C 模块开关**。
+Moreover, mlua does not silently remove `DEBUG`; it **errors out directly**
+(the safety check in `new_with` of mlua `src/state.rs`; the original error text is ``SafetyError("The unsafe `debug` module can't be loaded using safe `new_with`")``, at :364-369 in 0.12.1.)
+This further shows that this mask is not "a library-by-library review of which ones are dangerous", but **a single C-module switch**.
 
-### 5.4 mlua 的 "safe" 到底指什么
+### 5.4 What mlua's "safe" actually means
 
-探针里 `require` 一个不存在的模块，错误信息末尾一句是：
+In the probe, `require` a nonexistent module, and the last sentence of the error message is:
 
 ```
 can't load C modules in safe mode
 ```
 
-**mlua 的 safe 只指不能加载 C 模块**（`.so`）。
-**纯 Lua 文件仍可读取，`io`/`os` 仍然存在。** 注释作者把"不能 dlopen C 模块"
-理解（或表述）成了"没有文件系统和进程能力"——一个**很自然但偏差很大**的推论。
+**mlua's safe only means C modules cannot be loaded** (`.so`).
+**Pure Lua files can still be read, and `io`/`os` still exist.** The comment author understood (or phrased) "cannot dlopen C modules"
+as "no filesystem or process capabilities"—a **very natural but greatly off** inference.
 
-### 5.5 为什么这不是学术问题
+### 5.5 Why this is not an academic issue
 
-⚠️ **`nota.fs` 那道围栏挡不住任何一个会写 `io.open` 的插件。**
+⚠️ **The `nota.fs` fence cannot stop any plugin that can write `io.open`.**
 
-`docs/13` 会把 `nota.fs` 的围栏写得很硬：只收相对路径、`..` 在碰文件系统之前就解析掉、
-符号链接逃逸会拒、没打开工作区时**一律拒绝**、`resolve_in()` 有单元测试。
-**这些全都对，而且全都只作用于"走 `nota.fs` 的调用"。**
+`docs/13` writes the `nota.fs` fence very strictly: only relative paths accepted, `..` resolved before touching the filesystem,
+symlink escapes rejected, **always rejected** when no workspace is open, `resolve_in()` has unit tests.
+**All of these are correct, and all of them only apply to "calls that go through `nota.fs`".**
 
-实际情况是：
+The actual situation is:
 
-| 一个插件在清单里声明 | 它实际能做的事（今天） |
+| A plugin declares in its manifest | What it can actually do (today) |
 |---|---|
-| `ui.notify`（只想要个通知） | ⚠️ **读** `/etc/passwd`、**删**用户主目录下的文件、**起**任意进程、**往任意地址**发网络请求（`os.execute("curl …")`）。清单里一个字没提文件、进程、网络 |
+| `ui.notify` (just wants a notification) | ⚠️ **Read** `/etc/passwd`, **delete** files under the user's home directory, **start** arbitrary processes, **send network requests to arbitrary addresses** (`os.execute("curl …")`). The manifest says not a word about files, processes, or network |
 
-也就是说：**能力表今天管的是"宿主 API 的可见性"，不是"插件能力的上限"。**
-`docs/11` §3.2 那张表每行的"授予它 = 信任插件做 X"**只在"插件不会绕过 `nota.*`"这个前提下成立**，
-而这个前提今天不成立。
+In other words: **what the capability table governs today is "visibility of host APIs", not "the upper bound of plugin capabilities".**
+The "granting it = trusting the plugin to do X" for each row of the table in `docs/11` §3.2 **only holds under the premise that "the plugin will not bypass `nota.*`"**,
+and that premise does not hold today.
 
-### 5.6 现状定性：做到了什么、没做到什么
+### 5.6 Current status assessment: what is achieved, what is not
 
-📌 **本节写于缺陷未修时；2026-09-22 已修（BUG-10）**。下表的 ❌ 那一行现已 ✅，
-但**修法与下方 §5.7 的推荐方案不完全一样**——见 §5.7 的补充说明。
+📌 **This section was written when the defect was unfixed; it was fixed on 2026-09-22 (BUG-10)**. The ❌ row in the table below is now ✅,
+but **the fix is not exactly the same as the recommended approach in §5.7 below**—see the supplementary note in §5.7.
 
-| | 未修时 | 现在 |
+| | When unfixed | Now |
 |---|---|---|
-| **插件之间**互相隔离 | ✅ 成立（一插件一 `Lua` 状态，§2） | ✅ |
-| 插件**报错**不带走宿主 | ✅ 成立（chunk 用 `pcall` 包着跑，§7） | ✅ |
-| **"插件能做的事 = 清单申请到的事，没有旁路"** | ❌ **不成立**，旁路就是 `os.execute` 这么宽的东西 | ✅ **成立**——`io`/`os`/`package`/`require`/`loadfile`/`dofile`/`debug` 全部为 `nil`，有 4 条用例钉着（`docs/06` §6.1 `lua::tests`） |
-| 插件**撑爆内存**时宿主不倒 | ❌ 不成立（§6） | ❌ 仍不成立 |
-| 插件**死循环**时宿主不倒 | ❌ 不成立（§6） | ❌ 仍不成立 |
+| **Plugins** are isolated from each other | ✅ Holds (one `Lua` state per plugin, §2) | ✅ |
+| A plugin **erroring** does not take down the host | ✅ Holds (the chunk runs wrapped in `pcall`, §7) | ✅ |
+| **"What a plugin can do = what the manifest applies for, with no bypass"** | ❌ **Does not hold**; the bypass is something as wide as `os.execute` | ✅ **Holds**—`io`/`os`/`package`/`require`/`loadfile`/`dofile`/`debug` are all `nil`, pinned by 4 test cases (`docs/06` §6.1 `lua::tests`) |
+| The host does not fall when a plugin **blows up memory** | ❌ Does not hold (§6) | ❌ Still does not hold |
+| The host does not fall when a plugin **loops forever** | ❌ Does not hold (§6) | ❌ Still does not hold |
 
-**未修时的准确定位是**：Nota 的插件**是"用户信任的代码"，与 Folio 的 `.so` 插件
-处在同一个信任级别**——区别只在**故障隔离更好**，**不是安全隔离更好**。
-这个定位现在变了：**故障隔离与安全隔离都成立**，但**后两项（内存、死循环）仍不成立**，
-所以"插件是受信任代码"这个结论**只对这两项成立**。
+**The accurate positioning when unfixed was**: Nota's plugins **are "user-trusted code", at the same trust level as Folio's `.so` plugins**
+**—the difference is only that** fault isolation is better**, **not that** security isolation is better**.
+This positioning has now changed: **both fault isolation and security isolation hold**, but **the latter two items (memory, infinite loop) still do not hold**,
+so the conclusion "plugins are trusted code" **only holds for these two items**.
 
-### 5.7 修法（本文件原只记录、不动源码；2026-09-22 已按下面的 A+ 落地）
+### 5.7 Fix approach (this file originally only recorded it and did not touch the source; on 2026-09-22 it was implemented per the A+ below)
 
-| 方案 | 怎么做 | 代价 |
+| Approach | How to do it | Cost |
 |---|---|---|
-| **A. 把那几个库真从掩码里摘掉** | `Lua::new_with(StdLib::STRING \| StdLib::TABLE \| StdLib::MATH \| StdLib::COROUTINE, …)` —— 显式列白名单，不用 `ALL_SAFE` | ⚠️ **`require` 会一起没**（`require`/`package`/`loadlib` 都不在）。今天两个内置插件都是单文件，**所以今天没有代价**——但要提前知道这个取舍 |
-| **B. 保留 `io`/`os`，改文档与能力表** | 承认"插件是受信任代码"，能力表只描述宿主 API 的可见性 | 诚实，但**放弃沙箱叙事** |
-| **C. 换到独立进程 / WASM** | 副作用全部绕回宿主 | 工程量大，且与"Lua 直接调宿主 API"的简洁**直接冲突** |
+| **A. Actually remove those libraries from the mask** | `Lua::new_with(StdLib::STRING \| StdLib::TABLE \| StdLib::MATH \| StdLib::COROUTINE, …)` — explicitly list an allowlist, do not use `ALL_SAFE` | ⚠️ **`require` will be gone along with it** (`require`/`package`/`loadlib` are all absent). Today both built-in plugins are single-file, **so there is no cost today**—but you need to know this trade-off in advance |
+| **B. Keep `io`/`os`, change the docs and the capability table** | Acknowledge that "plugins are trusted code"; the capability table only describes the visibility of host APIs | Honest, but **gives up the sandbox narrative** |
+| **C. Switch to a separate process / WASM** | All side effects are routed back through the host | Large engineering effort, and it **directly conflicts** with the simplicity of "Lua calling host APIs directly" |
 
-#### ⚠️ **A 单独用是不够的——实测推翻了本节的推荐**
+#### ⚠️ **A alone is not enough—the hands-on test overturned this section's recommendation**
 
-本文件原本推荐 A。落地时补测了一次，**发现 A 有漏**：
+This file originally recommended A. During implementation, one more test was added, **and A was found to have a gap**:
 
 ```text
 只做 A（列白名单、不额外抹任何东西）之后：
@@ -602,8 +602,8 @@ can't load C modules in safe mode
   loadfile / dofile / load              → ★ 还在   ⚠️ 没挡住
 ```
 
-原因：**`loadfile`/`dofile` 属于 base 库，而 base 库 mlua 是*无条件加载*的**
-（`print`/`pcall`/`setmetatable` 都在里面，没法通过 `StdLib` 关掉）。后果实测：
+Reason: **`loadfile`/`dofile` belong to the base library, and mlua loads the base library *unconditionally***
+(`print`/`pcall`/`setmetatable` are all in it, and cannot be turned off via `StdLib`). The measured consequence:
 
 ```text
 loadfile("/etc/hostname")        → 错误信息里把文件内容漏了出来
@@ -611,8 +611,8 @@ loadfile("/etc/hostname")        → 错误信息里把文件内容漏了出来
 loadfile("/tmp/mlua-evil.lua")   → ★ 加载成功并执行了磁盘上任意 .lua
 ```
 
-所以 A **单独**用，插件仍然能读并执行磁盘上的任意 `.lua` 文件——比 `os.execute` 窄，
-但仍是实实在在的旁路。**真正的修法是 A + 显式抹除**：
+So with A **alone**, a plugin can still read and execute any `.lua` file on disk—narrower than `os.execute`,
+but still a real bypass. **The real fix is A + explicit erasure**:
 
 ```rust
 // src-tauri/src/lua/mod.rs
@@ -625,294 +625,294 @@ const 必须为空的全局: [&str; 7] = [
 ];
 ```
 
-**⚠️ 这条补充是本文件最值得记的一句**：**不能认为"列了白名单就安全了"**——
-库会**无条件**加载一些没有申请的东西，而 `StdLib` 那种按位掩码的接口**表达不了
-"要 base 库但不要 `loadfile`"**。列完白名单之后必须**把结果再验一遍**，
-这正是 `docs/06` §6.1 里 `沙箱里不该有的全局一个都不能有` 那条用例的由来。
+**⚠️ This supplementary note is the most worth-recording sentence in this file**: **you cannot assume that "once an allowlist is listed, it is safe"**—
+the library will **unconditionally** load some things that were not applied for, and an interface like `StdLib` that uses a bitmask **cannot express
+"want the base library but not `loadfile`"**. After listing the allowlist, you must **verify the result once more**,
+and this is exactly where the `沙箱里不该有的全局一个都不能有` test case in `docs/06` §6.1 comes from.
 
-### 5.8 想自己复核一遍
+### 5.8 If you want to re-verify it yourself
 
-探针的全部内容就是一个 `Cargo.toml`（依赖那一行与 `src-tauri/Cargo.toml` 的 `mlua = …` **逐字相同**）
-加一个 `main.rs`（`Lua::new()` + 一个把 `type(_G[...])` 收集成表的 chunk）。
-在本机的 `tauri-dev` 容器里建一个临时 crate（`docs/06` §2 讲了怎么进容器），
-`cargo run --offline` 即可。**不能用 `--online`**：容器里没有网络。
+The entire content of the probe is one `Cargo.toml` (the dependency line is **verbatim identical** to `mlua = …` of `src-tauri/Cargo.toml`)
+plus one `main.rs` (`Lua::new()` + a chunk that collects `type(_G[...])` into a table).
+Create a temporary crate in the local `tauri-dev` container (`docs/06` §2 explains how to enter the container),
+then `cargo run --offline`. **You cannot use `--online`**: there is no network in the container.
 
-⚠️ 注意 `--offline` 要求 registry 里已经有 mlua 0.12.1——跑过一次 `cargo build`
-就有（`docs/06` §2 的构建命令会把它拉下来）。第二个问题是**文件属主**：
-容器里以 uid 0 写的文件，uid 1000 的 `cargo` 改不了（`docs/06` §2 那张 uid 表）。
+⚠️ Note that `--offline` requires mlua 0.12.1 to already be in the registry—run `cargo build` once
+and it will be there (the build command in `docs/06` §2 will pull it down). The second problem is **file ownership**:
+files written as uid 0 in the container cannot be modified by `cargo` with uid 1000 (the uid table in `docs/06` §2).
 
-### 5.9 2026-09-27：补回来的那个 `require`（插件多文件）
+### 5.9 2026-09-27: the `require` that was added back (multi-file plugins)
 
-§5.7 那次修法把 `require` 和 `package` 一起置了 `nil`（`硬化的_lua()` 里那份
-`必须为空的全局`），理由是**成对的**：`require` 单独的失败原因只有一个
-（`can't load C modules`），真正的危险是它后面的 `package.path` 与 `loadlib`。
-代价是**一个插件只能有一个 `.lua` 文件**：四个内置插件里三个长到 997~999 行，
-顶着 `docs/08` 那条 1000 行的硬线，其中写作统计那个（当时还叫 `heartbeat`）一个字都加不进去了。
+The fix in §5.7 set both `require` and `package` to `nil` (the copy in `硬化的_lua()`
+`必须为空的全局`), and the reason is **paired**: `require` alone has only one failure reason
+(`can't load C modules`); the real danger is the `package.path` and `loadlib` behind it.
+The cost is that **a plugin can only have one `.lua` file**: three of the four built-in plugins have grown to 997–999 lines,
+pressing against the hard 1000-line limit of `docs/08`, and the writing-statistics one (then still called `heartbeat`) could not take a single character more.
 
-于是 `装require()`（`lua/mod.rs`）补回**一个函数**。它不是"把 §5.7 反悔掉"，
-判据是那张表里逐条对上的：
+So `装require()` (`lua/mod.rs`) adds back **one function**. It is not "reversing §5.7";
+the criteria are matched item by item in that table:
 
-| 与真 `require` 的差别 | 挡住的正是 §5 里的哪一条 |
+| Difference from the real `require` | Which item in §5 it blocks |
 |---|---|
-| **只认 `.lua`**，`.so` 一律不认 | `package.loadlib` —— 加载 C 模块等于整个沙箱不存在 |
-| **只在本插件目录内**（`fs::resolve_in`） | 任意文件读取与执行：绝对路径拒、`..` 算掉、软链逃逸拒 |
-| **没有 `package.path`** | 搜索路径是死的（就 `<名>.lua` / `<名>/init.lua` 两种），插件改不了 |
-| 循环 require **报错**而不是栈溢出 | 真 Lua 在这里会顺着栈撞死，报错只有 `stack overflow`，看不出是谁要谁 |
+| **Only accepts `.lua`**; `.so` is never accepted | `package.loadlib` — loading a C module means the whole sandbox does not exist |
+| **Only within this plugin's own directory** (`fs::resolve_in`) | Arbitrary file read and execution: absolute paths rejected, `..` resolved away, symlink escapes rejected |
+| **No `package.path`** | The search path is fixed (only `<名>.lua` / `<名>/init.lua`), and plugins cannot change it |
+| Circular require **errors** instead of stack overflow | Real Lua would crash down the stack here, and the error only has `stack overflow`, so you cannot tell who wants whom |
 
-⚠️ 所以 §5.2 那件事仍然成立：**`package` / `io` / `os` / `debug` 一个都没回来**。
-这条有专门的用例钉着（`补上_require_不等于把_package_装回来`）——把
-`StdLib::PACKAGE` 整个开回去是最省事的写法，而那正是 BUG-10 本人。
+⚠️ So the matter in §5.2 still holds: **not one of `package` / `io` / `os` / `debug` has come back**.
+This is pinned by a dedicated test case (`补上_require_不等于把_package_装回来`)—turning
+`StdLib::PACKAGE` all the way back on is the easiest way to write it, and that is exactly BUG-10 itself.
 
-⚠️ 缓存与"在途"标记存在 **registry**（`nota_require_cache` /
-`nota_require_loading`），不在 globals：插件可以合法地把全局 `require` 甚至
-`nota` 覆盖掉（§4.6 旁边那段讲的是同一件事），而缓存被插件改坏的症状是
-"同一个模块被求值两次"——只在模块里存了状态时才露头。
+⚠️ The cache and the "in-flight" marker live in the **registry** (`nota_require_cache` /
+`nota_require_loading`), not in globals: a plugin can legitimately overwrite the global `require` or even
+`nota` (the paragraph next to §4.6 talks about the same thing), and the symptom of the cache being corrupted by a plugin is
+"the same module is evaluated twice"—it only shows up when the module stores state.
 
-⚠️ 一处**已知的刻意不做**：模块名不许非 ASCII。原因不是洁癖，是报错信息会跟着
-花掉（`docs/11` §1.3.1）。
+⚠️ One **known deliberate non-goal**: module names must not be non-ASCII. The reason is not fussiness; it is that the error message would
+be garbled along with it (`docs/11` §1.3.1).
 
-⚠️ **第一个真用户是同一天拆出来的 `plugins/stats/ticks.lua`**（写作统计的刻度与"数怎么写"）。
-挑它当第一个不是因为急，是因为它是那份插件里**唯一不碰状态**的一截：模块加载顺序、跨文件
-的 upvalue、"两个文件共享一份状态会不会串味"这些新问题，在纯函数上没有藏身处。它拆完
-`main.lua` 从 1000 行降到 910 行（`docs/08` 那条硬线是 1000，900 是警告线）。
+⚠️ **The first real user was `plugins/stats/ticks.lua`, split out the same day** (the writing-statistics scale and "how to count writing").
+It was chosen as the first not because it was urgent, but because it is **the only part of that plugin that does not touch state**: module load order, cross-file
+upvalues, "will two files sharing one piece of state cross-contaminate"—these new problems have nowhere to hide on pure functions. After splitting it,
+`main.lua` dropped from 1000 lines to 910 lines (the hard limit of `docs/08` is 1000; 900 is the warning line).
 
-⚠️ 那个模块的译文那一侧**不能**在模块加载时绑：`nota` 要到 `on_load` 才到手。所以
-`ticks.lua` 里 `T` 先是一个"原样返回"的桩，由 `bind_text(f)` 换掉——**这是多文件插件的
-一条通用规律**（模块级的字符串不该等 `nota`，等方法参数进来再绑），别把它当成这一个插件
-的怪癖。
+⚠️ The translation side of that module **cannot** be bound at module load time: `nota` does not arrive until `on_load`. So
+in `ticks.lua`, `T` is first a stub that "returns as-is", replaced by `bind_text(f)`—**this is a
+general rule for multi-file plugins** (module-level strings should not wait for `nota`; bind them after the method parameters come in), and do not treat it as a quirk of this one plugin
+.
 
-⚠️ **同一天它又拆了两次**（`ledger.lua` 170 行：`days.txt` 的文件格式那一半；
-`long.lua` 172 行：长期那本账的算法——窗口怎么定、日均怎么算），`main.lua`
-最终停在 938 行。两次都**没有遇到新问题**：`require` 的机制一次就对了，
-这正是拿"唯一不碰状态的那一截"当第一个用户换来的。
+⚠️ **It was split twice more the same day** (`ledger.lua` 170 lines: the file-format half of `days.txt`;
+`long.lua` 172 lines: the algorithm for the long-term ledger—how the window is defined, how the daily average is computed), and `main.lua`
+finally stopped at 938 lines. Neither time **encountered a new problem**: the `require` mechanism was right the first time,
+and this is exactly what was gained by using "the only part that does not touch state" as the first user.
 
-⚠️⚠️ **但踩到了另一个坑，和 `require` 本身无关**：`ticks.lua` 拆出来那天
-**只有它自己被补进** `tools/doc-sync-check.sh` 的 `PAIRS`，`ledger.lua` /
-`long.lua` **是同一天稍后拆的，没人回来补**——而 ⑤ 那道闸**只扫 `src` 与
-`src-tauri/src`、根本不看 `plugins/`**，所以它俩往后怎么改，② 都一点不响。
-📌 **规矩**：拆文件的**那一步**就把 `PAIRS` 补上，别记成"回头统一登记"
-（这个坑在 `plugins/stats` 这一个插件上已经犯过两次：2026-09-26 整个插件漏登记、
-2026-09-27 拆出来的两个文件漏登记）。⚠️ 一条**坏消息**：这不是加个"扫 `plugins/`"
-就能根治的——`plugins/*/main.lua` 是通配符，只有 `PAIRS` 是逐条的，而
-**闸门没法知道一个插件目录里该有几个 `.lua`**。所以它只能靠人，写在这里是让它
-至少有个地方被念一遍。
+⚠️⚠️ **But another pitfall was hit, unrelated to `require` itself**: on the day `ticks.lua` was split out,
+**only it was added to** `PAIRS` of `tools/doc-sync-check.sh`; `ledger.lua` /
+`long.lua` **were split out later the same day, and nobody came back to add them**—and gate ⑤ **only scans `src` and
+`src-tauri/src`, and does not look at `plugins/` at all**, so no matter how those two are changed afterward, ② does not make a sound.
+📌 **Rule**: add `PAIRS` **at the very step** of splitting the file; do not record it as "register them all later"
+(this pitfall has already been made twice on the single plugin `plugins/stats`: on 2026-09-26 the whole plugin was missed in registration,
+and on 2026-09-27 the two files split out were missed in registration). ⚠️ One piece of **bad news**: this is not something that can be cured by adding a "scan `plugins/`"
+—`plugins/*/main.lua` is a wildcard; only `PAIRS` is item-by-item, and
+**the gate cannot know how many `.lua` a plugin directory should have**. So it can only rely on people; writing it here is to let it
+at least be read aloud somewhere.
 
-⚠️ **第二个用户：`plugins/git/`（2026-09-29）**——差异预览那一整块搬去了同目录的
-`diff.lua`（`main.lua` 997 → 789 行 ＋ 270 行）。**没有遇到新问题**：`require`、
-`bind_text`、补 `PAIRS` 这三件事照上面抄一遍就完，`main.lua` 那边只多了三行转接
-（`local diff = require("diff")` ＋ 两个 `local 名 = diff.名`），几十处调用点
-一个字没动。
+⚠️ **Second user: `plugins/git/` (2026-09-29)**—the whole diff-preview block was moved to `diff.lua` in the same directory
+(`main.lua` 997 → 789 lines + 270 lines). **No new problem was encountered**: `require`,
+`bind_text`, and adding `PAIRS`—these three things just need to be copied from above; on the `main.lua` side only three lines of forwarding were added
+(`local diff = require("diff")` + two `local 名 = diff.名`), and dozens of call sites
+did not change a single character.
 
-⚠️ 一处差别值得记：差异那几块**不是纯函数**——它们要 `nota`、要跑 `git`、还要读
-那个"差异显示着没有"的开关。所以 `diff.lua` 里留下了 `local show_diff` 这份
-**模块私有状态**，`main.lua` 只通过 `diff.show()` / `diff.toggle()` 碰它。这和
-"`T` 等方法参数进来再绑"（上面那段）是同一类判断：**搬走的那一截要能自己站住**，
-不是"把函数挪过去、状态还留在 `main.lua` 里"——那样两个文件就永远得一起改。
+⚠️ One difference is worth recording: the diff blocks **are not pure functions**—they need `nota`, need to run `git`, and also need to read
+that "is the diff showing or not" switch. So `diff.lua` leaves behind `local show_diff`, this piece of
+**module-private state**, and `main.lua` only touches it through `diff.show()` / `diff.toggle()`. This and
+"`T` waits for the method parameters to come in before binding" (the paragraph above) are the same kind of judgment: **the part moved out must be able to stand on its own**,
+not "move the functions over while the state stays in `main.lua`"—that way the two files would forever have to be changed together.
 
-⚠️⚠️ **2026-10-09：正是那一次拆分埋了一颗十天后的雷**（`docs/07` BUG-73）。
-拆的时候 `show_diff` / `show_graph` / `picked` / `compared` 四个模块级声明写在
-**同一个块**里，那一块被**整块**删掉了——该跟着搬走的只有 `show_diff`（它属于
-差异那一半），另外三个还留在 `main.lua` 里用。**没声明的名字不是语法错误**，
-它只是一次全局赋值，而一个插件一个 Lua 状态（`lua/mod.rs::硬化的_lua`）、名字
-撞不到别人，于是它**看起来完全正常**，一撑就是十天。露头的方式是用户点开提交树：
-`picked` 从来没人赋过初值，`#nil` 当场抛 `attempt to get length of a nil value
-(global 'picked')`，整个 Git 面板变成一屏报错。
-📌 教训：**拆文件时最容易丢的不是代码，是"声明"**——代码搬走会留下一个"不知道
-在说什么"的名字（加载就报错，当场能看见），声明搬走**什么都不留**，只留下一个
-恰好是 `nil` 的全局，而它只在被用到的那一条路上炸。⚠️ 所以"搬状态"这一步要
-**逐字清点**：这个文件里还有哪些模块级名字是我在用的？
-⚠️ 按着这一族的两处自动化都在插件仓库 `Nota-plugins/tools/`（跑法见那边的
-README，都已接进它的 `check.sh`）：`git-panel-test.lua`（桩宿主，真跑 `on_load`
-＋ 面板渲染 ＋ 点树 ＋ 选两个 ＋ 清空 ＋ 提交，**修之前会红**）与
-`undeclared-globals.lua`（静态扫"没声明就赋值"的名字，四份插件 16 个 `.lua`）。
+⚠️⚠️ **2026-10-09: that very split planted a landmine ten days later** (`docs/07` BUG-73).
+At split time, the four module-level declarations `show_diff` / `show_graph` / `picked` / `compared` were written in
+**the same block**, and that block was deleted **as a whole**—only `show_diff` should have been moved along with it (it belongs to
+the diff half), while the other three are still used in `main.lua`. **An undeclared name is not a syntax error**;
+it is just a global assignment, and one Lua state per plugin (`lua/mod.rs::硬化的_lua`), the name
+It doesn't crash into anything else, so it **looks completely normal**, and it holds up for ten days. The way it surfaces is when the user opens the commit tree:
+`picked` was never assigned an initial value, and `#nil` immediately throws `attempt to get length of a nil value
+(global 'picked')`, and the entire Git panel turns into a screen full of errors.
+📌 Lesson: **When splitting files, what's easiest to lose isn't the code, it's the "declarations"**—moving code away leaves behind a name that "doesn't know
+what it's talking about" (it errors on load, visible immediately), while moving declarations away **leaves nothing behind**, only a
+global that happens to be `nil`, and it only blows up on the one path where it's used. ⚠️ So the "move state" step must be
+**inventoried word by word**: which module-level names in this file am I still using?
+⚠️ Both automations for this family live in the plugin repo `Nota-plugins/tools/` (see the
+README there for how to run them; both are already wired into its `check.sh`): `git-panel-test.lua` (stub host, actually runs `on_load`
++ panel rendering + clicking the tree + selecting two + clearing + committing, **it goes red before the fix**) and
+`undeclared-globals.lua` (statically scans for names that are "assigned without being declared", 16 `.lua` across four plugins).
 
-⚠️ **第三个用户：`plugins/ai/`（2026-09-29）**——`main.lua` 当时 997 行，按**职责**
-拆成四份：`util.lua` 107（公共词汇：设置项的键与默认值 ＋ `read_setting` /
-`join_url` / `clip` / `trim` / `clean_error`）、`chat.lua` 486（对话状态 ＋ 请求 ＋
-改动块 ＋ 几条**改状态**的命令体）、`panel.lua` 328（把对话画成右侧栏那列内容块，
-**只读**）、`main.lua` 271（插件外壳）。拆的线是「**谁只读、谁改东西**」和
-「**谁要碰网络**」——不是按行数从中间切一刀。
+⚠️ **Third user: `plugins/ai/` (2026-09-29)**—`main.lua` was 997 lines at the time, split by **responsibility**
+into four parts: `util.lua` 107 (shared vocabulary: setting keys and defaults + `read_setting` /
+`join_url` / `clip` / `trim` / `clean_error`), `chat.lua` 486 (conversation state + requests +
+change blocks + several command bodies that **change state**), `panel.lua` 328 (renders the conversation as the right-side column of content blocks,
+**read-only**), `main.lua` 271 (plugin shell). The split lines are "**who is read-only, who changes things**" and
+"**who needs to touch the network**"—not a cut down the middle by line count.
 
-📌 这一份比前两个多出一条**依赖方向**的讲究：`panel.lua` 也要读设置项（面板顶上
-那三行就是），而让 `panel` 去 `require("chat")` 拿一个叫 `read_setting` 的东西讲不通
-——那是设置，不是对话。所以拆出了一份 `util.lua` 当公共词汇，依赖是**单向**的：
-`chat` / `panel` → `util`。⚠️ 拆 `require` 时如果出现"两个模块都要用同一个东西"，
-先判断它**属于谁**——真不属于任何一边（像这里的设置键）就单独起一份，别硬塞进
-某一侧再让另一侧反向依赖。
+📌 This one has one more **dependency-direction** consideration than the previous two: `panel.lua` also needs to read settings (the top of the panel
+those three lines are it), and having `panel` go to `require("chat")` to get something called `read_setting` doesn't make sense
+—that's settings, not conversation. So a `util.lua` was split out as shared vocabulary, and the dependency is **one-way**:
+`chat` / `panel` → `util`. ⚠️ When splitting `require`, if "two modules both need the same thing" comes up,
+first decide **who it belongs to**—if it truly belongs to neither side (like the setting keys here), start a separate one; don't force it into
+one side and then make the other side depend on it in reverse.
 
-⚠️ 「状态跟着实现走」在 `chat.lua` 上是最大的一处：`chats` / `cur` / `next_id`
-三本账连同 `new_chat` / `switch_chat` / `drop_chat` 一起搬走了（同 `diff.lua` 的
-`local show_diff`），`panel.lua` 不碰它们，只走 `chat.current()` / `chat.count()` /
-`chat.at(i)` / `chat.cur_index()` 四个访问器。**四条访问器是这次拆分的代价**，
-但换来的是 `panel.lua` 真的一点状态都不占。
+⚠️ "State follows the implementation" is the biggest one on `chat.lua`: `chats` / `cur` / `next_id`
+the three ledgers moved out together with `new_chat` / `switch_chat` / `drop_chat` (same as `diff.lua`'s
+`local show_diff`), `panel.lua` doesn't touch them, it only goes through `chat.current()` / `chat.count()` /
+`chat.at(i)` / `chat.cur_index()`, four accessors. **The four accessors are the cost of this split**,
+but what it buys is that `panel.lua` truly holds no state at all.
 
-⚠️⚠️ **同一批还修了闸门自己的一处漏**：`src-tauri/src/lua/tests.rs` 里那条
-`内置插件都能被_lua_编译` 从前只编译**清单里那一个入口**（`m.meta.entry`），
-所以拆出来的 `chat.lua` 里一处 `end)`（本应是 `end`）它**全绿**——那条语法错是
-手写的冒烟脚本炸出来的。当天改成扫**整个插件目录下的每一份 `.lua`**。
-📌 教训：`require` 的兄弟文件**除了那一条用例，没有任何自动化检查看得见**
-（①~⑧ 不扫 `plugins/`，`cargo check` / `tsc` 更不认识 Lua），所以「闸门全绿」
-不等于「拆对了」。⚠️ 但那条用例仍然是**只编译不执行**（`into_function()`），**它不跑 `require`**。
-那一层当天由**新加的一条**补上了：`lua/tests.rs::多文件插件的_require_链真的跑得通`——
-用宿主那个 `装require`（不是 `package.path`，那玩意儿在沙箱里根本不存在）把三个插件的
-兄弟模块逐个求一次值，所以「模块名拼错」「循环依赖」「模块级语句碰了 `nota`」
-这三类现在都会红。📌 两条的分工记在这里：**前一条管语法，后一条管链子**，别合并成一条
-（合成一条就成了「要一张完整的 `nota` 才能跑语法检查」，那正是前一条刻意避开的）。
+⚠️⚠️ **The same batch also fixed a gap in the gate itself**: in `src-tauri/src/lua/tests.rs` that
+`内置插件都能被_lua_编译` used to compile only **the one entry in the manifest** (`m.meta.entry`),
+so a `end)` in the split-out `chat.lua` (which should have been `end`) was **all green** for it—that syntax error was
+blown out by a hand-written smoke script. That day it was changed to scan **every `.lua` under the entire plugin directory**.
+📌 Lesson: `require`'s sibling files **are invisible to any automated check except that one test case**
+(①~⑧ don't scan `plugins/`, and `cargo check` / `tsc` don't even know Lua), so "the gate is all green"
+doesn't mean "the split is correct". ⚠️ But that test case still **only compiles, doesn't execute** (`into_function()`), **it doesn't run `require`**.
+That layer was filled in that day by **a newly added one**: `lua/tests.rs::多文件插件的_require_链真的跑得通`—
+using the host's `装require` (not `package.path`, that thing doesn't exist at all in the sandbox) to evaluate each of the three plugins'
+sibling modules one by one, so "module name misspelled", "circular dependency", "module-level statement touched `nota`"
+these three categories now all go red. 📌 The division of labor between the two is recorded here: **the former handles syntax, the latter handles the chain**, don't merge them into one
+(merging them into one becomes "you need a complete `nota` to run the syntax check", which is exactly what the former deliberately avoids).
 
-⚠️ **同一个插件的第二次拆：`plugins/ai/`（2026-10-04，`docs/07` 第 58 项那一批）**——
-四份变**七份**。`chat.lua` 被"边生成边显示"这一批顶到 **977** 行（离 1000 硬线只剩 23），
-于是又按功能切了一刀，线是「**会不会发 HTTP**」：
+⚠️ **The second split of the same plugin: `plugins/ai/` (2026-10-04, the batch for item 58 of `docs/07`)**—
+four parts became **seven**. `chat.lua` was pushed to **977** lines by the "generate while displaying" batch (only 23 left from the hard line of 1000),
+so it was cut again by function, the line being "**does it send HTTP**":
 
-| 新增 | 行数 | 管什么 |
+| New | Lines | What it handles |
 |---|---|---|
-| `request.lua` | 346 | **发一次请求**：组规格、两道围栏、整段/流式两条路、解回包 |
-| `store.lua` | 241 | 对话**落盘**（`nota.data`，第 57 项）——⚠️ 不是这次拆的，是**早就拆了、这次才补登记** |
-| `scope.lua` | 175 | 「AI 可读的文件」（第 61 项 (c)）——同上，早就拆了 |
+| `request.lua` | 346 | **Sends one request**: assembling the spec, two fences, the whole-segment/streaming two paths, decoding the response |
+| `store.lua` | 241 | Conversation **persistence** (`nota.data`, item 57)—⚠️ not split this time, it was **split long ago, only registered this time** |
+| `scope.lua` | 175 | "AI-readable files" (item 61 (c))—same as above, split long ago |
 
-拆完：`main.lua` 345 / `chat.lua` 682 / `panel.lua` 578 / `request.lua` 346 /
-`store.lua` 241 / `scope.lua` 175 / `util.lua` 184。⚠️ **依赖方向仍然是单向的**：
+After the split: `main.lua` 345 / `chat.lua` 682 / `panel.lua` 578 / `request.lua` 346 /
+`store.lua` 241 / `scope.lua` 175 / `util.lua` 184. ⚠️ **The dependency direction is still one-way**:
 `request` / `chat` / `scope` / `store` / `panel` → `util`；`chat` → `request` / `scope` / `store`。
-新增的那条边（`chat` → `request`）与 `store` 那条同形：**被依赖的那一份不认识"对话"**
-（`request` 收下的就是一张消息表，回来是一段回答）。
+the newly added edge (`chat` → `request`) has the same shape as `store`'s: **the depended-on part doesn't know about "conversation"**
+(what `request` receives is just a message table, and what comes back is a reply).
 
-📌 **第二次拆比第一次便宜**，因为这四件事（`require` / `bind_text` / 补 `PAIRS` / 单向依赖）
-第一次全趟过一遍了——**这一条是"第一个用户"策略第三次付利息**。
-⚠️ 但也踩到一个**新的、只在这一批出现的**坑：`request.lua` 忘了 `return M`。
-Lua 的 `require` 在模块块什么都不返回时会把 `package.loaded["request"]` 记成 **`true`**，
-于是调用点上那句 `request.ask(...)` 报的是 `attempt to index a boolean value`，
-**而报错的位置在 `chat.lua` 里**——看着像 `chat.lua` 出了问题。
-📌 判据：**新拆出来的每一份 `.lua` 末尾都得有 `return M`**，漏了的症状是
-"另一个文件里报了一个莫名其妙的类型错"。
+📌 **The second split is cheaper than the first**, because these four things (`require` / `bind_text` / adding `PAIRS` / one-way dependency)
+were all gone through once the first time—**this is the "first user" strategy paying interest for the third time**.
+⚠️ But a **new pitfall that only appeared in this batch** was also hit: `request.lua` forgot `return M`.
+Lua's `require`, when the module block returns nothing, records `package.loaded["request"]` as **`true`**,
+so the `request.ask(...)` at the call site reports `attempt to index a boolean value`,
+**and the error location is in `chat.lua`**—it looks like `chat.lua` has a problem.
+📌 Criterion: **every newly split-out `.lua` must have `return M` at the end**, the symptom of missing it is
+"another file reports an inexplicable type error".
 
-⚠️ **写作统计的第五份：`plugins/stats/cards.lua`（2026-10-04）**——它又一次是
-**第一个用户**：那份 `main.lua` 被"面板改成运动手表那套版式"顶到 **1055 行**（破了
-1000 那条硬线），于是照老判据（拆**唯一不碰状态**的一截）把"② 小字数据概览 ＋
-④ 记录卡"搬了出去，`main.lua` 回落到 **985** ＋ `cards.lua` 141。
+⚠️ **The fifth writing-statistics one: `plugins/stats/cards.lua` (2026-10-04)**—it is once again the
+**first user**: that `main.lua` was pushed to **1055 lines** by "changing the panel to the sports-watch layout" (breaking
+the hard line of 1000), so following the old criterion (split out the **only section that doesn't touch state**) "② small-text data overview +
+④ record card" was moved out, `main.lua` fell back to **985** + `cards.lua` 141.
 
-📌 这一份带来一条**新的**做法（前面几份都没有）：那几个函数**要读 `main.lua` 的状态**
-（本轮字数、时长、相位、长期那本账），而 `require` 是**单向**的——子模块反过来
-`require("main")` 就是一个环。解法是**一张显式递进去的 `ctx` 表**：`main.lua` 每画
-一次面板现搭一张（`card_ctx()`），字段全是**取值**，`cards.lua` 只读、**一个字段都不
-往回写**。⚠️ 这一条是判据的边界，别把它读松了：**"只读"不是"没状态就能破例"**——
-那张表要是被写，就成了"藏在参数里的状态"，以后谁改了谁根本查不出来。
-📌 判断顺序：**先看这一截认不认识状态**——不认识（`ticks`、`ledger`）就直接搬；
-认识但**只读**（`cards`）就递一张显式只读表；**读写都要**（`diff.lua` 的
-`show_diff`）就把状态**跟着实现一起搬走**，由它自己开访问器。
+📌 This one brings a **new** practice (none of the previous ones had it): those functions **need to read `main.lua`'s state**
+(this round's word count, duration, phase, the long-term ledger), and `require` is **one-way**—the submodule depending back on
+`require("main")` would be a cycle. The solution is **an explicitly passed-in `ctx` table**: `main.lua` builds
+a fresh one each time it draws the panel (`card_ctx()`), the fields are all **values**, `cards.lua` is read-only, **not a single field is
+written back**. ⚠️ This is the boundary of the criterion, don't read it loosely: **"read-only" is not "no state so you can make an exception"**—
+if that table gets written, it becomes "state hidden in the parameters", and later nobody can find out who changed it.
+📌 Order of judgment: **first see whether this section knows about state**—if it doesn't (`ticks`, `ledger`) just move it;
+if it knows but is **read-only** (`cards`) pass in an explicit read-only table; if **both read and write** (`diff.lua`'s
+`show_diff`) then **move the state along with the implementation**, and let it open its own accessors.
 
-⚠️ 另一件值得记的**好事**：这一次 `PAIRS` 是**在"拆"的那一步就补上的**
-（`tools/doc-sync-check.sh` 里 `plugins/stats/cards.lua` 那一行），前两次那个坑
-（漏登记）这一次没有重演。
+⚠️ Another **good thing** worth recording: this time `PAIRS` was **added at the "split" step itself**
+(the `plugins/stats/cards.lua` line in `tools/doc-sync-check.sh`), the pitfall from the previous two times
+(missing registration) did not recur this time.
 
-⚠️ **写作统计的第六份：`plugins/stats/share.lua`（2026-10-04 稍晚）**——同一天
-的第二刀。第一次拆（`cards.lua`）之后 `main.lua` 是 985，加"Δt 滑杆"这一格
-又顶回 **1061**，于是照同一把尺子再挑一截："**这一屏上摆什么**"——按钮表
-（`TOGGLE`／`STOP`／`SHARE_BUTTONS`）＋ 分享那两张卡的字段 ＋ 长期那块热力图，
-一共 262 行，`main.lua` 落到 **899**。
+⚠️ **The sixth writing-statistics one: `plugins/stats/share.lua` (2026-10-04, slightly later)**—the second cut
+on the same day. After the first split (`cards.lua`), `main.lua` was 985, and adding the "Δt slider" cell
+pushed it back to **1061**, so by the same ruler another section was picked: "**what's placed on this screen**"—the button table
+(`TOGGLE` / `STOP` / `SHARE_BUTTONS`) + the fields of the two share cards + the long-term heatmap,
+262 lines in total, `main.lua` dropped to **899**.
 
-📌 **这次是 `ctx` 那条做法的第二次应用，也把它的边界又钉紧了一格**：
-`share.lua` 要读的东西比 `cards.lua` 多得多（相位、两本账、窗口秒数、累计时长、
-分享范围……一共 24 个字段），而规矩一个字没松——`main.lua` 那侧有个
-`share_ctx()` 现搭这张表，`share.lua` 只读。⚠️ 有一处**特意没搬**：算刻度的那几个
-函数（`ticks.lua` 里的整点标尺）**不通过 `require` 拿**，而是当成一个函数字段
-递进 `ctx` 里。理由就是 `require` 单向——`share.lua` 直接 `require("ticks")` 也能跑，
-但那会让"谁依赖谁"这件事在文件头上看不出来；递给它，依赖关系就写在 `share_ctx()`
-那一张表里了。
-⚠️ 顺带一个**真踩到的**坑：`share.lua` 里那几个函数挪过去之后，`main.lua`
-调用点上全都得加 `share.` 前缀，而**加载期的顺序**又出了问题——`local sx = share_ctx()`
-原来写在"分享那一屏"的分支里，而它在文件里出现在第一处使用**之后**，症状是
-`share.lua:157: attempt to index a nil value (local 'ctx')`。把那一行**提到分支上面**
-就好了。📌 判据：**子模块的 `ctx` 要在第一次用到它之前搭好**，别顺手写在分支里。
+📌 **This is the second application of the `ctx` practice, and it also nailed its boundary down one more notch**:
+`share.lua` needs to read far more than `cards.lua` (phase, two ledgers, window seconds, cumulative duration,
+share scope…… 24 fields in total), and the rule wasn't loosened a single word—on the `main.lua` side there's a
+`share_ctx()` that builds this table on the spot, `share.lua` is read-only. ⚠️ One place was **deliberately not moved**: the functions that compute the scale
+(the hour markers in `ticks.lua`) are **not obtained through `require`**, but passed in as a function field
+into `ctx`. The reason is that `require` is one-way—`share.lua` directly `require("ticks")` would also work,
+but that would make "who depends on whom" invisible at the top of the file; passing it in writes the dependency into `share_ctx()`'s
+table.
+⚠️ Incidentally, a pitfall that was **actually hit**: after those functions in `share.lua` were moved over, `main.lua`
+call sites all had to add the `share.` prefix, and **load-time ordering** went wrong again—`local sx = share_ctx()`
+was originally written in the "share screen" branch, and it appears in the file **after** its first use, the symptom being
+`share.lua:157: attempt to index a nil value (local 'ctx')`. **Moving that line above the branch**
+fixed it. 📌 Criterion: **the submodule's `ctx` must be built before it's first used**, don't casually write it inside a branch.
 
-### 5.10 2026-10-04：宿主第一次**替插件写**设置文件
+### 5.10 2026-10-04: The host **writes** the settings file **on behalf of the plugin** for the first time
 
-§4.5 那份 `~/.config/nota/plugin-settings/<id>.toml` 一直只有**一个写者**——
-插件自己调 `nota.settings.set`。写作统计的 Δt 滑杆要的却是"宿主的界面（「设置 →
-拓展」那一页）写、插件读"，于是当天多了一个写者：宿主的 `nota_plugin_setting_set`
-命令。
+The `~/.config/nota/plugin-settings/<id>.toml` in §4.5 has always had only **one writer**—
+the plugin itself calling `nota.settings.set`. What the writing-statistics Δt slider needs is "the host's UI (the 'Settings →
+Extensions' page) writes, the plugin reads", so that day a second writer was added: the host's `nota_plugin_setting_set`
+command.
 
-📌 两个写者共用**同一份进程内的表**（注册表 `插件 id → Arc<Mutex<存储>>`），所以
-插件自己 `get` 到的就是用户刚在设置页拖出来的那个数——**没有"宿主先写、插件后读"
-的时序坑**。⚠️ 锁的顺序：注册表那把是**外层**且**短命**的（拿完立刻放），别把它
-套在文件 I/O 外面。
-📌 宿主写完会发一条 `nota:plugin-panel`（`{ plugin, id: null }`），意思是"该重拉了"。
-⚠️ 这条消息**只为让界面立刻刷新**，不是缓存失效机制——插件那一侧本来就该**每一枪
-现读**（`docs/13` §14.4 的 Δt 那一行）。⚠️ 反过来说：**别因为有了这条消息就去
-缓存**，那条消息只在"用户拖滑杆"时来，插件重启、文件被手改都不来。
-📌 那一格在清单里怎么声明（`[[settings]]`，宿主画什么、值存哪儿、要动哪几处）写在
-`docs/11` §2.5；两个写者之间那三条纪律（锁顺序 / "值没变就别落盘" / 键的校验是
+📌 The two writers share **the same in-process table** (the registry `插件 id → Arc<Mutex<存储>>`), so
+what the plugin itself `get` is exactly the number the user just dragged out on the settings page—**there's no "host writes first, plugin reads later"
+timing pitfall**. ⚠️ Lock ordering: the registry lock is the **outer** one and **short-lived** (released immediately after acquiring), don't wrap it
+around file I/O.
+📌 After the host finishes writing it emits a `nota:plugin-panel` (`{ plugin, id: null }`), meaning "time to re-pull".
+⚠️ This message is **only to make the UI refresh immediately**, it's not a cache-invalidation mechanism—the plugin side should anyway **read fresh
+on every shot** (the Δt line in `docs/13` §14.4). ⚠️ Conversely: **don't start caching just because this message exists**,
+that message only comes when "the user drags the slider", it doesn't come on plugin restart or when the file is hand-edited.
+📌 How that cell is declared in the manifest (`[[settings]]`, what the host draws, where the value is stored, which places need changing) is written in
+`docs/11` §2.5; the three disciplines between the two writers (lock ordering / "don't persist if the value hasn't changed" / key validation is
 
-📌 **2026-10-10：那一页上的控件从一种加到三种**（`range` / `text` / `toggle`）——AI 插件那五格设置（地址 / 模型 / 密钥 / 可读上限 / 边生成边显示）搬进来了，宿主写下去的值因此**不再是清一色的数**：文本是 TOML 字符串、开关是 TOML 布尔。⇒ 插件那一侧读设置要认得这三种形状（`plugins/ai/util.lua::read_setting` 就是为这条改的：只认字符串的旧写法会让"可读上限"和"边生成边显示"两格**静默退回默认值**——界面拖着滑杆、插件按 20000 算，而屏幕上一点痕迹都没有）。
-唯一一道门）写在 `docs/13` §10.1。
+📌 **2026-10-10: The controls on that page went from one kind to three** (`range` / `text` / `toggle`)—the AI plugin's five settings (address / model / key / readable limit / generate-while-displaying) moved in, so the values the host writes down are **no longer uniformly numbers**: text is a TOML string, toggles are TOML booleans. ⇒ The plugin side reading settings must recognize these three shapes (`plugins/ai/util.lua::read_setting` was changed for this: the old string-only approach would make the "readable limit" and "generate-while-displaying" cells **silently fall back to defaults**—the UI drags the slider, the plugin computes with 20000, and there's not a trace on screen).
+the single gate) is written in `docs/13` §10.1.
 
 ---
 
-## 6. ⚠️ 明确没实现的东西
+## 6. ⚠️ Things explicitly not implemented
 
-这张表是"现状清单"，不是 TODO 列表——**每一条都是现在就能观察到的事实**。
+This table is a "current-state list", not a TODO list—**every entry is a fact observable right now**.
 
-| 项 | 现状 | 现在会怎样 |
+| Item | Current state | What happens now |
 |---|---|---|
-| **插件与宿主同进程** | 事实。`LuaPlugin` 就是宿主进程里的一个结构体 | 插件里 `os.exit()`（**它在**，§5.2）→ **整个 Nota 退出**。插件触发一次 C 层崩溃 → 宿主一起没 |
-| **没有内存上限** | 没有 | 一个 `while true do t[#t+1] = string.rep("x", 1e6) end` 能把进程 OOM 掉 |
-| **没有 CPU 上限 / 没有超时看门狗** | 没有 | 一个死循环的命令回调**永久挂住**调它的那次 IPC。前端是 `invoke(...)` 等 Promise，表现是那个按钮一直转，**而且没有"取消"的入口** |
-| **没有指令数钩子** | 没有。**唯一能实现这事的 `debug` 恰好是唯一被挡掉的库**（§5.3） | 想加"限制执行步数"这类保护，需要先把 `debug` 开回来（`new_with` 会直接拒——见 §5.3 那道安全检查），所以这条实现起来并不简单 |
-| **没有权限提示** | 装插件不弹任何框 | 清单里的能力只在侧栏「插件」页列出来（`docs/11` §6.2），**需要用户自己查看**。⚠️ 叠加 §5，这个列表今天还会**低估**插件实际能做的事 |
-| ~~**卸载不彻底**~~ ✅ **2026-09-25 已结清** | 停用（`set_enabled(false)`）现在**跑 `on_unload` 并把 Lua 状态整个丢掉**，启动时停用过的插件也不新建状态（`LuaPlugin::disabled`） | 代价换了个方向：**重新启用会重跑 `on_load`**，所以 `on_load` 必须幂等（`docs/11` §1.6.7） |
-| **插件设置是明文的** | `~/.config/nota/plugin-settings/<id>.toml`，0600 | 见 §4.5。**这是决定，不是欠账**——不该把它"修"成加密 |
-| ~~`nota.http` / `nota.settings` 是假表~~ | ✅ **2026-09-24 已成真** | 见 §4.4 的历史。现在只有"没有流量上限"这类**运行时**约束还留着：插件能一直发请求，宿主不计数也不拦 |
+| **Plugin and host in the same process** | Fact. `LuaPlugin` is just a struct in the host process | `os.exit()` in the plugin (**it's there**, §5.2) → **the entire Nota exits**. The plugin triggers one C-level crash → the host goes down with it |
+| **No memory limit** | None | One `while true do t[#t+1] = string.rep("x", 1e6) end` can OOM the process |
+| **No CPU limit / no timeout watchdog** | None | An infinite-loop command callback **hangs forever** the IPC call that invoked it. The frontend is `invoke(...)` waiting on a Promise, the symptom is that button spinning forever, **and there's no "cancel" entry point** |
+| **No instruction-count hook** | None. **The only `debug` that could implement this happens to be the only blocked library** (§5.3) | To add protections like "limit execution steps", you'd need to first turn `debug` back on (`new_with` will reject outright—see the safety check in §5.3), so this one isn't simple to implement |
+| **No permission prompt** | Installing a plugin pops no dialog | The capabilities in the manifest are only listed on the sidebar "Plugins" page (`docs/11` §6.2), **the user has to check it themselves**. ⚠️ Combined with §5, this list today still **underestimates** what the plugin can actually do |
+| ~~**Uninstall not thorough**~~ ✅ **Settled 2026-09-25** | Disabling (`set_enabled(false)`) now **runs `on_unload` and throws away the entire Lua state**, and plugins disabled at startup don't get new state either (`LuaPlugin::disabled`) | The cost shifted direction: **re-enabling reruns `on_load`**, so `on_load` must be idempotent (`docs/11` §1.6.7) |
+| **Plugin settings are plaintext** | `~/.config/nota/plugin-settings/<id>.toml`, 0600 | See §4.5. **This is a decision, not a debt**—it shouldn't be "fixed" into encryption |
+| ~~`nota.http` / `nota.settings` are fake tables~~ | ✅ **Became real on 2026-09-24** | See the history in §4.4. Now only **runtime** constraints like "no traffic limit" remain: the plugin can keep sending requests, the host neither counts nor blocks |
 
-⚠️ **和 Folio 那两把锁的对比**：Folio 的 Lua 扩展沙箱有**内存**与**时间**两把锁，
-Nota 这边**一把都没有**。这不是"还没来得及"，而是**当前设计没把沙箱当成边界**
-（§5 那句话是同一件事的另一面）：既然不能保证插件只做清单里的事，
-那么"限制它做多少"就还没有立足点。**先把 §5.7 定了，再谈这两把锁。**
+⚠️ **Comparison with Folio's two locks**: Folio's Lua extension sandbox has **memory** and **time** locks,
+Nota has **neither**. This isn't "haven't gotten around to it", it's that **the current design doesn't treat the sandbox as a boundary**
+(the sentence in §5 is the other side of the same thing): since it can't be guaranteed that the plugin only does what's in the manifest,
+then "limiting how much it does" has no footing yet. **First settle §5.7, then talk about these two locks.**
 
 ---
 
-## 7. 故障隔离：现在实际做到了什么
+## 7. Fault isolation: what's actually achieved now
 
-这些机制**是实际生效的**；§5 不意味着整个运行时不可信——
-它们是"错误隔离"，不是"故障隔离"（§6）。区别很重要。
+These mechanisms **are actually in effect**; §5 doesn't mean the whole runtime is untrustworthy—
+they are "error isolation", not "fault isolation" (§6). The difference matters.
 
-| 机制 | 在哪 | 效果 |
+| Mechanism | Where | Effect |
 |---|---|---|
-| 入口 chunk 用 `eval()` 跑，错误折成 `state = Failed(原因)` | `lua/mod.rs` 的 `run_entry()` | Lua 语法错 / `on_load` 抛错 → 这个插件标红，**宿主照常启动** |
-| `load()` **不返回 `Err`** | `lua/mod.rs` 的 `LuaPlugin::load()` | 一个插件坏掉不该让整个启动流程挂掉。理由很实在（`src-tauri/src/plugin/mod.rs` 的「一个插件坏掉不能拖垮启动」那一节）：**让一个写错的 Lua 脚本变成"应用打不开"，用户连去禁用它的界面都进不去** |
-| `on_unload` 的报错**只记不抛** | `lua/mod.rs` 的 `unload()` | 卸载流程不被一个插件的失败卡住 |
-| 撞名插件走 `rejected()`，不另造状态 | `lua/mod.rs` 的 `rejected()` | 两种失败对界面来说长得一样（一行标红 + 一句原因） |
-| 模块表存 **registry** 而不是 globals | `lua/mod.rs` 的 `run_entry()`/`unload()` 里那对 `nota_module`、`api/mod.rs` 里那对 `nota_commands` | ⚠️ 理由：**插件可以合法地把全局 `nota` 覆盖掉**，所以宿主自己的东西不能放在会被借走的名字下 |
+| Entry chunk runs under `eval()`, errors folded into `state = Failed(原因)` | `lua/mod.rs`'s `run_entry()` | Lua syntax error / `on_load` throws → this plugin marked red, **the host starts up as usual** |
+| `load()` **doesn't return `Err`** | `lua/mod.rs`'s `LuaPlugin::load()` | One broken plugin shouldn't hang the whole startup flow. The reason is very practical (the "one broken plugin can't drag down startup" section of `src-tauri/src/plugin/mod.rs`): **turning one miswritten Lua script into "the app won't open" means the user can't even get to the UI to disable it** |
+| `on_unload`'s errors are **only logged, not thrown** | `lua/mod.rs`'s `unload()` | The uninstall flow isn't stuck by one plugin's failure |
+| Name-colliding plugins go through `rejected()`, no separate state created | `lua/mod.rs`'s `rejected()` | The two failures look the same to the UI (one red line + one reason) |
+| Module table stored in **registry** rather than globals | the `nota_module` pair in `lua/mod.rs`'s `run_entry()`/`unload()`, the `nota_commands` pair in `api/mod.rs` | ⚠️ Reason: **a plugin can legitimately overwrite the global `nota`**, so the host's own stuff can't live under a name that can be borrowed |
 
-### 7.1 ⚠️ 但"记下来了"≠"看得见"：插件日志默认不打（2026-09-25）
+### 7.1 ⚠️ But "recorded" ≠ "visible": plugin logs aren't printed by default (2026-09-25)
 
-上表里两条写着"只记不抛"（`on_unload` 出错、`api/mod.rs` 的插件清单读不了），
-`nota.log.*` 那一族也一直是往 stderr 写的——**这些从 2026-09-25 起统统归了
-一道调试闸门**（`src-tauri/src/log.rs`，插件侧没有例外），**默认一行都不输出**，
-要 `NOTA_DEBUG=1` 启动才有。
+Two entries in the table above say "only logged, not thrown" (`on_unload` errors, `api/mod.rs`'s plugin manifest can't be read),
+and the `nota.log.*` family has always written to stderr too—**since 2026-09-25 these all go through
+a debug gate** (`src-tauri/src/log.rs`, no exceptions on the plugin side), **by default not a single line is output**,
+it only exists when started with `NOTA_DEBUG=1`.
 
-所以这个文件的读者要记牢一条：**"插件没报错"和"日志没开"从终端上看不出区别**。
+So readers of this file must remember one thing: **"the plugin didn't report an error" and "logging isn't on" look no different from the terminal**.
 
-- 插件自己那张 `nota.log.{info,warn,error}` 表**功能不变**（签名、渲染规则照旧，
-  见 `docs/13` §2），变的只是**默认不落盘到任何地方**；
-- 因此**插件不该拿它当用户提示**——它对用户从来不可见（只到 stderr），
-  现在默认对开发者也不可见。要对用户说话走 `nota.ui.notify`；
-- 用户能看见的那几条路一条都没动：插件加载失败仍是侧栏「插件」页那行标红
-  （`plugin/types.rs::PluginInfo.state`），命令失败仍是 `NotaError` 的人话。
+- The plugin's own `nota.log.{info,warn,error}` table **works the same** (signature, rendering rules as before,
+see `docs/13` §2), what changed is only that **by default it isn't persisted anywhere**;
+- Therefore **plugins shouldn't use it as a user prompt**—it was never visible to users (only to stderr),
+and now by default it's invisible to developers too. To speak to the user, go through `nota.ui.notify`;
+- None of the paths the user can see have changed: plugin load failure is still the red line on the sidebar "Plugins" page
+(`plugin/types.rs::PluginInfo.state`), command failure is still `NotaError`'s plain language.
 
-⚠️ 为什么要把"错误隔离"和"日志可见性"分开说：这两个是**不同的问题**——
-前者保证"一个插件坏掉不拖垮宿主"（本节的机制），后者决定"坏掉的事有没有人知道"。
-闸门动的是后者，**没有削弱前者**。
+⚠️ Why separate "error isolation" and "log visibility": these are **different problems**—
+the former guarantees "one broken plugin doesn't drag down the host" (the mechanisms in this section), the latter decides "does anyone know when something breaks".
+The gate changes the latter, **it doesn't weaken the former**.
 
-⚠️ **"错误隔离"的边界在哪**：`pcall` 抓得住 Lua 的 `error()`、
-抓得住 `attempt to index a nil value`，**抓不住** `os.exit()`、进程被 OOM 杀掉、
-C 层 abort。§6 那几条之所以是"没实现"而不是"不会发生"，就是因为这个边界。
+⚠️ **Where the boundary of "error isolation" is**: `pcall` can catch Lua's `error()`,
+Can catch `attempt to index a nil value`, **cannot catch** `os.exit()`, processes being killed by the OOM killer,
+C-layer abort. The reason the items in §6 are "not implemented" rather than "won't happen" is precisely this boundary.
 
-📌 **开发期热重载（2026-11-01）**：开发者模式开启「Lua 拓展自刷新」后，
-宿主监听插件目录并在文件保存后构造新 Lua 状态。只有新状态加载成功才替换旧实例；
-失败时旧实例继续服务。成功替换会执行旧 `on_unload`、收回该插件的开发服务器与
-编辑区预览，再发布 `nota:plugin-reloaded` 与 `nota:plugin-panel` 刷新事件。
+📌 **Development-time hot reload (2026-11-01)**: After the developer enables "Lua extension self-refresh" in developer mode,
+the host watches the plugin directory and constructs a new Lua state after a file is saved. The old instance is replaced only if the new state loads successfully;
+on failure, the old instance continues to serve. A successful replacement runs the old `on_unload`, reclaims that plugin's dev server and
+editor preview, then publishes `nota:plugin-reloaded` and `nota:plugin-panel` refresh events.
 
 ---
 
-## 8. 一张图收尾
+## 8. Wrapping Up with One Diagram
 
 ```
                   宿主进程（Nota）
@@ -931,8 +931,8 @@ C 层 abort。§6 那几条之所以是"没实现"而不是"不会发生"，就�
         ⚠️ 也没有内存锁、没有时间锁、没有独立进程
 ```
 
-**一句话总结现状**：**故障隔离有了，安全隔离还没有。**
-`docs/11` 的能力表按"宿主 API 可见性"读是对的，按"权限清单"读是**超前**的。
+**One-sentence summary of the current state**: **Fault isolation exists; security isolation does not yet.**
+`docs/11`'s capability table is correct when read as "host API visibility," but **ahead of its time** when read as a "permission list."
 
 ## 7. Table bridge boundary
 

@@ -1,24 +1,24 @@
-# 03 — 数据结构、常量与两条真相口径
+# 03 — Data Structures, Constants, and the Two Source-of-Truth Rules
 
-> 最后同步：2026-11-14
+> Last synced: 2026-11-14
 
-这份文件是下面这些东西的**唯一权威**：`AppState` 的锁序、文档模型（`Document` /
-`DocId` / `DocumentStore`）、`Settings` 与四条外观轴、插件清单
-（`Capability` / `PluginMeta` / `Manifest`）与 `NOTA_PLUGIN_API_VERSION`，
-以及散落在两端的常量。
+This file is the **sole authority** for the following: the lock order of `AppState`, the document model (`Document` /
+`DocId` / `DocumentStore`), `Settings` and the four appearance axes, the plugin manifest
+(`Capability` / `PluginMeta` / `Manifest`) and `NOTA_PLUGIN_API_VERSION`,
+as well as the constants scattered across both ends.
 
-代码里多处注释直接指向本文件的某一节（`state.rs` → §锁序、
-`document/mod.rs` → §真相在哪、`workspace.rs` → 后缀表），**改口径先改这里**。
+Many comments in the code point directly to a section of this file (`state.rs` → §Lock Order,
+`document/mod.rs` → §Where the Truth Is, `workspace.rs` → suffix table), **change the rules here first**.
 
 ---
 
-## 1. 真相在哪
+## 1. Where the Truth Is
 
-这两条是全仓最要紧的口径，写错任何一条都会得到"编辑器里看到的和存盘的不是一份东西"
-这类最难查的 bug。`src/editor/create.ts` 的文件头与 `src/ui/EditorPane.tsx` 的去抖
-那段都引用回本节。
+These two are the most important rules in the whole repo; getting either one wrong yields "what you see in the editor and what's saved are not the same thing"
+— the hardest class of bug to track down. The file header of `src/editor/create.ts` and the debounce
+section of `src/ui/EditorPane.tsx` both reference back to this section.
 
-### 1.1 前端是文本的唯一真相，后端是 300ms 去抖的镜像
+### 1.1 The frontend is the sole source of truth for text; the backend is a 300ms-debounced mirror
 
 ```text
 ProseMirror（WebView 里）＝ 真相
@@ -27,34 +27,34 @@ ProseMirror（WebView 里）＝ 真相
 Document::text（Rust 里）＝ 镜像，存盘写的是它
 ```
 
-**为什么不像 Folio 那样把真相放后端**：Folio 的编辑区是一个 WebKit 视图 + C 宿主，
-两边都要操作同一棵树，所以它挑宿主做真相、JS 只做渲染。Nota 反过来——撤销栈、
-选区、IME 组合态**全在 ProseMirror 里**，把真相搬回 Rust 等于把这些状态复制一份
-并保证同步，得不偿失。
+**Why not put the truth in the backend like Folio does**: Folio's editing area is a WebKit view + C host,
+both sides must operate on the same tree, so it picks the host as the truth and JS only renders. Nota is the reverse — the undo stack,
+selection, and IME composition state are **all inside ProseMirror**; moving the truth back to Rust would mean duplicating all that state
+and guaranteeing synchronization — not worth it.
 
-**代价**：镜像可能短暂滞后（最多一个去抖周期）。**对策有两条**：
+**Cost**: the mirror may briefly lag (at most one debounce period). **Two countermeasures**:
 
-| # | 对策 | 落在哪 |
+| # | Countermeasure | Where it lives |
 |---|---|---|
-| ① | 前端改动后**去抖 300ms** 推一次，不是每击键一次。源码模式在大文件上还**不在击键事务里复制全文**：先记活动，去抖结束后读取一次当前 CodeMirror 文档 | `src/ui/EditorPane.tsx` 的 `SYNC_DEBOUNCE_MS` ＋ `src/editor/deferred-snapshot.ts` |
-| ② | 任何"要读文档"的动作（存盘、插件读文档）**先强制同步一次** | `ui/useDocuments.ts` 的 `saveDoc()` 在 `api.doc.save` 之前调 `api.doc.sync`（**自动保存调的就是它**，所以两条路的字节一样） |
+| ① | After a frontend change, **debounce 300ms** and push once, not once per keystroke. In source mode on large files it also **does not copy the full text inside the keystroke transaction**: it records activity first, then reads the current CodeMirror document once after the debounce ends | `src/ui/EditorPane.tsx`'s `SYNC_DEBOUNCE_MS` + `src/editor/deferred-snapshot.ts` |
+| ② | Any action that "needs to read the document" (saving, plugins reading the document) **first forces a sync** | `ui/useDocuments.ts`'s `saveDoc()` calls `api.doc.sync` before `api.doc.save` (**autosave calls exactly this**, so both paths produce identical bytes) |
 
-⚠️ **不要在前端直接改后端镜像之外的东西**：写文件、写设置都要走对应的命令，
-否则镜像与实际落盘会分叉。
+⚠️ **Do not directly modify anything on the frontend outside the backend mirror**: writing files and writing settings must go through the corresponding commands,
+otherwise the mirror and the actual on-disk state will diverge.
 
-### 1.2 任何"后端改文本"的路径都必须发事件通知前端
+### 1.2 Any path where "the backend modifies text" must emit an event to notify the frontend
 
-编辑器不会自己知道后端把文本换了。所以**每一条后端改文本的路径，写完都要发
-`nota:document-changed`**，前端收到才整篇替换编辑器内容。
+The editor will not know on its own that the backend replaced the text. So **every backend path that modifies text must, after writing, emit
+`nota:document-changed`**; only when the frontend receives it does it replace the entire editor content.
 
-⚠️ **反过来的一条不算**（2026-10-04，第 14 项）：插件的 `nota.document.insert_at_cursor(text)`
-**不发这条事件**——它一个字节的镜像都没改，发的是另一条**编辑意图**
-`nota:document-edit`（前端收到是落一笔真事务，不是整篇 `setMarkdown`）。
-两条通道的分工见 `docs/05` §5.2b。**别把两条合并**：一条是"状态已经变了"、
-一条是"请你替我改成这样"，后者的**落地权在编辑器**。
+⚠️ **The reverse does not count** (2026-10-04, item 14): the plugin's `nota.document.insert_at_cursor(text)`
+**does not emit this event** — it did not change a single byte of the mirror; it emits another **edit intent**
+`nota:document-edit` (when the frontend receives it, it commits a real transaction, not a whole-document `setMarkdown`).
+For the division of labor between the two channels see `docs/05` §5.2b. **Do not merge the two**: one is "the state has already changed",
+the other is "please change it to this for me"; the latter's **authority to apply lies with the editor**.
 
-`nota:document-changed` 的实现路径是插件的 `nota.document.set_text` / `append_text`
-（`src-tauri/src/lua/api/document.rs` 的 `emit_changed()`）：
+The implementation path of `nota:document-changed` is the plugin's `nota.document.set_text` / `append_text`
+(`src-tauri/src/lua/api/document.rs`'s `emit_changed()`):
 
 ```text
 Lua 插件改文本
@@ -65,113 +65,113 @@ Lua 插件改文本
   → ProseMirror replaceAll → 又一次 markdownUpdated → 去抖后再 sync 回后端
 ```
 
-最后那一步**不会来回抖**：回推的是同一份文本，`DocumentStore::sync` 见内容没变
-会直接返回旧 `revision`，不再发第二条事件（见 §4 的 `sync` 语义）。
+the last step **does not oscillate back and forth**: what is pushed back is the same text, and `DocumentStore::sync` sees the content unchanged
+and directly returns the old `revision`, without emitting a second event (see the `sync` semantics in §4).
 
-⚠️ **事件里的 `id` 与当前活动文档不同时，前端直接丢弃**，不排队、不缓存（见 §11 第 2 条）。
+⚠️ **When the `id` in the event differs from the currently active document, the frontend discards it outright**, no queuing, no caching (see §11 item 2).
 
-⚠️ 前端**不去比 `revision`**，收到就覆盖。理由（代码注释原文的意思）：能走到这条
-分支就说明改动不是本编辑器发起的，自己发起的那次不会绕一圈回来。
+⚠️ The frontend **does not compare `revision`**; it overwrites on receipt. Reason (the gist of the code comment): being able to reach this
+branch means the change was not initiated by this editor; the one it initiated itself will not loop back around.
 
 ---
 
-## 2. 锁序
+## 2. Lock Order
 
-`AppState` 是四个共享句柄，锁顺序**只能从左往右**：
+`AppState` is four shared handles; the lock order **may only go from left to right**:
 
 ```text
 plugins  →  documents  →  settings
 ```
 
-`workspace` 不在这个链条上（它单独一把，见 §3）。
+`workspace` is not on this chain (it has its own separate lock, see §3).
 
-### 2.1 为什么是这个顺序
+### 2.1 Why this order
 
-不是随手排的，是照着**会交叉的调用**定的：
+It was not arranged arbitrarily; it was determined by **calls that actually cross**:
 
-| 路径 | 持有什么 → 再取什么 | 今天真的会交叉吗 |
+| Path | Holds what → then acquires what | Does it actually cross today |
 |---|---|---|
-| `nota_plugin_call` | 持 `plugins` → 插件命令的 Lua 闭包里取 `documents`（`nota.document.*`）、可能取 `workspace` | ✅ **会**（这是唯一的真实交叉） |
-| 窗口销毁时的 `unload_all()` | 持 `plugins` → 插件的 `on_unload` 可能取 `documents` / `workspace` | ✅ 会（同一个方向） |
-| 存盘（`nota_doc_save`：持 `documents`）→ 读设置 | `documents` → `settings` | ❌ **今天没有**（`nota_doc_save` 全程只锁 `documents` 一把） |
+| `nota_plugin_call` | Holds `plugins` → inside the plugin command's Lua closure acquires `documents` (`nota.document.*`), may acquire `workspace` | ✅ **Yes** (this is the only real crossing) |
+| `unload_all()` on window destruction | Holds `plugins` → the plugin's `on_unload` may acquire `documents` / `workspace` | ✅ Yes (same direction) |
+| Save (`nota_doc_save`: holds `documents`) → read settings | `documents` → `settings` | ❌ **Not today** (`nota_doc_save` only ever locks the single `documents` throughout) |
 
-也就是说：**反方向今天一次都没有**——没有任何路径先持 `documents` 再去锁 `plugins`。
-这条不变量今天成立得很轻松，它真正的价值是**拦住将来的改动**：`state.rs` 里
-"存盘流程要读设置"那句说的是这条规则**要保护的方向**，不是今天某一行的实际行为。
+In other words: **the reverse direction has never happened even once today** — no path first holds `documents` and then locks `plugins`.
+This invariant holds very easily today; its real value is **stopping future changes**: in `state.rs`
+the sentence "the save flow needs to read settings" describes the direction this rule **must protect**, not the actual behavior of any line today.
 
-只要所有路径都朝同一个方向走就**不会成环**。反向取锁的后果是死锁，而且是最难查的
-那种——**平时不触发，只在两个命令碰巧同时跑时才卡住**。
+As long as all paths go in the same direction, **no cycle can form**. Acquiring locks in reverse results in deadlock, and the hardest kind
+to track down — **it does not trigger normally, only hangs when two commands happen to run at the same time**.
 
-⚠️ **两条附带的约定**（逐命令的持有情况见 `docs/01` §共享状态与锁顺序）：
+⚠️ **Two accompanying conventions** (for per-command holding details see `docs/01` §Shared State and Lock Order):
 
-1. **插件命令执行期间 `plugins` 锁一直被持有**（`nota_plugin_call` 全程握着它）。
-   所以插件命令路径里**不能**再触发一次需要 `plugins` 锁的动作——那是自锁。
-   今天 Lua 侧拿不到 `invoke`，走不到这条；加新 Lua API 时要先确认这个前提仍然成立。
-2. **不要跨 `.await` 持锁**（`AGENTS.md` 的硬规矩）。宿主今天所有命令都是同步
-   `fn`（没有 `async fn`），所以这条暂时无从违反；它是给将来的异步命令留的。
+1. **The `plugins` lock is held the entire time a plugin command executes** (`nota_plugin_call` holds it throughout).
+Therefore the plugin command path **must not** trigger another action that needs the `plugins` lock — that would be self-deadlock.
+Today the Lua side cannot obtain `invoke`, so it cannot reach this; when adding new Lua APIs, first confirm this precondition still holds.
+2. **Do not hold locks across `.await`** (a hard rule of `AGENTS.md`). All host commands today are synchronous
+`fn` (no `async fn`), so this cannot currently be violated; it is reserved for future async commands.
 
-### 2.2 为什么要 `Arc<Mutex<_>>`
+### 2.2 Why `Arc<Mutex<_>>` is needed
 
-`documents` / `settings` / `workspace` 是 `Arc<Mutex<_>>`，`plugins` 只是
-`Mutex<_>`。差别在**生命周期**：
+`documents` / `settings` / `workspace` are `Arc<Mutex<_>>`, `plugins` is just
+`Mutex<_>`. The difference is **lifetime**:
 
-- 插件的 Lua 闭包要**长期持有**这几个句柄（比任何一次命令调用都长），所以得是 `Arc`；
-- `AppState` 与 `HostContext` 拿的是**同一个 `Arc`**，不是两份拷贝——
-  `lib.rs` 的 `setup()` 里先建 `Arc`，`HostContext` 克隆一份，再 `manage(AppState)`；
-- `plugins` 在最外层，没有比它活得更久的人拿它，所以裸 `Mutex<_>` 就够。
+- The plugin's Lua closure must **hold these handles long-term** (longer than any single command invocation), so it must be `Arc`;
+- `AppState` and `HostContext` take the **same `Arc`**, not two copies —
+in `lib.rs`'s `setup()`, first build `Arc`, `HostContext` clones one, then `manage(AppState)`;
+- `plugins` is at the outermost layer; no one outlives it to hold it, so a bare `Mutex<_>` suffices.
 
-⚠️ "不要跨 `.await` 持锁"（§2.1 第 2 条）的样板在 `lua/api/document.rs` 的写操作里：
-**改完镜像先 `drop(store)`，再 `emit`**——`emit` 要序列化并投递给 WebView，
-把它放在临界区里就是把锁的持有时间拉长到"另一个进程收不收得到"这件事上。
+⚠️ The template for "do not hold locks across `.await`" (§2.1 item 2) is in the write operation of `lua/api/document.rs`:
+**after modifying the mirror, first `drop(store)`, then `emit`** — `emit` must serialize and deliver to the WebView,
+putting it inside the critical section stretches the lock's hold time to "whether another process receives it".
 
-⚠️ 违反锁序不会被编译器或测试拦住，**只能靠人和这一节**。拿多把锁之前先想清楚
-自己站在哪一层。
+⚠️ Violating the lock order will not be caught by the compiler or tests, **only by people and this section**. Before taking multiple locks, think clearly
+about which layer you are standing on.
 
 ---
 
-## 3. `AppState` 的四个句柄（＋两个只读字段）
+## 3. The Four Handles of `AppState` (+ Two Read-Only Fields)
 
-定义在 `src-tauri/src/state.rs`：
+Defined in `src-tauri/src/state.rs`:
 
-| 字段 | 类型 | 管什么 |
+| Field | Type | What it manages |
 |---|---|---|
-| `documents` | `Arc<Mutex<DocumentStore>>` | 打开的全部文档与镜像文本 |
-| `settings` | `Arc<Mutex<Settings>>` | 用户设置（内存里那一份） |
-| `workspace` | `Arc<Mutex<Option<PathBuf>>>` | 当前工作区根目录。`None` = 没开文件夹（单文件模式） |
-| `plugins` | `Mutex<PluginHost>` | 插件宿主。锁在最外层 |
-| `settings_problem` | `Option<String>` | 开机读设置时出的问题，读成功是 `None`。**只写一次、此后只读，所以不是 `Mutex`** |
-| `app_lang` | `String` | **宿主此刻在说哪种语言**（`lang::有效语言` 算出来的那个，2026-09-25 加）。⚠️ 与上一格同一条规矩：**启动时算一次、此后只读**。它和插件加载时拿到的是**同一个值**（`lib.rs` 里算完，给 `HostContext` 一份、给这里一份），所以前端问"现在是什么语言"，得到的答案与插件文案表的口径必然一致。⚠️ **别在命令里拿设置重算一遍**：用户改了设置但还没重启的那段时间，那样算出来的是"下次启动才会生效的语言"，而插件用的还是旧的那份——前端会照着新语言去给插件挑提示语，说的却是插件没在做的事。「重启后生效」这件事的落点就是这一格（理由见 §5.1b 与 `settings/general.rs`） |
+| `documents` | `Arc<Mutex<DocumentStore>>` | All open documents and mirror text |
+| `settings` | `Arc<Mutex<Settings>>` | User settings (the in-memory copy) |
+| `workspace` | `Arc<Mutex<Option<PathBuf>>>` | Current workspace root directory. `None` = no folder open (single-file mode) |
+| `plugins` | `Mutex<PluginHost>` | Plugin host. Locked at the outermost layer |
+| `settings_problem` | `Option<String>` | Problems that occurred when reading settings at startup; on success it is `None`. **Written once, read-only thereafter, so it is not `Mutex`** |
+| `app_lang` | `String` | **Which language the host is currently speaking** (the one computed by `lang::有效语言`, added 2026-09-25). ⚠️ Same rule as the previous cell: **computed once at startup, read-only thereafter**. It is the **same value** the plugin gets at load time (computed in `lib.rs`, one copy given to `HostContext`, one to here), so when the frontend asks "what language is it now", the answer is necessarily consistent with the plugin text table's rules. ⚠️ **Do not recompute from settings inside a command**: during the period after the user changes settings but before restarting, that would compute "the language that will take effect on next startup", while the plugin still uses the old one — the frontend would pick plugin prompts according to the new language while describing things the plugin is not doing. The landing point for "takes effect after restart" is exactly this cell (for the reason see §5.1b and `settings/general.rs`) |
 
-⚠️ 第五个字段是 2026-09-25 加的，起因是"设置自己变回默认了"那类现象：解析
-`settings.toml` 失败时宿主本来只往 stderr 写一行就退回默认值继续启动——双击
-图标进来的人看不到控制台，看到的是"我的设置没了"。现在那句话经
-`nota_settings_problem` 命令发给前端，启动时弹一条**不自动消失**的提示
-（`ui/useToasts.ts` 里 `ttlMs === 0` 那条分支），并且原文件会先备份成
-`.bak`（`settings/mod.rs` 的 `留一份备份`）。它**没有"清掉"的命令**：
-描述的是开机那一刻的事实，改好文件重启一次就不出现了。
+⚠️ The fifth field was added on 2026-09-25, prompted by phenomena like "the settings reverted to defaults by themselves": when parsing
+`settings.toml` fails, the host originally just wrote one line to stderr and fell back to defaults to continue starting up — people who double-clicked
+the icon could not see the console, and saw "my settings are gone". Now that message is sent to the frontend via the
+`nota_settings_problem` command, and at startup a prompt is shown that **does not auto-dismiss**
+(the `ttlMs === 0` branch in `ui/useToasts.ts`), and the original file is first backed up as
+`.bak` (`settings/mod.rs`'s `留一份备份`). It **has no "clear" command**:
+it describes the fact at the moment of startup; fix the file and restart once and it no longer appears.
 
-⚠️ **2026-09-25 起那行 stderr 归了调试闸门**（`src-tauri/src/log.rs`）：
-**默认一行都不打**，要 `NOTA_DEBUG=1` 才有。所以提示条不只是"给 GUI 用户看得见"，
-它现在是**这条故障唯一的出口**——"终端里没报错"不再等于"设置读成功了"。
-（同一天同一批的 `docs/06` §3.1 与 `log.rs` 文件头写了闸门的口径。）
+⚠️ **As of 2026-09-25 that stderr line is behind the debug gate** (`src-tauri/src/log.rs`):
+**by default not a single line is printed**; it requires `NOTA_DEBUG=1`. So the prompt bar is not just "visible to GUI users",
+it is now **the only outlet for this failure** — "no error in the terminal" no longer means "settings were read successfully".
+(`docs/06` §3.1 and the `log.rs` file header from the same day and batch document the gate's rules.)
 
-⚠️ **这个结构体没有构造函数**：`lib.rs` 在 `setup()` 里手写 `AppState { … }` 字面量
-（2026-09-24 删掉了那个没人调用的 `AppState::new`——它当时是全仓唯一一处把开机时的
-`strict_markdown` 传给文档仓的地方，而它没人调用 ⇒ 设置开机时到不了文档仓）。
-`documents` 与 `workspace` 在那儿建成空的（`DocumentStore::new(settings.strict_markdown)` / `None`），
-设置与插件宿主则必须先建好才能传进来（插件加载要用 `HostContext`）。
-⚠️ 那个 `strict_markdown` 参数**不是可有可无**：标签页标题是文档仓自己算的，
-漏了就是"设置里写着严格、名字按宽松算"——不报错，`docs/02` 的 `state.rs` 一节记了这件事。
+⚠️ **This struct has no constructor**: `lib.rs` hand-writes the `AppState { … }` literal in `setup()`
+(on 2026-09-24 the uncalled `AppState::new` was deleted — it was then the only place in the whole repo that passed the startup-time
+`strict_markdown` to the document store, and it was never called ⇒ settings could not reach the document store at startup).
+`documents` and `workspace` are built empty there (`DocumentStore::new(settings.strict_markdown)` / `None`),
+while settings and the plugin host must be built first to be passed in (plugin loading needs `HostContext`).
+⚠️ That `strict_markdown` parameter **is not optional**: tab titles are computed by the document store itself,
+omit it and you get "settings say strict, names computed as lenient" — no error, `docs/02`'s `state.rs` section records this.
 
-⚠️ `workspace` **不只是 UI 状态**：它同时是 `nota.fs` 与 `nota.git` 的**围栏**——
-插件能碰的文件范围、能跑 git 的目录都由它决定。所以设置工作区走的是**规范化后的
-绝对路径**（`nota_workspace_open` 里 `canonicalize()`），不是用户点进来的那个串。
+⚠️ `workspace` **is not just UI state**: it is simultaneously the **fence** for `nota.fs` and `nota.git` —
+the range of files plugins can touch and the directories where git can run are both determined by it. So setting the workspace goes through the **normalized
+absolute path** (`canonicalize()` in `nota_workspace_open`), not the string the user clicked in.
 
 ---
 
 ## 4. `DocId` / `Document` / `DocumentStore`
 
-定义在 `src-tauri/src/document/mod.rs`。
+Defined in `src-tauri/src/document/mod.rs`.
 
 ### 4.1 `DocId`
 
@@ -179,96 +179,96 @@ plugins  →  documents  →  settings
 pub struct DocId(pub u64);
 ```
 
-进程内唯一、单调递增、**不重用**。序列化后就是一个 JSON 数字，前端类型是
+Unique within the process, monotonically increasing, **never reused**. After serialization it is just a JSON number; the frontend type is
 `export type DocId = number;`（`src/bridge/ipc.ts`）。
 
-### 4.2 `Document` 的字段与不变量
+### 4.2 Fields and Invariants of `Document`
 
-| 字段 | 类型 | 语义 |
+| Field | Type | Semantics |
 |---|---|---|
-| `id` | `DocId` | 见上 |
-| `path` | `Option<PathBuf>` | 还没存过盘的新文档是 `None`（`is_untitled()` 的判据） |
-| `title` | `String` | 派生而来，见 §4.4 |
-| `text` | `String` | **镜像**（§1.1）。存盘写的就是它 |
-| `dirty` | `bool` | **相对「上次认领的干净文本」**有无改动——**不是「发生过 sync」**。置 `true` 的只有 `sync`（内容真的变了时）；置 `false` 的是 `save` / `reload` / **`settle`**。不落盘、不持久化。⚠️ 判据是 `doc.text != doc.clean_text` 算出来的，不是打标记打出来的 |
-| `clean_text` | `String` | **跟 `text` 比出 `dirty` 的那一份**"干净文本"。`open` / `reload` / `save` / `settle` 四处把它刷成当时的 `text`。⚠️ `#[serde(skip)]`：它是内存里的比对基准，不该出现在发给前端的 `Document` 快照里。加这个字段是为了 BUG-12——只靠 `dirty: bool` 一张标记，装载流程里编辑器那次"规范化"一执行，这个标记就无法复位 |
-| `untitled_index` | `u64` | 这份未命名文档的**序号**，建的时候从 `untitled_count` 定死，之后一律用它。⚠️ `#[serde(skip)]`。加它是为了 BUG-9：原来四个调用点都传字面量 `0`，于是一叠未命名文档全叫「未命名 0」 |
-| `revision` | `u64` | 版本号。**每次 `sync`（仅当内容真的变了）/ `save` / `reload` 递增**；新建与打开时是 `0` |
-| `选区` | `Option<选区快照>` | 编辑器报上来的**选区**（第 14 项，2026-10-04）。⚠️ 它是**界面状态、不是文档内容**：**不碰 `revision` / `dirty`、不落盘**，且 `#[serde(skip)]`。⚠️ 里面存的是**选中的那段字**（`{ text, empty }`），**不是偏移量**——偏移量在块边界上不可换算（`docs/05` §5.2b 那张量测表）。⚠️ `None` ＝"编辑器还没报过"（我不知道），与"我知道、光标是个点"（`empty: true`）**不是同一件事** |
+| `id` | `DocId` | See above |
+| `path` | `Option<PathBuf>` | A new document never yet saved is `None` (the criterion for `is_untitled()`) |
+| `title` | `String` | Derived, see §4.4 |
+| `text` | `String` | **Mirror** (§1.1). Saving writes exactly this |
+| `dirty` | `bool` | Whether there are changes **relative to "the last claimed clean text"** — **not "a sync has occurred"**. Only `sync` sets `true` (when the content actually changed); `save` / `reload` / **`settle`** set `false`. Not written to disk, not persisted. ⚠️ The criterion is computed by `doc.text != doc.clean_text`, not produced by setting a flag |
+| `clean_text` | `String` | The "clean text" **that `dirty` is computed against `text`**. `open` / `reload` / `save` / `settle` refresh it to the then-current `text` in four places. ⚠️ `#[serde(skip)]`: it is the in-memory comparison baseline and should not appear in the `Document` snapshot sent to the frontend. This field was added for BUG-12 — relying only on the single `dirty: bool` flag, once the editor's "normalization" runs during the load flow, that flag cannot be reset |
+| `untitled_index` | `u64` | The **sequence number** of this untitled document, fixed from `untitled_count` at creation and used thereafter. ⚠️ `#[serde(skip)]`. It was added for BUG-9: originally all four call sites passed the literal `0`, so a stack of untitled documents were all called "Untitled 0" |
+| `revision` | `u64` | Version number. **Incremented on every `sync` (only when the content actually changed) / `save` / `reload`**; it is `0` on creation and open |
+| `选区` | `Option<选区快照>` | The **selection** reported by the editor (item 14, 2026-10-04). ⚠️ It is **UI state, not document content**: **does not touch `revision` / `dirty`, not written to disk**, and `#[serde(skip)]`. ⚠️ What is stored inside is **the selected text** (`{ text, empty }`), **not offsets** — offsets are not convertible across block boundaries (the measurement table in `docs/05` §5.2b). ⚠️ `None` = "the editor has not reported yet" (I don't know), which is **not the same thing** as "I know, the cursor is a point" (`empty: true`) |
 
-`revision` 的用途是给**插件与前端**判断"手里这份是不是旧的"——
-`nota.document.get_revision()` 读的就是它。
+The purpose of `revision` is to let **plugins and the frontend** determine "is the copy in hand stale" —
+what `nota.document.get_revision()` reads is exactly it.
 
-⚠️ 两条容易记错的语义：
+⚠️ Two semantics that are easy to misremember:
 
-- **`sync` 传进来的文本与镜像相同时，`revision` 不动、`dirty` 也不动**，
-  直接返回当前值。这是 §1.2 那条回推链不来回抖的原因。
-- **`save` 无论内容是否变过都 `revision += 1`**（存盘本身就是一次新的落点），
-  同时 `dirty = false`、`title` 重新派生（另存为会改文件名 → 标题可能跟着变）。
-- **`reload` 也 `revision += 1`**，并清 `dirty`。
-- **`settle(id, text)` 与 `sync` 的差别只有一条：它同时清 `dirty`。**
-  ⚠️ 它是**唯一一个"不当作编辑"的写入口**，用途只有装载流程的最后一步
-  （见 §1.2 与 `commands/document.rs`）。⚠️ 实现里**有一处 `if` 不能改成早退**：
-  编辑器那次规范化很可能**已经先走 `sync` 把文本推上来了**，走到 `settle` 时
-  `text == doc.text` 已经成立、脏标记却仍然为真——早退就等于这一步没有生效。
-  这条有回归用例钉着（`装载时的规范化不算用户改动`，第一版就是被它逮住的）。
+- **When the text passed into `sync` is identical to the mirror, `revision` does not change and `dirty` does not change either**,
+it directly returns the current value. This is why the push-back chain in §1.2 does not oscillate.
+- **`save` does `revision += 1` regardless of whether the content changed** (saving is itself a new landing point),
+and at the same time `dirty = false`, `title` are re-derived (Save As changes the filename → the title may change accordingly).
+- **`reload` also `revision += 1`**, and clears `dirty`.
+- **The only difference between `settle(id, text)` and `sync` is one thing: it also clears `dirty`.**
+⚠️ It is **the only write entry point that is "not treated as an edit"**, used solely for the last step of the load flow
+(see §1.2 and `commands/document.rs`). ⚠️ In the implementation **there is one `if` that must not be changed to an early return**:
+the editor's normalization has very likely **already gone through `sync` to push the text up first**, so when reaching `settle`
+`text == doc.text` has already been established, yet the dirty flag is still true — an early return means this step did not take effect.
+This one is pinned by a regression test (`装载时的规范化不算用户改动`; the first version was caught by it).
 
 ### 4.3 `DocumentStore`
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 |---|---|---|
-| `docs` | `Vec<Document>` | 打开的全部文档 |
-| `active` | `Option<DocId>` | 活动文档 |
-| `next_id` | `u64` | `alloc_id()` 用它自增发号 |
-| `untitled_count` | `u64` | 只用来生成"未命名 N" |
-| `strict_markdown` | `bool` | **严格模式的镜像**（默认 `false` = 宽松）。建仓时由 `new(strict_markdown)` 定下，之后只有 `nota_settings_set` 改它。⚠️ 它影响的是**标题怎么猜**（`derive_title`），所以两处都得跟：建仓参数 + 改设置时的重算 |
+| `docs` | `Vec<Document>` | All open documents |
+| `active` | `Option<DocId>` | Active document |
+| `next_id` | `u64` | `alloc_id()` uses it to auto-increment and assign numbers |
+| `untitled_count` | `u64` | Used only to generate "Untitled N" |
+| `strict_markdown` | `bool` | **Mirror of strict mode** (default `false` = lenient). It is fixed by `new(strict_markdown)` when the repository is created, and afterward only `nota_settings_set` changes it. ⚠️ It affects **how titles are guessed** (`derive_title`), so both places must follow it: repository creation parameters + recalculation when settings are changed |
 
-方法表：
+Method table:
 
-| 方法 | 行为 |
+| Method | Behavior |
 |---|---|
-| `new(strict_markdown)` | 建空仓，**建仓时就把标题口径定下来**。⚠️ 参数忘不掉（编译错），这正是它存在的理由——2026-09-24 之前那句 `set_strict_markdown` 挂在一个没人调用的构造函数上，于是开机时设置到不了文档仓 |
-| `set_strict_markdown(strict)` | 跟上开关，**并立刻重算所有已打开文档的标题**（值没变则早退）。⚠️ 只有命令层调它 |
-| `create_untitled()` | 建一份空文档，把当时的 `untitled_count` **抄进 `untitled_index`**，`untitled_count += 1`，**设为活动** |
-| `open(path)` | 已在集合里则**复用那一份**（不重复开标签）并设为活动；否则读盘、派生标题 |
-| `reload(id)` | 从磁盘重读，`dirty = false`，`revision += 1`。没有路径时报 `NoActiveDocument` |
-| `sync(id, text)` | 内容没变 → 原样返回；变了 → 换文本、`dirty = true`、`revision += 1`、重派生标题 |
-| `settle(id, text)` | **装载收尾**：换文本（变了才 `revision += 1`）、刷 `clean_text`、`dirty = false`。⚠️ **不早退**，理由见上面那一段 |
-| `save(id, path_override)` | `path_override` 就是「另存为」。没有路径又没给 override → 报"这份文档还没有路径，请用「另存为」"。落盘后清 `dirty`、重派生标题、`revision += 1` |
-| `移到(id, 目标)` | **挪磁盘上的文件**（`file_move::移动`），成功后只把 `path` / `title` / `revision` 换掉。⚠️ **不碰 `text` / `clean_text` / `dirty`**——挪的是文件不是内容，内存里那份未保存的改动照旧挂着、下一次存盘写到新路径上。⚠️ 没有路径时报"这份文档还没存过盘，先用「保存为」给它一个位置"（**不替用户存一份到他没选过的位置**）。⚠️ `revision += 1`：插件与前端靠它判断手里那份是不是旧的，而路径变了确实是它们该知道的一件事。**改名与移动都是它**——"重命名"只是在同一个目录里换个文件名（`commands/document.rs::nota_doc_rename`），两者共用一个后半段 |
-| `close(id)` | 从 `docs` 里移掉；**若关的是活动文档，活动切到 `docs` 里的最后一份**（没有就 `None`） |
-| `get` / `get_mut` / `active` / `active_id` / `list` | 读 |
-| `set_active(id)` | 文档不存在时报错 |
-| `has_unsaved()` | 任意一份 `dirty` 就为真（`nota_doc_has_unsaved` 用它） |
+| `new(strict_markdown)` | Creates an empty repository, and **fixes the title convention at creation time**. ⚠️ The parameter cannot be forgotten (compile error), which is exactly why it exists — before 2026-09-24, the statement `set_strict_markdown` hung on a constructor that nobody called, so at startup the setting could not reach the document repository |
+| `set_strict_markdown(strict)` | Follows the switch and **immediately recalculates the titles of all open documents** (early return if the value has not changed). ⚠️ Only the command layer calls it |
+| `create_untitled()` | Creates an empty document, **copies the current `untitled_count` into `untitled_index`**, `untitled_count += 1`, and **sets it as active** |
+| `open(path)` | If it is already in the collection, **reuses that one** (does not open a duplicate tab) and sets it as active; otherwise reads from disk and derives the title |
+| `reload(id)` | Re-reads from disk, `dirty = false`, `revision += 1`. If there is no path, reports `NoActiveDocument` |
+| `sync(id, text)` | Content unchanged → returns as-is; changed → replaces text, `dirty = true`, `revision += 1`, re-derives title |
+| `settle(id, text)` | **Load finalization**: replaces text (`revision += 1` only if changed), refreshes `clean_text`, `dirty = false`. ⚠️ **No early return**; see the paragraph above for the reason |
+| `save(id, path_override)` | `path_override` is "Save As". If there is no path and no override is given → reports "This document does not have a path yet; please use 'Save As'". After writing to disk, clears `dirty`, re-derives the title, `revision += 1` |
+| `移到(id, 目标)` | **Moves the file on disk** (`file_move::移动`); after success, only replaces `path` / `title` / `revision`. ⚠️ **Does not touch `text` / `clean_text` / `dirty`** — it moves the file, not the content; the unsaved changes in memory remain attached as before, and the next save writes to the new path. ⚠️ If there is no path, reports "This document has not been saved to disk yet; first use 'Save As' to give it a location" (**does not save a copy for the user to a location they did not choose**). ⚠️ `revision += 1`: plugins and the frontend rely on it to determine whether the copy they hold is stale, and a path change is indeed something they should know about. **Rename and move are both this method** — "rename" just changes the file name within the same directory (`commands/document.rs::nota_doc_rename`); both share the same latter half |
+| `close(id)` | Removes from `docs`; **if the active document is being closed, the active document switches to the last one in `docs`** (or `None` if there is none) |
+| `get` / `get_mut` / `active` / `active_id` / `list` | Read |
+| `set_active(id)` | Reports an error if the document does not exist |
+| `has_unsaved()` | True if any `dirty` (`nota_doc_has_unsaved` uses it) |
 
-⚠️ `close` 只是把记录移掉，**不做未保存询问**——那是前端的事（它才知道用户点了什么）。
-`ui/useDocuments.ts::closeDoc` 里用 `settings.confirm_unsaved` ＋ **自绘的三选框**（保存并关闭 / 丢弃并关闭 / 取消）兜这一层——⚠️ 早就不是 `window.confirm` 了，那个会阻塞 WebView 并打断输入法组合态。⚠️ **2026-10-16 起同一个开关还兜"关掉整个窗口"那一层**（朋友清单第 7／16 条）：宿主先把 `CloseRequested` 挡回去、发一条 `nota:close-requested`，前端用**另一组措辞**（全部保存并退出 / 不保存直接退出 / 取消）问，说"退"才调 `nota_quit`（＝`app.exit(0)`）。⚠️ 退出那一枪**不会再触发一次 `CloseRequested`**，所以不需要"已经确认过"的标志位；见 `ui/useQuitGuard.ts` 文件头。
+⚠️ `close` only removes the record and **does not ask about unsaved changes** — that is the frontend's job (only it knows what the user clicked).
+In `ui/useDocuments.ts::closeDoc`, `settings.confirm_unsaved` plus a **custom three-choice box** (Save and Close / Discard and Close / Cancel) covers this layer — ⚠️ it has long since stopped being `window.confirm`, which blocks the WebView and interrupts IME composition. ⚠️ **Starting 2026-10-16, the same switch also covers the "close the entire window" layer** (friend list items 7/16): the host first blocks `CloseRequested` and sends a `nota:close-requested`; the frontend asks with **a different set of wording** (Save All and Exit / Exit Without Saving / Cancel), and only calls `nota_quit` when the user says "exit" (= `app.exit(0)`). ⚠️ The exit shot **will not trigger `CloseRequested` again**, so no "already confirmed" flag is needed; see the `ui/useQuitGuard.ts` file header.
 
-### 4.4 `derive_title()` 的顺序
+### 4.4 Order of `derive_title()`
 
-窗口标题的取值口径，**从上往下第一个命中的胜出**：
+The value convention for the window title, **the first match from top to bottom wins**:
 
-1. YAML front matter 里的 `title:`；
-2. 第一个 ATX 标题（`# ` ~ `###### `）；
-3. 文件名的 stem；
-4. `"未命名 N"`。
+1. `title:` in YAML front matter;
+2. The first ATX heading (`# ` ~ `###### `);
+3. The stem of the file name;
+4. `"未命名 N"`.
 
-两条细则（都有单元测试）：
+Two detailed rules (both have unit tests):
 
-- front matter 必须**在文件最开头**（`lines.next()` 是 `---`），到下一个 `---` 或 `...`
-  结束（front matter 的通用界定）；里面没有 `title:` 就返回 `None`（**不**继续找）。
-- 扫 ATX 标题时**跳过围栏代码块**（``` 或 ~~~）——那里的 `#` 多半是 shell 注释。
-- `#标签` **不是**标题，`# 标签` 才是（`rest.starts_with(' ') || rest.is_empty()`）。
+- Front matter must be **at the very beginning of the file** (`lines.next()` is `---`), up to the next `---` or `...`
+end (the general delimitation of front matter); if it does not contain `title:`, returns `None` (**does not** continue searching).
+- When scanning ATX headings, **skip fenced code blocks** (``` 或 ~~~）——那里的 `#` is most likely a shell comment.
+- `#标签` is **not** a heading; `# 标签` is (`rest.starts_with(' ') || rest.is_empty()`).
 
 ---
 
-## 5. `Settings` 与四条外观轴
+## 5. `Settings` and the four appearance axes
 
-定义在 `src-tauri/src/settings/`（2026-09-24 起按界面上的页拆开，
-逐页对照表在该目录 `mod.rs` 的文件头），落盘在 `$XDG_CONFIG_HOME/nota/settings.toml`
-（一般 `~/.config/nota/settings.toml`，路径由 `paths::settings_file()` 算）。
+Defined in `src-tauri/src/settings/` (since 2026-09-24, split by page in the UI,
+the page-by-page comparison table is in the file header of `mod.rs` in that directory), persisted in `$XDG_CONFIG_HOME/nota/settings.toml`
+(usually `~/.config/nota/settings.toml`; the path is computed by `paths::settings_file()`).
 
-### 5.1 全部字段与默认值
+### 5.1 All fields and default values
 
 ```rust
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -276,278 +276,278 @@ pub struct DocId(pub u64);
 pub struct Settings { … }
 ```
 
-| 字段 | 类型 | 默认值 | 说明 |
+| Field | Type | Default value | Description |
 |---|---|---|---|
-| `ui_style` | `String` | `"adwaita"` | **轴一**：界面风格的 **id**（设计语言）。⚠️ **2026-09-26 起是 `String` 不是枚举**（用户：「本来主题应该就是拆成多个文件的。加一个就是允许用户导入」）——取值**开放**。⚠️ **2026-10-21 起安装包只随附 Adwaita，并移除自动匹配系统桌面主题**；旧值 `auto` 兼容映射到 Adwaita。Yaru、GitHub、Breeze、macOS、Windows、CDE 等从 `Nota-themes` 安装。⚠️ **与 `document_theme` 同一个口径**：认不出的 id **不退回默认档**，`<html>` 上照写，外壳落到 `:root` 默认样式——「外观」页把它补成 `（找不到「…」）` 选项，让这件事看得见。完整理由在 `settings/mod.rs::DEFAULT_UI_STYLE` |
-| `ui_mode` | `UiMode` | `UiMode::Auto` | **轴二**：明暗 |
-| `document_theme` | `String` | `""` | **轴三**：文档主题的 **id**；**空串 = 无主题**。内置 Adwaita 使用固定 id，用户主题使用目录 id 或 Typora 集合清单里的稳定 id。⚠️ 悬空 id 会退回无主题并在设置页标注。⚠️ 除内置外**只在 `~/.config/nota/themes/document/` 里扫**：传统包读 `<id>/theme.css`，Typora 集合读 `.nota-themes.json` |
-| `ui_font_size` | `u32` | `15` | 界面字号（px）。**文档字号是文档主题的事，不在这里** |
-| `content_width` | `u32` | `760` | 内容区宽度上限（px），即「正文宽度」。⚠️ 它只管**宽度**，不管对齐——正文列靠左，见 `docs/04` 的编辑器一节。⚠️ **2026-10-09 起只有 `limit_text_width` 开着时才生效** |
-| `limit_text_width` | `bool` | `false` | **限制正文宽度**（2026-10-09 新加）。⚠️ **默认关**＝`content_width` 不生效、正文列**铺满编辑区**（左右各 56px 装订线，两边一样多）。来由是用户那天报的「这个文字没有完全铺满屏幕。右侧还是有空隙。不应该有。应该两边边距一样。」：在那之前 `content_width` 一直生效、而正文列又是**贴左**的（用户 2026-09-25 明确要过「不是左对齐呒」），窗口一宽右边就剩一大条空档。⚠️ **做成独立开关、而不去改 `content_width` 的默认值**：老设置文件里躺着旧默认 `content_width = 760`，改默认值对它一点用都没有；"关掉这个开关"是一条不用碰用户文件就能生效的路。⚠️ **副作用（有意）**：正文列里那些本来就是 `width: 100%` 的块——表格（`table-layout: fixed`）、代码块、引用、图——跟着一起变宽；它们本来就是"正文列多宽就多宽"。⚠️ 这一档**是我按他那两句话拍的**，还等他拍"要不要改成居中"（记在 `docs/07` 第 107 项） |
-| `confirm_unsaved` | `bool` | `true` | **关闭有未保存改动的东西时是否询问**。⚠️ **两个读者**（2026-10-16 起）：① 关掉**一份标签**（`ui/useDocuments.ts::closeDoc`，三选框「保存并关闭 / 丢弃并关闭 / 取消」）；② 关掉**整个窗口**（`src-tauri/src/lib.rs::关窗前要问` → `ui/useQuitGuard.ts`，三选框「全部保存并退出 / 不保存直接退出 / 取消」）。⚠️ 它们**共用一个开关是有意的**（同一个问题在两个尺度上），措辞不一样是因为回答的对象不一样 |
-| `autosave_seconds` | `u32` | `0` | 自动保存间隔（秒）。**0 = 关闭自动保存**。**2026-09-25 接线**：消费者是 `ui/useDocuments.ts` 挂的 `ui/useAutosave.ts`（停笔 N 秒那一档，判据见那个文件头）。⚠️ 写盘走的是 `saveDoc`——和 `Ctrl+S` **同一条路**（含"存盘前先强制同步一次编辑器"那一步），只是成功那一下的提示条静音（`quiet`）。⚠️ 界面上那句「目前还没接上」的如实标注 2026-09-25 已按承诺删掉，本文档 §7 第 4 条同批销账 |
-| `strict_markdown` | `bool` | `false` | **严格模式**（设置页见 `docs/04`，判据见 `docs/05` §2.1c）。`false` = 宽松，`#标题`（井号后没空格）**也算标题**——⚠️ "算标题"指的是**大纲、标签页标题、导出那些下游**（判据是 `src/editor/atx.ts` 那两套正则），**不是正文的长相**：正文树里它一直是普通段落，存盘存回原文（见 §5.5）。⚠️ 正文里它长什么样**改过三次**（09-26 删掉显示装饰 → 09-29 加回来"按标题排" → **09-30 定稿为"只加粗、回车才成块"，与 `# 你好` 走完全同一条路**），三次的理由都在 §5.5。⚠️ 它不是外观轴，改它=**换挂哪些插件**，前端那边等于把编辑器重建 |
-| `enable_physics` | `bool` | `false` | **数学公式里的 physics 宏包**（`docs/10` §11.1）。⚠️ 数学渲染走 KaTeX，而 **KaTeX 官方没有 physics**——所以它**不是"装载一个扩展"**，而是把 `src/editor/math-macros.ts` 里那套**Nota 自己写的宏定义**交给 KaTeX（`macros` 选项）。开着时 `\qty` / `\dv` / `\braket` / `\comm` 这些命令才有定义，并且会**重定义 `\div`、`\Re`、`\Im`**（physics 原版的写法如此，所以默认关）。⚠️ 它不是外观轴，改它 = **换一份 KaTeX 选项**，前端那边等于把编辑器重建（已渲染的节点不会自己回头重画） |
+| `ui_style` | `String` | `"adwaita"` | **Axis one**: the **id** of the UI style (design language). ⚠️ **Since 2026-09-26 it is `String`, not an enum** (user: "Themes should originally be split into multiple files. Adding one means allowing users to import") — values are **open**. ⚠️ **Since 2026-10-21 the installer only bundles Adwaita, and automatic matching of the system desktop theme has been removed**; the old value `auto` is compatibly mapped to Adwaita. Yaru, GitHub, Breeze, macOS, Windows, CDE, etc. are installed from `Nota-themes`. ⚠️ **Same convention as `document_theme`**: an unrecognized id **does not fall back to the default tier**; it is written as-is to `<html>`, and the shell falls back to the `:root` default style — the "Appearance" page fills it in as a `（找不到「…」）` option so this is visible. The full rationale is in `settings/mod.rs::DEFAULT_UI_STYLE` |
+| `ui_mode` | `UiMode` | `UiMode::Auto` | **Axis two**: light/dark |
+| `document_theme` | `String` | `""` | **Axis three**: the **id** of the document theme; **empty string = no theme**. The built-in Adwaita uses a fixed id; user themes use the directory id or the stable id in the Typora collection manifest. ⚠️ A dangling id falls back to no theme and is marked on the settings page. ⚠️ Except for built-ins, **only scan in `~/.config/nota/themes/document/`**: traditional packages read `<id>/theme.css`; Typora collections read `.nota-themes.json` |
+| `ui_font_size` | `u32` | `15` | UI font size (px). **Document font size is the document theme's business, not here** |
+| `content_width` | `u32` | `760` | Maximum content area width (px), i.e. "body width". ⚠️ It only controls **width**, not alignment — the body column is left-aligned; see the editor section of `docs/04`. ⚠️ **Since 2026-10-09 it only takes effect when `limit_text_width` is on** |
+| `limit_text_width` | `bool` | `false` | **Limit body width** (new on 2026-10-09). ⚠️ **Default off** = `content_width` does not take effect, and the body column **fills the editing area** (56px gutter on each side, equal on both sides). This came from the user's report that day: "This text does not completely fill the screen. There is still a gap on the right. There should not be. The margins on both sides should be the same." Before that, `content_width` had always been in effect, and the body column was also **left-aligned** (the user explicitly asked on 2026-09-25 for "not left-aligned"), so when the window was wide, a large blank strip remained on the right. ⚠️ **Made into an independent switch instead of changing the default value of `content_width`**: old settings files contain the old default `content_width = 760`, and changing the default value does nothing for them; "turn off this switch" is a path that takes effect without touching the user's files. ⚠️ **Side effect (intentional)**: blocks in the body column that are already `width: 100%` — tables (`table-layout: fixed`), code blocks, blockquotes, images — also become wider; they were always "as wide as the body column". ⚠️ This tier **was decided by me based on those two sentences of his**, and I am still waiting for him to decide "whether to change it to centered" (recorded as item 107 in `docs/07`) |
+| `confirm_unsaved` | `bool` | `true` | **Whether to ask when closing something with unsaved changes**. ⚠️ **Two readers** (since 2026-10-16): ① closing **a tab** (`ui/useDocuments.ts::closeDoc`, three-choice box "Save and Close / Discard and Close / Cancel"); ② closing **the entire window** (`src-tauri/src/lib.rs::关窗前要问` → `ui/useQuitGuard.ts`, three-choice box "Save All and Exit / Exit Without Saving / Cancel"). ⚠️ **Sharing one switch is intentional** (the same question at two scales); the wording differs because the objects being answered differ |
+| `autosave_seconds` | `u32` | `0` | Auto-save interval (seconds). **0 = disable auto-save**. **Wired on 2026-09-25**: the consumer is `ui/useAutosave.ts` attached by `ui/useDocuments.ts` (the "N seconds after typing stops" tier; see that file header for the criterion). ⚠️ Writing to disk goes through `saveDoc` — **the same path** as `Ctrl+S` (including the step "force-sync the editor once before saving"), except that the success notification bar is muted (`quiet`). ⚠️ The honest UI note "not connected yet" was removed on 2026-09-25 as promised; §7 item 4 of this document is settled in the same batch |
+| `strict_markdown` | `bool` | `false` | **Strict mode** (settings page see `docs/04`; criterion see `docs/05` §2.1c). `false` = lenient; `#标题` (no space after the hash) **also counts as a heading** — ⚠️ "counts as a heading" means **downstream consumers such as the outline, tab titles, and export** (the criterion is the two regex sets in `src/editor/atx.ts`), **not how it looks in the body**: in the body tree it has always been an ordinary paragraph and is saved back as the original text (see §5.5). ⚠️ How it looks in the body **has changed three times** (09-26 removed the display decoration → 09-29 added back "arrange as heading" → **09-30 finalized as "bold only; becomes a block only on Enter", taking exactly the same path as `# 你好`**); the reasons for all three are in §5.5. ⚠️ It is not an appearance axis; changing it = **switching which plugins are mounted**, which on the frontend is equivalent to rebuilding the editor |
+| `enable_physics` | `bool` | `false` | **The physics package in math formulas** (`docs/10` §11.1). ⚠️ Math rendering uses KaTeX, and **KaTeX officially has no physics** — so it is **not "loading an extension"**, but handing the set of **macro definitions written by Nota itself** in `src/editor/math-macros.ts` to KaTeX (the `macros` option). When on, commands such as `\qty` / `\dv` / `\braket` / `\comm` are defined, and it **redefines `\div`, `\Re`, `\Im`** (that is how the original physics is written, hence off by default). ⚠️ It is not an appearance axis; changing it = **swapping a set of KaTeX options**, which on the frontend is equivalent to rebuilding the editor (already-rendered nodes will not redraw themselves) |
 
-`#[serde(default)]` 在**结构体上**，所以老配置文件缺哪个字段就用哪个字段的默认值；
-`load_from` 只在**文件存在但解析不了**时报错（静默回默认会让人以为设置丢失了），
-文件不存在**不算错误**——首次启动就是这种情况。
+`#[serde(default)]` is **on the struct**, so if an old config file is missing a field, that field's default value is used;
+`load_from` reports an error only when **the file exists but cannot be parsed** (silently falling back to defaults would make people think the settings were lost),
+a missing file **is not an error** — that is the case on first launch.
 
-⚠️ **`view_mode` 2026-10-07 从这张表里退休**（字段与 `ViewMode` 枚举一起从
-`settings/mod.rs` 删掉）：编辑模式改成**会话内状态**、不落盘（用户原话
-「请设置默认启动为 WYSIWYG」）——每次启动一律所见即所得，本次会话里切到
-源码/分屏照常，关掉重开回到所见即所得。老设置文件里残留的 `view_mode = "…"`
-**被 serde 忽略**（§5.3 有一条回归用例钉着这件事）。值本身没消失，但只活在
-前端类型里，见 §5.2 末段。
+⚠️ **`view_mode` retired from this table on 2026-10-07** (the field and the `ViewMode` enum were removed together from
+`settings/mod.rs`): edit mode became **session state** and is not persisted (the user's exact words:
+"Please set the default startup to WYSIWYG") — every launch is WYSIWYG; switching to
+source/split within the session works as usual, and closing and reopening returns to WYSIWYG. The leftover `view_mode = "…"` in old settings files
+**is ignored by serde** (§5.3 has a regression test pinning this). The value itself has not disappeared, but lives only in
+the frontend types; see the last paragraph of §5.2.
 
 
-### 5.1b 界面语言：存的是**设定**，不是结果
+### 5.1b UI language: what is stored is the **setting**, not the result
 
-`general.language`（`src-tauri/src/settings/general.rs`，2026-09-25 加）是全套多语言的
-**唯一一个设置字段**——插件的文案表、前端的 `t()`、宿主那几张表都由它推出来：
+`general.language` (`src-tauri/src/settings/general.rs`, added 2026-09-25) is the
+**only settings field** for the entire multilingual system — the plugin text tables, the frontend's `t()`, and the host's several tables are all derived from it:
 
-| 事 | 事实 |
+| Item | Fact |
 |---|---|
-| 取值 | `"auto"`（默认，跟系统走）或一个 BCP-47 短横线写法（`zh-CN` / `en`）。⚠️ **空串按 `auto` 处理**（手写 `settings.toml` 的人可能清空它），判定只在 `lang::有效语言` 一处 |
-| 存的是设定 | 存 `auto` 的机器换一个 `LANG` 就该跟着变，所以**不许在保存时把它翻译成具体语言**——那是一次性的、事后改不回来的猜测 |
-| 生效时机 | ⚠️ **重启后生效**，界面上也是这么写的。理由不在前端：插件在**启动时**按这个语言加载自己的文案表，运行中换语言就得把所有插件重装一遍（跑 `on_unload` / `on_load`，里面有 `git`、有 HTTP），而"改个下拉就把用户的插件挨个重启一遍"不是个省事的取舍 |
-| 谁是权威 | `src/lang.rs`（`支持的语言` / `语言名` / `插件兜底` / `应用兜底` / `自动` / `规范` / `匹配` / `读语言文件` / `有效语言`）。**宿主与插件的协商都问它**，`lua/api/i18n.rs` 不自己写一套 |
-| ⚠️ 两个兜底：同值、不同概念 | 宿主那边是**两个**常量：`lang::插件兜底 = "en"`（**对插件作者的要求**，`plugin/manifest.rs` 拿它当"清单里有没有 `en`"的判据）与 `lang::应用兜底 = "en"`（**应用自己**的落点）。前端 `src/i18n/index.ts` 的 `兜底` 跟的是**后者**，**两边同值**。⚠️ 同值是**两个概念各自定的**，不是一个常量被两处引用：`应用兜底` 2026-09-26 一天里走过 `en` → `zh-CN` → `en` 一个来回（表只覆盖插件那一面时落到 `en` 会把界面切成两半；表铺齐之后按写下的条件翻回来）。⚠️ **2026-09-28 语言翻转之后那个条件不用再看了**——英语是**原文**，"英语界面完整"由构造保证。改任一处之前先读另一处 |
+| Value | `"auto"` (default, follow the system) or a BCP-47 hyphenated form (`zh-CN` / `en`). ⚠️ **An empty string is treated as `auto`** (people hand-editing `settings.toml` may clear it); the determination is made in only one place, `lang::有效语言` |
+| What is stored is the setting | A machine storing `auto` should change when switched to a different `LANG`, so **it must not be translated into a concrete language at save time** — that is a one-time guess that cannot be changed afterward |
+| When it takes effect | ⚠️ **Takes effect after restart**, and the UI says so. The reason is not on the frontend: plugins load their own text tables according to this language **at startup**; changing the language at runtime would require reinstalling all plugins (running `on_unload` / `on_load`, which include `git` and HTTP), and "restarting the user's plugins one by one just because a dropdown changed" is not a cheap trade-off |
+| Who is authoritative | `src/lang.rs` (`支持的语言` / `语言名` / `插件兜底` / `应用兜底` / `自动` / `规范` / `匹配` / `读语言文件` / `有效语言`). **All host-plugin negotiation asks it**; `lua/api/i18n.rs` does not write its own copy |
+| ⚠️ Two fallbacks: same value, different concepts | On the host side there are **two** constants: `lang::插件兜底 = "en"` (**a requirement for plugin authors**; `plugin/manifest.rs` uses it as the criterion for "whether the manifest contains `en`") and `lang::应用兜底 = "en"` (**the application's own** fallback). The frontend `src/i18n/index.ts`'s `兜底` follows **the latter**, and **the two sides have the same value**. ⚠️ The same value is **determined separately by two concepts**, not one constant referenced in two places: `应用兜底` went through `en` → `zh-CN` → `en` and back within one day on 2026-09-26 (when the table covered only the plugin side, falling back to `en` would split the UI in half; after the table was complete, it flipped back according to the written condition). ⚠️ **After the language flip on 2026-09-28, that condition no longer needs to be checked** — English is the **source text**, and "the English UI is complete" is guaranteed by construction. Read the other place before changing either one |
 
-### 5.1b2 首次启动引导
+### 5.1b2 First-launch guide
 
-`[general].onboarding_seen` 默认 `false`。主窗口完成揭幕并拿到设置后，
-`ui/useStartup.ts` 才打开 `ui/FirstRunGuide.tsx`，不让引导进入启动关键路径。
-引导固定为三页：快速功能说明、简短使用须知、许可证与第三方声明；许可证按钮
-复用 `ui/LicenseDialog.tsx`，不复制第二份正文。跳过、关闭或完成都会把
-`onboarding_seen = true` 写回设置，之后启动不再自动出现。
+`[general].onboarding_seen` defaults to `false`. After the main window finishes revealing itself and obtains the settings,
+`ui/useStartup.ts` opens `ui/FirstRunGuide.tsx` only then, so the guide does not enter the startup critical path.
+The guide is fixed at three pages: a quick feature overview, brief usage notes, and licenses and third-party notices; the license button
+reuses `ui/LicenseDialog.tsx` and does not duplicate a second copy of the text. Skipping, closing, or completing all write
+`onboarding_seen = true` back to settings, after which it no longer appears automatically on startup.
 
-“关于 → 使用须知”可以重新打开同一份引导。引导只使用一个紧凑对话框和三个
-短页面，不做自动轮播、视频、联网内容或强制停留。须知页保留一条固定的小注：
-本文始于 2026 年 11 月，当时作者仍是初中生，考完期中考试后模仿某软件许可协议
-写下这篇说明。
+"About → Usage Notes" can reopen the same guide. The guide uses only one compact dialog and three
+short pages; it does no auto-carousel, video, online content, or forced dwell. The notes page keeps one fixed small note:
+This document began in November 2026, when the author was still a middle school student; after finishing the midterm exam, he imitated a certain software license agreement
+and wrote this explanation.
 
-### 5.1c 高级下载规则与调试模式（2026-10-18，0.8）
+### 5.1c Advanced download rules and debug mode (2026-10-18, 0.8)
 
-`[download].replacements` 是**多行字符串**，在普通「设置 → 通用 → 下载」中显示。
-每行一条 `原前缀 => 替换前缀`；空行与 `#` 注释跳过。下载器先验证原始 URL，
-再应用规则，最后仍要求结果走 HTTPS 或本机回环。应用更新和插件更新共用
-`src-tauri/src/remote.rs` 这一条路径，因此规则同时作用于 `latest.json` 与安装包。
+`[download].replacements` is a **multiline string**, shown in the normal "Settings → General → Downloads".
+One `原前缀 => 替换前缀` per line; blank lines and `#` comments are skipped. The downloader first validates the original URL,
+then applies the rules, and finally still requires the result to use HTTPS or local loopback. Application updates and plugin updates share
+the single path `src-tauri/src/remote.rs`, so the rules apply to both `latest.json` and installer packages.
 
-`general.debug_mode` 仍是落盘字段，但**不再有常规开关**：在「关于」里连续点击
-版本号五次切换。开启后设置左栏才出现「高级设置」，后端 `log::设置调试模式`
-也同步打开内部 `日志!` 输出；环境变量 `NOTA_DEBUG` 仍可强制开启，且优先级不变。
+`general.debug_mode` is still a persisted field, but **there is no longer a regular switch**: in "About", click the
+version number five times in succession to toggle it. Only after it is enabled does "Advanced Settings" appear in the left column of settings, and the backend `log::设置调试模式`
+also turns on internal `日志!` output at the same time; the environment variable `NOTA_DEBUG` can still force it on, with unchanged priority.
 
-### 5.1d 拓展功能总开关
+### 5.1d Master switch for extensions
 
-`[general].extensions_enabled` 默认 `true`。关闭后，宿主仍保留已装拓展目录和
-`plugins.toml` 里每个拓展自己的启停记录，但 `PluginHost` 不保留任何已加载的 Lua
-状态：现有实例先跑 `on_unload`，再换成 `LuaPlugin::disabled`；开发服务器和编辑区
-预览一并收回。命令、面板、菜单和心跳都因“没有生效插件”而为空。重新开启时只加载
-单项账本里仍为启用状态的拓展，所以总开关**不会替用户改写单个拓展的选择**。
+`[general].extensions_enabled` defaults to `true`. When turned off, the host still keeps the installed extension directories and
+each extension's own enable/disable record in `plugins.toml`, but `PluginHost` retains no loaded Lua
+state: existing instances first run `on_unload`, then are replaced with `LuaPlugin::disabled`; the dev server and editor-area
+previews are also withdrawn. Commands, panels, menus, and heartbeats are all empty because "there are no active plugins". When re-enabled, it loads only
+extensions that are still enabled in the per-item ledger, so the master switch **does not rewrite the user's individual extension choices**.
 
-前端在关闭时同时隐藏「拓展」菜单、「视图 → 拓展栏」、顶栏/状态栏入口、右侧拓展栏、
-「插件设置」和「拓展管理」两页；已安装内容不删除。由于插件可能在后台扫描尚未完成
-时被关闭，`discover()` 在收尾时会再读一次最新设置，防止旧快照把插件重新加载出来。
+When it is off, the frontend also hides the "Extensions" menu, "View → Extension Bar", the top bar/status bar entries, the right-side extension bar,
+and the "Plugin Settings" and "Extension Management" pages; installed content is not deleted. Because plugins may be turned off while a background scan has not yet
+completed, `discover()` re-reads the latest settings during finalization to prevent an old snapshot from reloading plugins.
 
-### 5.1e 开发者元素悬停检查
+### 5.1e Developer element hover inspection
 
-`[general].element_inspector` 默认 `false`，只在 `debug_mode = true` 时生效。
-开启后，指针经过按钮、链接、输入框、菜单项等元素时，视图读取
-`getComputedStyle()` 的实际字体、字号、字重、行高、前景色、背景色、盒尺寸、
-内边距和圆角，并把信息放在目标下方；下方空间不足时翻到上方。提示层是 body
-portal 且 `pointer-events: none`，不会参与命中测试，也不改变文档内容。
+`[general].element_inspector` defaults to `false` and takes effect only when `debug_mode = true`.
+When enabled, as the pointer passes over elements such as buttons, links, input boxes, and menu items, the view reads
+the actual font, font size, font weight, line height, foreground color, background color, box size,
+padding, and border radius of `getComputedStyle()`, and places the information below the target; if there is insufficient space below, it flips above. The tooltip layer is a body
+portal and `pointer-events: none`; it does not participate in hit testing and does not change document content.
 The same inspector and selectable-text bridge are mounted in standalone
 Preferences, so developer settings remain usable when the editor and Settings
 run in separate windows.
 
-### 5.1f 开发者界面文字选择
+### 5.1f Developer UI text selection
 
-`[general].select_ui_text` 默认 `false`，只在 `debug_mode = true` 时生效。
-前端 `useSelectableUiText()` 把两值同时为真写成根元素
-`data-ui-text-selectable="true"`；CSS 据此临时放开菜单、状态栏、设置页、对话框
-等外壳文字的拖动选择。关闭开发者模式或该开关后属性变回 `"false"`，外壳恢复
-不可选。正文、CodeMirror 与表单控件不受这个开关控制，两种状态下始终可编辑和复制。
+`[general].select_ui_text` defaults to `false` and takes effect only when `debug_mode = true`.
+The frontend `useSelectableUiText()` writes both values being true as the root element
+`data-ui-text-selectable="true"`; based on this, CSS temporarily enables drag-selection of shell text such as menus, status bar, settings pages, and dialogs
+When developer mode or this switch is turned off, the attribute changes back to `"false"`, and the shell returns to
+non-selectable. The body, CodeMirror, and form controls are not controlled by this switch and remain editable and copyable in both states.
 
 `[markdown].heading_style`, `bullet_mark` and `ordered_mark` are serialization
 fallbacks. The editor preserves the dominant valid syntax already present in a
 document before applying these preferences, so source-mode round trips do not
 normalize Setext headings, `+` bullets or `1)` ordered lists without cause.
 
-### 5.1g 开发者宿主桥
+### 5.1g Developer host bridge
 
-`[general].dev_bridge_enabled` 默认 `false`，`dev_bridge_port` 默认 `17321`。
-`dev_bridge_whitelist` 默认只含 `127.0.0.1` 与 `::1`，也可填写 IPv4、IPv6 或
-CIDR。监听器只在 `debug_mode && dev_bridge_enabled` 同时为真时启动；修改任一项
-都会停止或重新配置监听器。
+`[general].dev_bridge_enabled` defaults to `false`; `dev_bridge_port` defaults to `17321`.
+`dev_bridge_whitelist` by default contains only `127.0.0.1` and `::1`; IPv4, IPv6, or
+CIDR may also be entered. The listener starts only when `debug_mode && dev_bridge_enabled` is also true; changing any item
+stops or reconfigures the listener.
 
-密码不进入 `settings.toml`。`~/.config/nota/dev-bridge.toml` 只保存 Argon2
-哈希，Unix 权限为 `0600`，写入使用同目录临时文件与原子替换。令牌只在宿主内存
-中，12 小时后过期，并绑定认证时的客户端 IP；停止桥接或“断开全部连接”会清空
-令牌、失败计数和待处理 WebView 命令。
+The password does not enter `settings.toml`. `~/.config/nota/dev-bridge.toml` stores only the Argon2
+hash, with Unix permissions `0600`, written using a temporary file in the same directory and atomic replacement. Tokens exist only in host memory,
+expire after 12 hours, and are bound to the client IP at authentication time; stopping the bridge or "disconnect all connections" clears
+tokens, failure counts, and pending WebView commands.
 
-设置页启用过程必须先完成五步随机数字确认。请求还要求 JSON Content-Type、
-匹配客户端 IP 的 Host 头、白名单命中和 Bearer 会话。默认监听回环地址；白名单
-加入其他网段时才会扩大小监听地址，当前传输是明文 HTTP，不应在不可信网络使用。
+The enablement process on the settings page must first complete a five-step random digit confirmation. Requests also require a JSON Content-Type,
+a Host header matching the client IP, a whitelist hit, and a Bearer session. By default it listens on the loopback address; only when the whitelist
+adds other network segments does it expand the listening address. The current transport is plaintext HTTP and should not be used on untrusted networks.
 
-实际窗口验证确认凭据文件权限为 `0600`，断开全部连接会立即让现有令牌收到
-`401`，关闭开发者模式会同时停止 IPv4 与 IPv6 监听器。
+Actual window verification confirms that the credential file permissions are `0600`; disconnecting all connections immediately causes existing tokens to receive
+`401`; turning off developer mode stops both the IPv4 and IPv6 listeners.
 
-### 5.2 为什么是四条轴而不是一条
+### 5.2 Why four axes instead of one
 
-⚠️ **先把词定死，不然下面「第几条」会打架**（本节的编号**从 1 数到 4**，
-而代码注释与 `AGENTS.md` 里说的「三条外观轴」指的是 **①②③**——那三条**不含文档主题**，
-两套数法都对，只是范围不同）：
+⚠️ **First fix the terminology, otherwise the "which item" below will conflict** (the numbering in this section **counts from 1 to 4**,
+The code comments and the "three appearance axes" mentioned in `AGENTS.md` refer to **①②③**—those three **do not include the document theme**,
+both numbering schemes are correct, they just cover different scopes):
 
-| 编号 | 轴 | 是不是「界面轴」 |
+| No. | Axis | Is it a "UI axis"? |
 |---|---|---|
-| ① | 界面风格 `ui_style` | ✅ |
-| ② | 明暗 `ui_mode` | ✅ |
-| ③ | 主题色 `appearance.accent` | ✅（2026-09-26 加，见 §5.2b） |
-| ④ | 文档主题 `document_theme` | ❌ **不是**（见下） |
+| ① | UI style `ui_style` | ✅ |
+| ② | Light/dark `ui_mode` | ✅ |
+| ③ | Theme color `appearance.accent` | ✅ (added 2026-09-26, see §5.2b) |
+| ④ | Document theme `document_theme` | ❌ **No** (see below) |
 
-⚠️ 用户 2026-09-22 明确要求**不要合并成一条**；2026-09-26 加的 ③ 同样不许和 ①② 合并——
-用户那天的话是「这个主题只包含一个 UI 的设计样式……而不包含主题颜色」：
-**形状归风格、颜色归用户**。
+⚠️ On 2026-09-22 the user explicitly required that they **not be merged into one**; ③, added on 2026-09-26, likewise must not be merged with ①②—
+what the user said that day was "this theme only contains the design style of one UI… and does not include theme colors":
+**shape belongs to style, color belongs to the user**.
 
-⚠️ 用户 2026-09-23 又补了一条：「这是文档风格，不是界面风格，不应该影响到UI主题」。
-所以 ④ 与 ①②③ **不是一类东西**——④ 的作用域在 `.editor-pane` 上，
-**连 `data-*` 属性都没有**：
+⚠️ On 2026-09-23 the user added another point: "this is a document style, not a UI style, and should not affect the UI theme".
+So ④ and ①②③ **are not the same kind of thing**—④'s scope is on `.editor-pane`,
+and it **does not even have a `data-*` attribute**:
 
-| 轴 | 设置字段 | DOM 属性 | 管什么 |
+| Axis | Setting field | DOM attribute | What it controls |
 |---|---|---|---|
-| 界面风格 | `ui_style` | `data-ui-style` | **一整套设计语言**（Adwaita / GitHub / macOS / Breeze / Windows 11 / Windows 10 / Yaru，**共 7 套**，各配明暗两格 = 14 种外观；⚠️ 2026-10-07 删掉了「Yaru 蓝」那一套）：换的不只是颜色，还包括控件形状、圆角、间距、动效、字体栈。⚠️ 它**不是**"主题"的同义词 |
-| 明暗 | `ui_mode` | `data-ui-mode` | 亮/暗。`auto` 时跟随系统。**这条轴在任何风格下都成立** |
-| **主题色** | `appearance.accent` | **内联 `--accent` / `--accent-fg` / `--switch-on`** | **2026-09-26 加的第四条**：强调色。**空串 = 跟随当前风格**（每档风格自带一个出厂色），填了就覆盖它。⚠️ **只覆盖这三个变量**（`--switch-on` 是 2026-09-30 加的，见 §5.2b），其余配色仍由「明暗」那条轴保证 |
-| 文档主题 | `document_theme` | **（没有）** | **只管正文那一块**。纯 CSS，**只扫 Nota 自己的主题目录**，**不动应用外壳一分** |
+| UI style | `ui_style` | `data-ui-style` | **A whole design language** (Adwaita / GitHub / macOS / Breeze / Windows 11 / Windows 10 / Yaru, **7 in total**, each paired with light and dark = 14 appearances; ⚠️ on 2026-10-07 the "Yaru Blue" set was removed): what changes is not just colors, but also control shapes, corner radii, spacing, motion, and font stacks. ⚠️ It is **not** a synonym for "theme" |
+| Light/dark | `ui_mode` | `data-ui-mode` | Light/dark. When `auto`, it follows the system. **This axis holds under any style** |
+| **Theme color** | `appearance.accent` | **inline `--accent` / `--accent-fg` / `--switch-on`** | **The fourth item, added 2026-09-26**: accent color. **Empty string = follow the current style** (each style tier ships with a factory color); if filled in, it overrides that. ⚠️ **Only these three variables are overridden** (`--switch-on` was added 2026-09-30, see §5.2b); the rest of the color scheme is still guaranteed by the "light/dark" axis |
+| Document theme | `document_theme` | **(none)** | **Only governs the body content block**. Pure CSS, **scans only Nota's own theme directory**, **does not touch the app shell at all** |
 
-⚠️⚠️ **④ 没有 DOM 属性，这一点是刻意的，不应加回去。** 它是一份注进 `<head>` 的
-`<style id="nota-doc-theme">`，选择器被机械地收到 `.editor-pane` 之下
-（见 `styles/doc-theme.ts`）。2026-09-23 之前它挂在 `<html data-doc-theme>` 上，
-主题里的 `:root` 变量会被**提升到全局**、由 `theme.css` 末尾那排
-`var(--nota-bridge-X, default)` 桥给外壳——**那正是"换个文档主题、整个应用跟着变色"的来源**，
-用户的原话是「现在深色浅色都有，很混乱」。桥和提升都拆了。
+⚠️⚠️ **④ has no DOM attribute; this is deliberate and should not be added back.** It is a
+`<style id="nota-doc-theme">` injected into `<head>`, with selectors mechanically scoped under `.editor-pane`
+(see `styles/doc-theme.ts`). Before 2026-09-23 it hung on `<html data-doc-theme>`,
+and the `:root` variables in the theme would be **promoted to global**, bridged to the shell by the row of
+`var(--nota-bridge-X, default)` at the end of `theme.css`—**that was exactly the source of "change the document theme and the whole app changes color"**,
+the user's exact words were "now there's both dark and light, it's very chaotic". Both the bridge and the promotion were removed.
 
-⚠️ ①②③ 的落点都在 `<html>` 上（两条属性＋两个内联变量），④ 的作用域在
-`.editor-pane` 上——**两棵不同的树**，一个变量都不共用。这条线有回归测试兜底
-（`themes.rs::内置主题不碰界面变量`）。
+⚠️ ①②③ all land on `<html>` (two attributes + two inline variables), while ④'s scope is on
+`.editor-pane`—**two different trees**, sharing not a single variable. This boundary is backed by regression tests
+(`themes.rs::内置主题不碰界面变量`).
 
-### 5.2b 「主题色」为什么走**内联变量**而不是再加一个 `data-*` 属性
+### 5.2b Why "theme color" uses **inline variables** instead of adding another `data-*` attribute
 
-用户 2026-09-26 提「可不可以让用户自行选择主题色？」，随后补了设想：
-「这个主题只包含一个 UI 的设计样式，比如说圆角的半径，而不包含主题颜色，
-这样用户可以根据自己的喜好来定制。」
+On 2026-09-26 the user asked "can users choose the theme color themselves?", then added the idea:
+"this theme only contains the design style of one UI, for example the corner radius, and does not include theme colors,
+so users can customize it according to their own preferences."
 
-落到实现上就是**第 ③ 条轴**，但它和 ①② 三处不同，都是有意的：
+In implementation this becomes **axis ③**, but it differs from ①② in three ways, all intentional:
 
-| | ①②（风格 / 明暗） | ③ 主题色 |
+| | ①② (style / light-dark) | ③ theme color |
 |---|---|---|
-| 落在哪 | `data-*` 属性（`<html>` 上） | **内联在 `<html>` 上的 `--accent` / `--accent-fg` / `--switch-on`** |
-| 取值空间 | **离散**：CSS 里得预先写好每一格 | **连续**：1677 万种颜色，写不成选择器格 |
-| 谁决定 | 我们（内置七档 + 用户导入的 `.css`） | **用户当场挑**（面板上一个原生取色器） |
+| Where it lands | `data-*` attribute (on `<html>`) | **inline `--accent` / `--accent-fg` / `--switch-on` on `<html>`** |
+| Value space | **Discrete**: every cell must be pre-written in CSS | **Continuous**: 16.77 million colors, cannot be written as selector cells |
+| Who decides | Us (seven built-in tiers + user-imported `.css`) | **The user picks on the spot** (a native color picker in the panel) |
 
-⚠️ 内联自定义属性的优先级高于 `[data-ui-style][data-ui-mode]` 那 14 格选择器，
-所以 `theme/color.css` **一行都不用改**——这也是"主题只管形状、颜色归用户"
-这句话在代码里最省事的那种落法。
+⚠️ Inline custom properties take precedence over the 14 selector cells of `[data-ui-style][data-ui-mode]`,
+so `theme/color.css` **needs not a single line changed**—this is also the most effortless way in code
+to implement the sentence "the theme only governs shape, color belongs to the user".
 
-⚠️ **但"一行都不用改"只对"我们真的内联写了的那几个变量"成立**，2026-09-30 撞过一次：
-`theme/base.css` 的 `:root` 里本来就有一句 `--switch-on: var(--accent)`（"开关跟强调色"
-这个意图的原文），可它**优先级输给那 14 格**——各风格都把 `--switch-on` **各写了一个
-字面值**（当时 macOS 是绿 `#34c759`、Yaru 是橙 `#e95420`…），于是那句 `var(--accent)` 成了死代码。
-用户设了主题色之后，色块变了、**右侧那些开关没变**，他报的就是这条（「还是橙色的」）。
-处置：`accentVars` 把 `--switch-on` **也内联写一份**（内联优先于 14 格）；2026-11-14 起
-macOS 两档的出厂值也直接写 `var(--accent)`，因此用户没设主题色时开关仍跟随 macOS 系统蓝，
-不会单独留成绿色。其他风格仍可保留自己的出厂开关色。
+⚠️ **But "not a single line changed" only holds for "the few variables we actually write inline"**; this was hit once on 2026-09-30:
+`theme/base.css`'s `:root` already had a line `--switch-on: var(--accent)` (the original text of the intent "switches follow the accent color"),
+but it **lost precedence to those 14 cells**—each style wrote **its own literal value** for `--switch-on`
+(at the time macOS was green `#34c759`, Yaru was orange `#e95420`…), so that `var(--accent)` line became dead code.
+After the user set a theme color, the color swatch changed but **the switches on the right did not**; that is exactly what he reported ("it's still orange").
+Handling: `accentVars` **also writes `--switch-on` inline** (inline takes precedence over the 14 cells); from 2026-11-14
+the factory values of the two macOS tiers are also written directly as `var(--accent)`, so when the user has not set a theme color the switches still follow the macOS system blue,
+and will not be left green on their own. Other styles may still keep their own factory switch colors.
 
-⚠️ **前景色（强调色上面那行字）不存进设置**，由 `styles/accent.ts::accentFg` 按
-对比度当场算。存下来的话，改一次主题色就可能留下一对"白字排在浅黄上"的组合，
-而那种组合在设置界面里怎么看都看不出来（它只在真正用上的那一处露出来）。
-判定那条线的来历（**是一个亮度阈值 0.25，不是"挑对比度高的那个"**）写在
-`styles/accent.ts` 与 `tests/accent.test.ts` 的文件头。
+⚠️ **The foreground color (the text on top of the accent color) is not stored in settings**; it is computed on the spot by `styles/accent.ts::accentFg` based on
+contrast. If stored, changing the theme color once could leave a pair like "white text on light yellow",
+and such a pair is impossible to notice in the settings UI (it only shows up where it is actually used).
+The origin of that decision line (**it is a luminance threshold of 0.25, not "pick the one with higher contrast"**) is written in
+the file headers of `styles/accent.ts` and `tests/accent.test.ts`.
 
-⚠️ **认不出的值不报错、不清洗**，一律按"跟随风格"处理（同 `ui_style` 拼错那条口径）：
-这一格是用户手改 `settings.toml` 会敲错的地方，让一个拼错的颜色**把整份设置
-读不回来**比让它安静失效坏得多。「外观」页有一句红字把这件事当场说出来
-（`stg-warn`），`settings/appearance.rs` 有一条测试盯着"写着一个认不出来的值
-也不许把设置读死"。
+⚠️ **Unrecognized values do not raise errors and are not sanitized**; they are all treated as "follow the style" (same policy as the `ui_style` typo case):
+this cell is where users hand-editing `settings.toml` will make typos, and letting a misspelled color **make the entire settings
+unreadable** is far worse than letting it fail silently. The "Appearance" page states this on the spot in red text
+(`stg-warn`), and `settings/appearance.rs` has a test watching that "writing an unrecognized value
+must not make settings unreadable".
 
-把"形状"和"颜色"合成一条的后果很具体：想做"macOS 风格 + 暗色"时发现颜色写死在
-风格里了，于是只能再加一套 `macos-dark`——轴数就从 3 变成了排列组合。所以 CSS 的
-组织方式是**二维相乘**（见 `docs/04-ui-map.md` §3）。
+The consequence of merging "shape" and "color" into one is very concrete: when you want "macOS style + dark", you find the color hard-coded in
+the style, so you can only add another `macos-dark` set—the number of axes then goes from 3 to permutations and combinations. So the CSS
+is organized as **two-dimensional multiplication** (see `docs/04-ui-map.md` §3).
 
-⚠️ **`view_mode` 不是第四条轴**（2026-09-23 加的）。它管的是"**怎么编辑**"
-（编辑区摆一个窗格还是两个、哪一侧可写），而那三条管的是"**长什么样**"。
-两者之间没有任何耦合：任何模式 × 任何外观都成立。⚠️ 它不该写进 `theme.css`
-那种地方，也不算进下面这张"轴"表。
+⚠️ **`view_mode` is not a fourth axis** (added 2026-09-23). It governs "**how to edit**"
+(whether the editing area has one pane or two, which side is writable), while those three govern "**what it looks like**".
+There is no coupling whatsoever between the two: any mode × any appearance holds. ⚠️ It should not be written into `theme.css`
+that kind of place, nor does it count toward the "axis" table below.
 
-⚠️⚠️ **2026-10-07 起它连"设置里的字段"都不是了**：`settings.view_mode` 已退休
-（用户原话「请设置默认启动为 WYSIWYG」），模式改成**会话内状态、不落盘**——
-每次启动一律 `wysiwyg`，Rust 侧**没有这个枚举了**，`src/bridge/types.ts` 那份
-`ViewMode` 是唯一一份。默认值只有一处：`ui/useFileKindMode.ts` 里那条
-`useState("wysiwyg")` 的初值（那条 hook 兼任"用户选的那一档"的家，见 `docs/02`）。
-切换的四条入口（菜单「视图」三条 ＋ 状态栏那颗 `</>`）都走它的 `设模式`。
+⚠️⚠️ **As of 2026-10-07 it is not even a "field in settings" anymore**: `settings.view_mode` has been retired
+(the user's exact words: "please set the default startup to WYSIWYG"), and the mode has become **in-session state that is not persisted**—
+every startup is always `wysiwyg`, the Rust side **no longer has this enum**, and the `src/bridge/types.ts` copy
+`ViewMode` is the only one. There is only one place for the default value: the entry in `ui/useFileKindMode.ts`
+for the initial value of `useState("wysiwyg")` (that hook also serves as the home of "the tier the user chose", see `docs/02`).
+The four switching entry points (three in the menu "View" plus the `</>` in the status bar) all go through its `设模式`.
 
-| 取值 | 编辑区 | 谁的话算数 |
+| Value | Editing area | Whose word counts |
 |---|---|---|
-| `Wysiwyg`（默认，**每次启动都是它**） | 所见即所得（Milkdown） | Milkdown |
-| `Source` | Markdown 原文（CodeMirror） | CodeMirror |
-| `Split` | 左原文（可编辑） + 右预览（**只读**） | CodeMirror |
+| `Wysiwyg` (default, **it is this on every startup**) | WYSIWYG (Milkdown) | Milkdown |
+| `Source` | Markdown source (CodeMirror) | CodeMirror |
+| `Split` | Source on the left (editable) + preview on the right (**read-only**) | CodeMirror |
 
-（三条口径与"为什么分屏只朝一个方向"见 `docs/05` §3.1。）
+(For the three definitions and "why split view only goes in one direction", see `docs/05` §3.1.)
 
-`UiStyle` 的取值（**八个**）：`Auto`（跟随当前桌面环境，探不到就用 Adwaita）、
+The values of `UiStyle` (**eight**): `Auto` (follow the current desktop environment; if it cannot be detected, use Adwaita),
 `Adwaita`、`Ghub`、`Macos`、`Plasma`、`Windows`（Windows 11）、
-`Windows10`（Windows 10 原生，**只能手选**——Win10 与 Win11 的 UA 是同一串
-`Windows NT 10.0`，`auto` 探不出来）、`Yaru`、`YaruBlue`。
-`UiMode` 的取值：`Auto`、`Light`、`Dark`。
-`ViewMode` 的取值：`Wysiwyg`、`Source`、`Split`（⚠️ **只在前端**：
-2026-10-07 起它不是设置里的字段，见 §5.2 末段）。
+`Windows10` (native Windows 10, **can only be selected manually**—the UA of Win10 and Win11 is the same string
+`Windows NT 10.0`, so `auto` cannot detect it), `Yaru`, `YaruBlue`.
+The values of `UiMode`: `Auto`, `Light`, `Dark`.
+The values of `ViewMode`: `Wysiwyg`, `Source`, `Split` (⚠️ **frontend only**:
+as of 2026-10-07 it is not a field in settings, see the last paragraph of §5.2).
 
-### 5.3 "存法即接口"：kebab-case 落盘
+### 5.3 "The storage format is the interface": persisted in kebab-case
 
-设置文件里带 `#[serde(rename_all = "kebab-case")]` 的枚举现在**只剩一个**
-（`UiMode`），所以文件里写的是：
+Among the enums in the settings file that carry `#[serde(rename_all = "kebab-case")]`, there is now **only one left**
+(`UiMode`), so what is written in the file is:
 
 ```toml
 ui_style = "macos"
 ui_mode = "dark"
 ```
 
-而**不是** `"Macos"` / `"Dark"`。这条不是审美问题：
+and **not** `"Macos"` / `"Dark"`. This is not an aesthetic issue:
 
-- 这串字符串**就是接口**——用户手改 `settings.toml` 时要能猜到怎么写；
-- 前端的类型也是同一批串：
+- This string **is the interface**—when users manually edit `settings.toml`, they need to be able to guess how to write it;
+- The frontend types are also the same set of strings:
   `export type BuiltinUiStyle = "adwaita";`
   `export type UiMode = "auto" | "light" | "dark";`
   `export type ViewMode = "wysiwyg" | "source" | "split";`
-  （`src/bridge/types.ts`），改一处就要改另一处。⚠️ `ViewMode` 那一条 2026-10-07
-  **只剩前端这一处**了（Rust 侧那份已删），但写法照旧——它落的是快捷键表、
-  菜单 id 那些**别的**字符串接口，不是设置文件。
+(`src/bridge/types.ts`), changing one place means changing the other. ⚠️ The `ViewMode` entry as of 2026-10-07
+**has only this one place left in the frontend** (the Rust-side copy has been deleted), but the writing style stays the same—what it persists is the shortcut key table,
+menu ids and those **other** string interfaces, not the settings file.
 
-⚠️⚠️ **这节的 `kebab-case` 不是全仓通例**（2026-09-27 补）：`settings/appearance.rs`
-里那**两个**枚举走的是 **`snake_case`（下划线）**——`ToolbarMode`（`always` / `hover` /
-`never`）与 `CtrlWheelTarget`（`font_size` / `zoom`）。它们不是"外观轴上的取值"，
-当初就没跟这条口径走。⚠️ **所以加新枚举之前先看 `.rs` 里那行 `rename_all`，
-别照这节猜**——猜错的写法是**认不出的变体**，而 `load_from` 解析不了时**报错**，
-也就是**整份 `settings.toml` 读不进来**（不是那一格静默回默认）。`[appearance]` 那两格
-逐项见 §5.6b。
+⚠️⚠️ **The `kebab-case` in this section is not a repo-wide convention** (added 2026-09-27): the **two** enums in `settings/appearance.rs`
+use **`snake_case` (underscores)**—`ToolbarMode` (`always` / `hover` /
+`never`) and `CtrlWheelTarget` (`font_size` / `zoom`). They are not "values on the appearance axis",
+and they never followed this convention in the first place. ⚠️ **So before adding a new enum, first look at the `rename_all` line in `.rs`,
+do not guess based on this section**—a wrong guess is an **unrecognized variant**, and when `load_from` cannot parse it, it **reports an error**,
+which means **the entire `settings.toml` cannot be read in** (not that one cell silently falls back to the default). Those two cells in `[appearance]`
+are detailed item by item in §5.6b.
 
-加一条新轴上的新值时，**三处缺一不可**：`settings/mod.rs` 的枚举、`src/styles/theme.css`
-（以及 `applyTheme.ts` 需要的解析分支）、`docs/04-ui-map.md` 的外观一节。
-⚠️ `view_mode` 加值时是**另一组、而且 2026-10-07 起全在前端**：`src/bridge/types.ts`
-的类型、`ui/view-modes.ts` 的表（`Record` 会当场报错，它是这条规矩剩下的唯一一处
-编译期保险）、`ui/commands.ts` 的「视图」栏三条（id / label / 快捷键）、
-`ui/useMenus.ts` 的 `menuChecks` 三条（外加 `docs/04`）。
+When adding a new value on a new axis, **all three places are required**: the enum in `settings/mod.rs`, `src/styles/theme.css`
+(and the parsing branch required by `applyTheme.ts`), and the appearance section of `docs/04-ui-map.md`.
+⚠️ When adding a value to `view_mode`, it is **a different set, and as of 2026-10-07 all in the frontend**: the type of `src/bridge/types.ts`,
+the table of `ui/view-modes.ts` (`Record` will report an error on the spot; it is the only remaining
+compile-time safeguard for this rule), the three entries in the "View" section of `ui/commands.ts` (id / label / shortcut),
+the three `menuChecks` entries in `ui/useMenus.ts` (plus `docs/04`).
 
-⚠️ **默认值现在只有一处**（2026-10-07 改）：`ui/useFileKindMode.ts` 里那条
-`useState("wysiwyg")` 的初值——Rust 的 `impl Default` 与前端的兜底读写随
-`view_mode` 一起退休了。⚠️ 老设置文件里残留的 `view_mode = "…"` **必须继续
-被忽略**（那是"用户升上来发现进了别的模式"的另一条路），`settings/mod.rs` 那条
-`老设置文件里没有那七张表时全是默认值` 的用例故意在样例里留了这一行钉着它。
+⚠️ **There is now only one place for the default value** (changed 2026-10-07): the initial value of the
+`useState("wysiwyg")` entry in `ui/useFileKindMode.ts`—the Rust `impl Default` and the frontend fallback read/write were retired
+together with `view_mode`. ⚠️ The `view_mode = "…"` left over in old settings files **must continue to
+be ignored** (that is another path to "the user upgrades and finds themselves in a different mode"), and the `settings/mod.rs`
+`老设置文件里没有那七张表时全是默认值` test case deliberately leaves this line in the sample to pin it down.
 
-### 5.4 读写口径
+### 5.4 Read/write conventions
 
-- `nota_settings_get` 直接克隆内存里那一份。
+- `nota_settings_get` directly clones the copy in memory.
 - `nota_settings_patch` is the normal write path. It reads the latest on-disk
   settings, recursively merges the supplied patch, saves the result and returns
   the committed value. This prevents a stale Settings or About process from
@@ -559,416 +559,416 @@ ui_mode = "dark"
 - Settings files are written through a same-directory temporary file, flushed,
   then atomically replaced. On Windows the replacement uses
   `MoveFileExW(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`.
-- 启动时读失败**不回滚启动**：一份坏掉的 `settings.toml` 不该让人连界面都进不去，
-  退回默认值 + 在控制台说明（`lib.rs::run`）。
+- A read failure at startup **does not roll back startup**: a broken `settings.toml` should not prevent someone from even getting into the UI;
+fall back to the default value + explain in the console (`lib.rs::run`).
 
 ⚠️ Settings writes that change `strict_markdown` must also do two things (`commands/settings.rs`):
-调 `set_strict_markdown()` 把文档表里所有文档的**推导标题重算一遍**（标签页标题是后端
-按当前口径从正文算的），并把 `settings` 锁**先放下**再动 `documents`——锁序是
-`plugins → documents → settings`，反着拿会死锁。
+Call `set_strict_markdown()` to **recompute the derived titles of all documents** in the document table (tab titles are computed by the backend
+from the body according to the current convention), and **release** the `settings` lock **first** before touching `documents`—the lock order is
+`plugins → documents → settings`; acquiring them in reverse will deadlock.
 
-### 5.5 ⚠️ 严格模式：关着的时候**一个字节都不改**
+### 5.5 ⚠️ Strict mode: when it is off, **not a single byte is changed**
 
-用户 2026-09-24 定的死规矩，原话「**注意应用中不应出现"同外部编辑器"这种。如果关闭，
-存盘不要自动修复。**」两条都要读：
+A hard rule set by the user on 2026-09-24, exact words: "**Note that the app should not contain things like 'same as external editor'. If it is off,
+saving should not auto-fix.**" Both points must be read:
 
-1. 应用里（用户看得见的字符串）**不许拿别的编辑器当参照**——那是给开发看的
-   口径，写在 `docs/10` 里；
-2. **宽松模式（默认）存盘不许改用户的字**。`#你好` 存下去还是 `#你好`：不许补成
-   `# 你好`，也不许加上 `\#` 转义。
+1. In the app (strings visible to users), **it is not allowed to use another editor as a reference**—that is a convention for developers,
+written in `docs/10`;
+2. **In lenient mode (the default), saving must not change the user's text**. `#你好` is still `#你好` when saved: it must not be padded into
+`# 你好`, nor may `\#` escapes be added.
 
-第 2 条的落地方式见 `docs/02` 的 `lax-heading.ts` 那一节：**文档树里它就是个段落**
-（所以序列化必然原样吐回来）。⚠️ 显示那半边**改过三次口径**，三次都是用户拍的板：
-**2026-09-26** 用户说「应该作为标识符的 `#` 不要变换位置和大小」，于是"把 `#你好` 画成
-标题"的显示层装饰**整个删掉**，那天起 `#你好` 就是普通段落的样子（⚠️ 删之前它一度
-"跳过光标所在的那一段"，那只是绕过——光标一走开照旧跳成 h1 字号，用户 09-26 报的正是这个）；
-**2026-09-29** 用户又要求宽松那条**按标题排**，只是「**输入时先不放大，等用户回车后再放大**」
-——装饰因此回来了，但**搬进了 `heading-on-enter.ts`**；
-**2026-09-30** 那份长相又被推翻一次，**这次是定稿**：用户要的是「**类似 `# 你好`。就是不回车
-只是显示加粗，回车变成标题。**」——于是 `#你好` 和 `# 你好` 走**完全同一条路**，输入期
-一律**只加粗**（`.nota-heading-pending`），**按下回车才成块放大**。09-29 那套"按该级字号排
-＋ 正在写的不放大"（判据是"最近一次改动文档的那笔事务落在哪一段、光标还在不在那里"）
-**整个删掉**。
+For how point 2 is implemented, see the `lax-heading.ts` section of `docs/02`: **in the document tree it is just a paragraph**
+(so serialization will inevitably emit it back as-is). ⚠️ The display side **has changed its convention three times**, all three decided by the user:
+**2026-09-26** the user said "the `#` that should serve as an identifier should not change position or size", so "drawing `#你好` as
+The display-layer decoration of the title is **deleted entirely**; from that day on `#你好` looks like an ordinary paragraph (⚠️ before deletion it once
+"skipped the paragraph where the cursor is", but that was only a bypass — as soon as the cursor moved away it still jumped to h1 font size, which is exactly what the user reported on 09-26);
+**2026-09-29** the user again asked that the lenient one be **laid out by heading level**, only "**do not enlarge while typing, enlarge after the user presses Enter**"
+— so the decoration came back, but **moved into `heading-on-enter.ts`**;
+**2026-09-30** that look was overturned once more, **this time it is final**: what the user wants is "**similar to `# 你好`. Just do not press Enter
+only display bold, press Enter to become a heading.**" — so `#你好` and `# 你好` take **exactly the same path**, during input
+always **only bold** (`.nota-heading-pending`), **only when Enter is pressed does it enlarge as a block**. The 09-29 scheme of "lay out by that level's font size
++ do not enlarge what is being written" (the criterion being "which paragraph the most recent transaction that modified the document landed in, and whether the cursor is still there")
+is **deleted entirely**.
 
-⚠️ **现在判"写完了没有"只剩一条判据：它还是不是段落**——是段落就只加粗，按了回车就成了
-标题块、由 `h1`~`h6` 自己排。**光标在哪儿完全不参与**（点走／切窗口／敲方向键什么都不发生）。
-装饰一直是 `Decoration.inline`（只作用在**正文那段文字**上，井号本身一个像素都不动），
-不是当年那个整段包 `<h1>` 的 `Decoration.node`。判据与代价详见 `docs/05` §4.9c。
-⚠️ `lax-heading.ts` 因此**只剩 `不转义行首井号` 一个导出**（`create.ts` 引它进序列化扩展），
-文件不能删——删了 `#你好` 存盘会被加上反斜杠，下面那条不变量当场就破。⚠️ 这是一条
-**结构性**的保证，不是靠每一步小心——从这里到文件那条路上没有一步会改字（显示怎么变都
-不碰这一条：装饰是 `Decoration`，一个字节都不写回）。**唯一的例外是用户按下的回车**，
-见下面第二处。
+⚠️ **Now there is only one criterion left for judging "is it finished"**: whether it is still a paragraph — if it is a paragraph, only bold; once Enter is pressed it becomes a
+heading block, laid out by `h1`~`h6` themselves. **Where the cursor is plays no part at all** (clicking away / switching windows / pressing arrow keys does nothing).
+The decoration has always been `Decoration.inline` (it acts only on **the body text**, the hash marks themselves do not move a single pixel),
+not the old `Decoration.node` that wrapped the whole paragraph in `<h1>`. For the criterion and the cost see `docs/05` §4.9c.
+⚠️ `lax-heading.ts` therefore has **only one export left, `不转义行首井号`** (`create.ts` pulls it into the serialization extension),
+the file cannot be deleted — if deleted, `#你好` on save would get a backslash added, and the invariant below would break on the spot. ⚠️ This is a
+**structural** guarantee, not something maintained by being careful at every step — on the road from here to the file, no step modifies characters (however the display changes,
+it does not touch this one: the decoration is `Decoration`, not a single byte is written back). **The only exception is the Enter pressed by the user**,
+see the second place below.
 
-**存盘字节是唯一判据**：改完要拿一份 `#标签` 的文件开窗，Ctrl+S，比对 md5
-（两种模式都要比，见 `docs/06` §5）。⚠️ 只看"屏幕上显示对不对"证明不了这条——
-第一版就是因为只看了显示，存盘时被序列化器加了个反斜杠，用户看到的是"我写的字被改了"。
+**The saved bytes are the only criterion**: after making changes, open a window with a copy of the `#标签` file, Ctrl+S, compare md5
+(both modes must be compared, see `docs/06` §5). ⚠️ Only looking at "whether the screen display is correct" cannot prove this —
+the first version failed precisely because it only looked at the display; on save the serializer added a backslash, and what the user saw was "the text I wrote got changed".
 
-**已知的两处改字**（都登记在案）：
+**Two known places where characters are modified** (both on record):
 
-1. 用户**手打**的 `\#标签`，存盘会变成 `#标签`——反斜杠没了。原因是转义井号和裸井号在
-   文档树里**是同一个东西**（都是文本 `#标签`），要区分就只能保留源码（那要改 schema，
-   是另一个量级的工程）。⚠️ **差别只在字节上**：两者的解析结果、以及 Nota 里的显示
-   **完全一样**。它属于 `docs/05` §3.1「往返会改字」那一族，不是新的破口。这条**不打算修**。
-2. 📌 **2026-09-30 新增**：宽松档下用户**按回车**把 `#你好` 变成标题块时，序列化出去是
-   `# 你好`——**多一颗空格**（标题节点固定是"井号 ＋ 空格 ＋ 正文"）。⚠️ 这**不算违反**
-   上面那条不变量：规矩管的是**存盘时不许自动修复**，而这里改字的是**用户自己按下的
-   回车**，他明确要的就是"变成标题"。**不按回车，一个字节都不动**——这一半仍然成立。
+1. A `\#标签` **typed by hand** by the user becomes `#标签` on save — the backslash is gone. The reason is that an escaped hash and a bare hash are
+**the same thing** in the document tree (both are the text `#标签`); to distinguish them one would have to preserve the source (that requires changing the schema,
+which is an engineering effort of another order of magnitude). ⚠️ **The difference is only in the bytes**: the parse result of the two, and the display in Nota,
+are **completely identical**. It belongs to the "round-trip modifies characters" family in `docs/05` §3.1, and is not a new breach. This one **is not going to be fixed**.
+2. 📌 **Added 2026-09-30**: in the lenient mode, when the user **presses Enter** to turn `#你好` into a heading block, what gets serialized out is
+`# 你好` — **one extra space** (a heading node is fixed as "hash + space + body"). ⚠️ This **does not count as a violation of**
+the invariant above: the rule governs **no automatic repair at save time**, whereas here what modifies the characters is **the Enter pressed by the user
+himself**, and what he explicitly wants is "become a heading". **If Enter is not pressed, not a single byte moves** — that half still holds.
 
-### 5.6 `[focus]`：强制专注的四个旋钮、三个不变量
+### 5.6 `[focus]`: the four knobs and three invariants of forced focus
 
-**2026-09-26 加**（`src-tauri/src/settings/focus.rs`，`Settings::focus`）。⚠️⚠️ **它是核心功能的设置，不是插件的**——
-用户原话是「注意啊，这不是插件。这是核心功能」：它要窗口焦点、要开一个置顶窗、要出声，
-三样都在插件沙箱之外（`docs/12` §4.7a）。
+**Added 2026-09-26** (`src-tauri/src/settings/focus.rs`, `Settings::focus`). ⚠️⚠️ **It is a setting of the core feature, not of a plugin** —
+the user's exact words were "note, this is not a plugin. This is a core feature": it needs window focus, it needs to open a topmost window, it needs to make sound,
+all three of which are outside the plugin sandbox (`docs/12` §4.7a).
 
-| 字段 | 类型 | 默认值 | 说明 |
+| Field | Type | Default | Description |
 |---|---|---|---|
-| `total_minutes` | `u32` | `25` | **账户余额的上限**（分钟）。⚠️ 不是"这一轮打算坐多久"——写满它就**封顶**，不能先攒两小时额度再摸两小时鱼（`写满就封顶` 那条用例钉着这个语义） |
-| `alarm_minutes` | `u32` | `20` | **开局余额**（分钟）。⚠️ 它才是"一直不写，多久会响"的那个数，**不是** `total_minutes`。用户说的「大概 20 分钟左右…启动报警」指的就是它 |
-| `gain_per_minute` | `f64` | `1.0` | 专注 1 分钟**加**多少余额（分钟）。所以单位是**分钟**——四个旋钮各自的话才都说得通："写 1 分钟赚 1 分钟" |
-| `drain_per_minute` | `f64` | `1.0` | 离开 1 分钟**扣**多少余额（分钟）。⚠️ 要"更狠的模式"该拧这一条（调成 2 = 写两分钟才够摸一分钟），**不是**把 `alarm_minutes` 调小——那只让一上来就快响，写起来之后该磨还是磨 |
-| `grace_seconds` | `u32` | `10` | 失焦后的**免罚宽限**（秒）。用户原话：「如果用户在这段时间内系统窗口焦点离开这个编辑器超过 10 秒」。⚠️ 设 0 = 一失焦就扣 |
-| `sound` | `bool` | `true` | 警报响不响。默认**响**（用户要的就是「发出尖锐的警报声」）；给这一格是留一条"我在图书馆"的出路 |
-| `introduced` | `bool` | `false` | **首次说明**弹窗看过了没有。⚠️ **它必须落盘**：只在内存里的话，每次重启都会再被拦一次，用户很快就学会闭眼点掉，而那正好把这次说明的意义抵消掉 |
+| `total_minutes` | `u32` | `25` | **Upper limit of the account balance** (minutes). ⚠️ It is not "how long I plan to sit this round" — once it is full it **caps out**; you cannot first bank two hours of credit and then slack off for two hours (the `写满就封顶` test case pins this semantics) |
+| `alarm_minutes` | `u32` | `20` | **Starting balance** (minutes). ⚠️ This is the number that answers "if I never write, how long until it rings", **not** `total_minutes`. The user's "about 20 minutes or so… start the alarm" refers to this |
+| `gain_per_minute` | `f64` | `1.0` | How much balance (minutes) is **added** per minute of focus. Hence the unit is **minutes** — only then do all four knobs make sense individually: "write 1 minute, earn 1 minute" |
+| `drain_per_minute` | `f64` | `1.0` | How much balance (minutes) is **deducted** per minute away. ⚠️ For a "harsher mode" this is the one to turn (set to 2 = write two minutes to afford one minute of slacking), **not** turning `alarm_minutes` down — that only makes it ring quickly right at the start, and once you start writing it still grinds the same |
+| `grace_seconds` | `u32` | `10` | **Penalty-free grace** after losing focus (seconds). The user's exact words: "if the user's system window focus leaves this editor for more than 10 seconds during this period". ⚠️ Set to 0 = deduct as soon as focus is lost |
+| `sound` | `bool` | `true` | Whether the alarm sounds. Default is **on** (what the user wants is exactly "emit a sharp alarm sound"); this cell exists to leave a way out for "I'm in a library" |
+| `introduced` | `bool` | `false` | Whether the **first-time explanation** dialog has been seen. ⚠️ **It must be persisted**: if it lived only in memory, every restart would block the user again, and the user would quickly learn to dismiss it with eyes closed, which would exactly cancel out the point of this explanation |
 
-⚠️ **余额的单位是「分钟」，但账本内部存毫秒（整数）**。浮点费率可以（用户可能想要 0.5），
-**乘完立刻取整成毫秒**，账本本身是整数——余额要被一秒一拍地加减，浮点累加会攒出可见漂移，
-而"为什么显示还剩 0.0000001 分钟但就是不响"是没人能排查的那类故障。
+⚠️ **The unit of the balance is "minutes", but the ledger internally stores milliseconds (integers)**. Floating-point rates are fine (the user may want 0.5),
+**round to milliseconds immediately after multiplying**; the ledger itself is integer — the balance is added and subtracted once per second, and floating-point accumulation would build up visible drift,
+and "why does it show 0.0000001 minutes left but just won't ring" is the kind of failure nobody can troubleshoot.
 
-⚠️ **三个不变量**（各有一条用例钉着，`focus/mod.rs` 的测试表见 `docs/02`）：
+⚠️ **Three invariants** (each pinned by a test case; for the test table of `focus/mod.rs` see `docs/02`):
 
-| 不变量 | 一句话 | 少了它会怎样 |
+| Invariant | In one sentence | What happens without it |
 |---|---|---|
-| **宽限期内不欠账** | 扣费从第 `grace_seconds + 1` 秒起算，不是"先记上回头一起扣" | 用户切出去查个词、复制一行引用就挨一刀，而那种扣费跟"摸鱼"没关系——**罚得太密就等于没罚**，用户会干脆关掉这个功能 |
-| **警报中账本冻结** | 警报那一拍不赚也不赔 | 警报窗**自己会抢焦点**，不冻的话它会把自己判成"用户回来了"或"用户跑了"，一秒钟自我扣费成连环响 |
-| **冷却要攒到复活线** | 响过一次之后必须先**把余额重新攒过复活线**才允许再响。复活线取 `上限 / 4` 并夹在 **10 秒 ~ 1 分钟**之间（默认配置下 = 1 分钟） | 用户点掉警报就白拿一次复活（"摸到响、点一下、继续摸"）。⚠️ 冷却**故意不做成设置项**：它是防炸的保护、不是偏好，暴露出去只会多一个"把它调小"的坑 |
+| **No debt during the grace period** | Deduction starts from second `grace_seconds + 1`, not "record it first and deduct it all later" | The user switches out to look up a word or copy a line of quotation and gets hit, and that kind of deduction has nothing to do with "slacking off" — **penalizing too densely is the same as not penalizing at all**, and the user will simply turn the feature off |
+| **The ledger is frozen while the alarm is sounding** | During the alarm tick, neither earn nor lose | The alarm window **grabs focus itself**; if not frozen, it would judge itself as "the user is back" or "the user ran away", and self-deduct every second into a chain of rings |
+| **Cooldown must accumulate back to the revival line** | After ringing once, the balance must first be **accumulated back past the revival line** before it is allowed to ring again. The revival line is taken from `上限 / 4` and clamped between **10 seconds and 1 minute** (= 1 minute under the default config) | The user dismisses the alarm and gets a free revival ("slack until it rings, click once, keep slacking"). ⚠️ The cooldown is **deliberately not made a setting**: it is a protection against blowing up, not a preference; exposing it would only add one more pitfall of "turn it down" |
 
-⚠️ **为什么是账户模型而不是"每 20 分钟无论如何响一次"**：用户先说过后者，
-**紧接着自己推翻**了并点出了漏洞——「应该考虑到他是不是单纯切换回来就为了避免警报」。
-计时器模型下那个漏洞**无解**（切回来 3 秒也算"回来了"，计时器一重置，
-"每 19 分钟切过去 3 秒"就能一直不响）；账户模型下它自己就没了：切回来 3 秒只赚回 3 秒的额度。
-**只有真的在写，额度才会涨。** ⚠️ 这一段是这一页存在的全部理由，改模型时先回来看它。
+⚠️ **Why an account model rather than "ring once every 20 minutes no matter what"**: the user first mentioned the latter,
+**then immediately overturned it himself** and pointed out the hole — "should consider whether he is simply switching back just to avoid the alarm".
+Under the timer model that hole is **unsolvable** (switching back for 3 seconds also counts as "back", and once the timer resets,
+"switch over for 3 seconds every 19 minutes" keeps it from ever ringing); under the account model it disappears by itself: switching back for 3 seconds only earns back 3 seconds of credit.
+**Only when actually writing does the credit grow.** ⚠️ This paragraph is the entire reason this page exists; when changing the model, come back and read it first.
 
-⚠️⚠️ **这里没有、也不该有"哪个应用算摸鱼"的字段。** 用户 2026-09-26 把宽限名单整个砍了
-（「宽限名单不用开了。把这个功能删掉吧，干脆」），字段与用例一并删干净。
-`focus.rs` 里那条用例 `设置里没有任何看别的应用的东西` 是**承重**的：它拿默认值序列化一遍，
-断言文本里不出现 `app` / `window` / `foreground` / `xprop` / `process` / `title` 六个词——
-**守的是"强制专注只看本应用自己的窗口有没有焦点，不越过应用的边界"这条决定**。
-要加回"读活动窗口"这类能力，得先改 `focus` 模块头那段说明，然后这条测试会红，
-然后改它的人必须解释为什么。⚠️ 设置页那格留着**灰着的**，它的 `title` 说的是「决定不做」，
-**故意不跟**别处那几格的「尚未实现」——那三格是会做的，这一格是不做的。
+⚠️⚠️ **There is not, and should not be, a field here for "which app counts as slacking off".** On 2026-09-26 the user cut the entire grace list
+("no need to open the grace list. Just delete this feature, simply"), and the field and test cases were deleted cleanly along with it.
+The test case `设置里没有任何看别的应用的东西` in `focus.rs` is **load-bearing**: it serializes once with the default values,
+and asserts that the text does not contain the six words `app` / `window` / `foreground` / `xprop` / `process` / `title` —
+**it guards the decision that "forced focus only looks at whether this app's own window has focus, and does not cross the app's boundary"**.
+To add back capabilities like "read the active window", one must first change the description in the module header of `focus`, then this test will go red,
+and then whoever changes it must explain why. ⚠️ That cell on the settings page is left **grayed out**; its `title` says "decided not to do it",
+**deliberately not following** the "not yet implemented" of the other cells — those three cells will be done, this one will not.
 
-⚠️ **会话状态不在这里，也不该在这里**：此刻余额还剩多少、处于哪个阶段（`专注` / `走神` / `警报`）、
-这一轮坐了多久，全都只在内存里（`FocusState`，每秒都在变），出口是状态栏那一格
-（`ui/FocusMeter.tsx`）。设置页显示一个每秒跳动的数会让整页都在重画，
-而用户来那一页是为了**改参数**，不是为了看表。
+⚠️ **Session state is not here, and should not be here**: how much balance is left right now, which phase it is in (`专注` / `走神` / `警报`),
+how long this round has been sitting, all live only in memory (`FocusState`, changing every second), and the outlet is that cell in the status bar
+(`ui/FocusMeter.tsx`). Showing a number that jumps every second on the settings page would make the whole page repaint,
+and the user comes to that page to **change parameters**, not to watch a meter.
 
-### 5.6c `[editor]` 里的「段首缩进」：**看着**缩进，不是把空格写进文件
+### 5.6c "Paragraph first-line indent" in `[editor]`: it **looks** indented, it does not write spaces into the file
 
-**2026-09-27 加**（`src-tauri/src/settings/editor.rs`，字段 `paragraph_indent` ＋
-`paragraph_indent_chars`，默认 **关** / **2**）。用户原话：「标题下方第一行默认没有缩进。
-在设置中加入：缩进是否开启&以几个字符的宽度缩进」，紧接着又补了一句「第一段没有那个
-是现状。**要求改**」——所以标题下面那一段**照样缩**，没有"标题后第一段不缩"这条例外
-（那是英文排版的规矩，中文排版不给它开例外）。
+**Added 2026-09-27** (`src-tauri/src/settings/editor.rs`, field `paragraph_indent` +
+`paragraph_indent_chars`, default **off** / **2**). The user's exact words: "the first line below a heading has no indent by default.
+Add to settings: whether indent is enabled & indent by how many characters wide", and then immediately added "the first paragraph not having that
+is the current state. **Requires change**" — so the paragraph below a heading **is still indented**; there is no exception of "the first paragraph after a heading is not indented"
+(that is a rule of English typesetting; Chinese typesetting does not grant it an exception).
 
-⚠️⚠️ **它一个空格都不往文件里写**，这是这个字段全部设计的起点。真按"段首打两个全角
-空格"来实现的话：
+⚠️⚠️ **It does not write a single space into the file**; this is the starting point of the entire design of this field. If it were really implemented as "type two full-width
+spaces at the start of a paragraph":
 
-| 会出的事 | 为什么 |
+| What would happen | Why |
 |---|---|
-| 源码模式与别的编辑器里**看得见脏字符** | 那两个空格是文件内容的一部分，不是排版 |
-| `  - 列表项` 这种行**含义会变** | 行首空格在 Markdown 里是语义（缩进 ≤3 个还当列表，≥4 个变代码块） |
-| 用户关掉开关之后**删不掉** | 得逐段退格，或者写一个"扫全篇删行首空格"的工具——那个工具还会误伤代码块 |
-| 导出/存档**被污染** | 别人 clone 下来的文档里就有两个空格，而他并不知道为什么 |
+| **Dirty characters visible** in source mode and in other editors | Those two spaces are part of the file content, not typesetting |
+| Lines like `  - 列表项` **change meaning** | Leading spaces are semantic in Markdown (indent ≤3 is still a list, ≥4 becomes a code block) |
+| After the user turns the switch off, they **cannot be deleted** | One would have to backspace paragraph by paragraph, or write a tool that "scans the whole document and deletes leading spaces" — and that tool would also damage code blocks |
+| Export/archive **gets polluted** | The document someone clones has two spaces in it, and they do not know why |
 
-所以它落在 **CSS** 上（`text-indent`）：`styles/applyTheme.ts` 把 `--para-indent: 2em`
-写在 `<html>` 上（**关着时把这个变量摘掉**，让 `editor.css` 里那条 `var(--para-indent, 0)`
-兜底——同上面「界面字号」「主题色」两段的写/摘口径），消费者只有
-`styles/editor.css` 里的一条 `.editor-mount .ProseMirror > p`。
+So it lands on **CSS** (`text-indent`): `styles/applyTheme.ts` writes `--para-indent: 2em`
+onto `<html>` (**when off, remove this variable**, letting the `var(--para-indent, 0)` in `editor.css`
+fall back — same write/remove convention as the two sections "UI font size" and "theme color" above), and the only consumer is
+one `.editor-mount .ProseMirror > p` in `styles/editor.css`.
 
-⚠️ **单位是 `em` 不是 `px`**：用户填的是"几个字符宽"，1em = 一个汉字宽；正文换字号、
-换文档主题，缩进跟着变——这正是这一项该有的行为（px 会让缩进在放大字号时变窄）。
+⚠️ **The unit is `em`, not `px`**: what the user fills in is "how many characters wide", and 1em = one Chinese character wide; when the body font size changes,
+or the document theme changes, the indent follows — which is exactly the behavior this item should have (px would make the indent narrower when the font size is enlarged).
 
-⚠️ **只认顶层段落**（选择器那个 `>`）：引用、列表项、表格格子、代码块里的段落一律不缩。
-中文排版说的"段首空两格"针对**正文段落**；引用与列表项自己已经有左边距，再缩一层就是
-两层缩进，表格格子还会被撑歪。⚠️ 去掉 `>` 在开窗目检时**看着也对**（最常见的文档就是
-一堆顶层段落），改之前先想这条。
+⚠️ **Only top-level paragraphs are recognized** (that `>` in the selector): paragraphs inside quotes, list items, table cells, and code blocks are never indented.
+The "two-character indent at paragraph start" of Chinese typesetting targets **body paragraphs**; quotes and list items already have their own left margin, and indenting one more layer gives
+two levels of indent, and table cells would also be pushed out of shape. ⚠️ Removing `>` **also looks right** during visual inspection when opening a window (the most common document is
+a bunch of top-level paragraphs); think about this before changing it.
 
-⚠️ **它与同页那条「默认缩进」（`default_indent`）是两个东西，而且默认值都是 2**——这个巧合
-值得单独说一句：两者被写串、或者被并成一个字段，**光看默认值看不出来**，所以
-`editor.rs` 里那条用例把两个数设成 3 与 6 再落盘、断言两行都在。
+⚠️ **It and the "default indent" (`default_indent`) on the same page are two different things, and both default to 2** — this coincidence
+deserves a sentence of its own: if the two get crossed or merged into one field, **you cannot tell just by looking at the default values**, so
+the test case in `editor.rs` sets the two numbers to 3 and 6, persists them, and asserts that both lines are present.
 
-⚠️ **区间 1~8**，两处各夹一道：设置页那格写着 `min=1 max=8`（越界进不来），
-`applyTheme.ts` 那一处再夹一次（手改 `settings.toml` 写成 `999` 的人不该把一行推到屏幕外）。
+⚠️ **Range 1~8**, clamped in two places: the cell on the settings page says `min=1 max=8` (out-of-range values cannot get in),
+and `applyTheme.ts` clamps once more (someone who hand-edits `settings.toml` to `999` should not push a line off the screen).
 
-⚠️ **导出 / 打印 / 分屏预览里没有它**，这是有意的，不是没接完：那三处拿的是**文件本身**
-（导出生成 HTML、打印走同一份 HTML、分屏预览走只读实例），而缩进是"看着"的属性、
-没写进文件。与同页的「正文宽度」是同一条边界——它也只管编辑区
-（⚠️ 正文宽度那一格 2026-10-09 起默认**关**，见 §5.1 那张表）。
-**要不要让导出的 HTML/PDF 也带上段首缩进**是**用户还没拍板**的一件事
-（记在 `docs/07`），别默默接上去：那会让"我存下来的文件和我在屏幕上看到的不一样"
-从一个 bug 变成一条规矩。
+⚠️ **It is absent in export / print / split preview**, and this is intentional, not unfinished wiring: those three take **the file itself**
+(export generates HTML, print goes through the same HTML, split preview goes through a read-only instance), and the indent is a "looks like" property
+that is not written into the file. It is the same boundary as "body width" on the same page — that one also only governs the editing area
+(⚠️ the body width cell has defaulted to **off** since 2026-10-09, see the table in §5.1).
+**Whether exported HTML/PDF should also carry the paragraph first-line indent** is something **the user has not yet decided**
+(recorded in `docs/07`); do not quietly wire it up: that would turn "the file I saved differs from what I see on screen"
+from a bug into a rule.
 
-### 5.6d `[editor]` 里的基础括号配对
+### 5.6d Basic bracket pairing in `[editor]`
 
-📌 **2026-11-01**：新增 `auto_pair: bool`，2026-11-02 起默认 `false`。它控制正文基础括号与
-引号配对：半角/常用全角括号、直引号或智能弯引号、补闭符、只跨插件插入的闭符、
-空对退格、选区包裹和 Tab/Shift+Tab 跨越。代码、链接、URL 与输入法 preedit 期间不介入；
-`compositionend` 后等 ProseMirror 收回上屏文本，再按同样规则补闭符、越过闭符或包裹原选区。
+📌 **2026-11-01**: added `auto_pair: bool`, default `false` since 2026-11-02. It controls basic bracket and
+quote pairing in body text: half-width/common full-width brackets, straight quotes or smart curly quotes, closing-delimiter completion, closing delimiters only across plugin insertions,
+empty-pair backspace, selection wrapping, and Tab/Shift+Tab traversal. It does not intervene in code, links, URLs, or during IME preedit;
+after `compositionend` it waits for ProseMirror to take back the committed text, then by the same rules completes the closing delimiter, steps over the closing delimiter, or wraps the original selection.
 
-📌 **2026-11-05**：新增 `keyboard_experience: bool`，默认 `false`。开启后
-`editor/keyboard-experience.ts` 在链接光标内部或左右端点显示 Markdown 源码边界，
-图片在 NodeSelection 或相邻空光标时显示源码框；只加 ProseMirror decoration，
-不修改文档。旧设置文件缺这个键时由 `serde(default)` 补成关闭。
+📌 **2026-11-05**: added `keyboard_experience: bool`, default `false`. When enabled,
+`editor/keyboard-experience.ts` shows the Markdown source boundaries inside a link cursor or at its left/right endpoints,
+and images show a source box under NodeSelection or an adjacent empty cursor; it only adds ProseMirror decorations,
+and does not modify the document. When an old settings file lacks this key, `serde(default)` fills it in as off.
 
-同一批还接上了两格旧设置：`default_indent` 控制正文中 Tab 插入的空格数（1–8，
-默认 2）；`line_ending` 控制**新文件**首次保存时的 LF / CRLF。已有文件始终保留
-自己的换行风格。`align_indent`、`show_block_source`、`copy_markdown_source`、
-`copy_line_when_empty`、`typewriter_keep_caret_centered` 与 `unicode_punctuation`
-都没有消费者，已从设置结构与界面移除；旧设置文件里的未知键由 Serde 忽略。
+The same batch also wired up two old settings: `default_indent` controls the number of spaces Tab inserts in body text (1–8,
+default 2); `line_ending` controls the LF / CRLF used when a **new file** is first saved. Existing files always keep
+their own line-ending style. `align_indent`, `show_block_source`, `copy_markdown_source`,
+`copy_line_when_empty`, `typewriter_keep_caret_centered` and `unicode_punctuation`
+have no consumers and have been removed from the settings structure and UI; unknown keys in old settings files are ignored by Serde.
 
-它**不是**旧 `smart_symbols` 的复活：引号继续由智能标点处理，同一个开关也授权
-`*` `_` `~` `$` 等 Markdown 定界符配对；反引号始终只写用户按下的单字符，
-用于避免普通正文被自动补成行内代码。关闭时这些符号一律只写用户按下的字符。改这一格
-需要重建编辑器，因为输入插件是建实例时注册的。
+It is **not** a revival of the old `smart_symbols`: quotes continue to be handled by smart punctuation, and the same switch also authorizes
+pairing of Markdown delimiters such as `*` `_` `~` `$`; backticks always write only the single character the user pressed,
+to avoid ordinary body text being auto-completed into inline code. When off, these symbols always write only the character the user pressed. Changing this cell
+requires rebuilding the editor, because the input plugin is registered when the instance is created.
 
-> ⚠️ **2026-10-30**：`smart_symbols` 与整条自动配对插件已经移除。旧
-> `settings.toml` 中的 `smart_symbols` / `match_brackets` / `match_markdown`
-> 会作为未知键被忽略，不影响其余设置加载。以下只保留历史记录。
+> ⚠️ **2026-10-30**: `smart_symbols` and the entire auto-pairing plugin have been removed. The old
+> `smart_symbols` / `match_brackets` / `match_markdown` in `settings.toml`
+> will be ignored as unknown keys and do not affect loading of the remaining settings. Only the historical record is kept below.
 
-**2026-09-28 加**（`src-tauri/src/settings/editor.rs`，字段 `smart_symbols`，**默认开**）。
-用户原话：「自动补全 `*`、`[` 这种在设置中搞一个选项，**智能符号补全**。**默认为开**。」
+**Added 2026-09-28** (`src-tauri/src/settings/editor.rs`, field `smart_symbols`, **default on**).
+The user's exact words: "auto-complete `*`, `[` and the like — make an option in settings, **smart symbol completion**. **Default on**."
 
-⚠️⚠️ **它取代了 `match_brackets` / `match_markdown` 那两条死开关**（同批删掉）。那两条
-**存了值、从来没有任何代码读过**——界面上摆着两颗能拨的开关、拨了什么都不发生，
-**比没有那两颗更坏**：用户会以为自己关掉了一件事，然后去找"为什么没用"。它们本来就是
-一件事的两半（用户原话里 `*` 与 `[` 是并列举的两个例子），所以按用户要的"**一个**选项"
-合成一格。
+⚠️⚠️ **It replaces the two dead switches `match_brackets` / `match_markdown`** (deleted in the same batch). Those two
+**stored values that no code ever read**—the UI showed two switches you could flip, and flipping them did nothing,
+**which is worse than not having those two at all**: users would think they had turned something off, then go looking for "why it doesn't work." They were originally
+two halves of one thing (in the user's own words, `*` and `[` were two examples listed side by side), so per the user's request for "**one** option"
+they are merged into a single cell.
 
-⚠️ **它是整条插件的开关，不是"补得少一点"**：关掉时 `src/editor/auto-pair.ts` 的
-`配对处理()` 返回 `[]`，也就是**这条插件不装**（Milkdown 的 `.use([])` 是合法的，
-`smart-punctuation.ts` 的 `标点输入` 是同一个做法）。四件事——补一对 / 跳过右半边 /
-空对退格 / `Tab` 跳出右半边——**只能一起关**，因为 `Tab` 跳的正是我们补出来的那颗闭括号。
+⚠️ **It is the switch for the entire plugin, not "complete a little less"**: when it is off, `src/editor/auto-pair.ts`'s
+`配对处理()` returns `[]`, meaning **this plugin is not installed** (Milkdown's `.use([])` is legal,
+`smart-punctuation.ts`'s `标点输入` is the same approach). The four things—completing a pair / skipping the right half /
+backspacing an empty pair / `Tab` jumping out of the right half—**can only be turned off together**, because what `Tab` jumps over is exactly the closing bracket we inserted.
 
-⚠️ **改它要重建编辑器**：与编辑器那一页其余选项同一个口径（建实例时取一次，
-`editor/create.ts` 里 `options.智能符号 ?? true`）——设置页改完，已开着的文档要重开才生效。
+⚠️ **Changing it requires rebuilding the editor**: same policy as the other options on the editor page (read once when the instance is created,
+`editor/create.ts` in `options.智能符号 ?? true`)—after changing it on the settings page, already-open documents must be reopened for it to take effect.
 
-⚠️ **老设置文件里那两行留着不报错**（`#[serde(default)]` 只认自己认识的键，多余的忽略），
-下次保存时自然消失。`editor.rs` 里有一条用例专门钉住这件事（`老的两条配对开关留在
-文件里也不报错`）：它防的是**后来有人加上 `deny_unknown_fields`**——那会让升级后的
-第一次启动直接掉进"设置读不出来"的兜底里。**不为老配置写迁移代码**是这个项目的既定口径。
+⚠️ **Those two lines left in old settings files do not cause errors** (`#[serde(default)]` only recognizes keys it knows, and ignores extras),
+and they disappear naturally the next time settings are saved. `editor.rs` has a test case specifically pinning this down (`the old two pairing switches left in
+the file also do not cause errors`）：它防的是**后来有人加上 `deny_unknown_fields`**—that would make the upgraded
+first launch fall straight into the "settings cannot be read" fallback. **Not writing migration code for old configs** is this project's established policy.
 
-⚠️ 字段本身的语义（打哪颗补哪颗、`[` 与 `*` 各走哪条路）记在 `docs/05` §4.20–4.20c；
-界面上那一格在 `docs/04` §3.5（编辑器那一节·「智能符号补全」）。
+⚠️ The semantics of the field itself (whichever one you type, that one gets completed; which path `[` and `*` each take) are recorded in `docs/05` §4.20–4.20c;
+the cell in the UI is in `docs/04` §3.5 (the editor section · "Smart Symbol Completion").
 
-### 5.6e `[editor]` 里的「拼写检查语言」：**空数组是一个有含义的档**
+### 5.6e "Spell Check Languages" in `[editor]`: **an empty array is a meaningful setting**
 
-**2026-10-10 加，当天晚些从"一门"改成"一串"**（`src-tauri/src/settings/editor.rs`，
-字段 `spellcheck_langs`，`Vec<String>`，**默认空数组**）。
-用户两句话：先是「**拼写检查允许设置不同语言**」，随后是「**多语言拼写检查**」。
-它和上一页那个开关是**一对**（`spellcheck` 管开不开、这一格管同时挂哪几门词典）。
+**Added 2026-10-10, changed later that same day from "one language" to "a list"** (`src-tauri/src/settings/editor.rs`,
+field `spellcheck_langs`, `Vec<String>`, **default empty array**).
+The user said two things: first "**spell check should allow setting different languages**", then "**multilingual spell check**".
+It and the switch on the previous page are **a pair** (`spellcheck` controls whether it is on, and this cell controls which dictionaries are loaded at the same time).
 
-⚠️ **为什么是"一串"而不是"一格"**：中文稿里夹英文是常态，只挂一门时另一门整篇都是
-"错词"（或者反过来，一门都不检查）。⚠️ **当初**这么定是因为 WebKitGTK 那个接口本来就
-收一串（`updateSpellCheckingLanguages(列表)` 逐个 `enchant_broker_dict_exists()`）；
-**2026-10-11 起那条路已经不用了**（引擎换成我们自己的 `spell/native.rs`），但"一串"这个
-形状留着——理由变成了我们自己那一条：查词时逐门比、**任一门说有这本词典就算对**，
-而中文稿里夹英文这件事跟谁当引擎无关。
-⚠️ **顺序有意义**（谁在前谁先）：存的是**用户勾选的先后**，两头都不许再排一次序。
+⚠️ **Why "a list" rather than "one cell"**: Chinese drafts mixed with English are the norm, and with only one language loaded, the other language is marked as
+"misspelled" throughout (or conversely, neither language is checked). ⚠️ **Originally** this was decided because the WebKitGTK interface itself
+accepted a list (`updateSpellCheckingLanguages(列表)` one by one `enchant_broker_dict_exists()`);
+**as of 2026-10-11 that path is no longer used** (the engine was switched to our own `spell/native.rs`), but the "list"
+shape remains—the reason has become our own: when looking up words, compare language by language, and **if any language says it has this dictionary, it counts as correct**,
+and the fact that Chinese drafts contain English has nothing to do with which engine is used.
+⚠️ **Order is meaningful** (whichever is first comes first): what is stored is **the order in which the user checked them**, and neither end may sort them again.
 
-⚠️⚠️ **值的写法是 `语言_地区`（`zh_CN`，下划线）**，不是 BCP-47 的 `zh-CN`。这条**今天
-仍然要紧**，但理由换了：从前是因为 WebKit 拿它去 `enchant_broker_dict_exists()`（写成
-连字符查不到，症状是**一个字都不检查**）；今天是因为**词典文件名长这样**——`store.rs`
-按 `<标签>.dic` 找文件、按 `<标签>` 问 `nota_spell_dictionaries`，而它的归一化虽然
-连字符下划线都认（`en-US` ≡ `en_US`），**写进设置里的、列在界面上的都是下划线那一套**。
+⚠️⚠️ **The value format is `语言_地区` (`zh_CN`, underscore)**, not BCP-47's `zh-CN`. This **still
+matters today**, but the reason has changed: formerly it was because WebKit used it to `enchant_broker_dict_exists()` (written with
+hyphens it could not be found, and the symptom was that **not a single word was checked**); today it is because **dictionary file names look like this**—`store.rs`
+finds files by `<标签>.dic` and asks `<标签>` for `nota_spell_dictionaries`, and although its normalization
+accepts both hyphens and underscores (`en-US` ≡ `en_US`), **what is written into settings and listed in the UI is the underscore form**.
 
-⚠️ **空数组 ＝ 跟随系统**。⚠️ **2026-10-11 起它的落法变了**：从前是"把空列表交给
-WebKit，让它去取系统默认语言"；今天没有那个内核可交，所以是**界面这一侧猜一个**
-（`editor/spell-check.ts::当前语言标签`：`navigator.language` → 下划线写法，
-认不出像语言标签的（`LANG=C` 那种环境报的是 `C`）就退到 `en_US`）。
-⚠️ 那一句"认不出就退"是**量出来的**：容器里 `LANG=C.UTF-8`，无头那一枪发出去的是
-`nota_spell_check(lang="C")`，而没有 `C` 这门语言 ⇒ **一条波浪线都没有**，看着像整个坏了。
+⚠️ **An empty array = follow the system**. ⚠️ **As of 2026-10-11 how it is applied has changed**: formerly it was "hand the empty list to
+WebKit and let it fetch the system default language"; today there is no such kernel to hand it to, so it is **guessed on the UI side**
+(`editor/spell-check.ts::当前语言标签`: `navigator.language` → underscore form,
+and if it cannot recognize something that looks like a language tag (`LANG=C`-type environments report `C`), it falls back to `en_US`).
+⚠️ That sentence "if it cannot recognize it, fall back" is **measured**: in the container `LANG=C.UTF-8`, the headless shot sent out
+`nota_spell_check(lang="C")`, and there is no `C` language ⇒ **not a single squiggly line**, which looks like the whole thing is broken.
 
-⚠️ **这一格不保证画得出红线**：真词典得机器上有（**安装包里一本都不带**，用户
-2026-10-11 拍板）。点名了一个没词典的语言 ⇒ **那一门下不检查**。前端拿
-`nota_spell_dictionaries` 的清单逐门比，少了谁说谁（`ui/useSpellcheck.ts`）。
-⚠️⚠️ 那条提示**有一条与它相反的分支**（2026-10-11 定的）：**"跟随系统"那一档只在
-"一本词典都没有"时才说话**。理由是中文环境的机器——跟随系统猜出来的是 `zh_CN`，
-而 hunspell 根本没有中文词典，逐门比的话**每次启动都弹一句"没有 zh_CN 的词典"**，
-而用户什么都没选、那也不是他能修的一件事。
+⚠️ **This cell does not guarantee red lines can be drawn**: real dictionaries must exist on the machine (**the installer bundles none**, the user
+decided this on 2026-10-11). If a language with no dictionary is named ⇒ **that language is not checked**. The frontend takes
+`nota_spell_dictionaries`'s list and compares language by language, and reports whichever is missing (`ui/useSpellcheck.ts`).
+⚠️⚠️ That notice **has a branch opposite to it** (decided 2026-10-11): **the "follow system" setting only speaks
+when "there is not a single dictionary"**. The reason is Chinese-environment machines—following the system guesses `zh_CN`,
+and hunspell has no Chinese dictionary at all, so comparing language by language would **pop up "no zh_CN dictionary" on every startup**,
+even though the user selected nothing and that is not something he can fix.
 
-⚠️ **改键名不兼容**：老 `settings.toml` 里那一行 `spellcheck_lang = "zh_CN"`（单数、
-字符串）**会被忽略**、落回空数组＝跟随系统（本仓尚未发布，`AGENTS.md` §0 第 5 条；
-`settings/editor.rs` 里一条用例钉着"读不出来的那一格不能让整份设置读不出来"）。
+⚠️ **Changing the key name is not compatible**: the line `spellcheck_lang = "zh_CN"` in the old `settings.toml` (singular,
+string) **will be ignored** and fall back to an empty array = follow the system (this repo has not been released yet, `AGENTS.md` §0 item 5;
+`settings/editor.rs` has a test case pinning "a cell that cannot be read must not make the entire settings unreadable").
 
-**判据（2026-10-10 晚，无头 `:97`、隔离 XDG）**：勾上 `en_GB` ＋ 从自定义那格加上
-`zh_CN` → 盘上当场写成 `spellcheck_langs = ["en_GB", "zh_CN"]`（顺序就是勾选顺序）；
-同时**只**弹一句说 `zh_CN` 没有词典（`en_GB` 有，不提它）。底栏那个小菜单第一项写着
-`Languages: en_GB, zh_CN`。⚠️ 当时那条"读引擎回话"的判据**2026-10-11 起作废**
-（没有那个内核了），换成"对着 `nota_spell_dictionaries` 的清单比"。
+**Criterion (evening of 2026-10-10, headless `:97`, isolated XDG)**: check `en_GB` + add from the custom cell
+`zh_CN` → it is written to disk on the spot as `spellcheck_langs = ["en_GB", "zh_CN"]` (the order is the check order);
+at the same time **only** one notice pops up saying `zh_CN` has no dictionary (`en_GB` has one, so it is not mentioned). The first item in the small menu at the bottom bar says
+`Languages: en_GB, zh_CN`. ⚠️ The criterion at that time, "read the engine's reply", **became obsolete as of 2026-10-11**
+(that kernel is gone), and was replaced with "compare against `nota_spell_dictionaries`'s list".
 
-⚠️ **界面那一格**（2026-10-11 版）：一个**能勾多门**的列表，分两档
-（**这台机器上有的** / **常见但没装的**——后者勾得上、旁边写"未安装"）＋ 一格
-"添加自定义标签"＋ 底下"词典从哪儿来"那一段（导入 `.zip` / 在文件夹里显示 /
-三条出路的提示）。⚠️ 开关关着时**整块都不画**——同「正文宽度」那条滑杆的口径
-（画出来就得解释"为什么选了没反应"）。
+⚠️ **The UI cell** (2026-10-11 version): a list that **can check multiple languages**, in two tiers
+(**available on this machine** / **common but not installed**—the latter can be checked, with "not installed" written next to it) + a cell
+"add custom tag" + the section below "where dictionaries come from" (import `.zip` / show in folder /
+hints for the three routes). ⚠️ When the switch is off, **the whole block is not drawn**—same policy as the "body width" slider
+(if it were drawn, it would have to explain "why nothing happens after I select something").
 
-⚠️ **`lang` 属性是顺手补的语义，不是它挑词典**：正文那一层拿到了一个连字符形式的
-`lang`（`zh-CN`，断词/朗读/别的内核用得上），而这一版 Linux 上真正决定用哪本词典的是
-上面那个语言列表——2026-10-10 读了 WebKit 源码确认（`checkSpellingOfString` 从头到尾
-没有语言参数，拿的是全局那几本词典）。
+⚠️ **The `lang` attribute is semantics added in passing; it does not choose dictionaries**: the body layer gets a hyphen-form
+`lang` (`zh-CN`, useful for hyphenation/read-aloud/other kernels), while on this Linux version what actually determines which dictionary is used is
+the language list above—confirmed on 2026-10-10 by reading the WebKit source (`checkSpellingOfString` from beginning to end
+has no language parameter, and takes the global dictionaries).
 
-### 5.6f 词典住在哪儿：**两个方向，一个用户目录**（2026-10-11）
+### 5.6f Where dictionaries live: **two directions, one user directory** (2026-10-11)
 
-**这一格不是 `settings.toml` 里的东西**——它是**文件**（`spell/store.rs` 管）。
-用户 2026-10-11 两句：先是「**词典…如果是软件包，像 git 那样提供安装方法；如果是非软件包，
-提供软件导入能力**」，随后「学学 Typora 的操作」＋「**再加上系统的字典目录寻找，双方向**」，
-最后「**默认随包不分发任何字典**」。
+**This cell is not something in `settings.toml`**—it is a **file** (managed by `spell/store.rs`).
+The user said two things on 2026-10-11: first "**dictionaries… if they are software packages, provide an installation method like git; if they are not software packages,
+provide software import capability**", then "learn from Typora's operation" + "**also add searching the system dictionary directory, both directions**",
+and finally "**by default do not distribute any dictionary with the package**".
 
-| 方向 | 路径 | 谁放进去的 |
+| Direction | Path | Who puts it there |
 |---|---|---|
-| **用户** | `$XDG_CONFIG_HOME/nota/dictionaries/` | 用户自己：导入 `.zip`，或把 `.aff`/`.dic` 直接拷进去（照 Typora 的 `~/.config/Typora/dictionaries/`） |
-| **系统** | `/usr/share/hunspell` / `/usr/share/myspell`（macOS 是 `/Library/Spelling` 那两个） | 发行版的 `hunspell-xx` 包 |
+| **User** | `$XDG_CONFIG_HOME/nota/dictionaries/` | The user himself: import `.zip`, or copy `.aff`/`.dic` directly in (following Typora's `~/.config/Typora/dictionaries/`) |
+| **System** | `/usr/share/hunspell` / `/usr/share/myspell` (on macOS those two are `/Library/Spelling`) | The distribution's `hunspell-xx` package |
 
-⚠️ **先后是"用户 > 系统"**：用户自己放的那一门永远赢——他放进来这件事本身就是
-"我要用这一本"的表态。⚠️ 同一门语言的写法会被**归一化**（`en-US` ≡ `en_US`，大小写不算
-差别）：用户在设置里敲的是下划线、wooorm 那份包里是连字符、系统包是下划线，不归一的话
-他明明装对了、界面却说"没有这本词典"。
+⚠️ **The precedence is "user > system"**: the language the user placed himself always wins—the very act of placing it in
+is a statement of "I want to use this one". ⚠️ Different spellings of the same language are **normalized** (`en-US` ≡ `en_US`, case does not count
+as a difference): what the user types in settings uses underscores, wooorm's package uses hyphens, and system packages use underscores; without normalization,
+he clearly installed it correctly, yet the UI says "this dictionary is not available".
 
-⚠️ **本体是纯数据**（`.aff` 词缀规则 ＋ `.dic` 词表，UTF-8 文本、没有一行可执行代码），
-但发行版里**常被打成软件包**（`hunspell-en-US` / `hunspell-zh-CN`）。所以两条路都给：
-命令行安装（提示写在 `spell/mod.rs::没有这本词典的话` 里）＋ **导入能力**（收 `.zip`）。
+⚠️ **The body is pure data** (`.aff` affix rules + `.dic` word list, UTF-8 text, not a single line of executable code),
+but in distributions it is **often packaged as a software package** (`hunspell-en-US` / `hunspell-zh-CN`). So both routes are provided:
+command-line installation (the hint is written in `spell/mod.rs::没有这本词典的话`) + **import capability** (accepts `.zip`).
 
-⚠️ **`.zip` 的三条容错**（用户点名的三种现场）：包里带一层目录（`en_US/en_US.aff`）看
-文件名、wooorm 那种 `en-US/index.aff` 拿上一级目录名当标签、**只有 `.dic` 没有 `.aff`**
-也收（写一份最小的 affix 兜底，代价是复数/时态那些派生词会被标错）。
+⚠️ **`.zip`'s three tolerances** (the three situations the user named): if the package contains an extra directory level (`en_US/en_US.aff`), look at
+the file name; for wooorm-style `en-US/index.aff`, use the parent directory name as the tag; **only `.dic` without `.aff`**
+is also accepted (write a minimal affix fallback, at the cost that derived words such as plurals/tenses will be marked wrong).
 
-⚠️ **用户词表**是 `dictionaries/user-words.txt`（Typora 那个 `user-dict.json` 的对应物）：
-**一行一个词、纯文本**，`#` 开头的行是注释。不学 Typora 用 JSON 的理由是这一份属于
-`config`（"用户该能拿编辑器直接改的东西"那条判据），而 JSON 会逼着用户伺候括号与逗号。
-⚠️ 它与右键菜单的「忽略」**不是一回事**：那个只在本次运行里有效、不落盘。
+⚠️ **The user word list** is `dictionaries/user-words.txt` (the counterpart of Typora's `user-dict.json`):
+**one word per line, plain text**, and lines starting with `#` are comments. The reason for not following Typora and using JSON is that this belongs to
+`config` (the criterion "things the user should be able to edit directly with an editor"), and JSON would force users to fuss over brackets and commas.
+⚠️ It is **not the same thing** as "Ignore" in the context menu: that one is valid only for the current run and is not written to disk.
 
-⚠️ **没有中文词典**与 Typora 一致，而且是**格式本身的性质**：hunspell 那套是"按空格切词、
-查词表"，中文没有词间空格。中文只有"导入用户自己的词表"这条路——别把这条当待办。
+⚠️ **There is no Chinese dictionary**, consistent with Typora, and this is **a property of the format itself**: hunspell's system is "split words by spaces,
+look up the word list", and Chinese has no spaces between words. For Chinese there is only the route of "importing the user's own word list"—do not treat this as a TODO.
 
-### 5.6h `[export]` 里的「pandoc 额外参数」：**它不吃 CSS 的那几种格式的出口**
+### 5.6h "Extra pandoc arguments" in `[export]`: **the outlet for those formats that do not take CSS**
 
-**2026-10-10 加第三格**（`src-tauri/src/settings/export.rs`，字段 `pandoc_args`，**默认空串**）。
-用户原话：「**我的文档主题没有影响到 Pandoc 的导出。你可以参考 Markra。**」
+**Third cell added 2026-10-10** (`src-tauri/src/settings/export.rs`, field `pandoc_args`, **default empty string**).
+The user's exact words: "**My document theme did not affect Pandoc export. You can refer to Markra.**"
 
-⚠️ **这一格就是 Markra 那一格**：`markra-ref` 里它叫 `settings.export.pandocArgs`，说明写着
-"应用到 DOCX、EPUB 和 LaTeX 导出的额外 Pandoc 参数"。理由不难懂——pandoc 那几种格式各有各的
-排版接口：DOCX 认 `--reference-doc=`（一份 Word 模板）、LaTeX/PDF 认 `-V` 变量与 `-H` 头文件、
-EPUB/HTML 认 `--css=`。**文档主题是一份 CSS**，所以它自动能到的只有 EPUB
-（`pandoc.rs::能带_css` 那张表把七种格式逐一写了）；其余几种"想带上主题"就得用户自己写参数，
-而"做一份自己的 Word 模板"本来就是用户那边的事。
+⚠️ **This cell is exactly Markra's cell**: in `markra-ref` it is called `settings.export.pandocArgs`, and the description says
+"extra Pandoc arguments applied to DOCX, EPUB, and LaTeX export". The reason is not hard to understand—those pandoc formats each have their own
+typesetting interface: DOCX accepts `--reference-doc=` (a Word template), LaTeX/PDF accepts `-V` variables and `-H` header files,
+EPUB/HTML accepts `--css=`. **The document theme is a piece of CSS**, so the only format it automatically reaches is EPUB
+(the table in `pandoc.rs::能带_css` writes out the seven formats one by one); for the others, "wanting to carry the theme" requires the user to write arguments himself,
+and "making your own Word template" is inherently the user's business.
 
-⚠️ **两条硬规矩**（都在 Rust 那一侧，前端只搬字符串）：① 它**排在 Nota 自己那几行前面**
-（`--from`/`--to`/`-o` 是"这一趟的性质"：顶掉了会变成"我选了 Word、导出来是个 epub"）；
-② **分词走 `shlex`**（认引号：`--metadata title="我的 书"` 是一个参数），引号没配对**当场报**，
-不把半截命令喂给 pandoc。
+⚠️ **Two hard rules** (both on the Rust side; the frontend only passes strings): ① it **is placed before Nota's own lines**
+(`--from`/`--to`/`-o` are "the nature of this run": if overridden, it would become "I chose Word, but the export is an epub");
+② **tokenization uses `shlex`** (recognizes quotes: `--metadata title="我的 书"` is one argument), and unmatched quotes **are reported on the spot**,
+rather than feeding half a command to pandoc.
 
-⚠️⚠️ **这一格把本文件另一处口径收窄了**：`export.rs` 里那条测试从前叫 `没有_pandoc_这一项`、
-查的是"整份 TOML 里不许出现 pandoc 这七个字母"。现在改成 `不存_pandoc_的路径`——它真正要挡的
-一直是**路径**（存下来的会过期：换机器、改 PATH、重装），而这一格是本机此刻就能用的东西。
-⚠️ 老的那条测试**删掉新字段也是绿的**（它只查字面），改名时顺手把"这一格必须在"也钉上了。
+⚠️⚠️ **This cell narrows a policy stated elsewhere in this file**: the test in `export.rs` used to be called `没有_pandoc_这一项`
+and checked "the seven letters pandoc must not appear anywhere in the entire TOML". It is now changed to `不存_pandoc_的路径`—what it really needed to block
+has always been **paths** (stored ones expire: changing machines, changing PATH, reinstalling), while this cell is something usable on this machine right now.
+⚠️ The old test **would still be green even if the new field were deleted** (it only checks literals), so when renaming it, "this cell must exist" was also pinned down.
 
-### 5.6i `[export].custom_exporters`：分隔线以下那一组用户导出器
+### 5.6i `[export].custom_exporters`: the group of user exporters below the separator
 
-`custom_exporters` 是 `Vec<CustomExporter>`，每项保存：
+`custom_exporters` is `Vec<CustomExporter>`, and each item stores:
 
-- `id`：菜单命令的稳定后缀，重命名时不变；
-- `name`：用户在设置页里看到、并显示在「文件 → 导出」里的名称；
-- `format`：交给 Pandoc 的底层格式，限定为当前十种词汇之一；
-- `args`：这一项自己的额外参数；
-- `style_file`：Word/ODT 的参考文档、EPUB 的 CSS，或 LaTeX 的头文件；
-- `open_after_export`：这一项完成后是否在文件管理器里定位结果。
+- `id`: a stable suffix for the menu command, unchanged when renamed;
+- `name`: the name the user sees on the settings page and that is displayed in "File → Export";
+- `format`: the underlying format handed to Pandoc, limited to one of the current ten vocabulary entries;
+- `args`: this item's own extra arguments;
+- `style_file`: the reference document for Word/ODT, the CSS for EPUB, or the header file for LaTeX;
+- `open_after_export`: whether to locate the result in the file manager after this item completes.
 
-默认九项从 Word 排到 OPML。字段缺失时补默认九项；但显式
-`custom_exporters = []` 保留“用户已经全部删除”的状态，不能再次自动补回。
-PDF / HTML 两档 / 图片是固定项，不在这个数组里，也不能通过自定义工具栏删除或排序。
+The default nine items run from Word to OPML. When fields are missing, the default nine items are filled in; but an explicit
+`custom_exporters = []` preserves the state "the user has deleted them all" and must not automatically fill them back in.
+PDF / the two HTML tiers / images are fixed items, are not in this array, and cannot be deleted or reordered through the custom toolbar.
 
-### 5.6b `[appearance]`：界面缩放、界面字号、Ctrl+滚轮拨哪一个、侧栏有多宽、状态栏显示哪个统计量
+### 5.6b `[appearance]`: UI zoom, UI font size, which one Ctrl+wheel adjusts, how wide the sidebar is, which statistic the status bar shows
 
-**2026-09-25 加 `zoom`，2026-09-26 加 `ctrl_wheel_target`，2026-09-30 加 `sidebar_width` 与 `status_metric`**
-（`src-tauri/src/settings/appearance.rs`，`Settings::appearance`）。⚠️ **它的字段都不在 §5.1
-那张顶层表里**——顶层那张只列标量，`[files]` / `[editor]` / `[image]` / `[markdown]` /
-`[export]` / `[appearance]` / `[general]` / `[focus]` **八张子表按界面的页分**（`settings/mod.rs`
-里那段 `以下按界面上的页分表` 的注释），所以**找不到不是漏了**。⚠️ **子表必须声明在标量
-后面**（TOML 的"标量在前、表在后"），挪到前面会让 `save()` 在写盘那一刻才炸
+**`zoom` added 2026-09-25, `ctrl_wheel_target` added 2026-09-26, `sidebar_width` and `status_metric` added 2026-09-30**
+(`src-tauri/src/settings/appearance.rs`, `Settings::appearance`). ⚠️ **None of its fields are in §5.1's
+top-level table**—that top-level table lists only scalars, while `[files]` / `[editor]` / `[image]` / `[markdown]` /
+`[export]` / `[appearance]` / `[general]` / `[focus]` **eight subtables are divided by UI page** (the `以下按界面上的页分表`
+comment in `settings/mod.rs`), so **not finding them does not mean they were omitted**. ⚠️ **Subtables must be declared after scalars**
+(TOML's "scalars first, tables after"); moving them earlier makes `save()` blow up at the moment of writing to disk
 `values must be emitted before tables`。
 
-| 字段 | 类型 | 默认值 | 说明 |
+| Field | Type | Default | Description |
 |---|---|---|---|
-| `zoom` | `u32` | `100` | 界面缩放（%）。⚠️⚠️ **它缩的是整个界面（外壳 ＋ 编辑区）**，而 `ui_font_size` 只缩外壳的文字，两者**叠乘**——设置页那两组 help 各自写着这件事。⚠️ **2026-09-25 之前它"存了值没人读"**：设置里从 100 改到 300，界面一个像素不动（实测 AE = 50.25，而同批已接线的控件做标尺是 8124~11864）。接线之后消费者是 `ui/useZoom.ts`，落到 webview 上的是 `webview.setZoom()` 而**不是** CSS（理由见那个文件头：这条应用是 `100vh` 撑满的，CSS `zoom` 放大之后内容比窗口高，底边会被切） |
-| `ctrl_wheel_zoom` | `bool` | `false` | Ctrl+滚轮**生不生效** |
-| `ctrl_wheel_target` | `CtrlWheelTarget` | `CtrlWheelTarget::FontSize` | 生效时**改的是哪个数**：`FontSize` ↔ `"font_size"`／`Zoom` ↔ `"zoom"`。⚠️⚠️ **它是 `rename_all = "snake_case"`（下划线），不是 §5.3 那条 `kebab-case`（短横线）——同 `ToolbarMode` 那一个**——写成 `"font-size"` 是**认不出的变体**，而 `load_from` 在解析不了时**报错**，也就是说**整份 `settings.toml` 读不进来**（不是这一格静默回默认）。两档的字符串在 `appearance.rs` 里由 `ctrl滚轮两档在设置文件里是这两个词` 钉死 |
-| `show_menu_bar` | `bool` | `true` | **显示菜单栏**（顶上「文件 / 编辑 / 视图 …」那一条）。2026-09-28 用户点名加的（「也要允许用户隐藏上栏，也就是"文件"、"编辑"啥的」）。⚠️ **它与 `toolbar` 的默认值相反，是有意的**：工具栏上那几条命令菜单里都找得到，藏了不丢东西；而菜单栏是**命令的总入口**（最近打开、导出、拓展管理只在它里面），默认藏起来等于给新用户一个空界面。⚠️ **这一格的隐藏动作在别处还有一半**：从显示变成隐藏的那一刻会弹一条会自己走掉的提示（「按 Alt+M，或到设置 → 外观 → 显示菜单栏」），理由是——菜单栏**自己是"哪儿能改回来"的唯一指示牌**，藏下去之后界面上再没有一行字写着它还能开回来。另一半（`Alt+M` 键位与那个提示的实现在前端）见 `docs/04` §3「视图」栏 |
-| `menu_renderer` | `MenuBarRenderer` | `MenuBarRenderer::Nota` | **菜单栏绘制方式**。`nota` 使用跨平台一致的 Nota 自绘菜单；`system` 交给原生工具包，macOS 放在屏幕顶部，Windows/Linux 使用窗口系统菜单。缺省值必须是 `nota`；切到 `system` 后由前端即时推入原生菜单，切回时推空树卸载。原生菜单创建失败时保留自绘菜单。该字段与 `show_menu_bar` 分工不同：后者管显隐，本字段管由谁绘制 |
-| `force_nota_menu_when_expanded` | `bool` | `true` | **窗口最大化或真正全屏时临时强制使用 Nota 自绘菜单**。这是 macOS 原生菜单在 expanded window 下可能消失的安全兜底；只覆盖实际渲染方式，不改写用户的 `menu_renderer`，退出最大化/全屏后立即恢复原选择。旧设置缺这一格时补 `true` |
-| `sidebar_width` | `u32` | `240` | **侧边栏宽度**（px）。2026-09-30 随"下栏改成 Typora 的样子"那一批加的（用户原话「侧边栏右侧可以自由拖动」）。⚠️ **写入它的唯一入口是拖侧栏右缘那条把手**（`src/ui/SidebarResizer.tsx`），**设置页里没有这一格**——那条边本身就是控件，再加一个数字框等于同一个数有两个入口。⚠️ **拖动期间它每动一像素就写一次 `<html>` 上的 `--sidebar-width`，但落盘只在松手那一次**（`onCommit`），理由与 `useZoom.ts` 同一条（热路径别把设置文件写穿）；区别是这里没有 400ms 定时器，因为"松手"本身就是个明确的结束点。⚠️ **180~480 的夹逼只在前端做**（`SidebarResizer.tsx` 的 `夹侧栏宽` ＋ `applyTheme.ts` 各夹一道），Rust 这一头**不验数**就存——所以手改设置文件能填出 9999，而那会让正文被挤没；这是有意的取舍（见 `appearance.rs` 那一格的注释）。⚠️ **另外，那两处夹逼连"不是数就退回 240"这道兜底也得齐**（2026-09-30 给 `applyTheme` 补上）：缺了它，后端没给出这一格时算出的 `NaN` 会被 `setProperty` **真写进 CSS 变量**——把 `theme/base.css` 里那个 240 顶掉、而自己又不合法，于是 `width` 整条声明失效、退回 `auto`，宽度改由内容撑开（实测 486px）。界面上是"侧栏宽度不听使唤"，**不是报错**。过程记在 `docs/04` |
-| `status_metric` | `StatusMetric` | `StatusMetric::Words` | **状态栏那一格平时显示哪一个统计量**（词 / 字符 / 行 / 约几分钟）。2026-09-30 晚随"底栏照 Typora 再改一次"那批加的（用户五张参考图里的图4）。⚠️⚠️ **它是 `rename_all = "snake_case"`（下划线），落盘是 `"words"` / `"characters"` / `"lines"` / `"minutes"`**——同 `ctrl_wheel_target` / `ToolbarMode` 那一类，**不是** §5.3 那条 `kebab-case`。⚠️ **值拼错不是"这一格回默认"而是"整份 `settings.toml` 读不进来"**（枚举那条路的代价，写在 `appearance.rs` 里那个枚举的注释上）。⚠️ 老设置文件里没有这一格，靠 `Appearance` 结构体级那个 `#[serde(default)]` 读成 `Words`。⚠️ **这个值的名字在四个地方各写了一遍**（Rust 枚举 / TS 字面量 / `MenuPopup` 里那四项的次序 / 读回来那个 `?? "words"` 兜底），谁改一个都不会让另三处吭声——`tests/status-metric.test.ts` 第一、二组就是把这四处钉在一起的 |
+| `zoom` | `u32` | `100` | UI zoom (%). ⚠️⚠️ **It scales the entire UI (shell + editing area)**, while `ui_font_size` only scales the shell's text, and the two **multiply**—the two groups of help text on the settings page each state this. ⚠️ **Before 2026-09-25 it "stored a value that nobody read"**: changing it in settings from 100 to 300 did not move the UI by a single pixel (measured AE = 50.25, while controls already wired in the same batch measured 8124~11864). After wiring, the consumer is `ui/useZoom.ts`, and what lands on the webview is `webview.setZoom()` and **not** CSS (the reason is in that file header: this app is filled by `100vh`, and after CSS `zoom` zoom, the content is taller than the window and the bottom edge gets clipped) |
+| `ctrl_wheel_zoom` | `bool` | `false` | Whether Ctrl+scroll wheel **takes effect** |
+| `ctrl_wheel_target` | `CtrlWheelTarget` | `CtrlWheelTarget::FontSize` | When it takes effect, **which number is changed**: `FontSize` ↔ `"font_size"` / `Zoom` ↔ `"zoom"`. ⚠️⚠️ **It is `rename_all = "snake_case"` (underscore), not the `kebab-case` (hyphen) from §5.3 — the same one as `ToolbarMode`** — writing `"font-size"` is an **unrecognized variant**, and `load_from` **errors out** when it cannot parse, meaning **the entire `settings.toml` cannot be read in** (not that this cell silently falls back to the default). The strings for the two levels are pinned down by `ctrl滚轮两档在设置文件里是这两个词` in `appearance.rs` |
+| `show_menu_bar` | `bool` | `true` | **Show menu bar** (the top strip with "File / Edit / View …"). Added at the user's explicit request on 2026-09-28 ("users should also be allowed to hide the top bar, i.e. 'File', 'Edit' and so on"). ⚠️ **Its default is deliberately the opposite of `toolbar`**: every command in those toolbar menus can be found elsewhere, so hiding it loses nothing; but the menu bar is the **main entry point for commands** (recent files, export, and extension management exist only inside it), so hiding it by default would give new users an empty interface. ⚠️ **Half of this cell's hide action lives elsewhere**: the moment it goes from shown to hidden, a self-dismissing hint pops up ("Press Alt+M, or go to Settings → Appearance → Show menu bar"), because the menu bar **is itself the only signpost for "where this can be turned back on"** — once hidden, no line of text on the interface says it can be reopened. The other half (the `Alt+M` keybinding and the implementation of that hint, in the frontend) is in `docs/04` §3 "View" column |
+| `menu_renderer` | `MenuBarRenderer` | `MenuBarRenderer::Nota` | **Menu bar rendering mode**. `nota` uses a cross-platform-consistent Nota-drawn menu; `system` hands it to the native toolkit — on macOS it sits at the top of the screen, on Windows/Linux it uses the window system menu. The default value must be `nota`; after switching to `system` the frontend immediately pushes in the native menu, and on switching back it pushes an empty tree to unload it. If native menu creation fails, the self-drawn menu is kept. This field has a different division of labor from `show_menu_bar`: the latter governs visibility, this field governs who draws it |
+| `force_nota_menu_when_expanded` | `bool` | `true` | **Temporarily force the Nota self-drawn menu when the window is maximized or truly fullscreen**. This is a safety fallback for the macOS native menu possibly disappearing under an expanded window; it only overrides the actual rendering mode and does not rewrite the user's `menu_renderer`, restoring the original choice immediately after exiting maximize/fullscreen. When an old settings file lacks this cell, fill in `true` |
+| `sidebar_width` | `u32` | `240` | **Sidebar width** (px). Added on 2026-09-30 along with the batch that "changed the bottom bar to look like Typora" (the user's exact words: "the right side of the sidebar can be freely dragged"). ⚠️ **The only entry point that writes it is dragging the handle on the sidebar's right edge** (`src/ui/SidebarResizer.tsx`), **there is no such cell in the settings page** — that edge is itself the control, and adding a number box would mean two entry points for the same number. ⚠️ **During dragging it writes `--sidebar-width` on `<html>` for every pixel of movement, but persists to disk only on release** (`onCommit`), for the same reason as `useZoom.ts` (don't write the settings file to death on a hot path); the difference is that here there is no 400ms timer, because "release" is itself a clear end point. ⚠️ **The 180–480 clamping is done only in the frontend** (`夹侧栏宽` in `SidebarResizer.tsx` plus one clamp each in `applyTheme.ts`), and the Rust side **stores it without validating the number** — so hand-editing the settings file can produce 9999, which would squeeze the body text out of existence; this is a deliberate trade-off (see the comment on the `appearance.rs` cell). ⚠️ **Also, those two clamps must both include the "if it's not a number, fall back to 240" safety net** (added to `applyTheme` on 2026-09-30): without it, the `NaN` computed when the backend does not provide this cell would be **actually written into the CSS variable** by `setProperty` — overriding the 240 in `theme/base.css` while itself being invalid, so the entire `width` declaration becomes invalid and falls back to `auto`, with the width instead stretched by content (measured at 486px). On the interface this looks like "the sidebar width won't obey", **not an error**. The process is recorded in `docs/04` |
+| `status_metric` | `StatusMetric` | `StatusMetric::Words` | **Which statistic the status bar cell normally displays** (words / characters / lines / about how many minutes). Added on the evening of 2026-09-30 along with the batch that "revised the bottom bar again to match Typora" (image 4 of the user's five reference images). ⚠️⚠️ **It is `rename_all = "snake_case"` (underscore), persisted as `"words"` / `"characters"` / `"lines"` / `"minutes"`** — the same kind as `ctrl_wheel_target` / `ToolbarMode`, **not** the `kebab-case` from §5.3. ⚠️ **A misspelled value does not mean "this cell falls back to default" but "the entire `settings.toml` cannot be read in"** (the cost of the enum route, written in the comment on that enum in `appearance.rs`). ⚠️ Old settings files lack this cell, and it is read as `Words` via the struct-level `#[serde(default)]` in `Appearance`. ⚠️ **The name of this value is written out separately in four places** (the Rust enum / the TS literal / the order of those four items in `MenuPopup` / the `?? "words"` fallback when reading it back), and changing any one of them will not make the other three complain — the first and second groups of `tests/status-metric.test.ts` exist precisely to pin these four places together |
 
-⚠️⚠️ **`sidebar_width` 的"出厂宽度"在三个文件里各写了一个 `240`**：`src/styles/theme/base.css`
-的 `--sidebar-width`（CSS 变量兜底）、`src/ui/SidebarResizer.tsx` 的 `侧栏宽默认`（拖动基准）、
-`src-tauri/src/settings/appearance.rs` 的 `Default for Appearance`（首次启动）。**三处不同语言，
-谁改一个都不会让另两处的编译或类型检查吭声**，症状不是报错而是"出厂宽度在冷启动之后跳一下"。
-`tests/sidebar-resize.test.ts` 第一组就是去读那两份源码把这几个数对上的（第三份靠 import）。
-⚠️ 默认值**必须落在区间里面而不是边界上**：默认正好等于最小值的话，"出厂的样子"与"拖到最窄"
-肉眼一样，而那是两件不同的事。
+⚠️⚠️ **The "factory width" of `sidebar_width` is written as a `240` in each of three files**: `src/styles/theme/base.css`
+'s `--sidebar-width` (CSS variable fallback), `src/ui/SidebarResizer.tsx`'s `侧栏宽默认` (drag baseline),
+`src-tauri/src/settings/appearance.rs`'s `Default for Appearance` (first launch). **The three places are in different languages,
+and changing any one of them will not make the compilation or type checking of the other two complain**; the symptom is not an error but "the factory width jumps once after a cold start".
+The first group of `tests/sidebar-resize.test.ts` exists precisely to read those two source files and match these numbers up (the third is covered by import).
+⚠️ The default value **must fall inside the range, not on its boundary**: if the default happened to equal the minimum, "the factory look" and "dragged to the narrowest"
+would look identical to the naked eye, and those are two different things.
 
-⚠️ **别的设置项是"改一格就存"，这一格是"松手才存"**：设置页里拨一下开关就立刻 `updateSettings`，
-侧栏宽度走的是"手势期间改内存里的 CSS 变量、手势结束才落盘"，所以**拖到一半把进程杀了，
-宽度不会留下**（回到上次落盘的值）。这不是缺陷，是"拖到一半的宽度不算用户做出的选择"。
+⚠️ **Other settings are "change a cell and it saves", but this cell is "save only on release"**: in the settings page, flipping a switch immediately `updateSettings`,
+whereas the sidebar width follows "change the in-memory CSS variable during the gesture, persist only when the gesture ends", so **if you kill the process halfway through a drag,
+the width is not retained** (it reverts to the last persisted value). This is not a defect; it is that "a half-dragged width does not count as a choice the user made".
 
-⚠️⚠️ **`ctrl_wheel_zoom` 与 `ctrl_wheel_target` 是两个问题，别把其中一个当成另一个**——
-前者回答"滚轮管不管用"，后者回答"管用的时候动的是哪一个数"。用户原话是「可选'字体大小'或
-'界面实际缩放'，**默认字体大小**」，所以**默认值是 `FontSize`**，不是照开关名字猜的那个"缩放"
-（`appearance.rs` 里有一条用例专门钉住"默认就是字号"，就因为这个默认与直觉相反）。
+⚠️⚠️ **`ctrl_wheel_zoom` and `ctrl_wheel_target` are two separate questions; don't mistake one for the other** —
+the former answers "does the scroll wheel work", the latter answers "when it works, which number does it move". The user's exact words were "optional 'font size' or
+'actual interface zoom', **default font size**", so **the default value is `FontSize`**, not the "zoom" one would guess from the switch name
+(there is a test case in `appearance.rs` specifically pinning "the default is font size", precisely because this default is counterintuitive).
 
-⚠️ **老字段没跟着改名，是故意的**：`ctrl_wheel_zoom` 这个名字在"它只管生不生效"之后已经名不副实，
-但**改名会让用户存下来的那格开关被静默清掉**（`#[serde(default)]` 遇到认不出的键就是回默认值）。
-代价是名字与语义对不上，所以那张表就写在这个字段的文档注释里。
+⚠️ **The old field was deliberately not renamed**: the name `ctrl_wheel_zoom` has been a misnomer ever since "it only governs whether it takes effect",
+but **renaming it would silently wipe out the switch the user saved** (`#[serde(default)]` falls back to the default value on any unrecognized key).
+The cost is that the name no longer matches the semantics, so that table is written in this field's doc comment.
 
-⚠️⚠️ **升级行为是"从前开过滚轮的人，滚轮改成调字号了"**，这是**有意的**：老设置文件里
-根本没有 `ctrl_wheel_target` 这一格，它取默认值 `FontSize`，而 `ctrl_wheel_zoom` 照旧认
-（`appearance.rs` 里那条用例拿 `ctrl_wheel_zoom = true\nzoom = 150\n` 钉着这半边）。
-这么选的理由是**改字号比改缩放更常见、出问题也更小**——滚轮把整个界面放大到 300% 的观感
-比字号从 15 变到 18 吓人得多。而且这一项在设置里一眼能看见、改回去一步
-（「滚轮改什么」那个 `Select`，就在「按住 Ctrl 时用滚轮」开关的下面）。
+⚠️⚠️ **The upgrade behavior is "people who previously enabled the scroll wheel now have the scroll wheel adjust font size"**, and this is **intentional**: old settings files
+simply do not have the `ctrl_wheel_target` cell, so it takes the default value `FontSize`, while `ctrl_wheel_zoom` still recognizes
+(the test case in `appearance.rs` pins this half with `ctrl_wheel_zoom = true\nzoom = 150\n`).
+The reason for this choice is that **changing font size is more common and less risky than changing zoom** — the scroll wheel blowing the entire interface up to 300% looks
+far scarier than font size going from 15 to 18. Moreover, this item is visible at a glance in settings and can be changed back in one step
+(the "what the scroll wheel changes" `Select`, right below the "use scroll wheel while holding Ctrl" switch).
 
-⚠️ **改字号那条路必须顺手打开顶层 `custom_font_size`**：那一格是"这个数算不算数"的开关
-（`applyTheme.ts` 里那一支写着）。不打开的话滚轮**看起来一点用都没有**——`ui_font_size`
-从 15 滚到 18，界面一个像素不动，而设置里那个数确实变了。这不是"替用户多做一步"，
-这就是"滚轮改字号"这件事本身的意思。⚠️ 落盘写的是**顶层** `ui_font_size`
-（＋`custom_font_size`），`zoom` 才落在 `[appearance]` 里——三格分居两处，改的时候别只改一边。
+⚠️ **The font-size path must also turn on the top-level `custom_font_size`**: that cell is the switch for "does this number count"
+(written in that branch in `applyTheme.ts`). Without turning it on, the scroll wheel **appears to do nothing at all** — `ui_font_size`
+scrolls from 15 to 18, not a single pixel of the interface moves, yet the number in settings really does change. This is not "doing an extra step for the user";
+it is the very meaning of "the scroll wheel changes font size". ⚠️ What is persisted is the **top-level** `ui_font_size`
+(+`custom_font_size`), and only `zoom` lands in `[appearance]` — the three cells live in two places, so don't change only one side.
 
-⚠️ **上下界与步长在前后端各写了一份，必须一致**：`ui/useZoom.ts` 里是
-`缩放 50~300%／一格 10%`、`字号 12~20px／一格 1px`（＋兜底字号 15，与 `Settings::default()`
-的 `ui_font_size` 对齐），设置页 `AppearancePane.tsx` 那两颗控件写着同样的数
-（字号那颗是 `Range` `min=12 max=20`，缩放那颗是 `NumberInput` `min=50 max=300 step=10`）。
-不一致的症状是"滚轮能滚到设置里填不出来的值"。⚠️ **滚轮是热路径**，所以
-`useZoom.ts` 的做法是**立刻改、攒 400ms 再落盘**（每一格都 `updateSettings` 会把设置文件写穿）。
+⚠️ **The bounds and step are written once each in the frontend and backend and must agree**: in `ui/useZoom.ts` they are
+`缩放 50~300%／一格 10%`, `字号 12~20px／一格 1px` (+ fallback font size 15, aligned with `Settings::default()`
+'s `ui_font_size`), and the two controls in the settings page `AppearancePane.tsx` carry the same numbers
+(the font-size one is `Range` `min=12 max=20`, the zoom one is `NumberInput` `min=50 max=300 step=10`).
+The symptom of a mismatch is "the scroll wheel can reach values that cannot be entered in settings". ⚠️ **The scroll wheel is a hot path**, so
+`useZoom.ts`'s approach is **change immediately, accumulate for 400ms, then persist** (`updateSettings` on every cell would write the settings file to death).
 
-⚠️ **自定义字号同时接管 `.editor-pane` 的基准字号**：导入的 Typora 主题常写
-`html { font-size: 11pt }`，限域后这条会落到编辑区根上；只覆盖
-`--doc-font-size` 仍会被这个绝对字号截断。`data-editor-font-size="custom"`
-因此同时设置编辑区根字号和正文相对倍数，自动档则把控制权完整交还主题。
+⚠️ **A custom font size also takes over the base font size of `.editor-pane`**: imported Typora themes often write
+`html { font-size: 11pt }`, which after scoping lands on the editor root; overriding only
+`--doc-font-size` would still be truncated by this absolute font size. `data-editor-font-size="custom"`
+therefore sets both the editor root font size and the body relative multiplier, while the automatic mode hands control back to the theme entirely.
 
-“自动（推荐）”不再展示上一次自定义值。推荐字号由
-`recommendedEditorFontSize = 15` 统一定义并直接显示；拖动滑杆会切到自定义，
-旧自定义值仍保留在 `ui_font_size`，但不会冒充推荐值。
+"Automatic (recommended)" no longer displays the last custom value. The recommended font size is defined
+uniformly by `recommendedEditorFontSize = 15` and displayed directly; dragging the slider switches to custom,
+and the old custom value is still kept in `ui_font_size` but does not masquerade as the recommended value.
 
 ---
 
-### 5.6d `[markdown]` 里的两组：智能标点（**接线**）与自动更正（**新字段**）
+### 5.6d The two groups in `[markdown]`: smart punctuation (**wiring**) and autocorrect (**new field**)
 
-**2026-09-27**（`src-tauri/src/settings/markdown.rs`）。⚠️ **这两组的字段都不在 §5.1
-那张顶层表里**——理由同 §5.6b（`[markdown]` 是一张按界面上的页分的子表，找不到不是漏了）。
+**2026-09-27** (`src-tauri/src/settings/markdown.rs`). ⚠️ **The fields of both groups are not in the §5.1
+top-level table** — for the same reason as §5.6b (`[markdown]` is a sub-table organized by page in the interface; not finding it there does not mean it was omitted).
 
-#### ① 智能标点那六格：**字段早就有，消费者姗姗来迟**
+#### ① The six smart punctuation cells: **the fields have long existed, the consumer came late**
 
-| 字段 | 类型 | 默认值 |
+| Field | Type | Default value |
 |---|---|---|
 | `smart_punctuation` | `SmartPunctuation` | `Input`（`"input"`） |
 | `smart_quotes` | `bool` | `true` |
@@ -977,274 +977,274 @@ PDF / HTML 两档 / 图片是固定项，不在这个数组里，也不能通过
 | `smart_dashes` | `bool` | `true` |
 | `dash_style` | `DashStyle` | `EnEm`（`"en-em"`） |
 
-⚠️⚠️ **这六个字段连同界面上那一整组控件，2026-09-24 就摆着了，而全仓一个消费者
-都没有**——拨到「输入时转换」、开关打开，**一个字符都不会变**。这与 §11 表第 4 条
-（`autosave_seconds`）、2026-09-25 修掉的那六个外观字段是**同一类账**：一个设置项
-"存在"不等于"生效"，账要按**消费者**记。2026-09-27 的消费者是
-`src/editor/smart-punctuation.ts`（三档的实现、位置换算、两条判据见表下的注释）。
+⚠️⚠️ **These six fields, together with the entire group of controls in the interface, have been sitting there since 2026-09-24, yet the whole repository has not a single consumer
+** — switch to "convert while typing", turn the switch on, and **not a single character changes**. This is **the same kind of debt** as item 4 in the §11 table
+(`autosave_seconds`) and the six appearance fields fixed on 2026-09-25: a setting item
+"existing" does not equal "taking effect"; the debt must be tracked by **consumer**. The consumer as of 2026-09-27 is
+`src/editor/smart-punctuation.ts` (the implementation of the three levels, position mapping, and the two criteria are in the comment below the table).
 
-⚠️ **三档的取舍是这一页里最要紧的一条**（那段长注释在 `SmartPunctuation` 枚举上，
-别处不重复）：`Off` 什么都不做；`Render` **只在编辑区显示成转换后的样子**，
-文件、导出、打印**一个字节都不动**；`Input` 敲下去当场变（默认）。三档都
-**不会回头改已有的文本**——这是"绝不改用户字节"那条铁律在标点上的落点。
+⚠️ **The trade-off among the three levels is the most important item on this page** (that long comment is on the `SmartPunctuation` enum,
+not repeated elsewhere): `Off` does nothing; `Render` **only displays the converted form in the editor**,
+while the file, export, and print **do not change by a single byte**; `Input` converts on the spot as you type (default). None of the three levels
+**retroactively modifies existing text** — this is where the iron rule of "never change the user's bytes" lands on punctuation.
 
-⚠️ **`Render` 档改的是 DOM，所以它有两条边界，改代码前必须知道**：
-① **导出那条路不许传它**（`editor/export.ts` 自己另建只读实例、直接取
-`pm.innerHTML`——传了会让 `–` 和那颗被压成 0 宽的 `--` 一起写进导出文件）；
-② 分屏右侧那个只读预览**要**传（它显示的就是编辑区那一份的样子）。
+⚠️ **The `Render` level modifies the DOM, so it has two boundaries that must be known before changing the code**:
+① **The export path must not pass it** (`editor/export.ts` builds its own read-only instance and takes
+`pm.innerHTML` directly — passing it would write `–` and that `--` squeezed to 0 width into the exported file);
+② the read-only preview on the right side of split view **must** pass it (what it displays is exactly what the editor shows).
 
-#### ② `auto_correct`：**新加的一格**
+#### ② `auto_correct`: **a newly added cell**
 
-| 字段 | 类型 | 默认值 |
+| Field | Type | Default value |
 |---|---|---|
 | `auto_correct` | `bool` | `true` |
 
-⚠️ **加它的理由**：`docs/10` §8 里「自动更正」那一格是**一行光秃秃的 ⬜**，
-全仓没有一处给过它定义（连"它该是什么"都没写）。2026-09-27 定下的三条口径
-**记在字段自己的注释上**（`markdown.rs`），别处不重复：只认一张固定的表、
-只在敲下词尾空白那一下动手、`Ctrl+Z` 一步能撤销。⚠️ 表与判据在
-`src/editor/auto-correct.ts`（入表判据只有一条：**小写形式在英文里不是一个词**）。
+⚠️ **The reason for adding it**: the "autocorrect" cell in `docs/10` §8 was **a bare ⬜ on a single line**,
+and nowhere in the repository had it ever been defined (not even "what it should be" was written). The three rules settled on 2026-09-27
+**are recorded in the field's own comment** (`markdown.rs`), not repeated elsewhere: only a fixed table is recognized,
+it acts only at the moment the trailing whitespace after a word is typed, and `Ctrl+Z` undoes it in one step. ⚠️ The table and criteria are in
+`src/editor/auto-correct.ts` (there is only one criterion for entering the table: **the lowercase form is not a word in English**).
 
-⚠️ **默认开**，理由与同组的 `smart_quotes` / `smart_dashes` 一致（只改刚敲的那
-几个字符、不动已有字节、撤销一步就回去）。
+⚠️ **On by default**, for the same reason as `smart_quotes` / `smart_dashes` in the same group (it only changes the few characters just typed,
+does not touch existing bytes, and one undo step takes it back).
 
-#### ③ 这一组里**还没接线**的那一格
+#### ③ The one cell in this group that is **still not wired up**
 
-⚠️ `unicode_punctuation`（默认 `false`）**到 2026-09-27 仍然没有消费者**。
-它的说明管的是**解析**侧（"读一份文件时，里面的 Unicode 引号算不算 Markdown
-标记"），而那天接线的六格管的是**输入**侧，两者不是一回事——所以它没跟着一起
-落地。缺口登记在 `docs/10` §11.2。
+⚠️ `unicode_punctuation` (default `false`) **still has no consumer as of 2026-09-27**.
+Its description governs the **parsing** side ("when reading a file, do the Unicode quotes in it count as Markdown
+markers"), whereas the six cells wired up that day govern the **input** side; the two are not the same thing — so it did not land
+along with them. The gap is registered in `docs/10` §11.2.
 
-### 5.6e `[files]` 的「启动时」：一个三值枚举，落盘是 kebab-case
+### 5.6e `[files]`'s "on startup": a three-valued enum, persisted as kebab-case
 
-**2026-09-27 晚加**（`src-tauri/src/settings/files.rs::StartupAction`，
-`Settings::files.startup`）。与 §5.6b 同一条规矩：**子表字段不列在 §5.1 那张顶层表里**。
+**Added on the evening of 2026-09-27** (`src-tauri/src/settings/files.rs::StartupAction`,
+`Settings::files.startup`). Same rule as §5.6b: **sub-table fields are not listed in the §5.1 top-level table**.
 
-| 值 | 界面上的字 | 起来之后 |
+| Value | Text in the interface | After startup |
 |---|---|---|
-| `"new-file"` | 打开后自动新建 | **一个空白文档**（不是"什么都没有"）。**默认**，`StartupAction::default()` |
-| `"last-file"` | 打开后自动打开上次的文件 | 标签顺序、前台是哪一份都照旧，**但没有那个文件夹** |
-| `"last-session"` | 打开后自动打开上次的文件和文件夹 | 上面那些 **＋** 侧车里的 `workspace` |
+| `"new-file"` | Create a new one automatically after opening | **A blank document** (not "nothing at all"). **Default**, `StartupAction::default()` |
+| `"last-file"` | Automatically open the last file after opening | Tab order and which one is in front stay the same, **but without that folder** |
+| `"last-session"` | Automatically open the last file and folder after opening | All of the above **+** the `workspace` in the sidecar |
 
-⚠️ **第三档落到 `"last-session"`、不是 `"folder"`**（2026-09-27 改的名）：老名字说的只是
-"打开文件夹"，而它真正干的是"连文件带文件夹一起接上"——**按老名字实现的话，第三档会比
-第二档少恢复标签**。⚠️ 那个 `#[serde(alias = "folder")]` **不能删**：老设置文件里可能
-已经存着 `startup = "folder"`（那一档在界面上一向可点，只是从前没人读它），删掉别名
-会让**整份 `settings.toml` 解析失败**——而 `load_from` 在解析不了时是**报错**（不是静默
-回默认），用户看到的是"我的偏好全没了"。留着它，老值读进来就是第三档。
+⚠️ **The third level lands on `"last-session"`, not `"folder"`** (renamed on 2026-09-27): the old name only said
+"open folder", whereas what it actually does is "restore both files and folders together" — **implemented under the old name, the third level would restore
+fewer tabs than the second level**. ⚠️ That `#[serde(alias = "folder")]` **must not be deleted**: old settings files may
+already have `startup = "folder"` stored (that level has always been clickable in the interface, it's just that nobody read it before), and deleting the alias
+would make **the entire `settings.toml` fail to parse** — and `load_from` **errors out** when it cannot parse (rather than silently
+falling back to default), so what the user sees is "all my preferences are gone". Keep it, and the old value reads in as the third level.
 
-⚠️ **这个字段 2026-09-27 之前是摆设**：全仓没有一处读 `files.startup`，而前端的
-`接上会话` **无条件恢复一切**＝永远按第三档办。所以这一批**改了默认行为**：没动过这一项
-的人，启动从"什么都有"变成"一张白纸"——那正是第一档的词义、也是 `default()` 一直以来的值。
-⚠️ **第一档不是"什么都不干"**：`最近打开` 那份记录照记（那是另一个设置项的功能，
-不该被启动档连坐）。
+⚠️ **This field was decorative before 2026-09-27**: nowhere in the repository read `files.startup`, and the frontend's
+`接上会话` **unconditionally restored everything** = always behaved as the third level. So this batch **changed the default behavior**: people who never touched this item
+now start from "a blank slate" instead of "everything there" — which is exactly the meaning of the first level and has always been the value of `default()`.
+⚠️ **The first level is not "do nothing"**: the `最近打开` record is still recorded (that is the function of another setting item,
+and should not be dragged down by the startup level).
 
-### 5.6f `[keys.overrides]`：只存**差量**的一张表
+### 5.6f `[keys.overrides]`: a table that stores **only the diff**
 
-**2026-09-27 晚加**（`src-tauri/src/settings/keys.rs::Keys`，`Settings::keys.overrides`）。
-形状是 `BTreeMap<String, String>`：**命令 id → 键位串**（`"file.saveAs" = "Ctrl+Shift+S"`）。
+**Added on the evening of 2026-09-27** (`src-tauri/src/settings/keys.rs::Keys`, `Settings::keys.overrides`).
+The shape is `BTreeMap<String, String>`: **command id → keybinding string** (`"file.saveAs" = "Ctrl+Shift+S"`).
 
-| 表里 | 含义 |
+| In the table | Meaning |
 |---|---|
-| **没有这个 id** | 用 `src/ui/commands.ts` 里 `MENUS` 的默认键位（可能本来就没有） |
-| 有，值非空 | 就用它 |
-| 有，值是**空串** | **这条命令不要快捷键** |
+| **No such id** | Use the default keybinding from `MENUS` in `src/ui/commands.ts` (which may be none at all) |
+| Present, value non-empty | Use it |
+| Present, value is the **empty string** | **This command has no shortcut** |
 
-⚠️ **只存差量、不存整张快照**，两个理由写在 `keys.rs` 文件头：① 存快照的话，
-**新加的命令在老用户的设置里没有**，于是"表里有几条"和"实际有几条命令"出现两个数，
-缺的那条会静默地没有快捷键；② 改一个默认键位（哪怕只是修一次撞车），**所有用户都被
-钉在旧值上**——他们那份完整快照里存着旧值。只存差量，没动过的命令永远跟着 `commands.ts` 走。
+⚠️ **Store only the diff, not a full snapshot**, for two reasons written in the `keys.rs` file header: ① with a snapshot,
+**newly added commands are absent from existing users' settings**, so "how many entries are in the table" and "how many commands actually exist" become two different numbers,
+and the missing one silently has no shortcut; ② changing a default keybinding (even just fixing a collision) **pins all users
+to the old value** — their full snapshot contains the old value. Storing only the diff means commands that were never touched always follow `commands.ts`.
 
-⚠️ **空串那一档是必需的，不是"顺带支持"**：用户想把某条的键位腾出来给别条用，就得能
-把它清掉；而"从表里删掉这一项"表达的是"回到默认"，正好相反。**两者必须能分开**，
-否则用户改不回默认。⚠️ **这里不做清洗、不做校验**（认不出的 id、写错的键位串原样存原样
-取）：判据（认不认得那个键位）在前端，在这儿重写一遍迟早两边不一致；手写 `settings.toml`
-写错一个键位串，前端当"没有快捷键"处理，不炸——与别的设置项待遇一致。
-⚠️ 用 `BTreeMap` 不用 `HashMap`：它要写进 TOML，**按键名排序**之后每次存盘的字节一样，
-用户拿它去 diff 不会满屏乱跳。
+⚠️ **The empty-string level is necessary, not "incidentally supported"**: for a user to free up one command's keybinding for another, they must be able to
+clear it; whereas "delete this entry from the table" means "go back to default", exactly the opposite. **The two must be distinguishable**,
+otherwise the user cannot change back to the default. ⚠️ **No sanitizing and no validation here** (unrecognized ids and misspelled keybinding strings are stored and
+retrieved as-is): the criteria (whether that keybinding is recognized) live in the frontend, and rewriting them here would sooner or later diverge; if a hand-written `settings.toml`
+has a misspelled keybinding string, the frontend treats it as "no shortcut" and does not blow up — consistent with how other settings are treated.
+⚠️ Use `BTreeMap` rather than `HashMap`: it is written to TOML, and **after sorting by key name** the bytes are the same on every save,
+so a user diffing it won't see the whole screen jumping around.
 
 ---
 
-### 5.6g `[files]` 的「文件树」三格：一个排序枚举 ＋ 两个**摆了四天**的开关
+### 5.6g The three "file tree" cells of `[files]`: one sort enum + two switches that **sat there for four days**
 
-**2026-09-28 加**（`src-tauri/src/settings/files.rs::TreeSort`、`FileFilter`、
+**Added 2026-09-28** (`src-tauri/src/settings/files.rs::TreeSort`, `FileFilter`,
 `Settings::files.{tree_sort, tree_filter, show_hidden}`）。
 
-| 字段 | 取值 | 界面上的字 | 默认 |
+| Field | Values | Text in the interface | Default |
 |---|---|---|---|
-| `tree_sort` | `"name"` / `"modified"` / `"created"` | 按名字（A→Z）／最近修改的在前／最近创建的在前 | `"name"` |
-| `tree_filter` | `"supported"` / `"all"` | 只看支持的文件／显示全部文件 | `"supported"` |
-| `show_hidden` | `true` / `false` | 显示隐藏文件 | `false` |
+| `tree_sort` | `"name"` / `"modified"` / `"created"` | By name (A→Z) / most recently modified first / most recently created first | `"name"` |
+| `tree_filter` | `"supported"` / `"all"` | Only supported files / show all files | `"supported"` |
+| `show_hidden` | `true` / `false` | Show hidden files | `false` |
 
-⚠️ **只有「按名字」是升序**，两个时间档都是**新的在最上面**：用户想看的是"我刚改过的那几份"，
-按时间升序要点到列表另一头去。这条取舍写在枚举三档的文档注释上，改之前先想清楚它是不是
-两档各说各话。
+⚠️ **Only "by name" is ascending**; both time levels are **newest at the top**: what users want to see is "the few files I just modified",
+and ascending by time would require clicking to the other end of the list. This trade-off is written in the doc comment on the three enum levels; before changing it, think carefully whether it is
+the two levels each going their own way.
 
-⚠️ **目录永远排在文件前面**，三档都一样：树是靠缩进与层级读的，把目录混进文件里按时间排，
-读起来是一堆不知道该不该展开的行。
+⚠️ **Directories always come before files**, in all three tiers: the tree is read by indentation and hierarchy, so mixing directories in with files sorted by time
+reads as a pile of lines you don't know whether to expand.
 
-⚠️ **`"created"` 拿不到创建时间时退回修改时间**（`meta.created()` 在有些文件系统上直接报错，
-ext4 要有 statx 才有 btime），**不是"排到最后"**：排到最后的表现是"这一批文件不参与排序"，
-看起来像排序坏了。目录排的是它**自己**的修改时间（在里面加/删文件会更新它），不是"里面最新的
-那一份"——后者要递归下去，展开一层就等于把整棵子树读一遍。
+⚠️ **`"created"` falls back to the modification time when the creation time is unavailable** (`meta.created()` errors out outright on some filesystems,
+ext4 needs statx to have btime), **not "sort to the end"**: sorting to the end manifests as "this batch of files doesn't participate in sorting",
+which looks like sorting is broken. A directory is sorted by its **own** modification time (adding/removing files inside it updates it), not by "the newest
+one inside it"—the latter requires recursing down, and expanding one level means reading the entire subtree.
 
-⚠️ **`tree_filter` 与 `show_hidden` 是各自独立的两格**：默认档 `"supported"` 会把 `.env`
-这类非 Markdown 文件挡在外面，所以"只拨开隐藏文件"看到的是 `.github` 而没有 `.env`——
-这不是 bug，是两格各管各的（`commands/workspace.rs` 的测试里有一条把这件事钉住）。
+⚠️ **`tree_filter` and `show_hidden` are two independent toggles**: the default tier `"supported"` keeps `.env`
+and other non-Markdown files out, so "reveal hidden files only" shows `.github` without `.env`—
+this is not a bug, it's each toggle minding its own business (one test in `commands/workspace.rs` pins this down).
 
-⚠️ **`.git` 与 `node_modules` 永远跳过，与 `show_hidden` 无关**。这一条与上面那两格**必须
-分开写**（两个判断原本挨在一起）：合在一起的话，拨开隐藏文件会连 `node_modules` 一起冒出来。
+⚠️ **`.git` and `node_modules` are always skipped, regardless of `show_hidden`**. This rule and the two toggles above **must
+be written separately** (the two checks were originally adjacent): if combined, revealing hidden files would also surface `node_modules`.
 
-⚠️ **`tree_filter` 与 `show_hidden` 从 2026-09-24 起就摆在设置界面上，而 2026-09-28 之前
-一个消费者都没有**——`commands/workspace.rs::read_dir_sorted` 里那两个判断是**写死**的
-（点开头的一律跳过、只列 markdown），拨了等于没拨、一个字都不报。这一批是**给旧字段补上
-消费者**，与 §5.6d 的智能标点同一类账。
+⚠️ **`tree_filter` and `show_hidden` have been sitting in the settings UI since 2026-09-24, yet before 2026-09-28
+they had no consumer at all**—the two checks in `commands/workspace.rs::read_dir_sorted` are **hardcoded**
+(anything starting with a dot is always skipped, only markdown is listed), so toggling them did nothing and reported nothing. This batch is about **adding
+consumers for old fields**, the same kind of debt as the smart punctuation in §5.6d.
 
-⚠️ **口径不落在这两格上读**：`nota_workspace_tree` 收一个 `TreeOptions`（三格可选，逐格回落
-到 `[files]`），也就是**口径随请求走**。理由与"先改内存再写盘"那条有关：用户在下拉里换成
-"按修改时间"之后紧接着发出的那一次取树请求，完全可能赶在设置到达宿主**之前**，症状是
-"拨了没反应、过一会儿自己好了"。完整的取舍写在 `src/ui/tree-options.ts` 的文件头与 `docs/07` 第 85 项。
+⚠️ **The setting is not read from these two toggles**: `nota_workspace_tree` takes a `TreeOptions` (three toggles optional, each falling back
+to `[files]`), i.e. **the setting travels with the request**. The reason relates to the "change memory first, then write to disk" rule: the tree request the user fires right after
+switching the dropdown to "by modification time" may well arrive **before** the setting reaches the host; the symptom is
+"toggled it, nothing happened, then it fixed itself after a while". The full trade-off is written in the file header of `src/ui/tree-options.ts` and item 85 of `docs/07`.
 
-### 5.6j 可恢复草稿：`data_dir()/drafts/`
+### 5.6j Recoverable drafts: `data_dir()/drafts/`
 
-草稿不是 `settings.toml` 的一部分，也不写进用户文档目录。每个文档在创建时获得一个
-不对用户展示、跨进程稳定的 `draft_id`；脏正文在停笔 1.5 秒后或连续输入满 5 秒时
-写成独立 JSON 恢复副本，保留原路径、标题、编码、换行符与时间。
+Drafts are not part of `settings.toml`, nor are they written into the user document directory. Each document gets, at creation time,
+a `draft_id` that is not shown to the user and is stable across processes; dirty body text is written, 1.5 seconds after typing stops or after 5 seconds of continuous input,
+as a standalone JSON recovery copy, preserving the original path, title, encoding, line endings and time.
 
-三条边界：
+Three boundaries:
 
-1. **恢复不改源文件**：原路径仍存在时先打开该文件，再把草稿正文放进编辑器并保持
-   `dirty`；原路径缺失或不可读时创建未命名脏标签。只有用户再次保存才写源文件。
-2. **明确丢弃会真删除**：保存、从磁盘重载、删除文件时清理草稿；“丢弃并关闭”与
-   “不保存直接退出”也清理对应副本。异常退出、崩溃或按窗口关闭流程取消时保留。
-3. **坏副本不拖垮有效副本**：读取时逐文件校验，坏 JSON 跳过；最多保留 100 份，
-   每次写入先写同目录临时文件再替换。
+1. **Recovery does not modify the source file**: if the original path still exists, open that file first, then put the draft body into the editor and keep
+`dirty`; if the original path is missing or unreadable, create an unnamed dirty tab. The source file is written only when the user saves again.
+2. **Explicit discard really deletes**: saving, reloading from disk, or deleting the file cleans up the draft; "discard and close" and
+"quit without saving" also clean up the corresponding copy. Abnormal exit, crash, or cancelling the window-close flow keeps it.
+3. **A bad copy does not drag down valid copies**: each file is validated on read, bad JSON is skipped; at most 100 copies are kept,
+and each write first writes a temp file in the same directory and then replaces.
 
-入口在「设置 → 文件 → 保存与恢复 → 恢复草稿」。恢复会列出未打开副本并在确认后
-全部接回标签；列表按更新时间倒序，已恢复到当前标签的副本不会重复列出。
+The entry point is "Settings → Files → Save & Recovery → Recover Drafts". Recovery lists unopened copies and, after confirmation,
+reattaches them all to tabs; the list is sorted by update time descending, and copies already recovered into the current tab are not listed again.
 
-## 6. `Capability`：插件能申请什么
+## 6. `Capability`: What plugins can request
 
-定义在 `src-tauri/src/plugin/manifest.rs`。清单里写的是**字符串**，解析成枚举；
-**未知能力报错而不是忽略**——悄悄忽略会变成"插件作者以为申请到了、实际没有"的静默降级。
+Defined in `src-tauri/src/plugin/manifest.rs`. The manifest contains **strings**, which are parsed into enums;
+**unknown capabilities error out rather than being ignored**—silently ignoring them becomes a silent degradation where "the plugin author thinks they requested it, but actually didn't".
 
-| 清单里写的串 | 枚举变体 | 意味着什么 |
+| String in manifest | Enum variant | What it means |
 |---|---|---|
-| `document.read` | `DocumentRead` | 读当前文档：`nota.document.get_text / get_path / get_title / get_revision / is_dirty` |
-| `document.write` | `DocumentWrite` | 改当前文档：`set_text` / `append_text`（**整篇替换语义**，写完发 `nota:document-changed`）／ **`insert_at_cursor`**（⚠️ **不改镜像**——发编辑意图 `nota:document-edit`，由编辑器落一笔真事务；第 14 项，2026-10-04） |
-| `fs.read` | `FsRead` | 读**工作区内**的文件（界外一律拒） |
-| `fs.write` | `FsWrite` | 写**工作区内**的文件 |
-| `process.git` | `ProcessGit` | 起子进程跑 `git`。⚠️ **只放行 git 这一个命令**，不是通用 subprocess |
-| `network.http` | `NetworkHttp` | 发 HTTP 请求。⚠️ **宿主侧尚未实现**：装的是"尚未实现"表，调用返回"网络请求尚未实现（见 docs/07 第 12 项）" |
-| `ui.notify` | `UiNotify` | `nota.ui.notify` → 发 `nota:notify` 事件（⚠️ `nota.ui` 三条里**唯一推事件**的） |
-| `ui.panel` | `UiPanel` | `nota.ui.register_panel` → **写 registry，不推事件**（BUG-13）。前端调 `nota_plugin_panels` 拉 |
-| `ui.menu` | `UiMenu` | `nota.ui.register_menu` → 同上，落在 `nota_menus`，由 `nota_plugin_menus` 拉 |
-| `settings.own` | `SettingsOwn` | 读写插件自己的设置段。⚠️ **宿主侧尚未实现**：同样是一张"尚未实现"表（docs/07 第 13 项） |
+| `document.read` | `DocumentRead` | Read the current document: `nota.document.get_text / get_path / get_title / get_revision / is_dirty` |
+| `document.write` | `DocumentWrite` | Modify the current document: `set_text` / `append_text` (**whole-document replacement semantics**, emits `nota:document-changed` after writing) / **`insert_at_cursor`** (⚠️ **does not modify the mirror**—emits an edit intent `nota:document-edit`, and the editor commits a real transaction; item 14, 2026-10-04) |
+| `fs.read` | `FsRead` | Read files **inside the workspace** (anything outside is rejected) |
+| `fs.write` | `FsWrite` | Write files **inside the workspace** |
+| `process.git` | `ProcessGit` | Spawn a subprocess to run `git`. ⚠️ **Only the git command is allowed**, not a general subprocess |
+| `network.http` | `NetworkHttp` | Send HTTP requests. ⚠️ **Not yet implemented on the host side**: a "not yet implemented" table is installed, and calls return "network requests not yet implemented (see docs/07 item 12)" |
+| `ui.notify` | `UiNotify` | `nota.ui.notify` → emits `nota:notify` events (⚠️ the **only one of the three `nota.ui` that pushes events**) |
+| `ui.panel` | `UiPanel` | `nota.ui.register_panel` → **writes to the registry, does not push events** (BUG-13). The frontend calls `nota_plugin_panels` to pull |
+| `ui.menu` | `UiMenu` | `nota.ui.register_menu` → same as above, lands in `nota_menus`, pulled by `nota_plugin_menus` |
+| `settings.own` | `SettingsOwn` | Read and write the plugin's own settings section. ⚠️ **Not yet implemented on the host side**: likewise a "not yet implemented" table (docs/07 item 13) |
 
-放行的形状是**"按能力装表，不装空壳"**（`lua/api/mod.rs` 的铁规矩）：
+The shape of what is allowed is **"install tables per capability, no empty shells"** (the iron rule of `lua/api/mod.rs`):
 
-- 没申请 `document.read`/`document.write` → `nota.document` 整个是 `nil`；
-- 只申请了读 → `nota.document` 上**没有** `set_text` 这一格，写不出来也绕不过去；
-- ⚠️ `insert_at_cursor` 在**写**那一侧，所以只申请 `document.read` 的插件**发不出编辑意图**；`get_selection` 在**读**那一侧，只申请 `document.write` 的插件**看不见选区**（`docs/13` §15 那张速查表是同一口径）；
-- 没申请 `process.git` → `nota.git` 是 `nil`。
+- Did not request `document.read`/`document.write` → `nota.document` is entirely `nil`;
+- Requested read only → `nota.document` has **no** `set_text` slot, so it can't write and can't get around it;
+- ⚠️ `insert_at_cursor` is on the **write** side, so a plugin that only requests `document.read` **cannot emit edit intents**; `get_selection` is on the **read** side, so a plugin that only requests `document.write` **cannot see the selection** (the quick-reference table in `docs/13` §15 follows the same rule);
+- Did not request `process.git` → `nota.git` is `nil`.
 
-**为什么不装"调用时才报没权限"的表**：那既让插件作者在开发期发现不了问题（写到调用时才失败），
-也让"权限"退化成一句运行时的声明，而不是一道结构上的约束。
+**Why not install a table that reports "no permission" only at call time**: that both prevents plugin authors from discovering problems during development (failing only at call time)
+and degrades "permission" into a runtime declaration rather than a structural constraint.
 
-永远可用、不需要任何能力的只有这几项（它们不碰文档也不碰磁盘，是插件跟自己、
-跟宿主说话用的）：身份三项 `version` / `api_version` / `plugin_id`，以及四张表
-`log` / `command` / `event` / `diff`（最后那张 2026-09-24 加的，是**纯函数**：
-一段文本进、一段文本出，见 `docs/13` §11）。
+The only items always available and requiring no capability are these (they touch neither documents nor disk; they are for the plugin to talk to itself
+and to the host): the three identity items `version` / `api_version` / `plugin_id`, plus four tables
+`log` / `command` / `event` / `diff` (the last one was added 2026-09-24 and is a **pure function**:
+text in, text out, see `docs/13` §11).
 
-⚠️ **能力申请只写真的用到的**。申请了不用的能力是在扩大攻击面而不换任何功能——
-`plugins/git/plugin.toml` 连 `fs.write` 都没申请（它让 git 自己去改工作区），
-`plugins/ai/plugin.toml` 的 `network.http` / `settings.own` 两条 2026-09-24 起都**已经实现**了，
-申请它们是有用的（这条早先的记录说的"申请了但宿主还没实现"已经不成立）。
+⚠️ **Request only the capabilities you actually use**. Requesting unused capabilities expands the attack surface without buying any functionality—
+`plugins/git/plugin.toml` doesn't even request `fs.write` (it lets git modify the workspace itself),
+`plugins/ai/plugin.toml`'s `network.http` / `settings.own` have both **already been implemented** since 2026-09-24,
+so requesting them is useful (the earlier note saying "requested but the host hasn't implemented it yet" no longer holds).
 
 ---
 
-## 7. `PluginMeta` / `Manifest` 与校验规则
+## 7. `PluginMeta` / `Manifest` and validation rules
 
-### 7.1 `PluginMeta`（清单的 `[plugin]` 段）
+### 7.1 `PluginMeta` (the `[plugin]` section of the manifest)
 
-| 字段 | 类型 | 必填 | 默认 | 校验 |
+| Field | Type | Required | Default | Validation |
 |---|---|---|---|---|
-| `id` | `String` | ✅ | — | 非空；**只能用小写字母、数字、`.`、`-`、`_`** |
-| `name` | `String` | ✅ | — | 给人看的名字，不校验 |
-| `version` | `String` | | `"0.0.0"` | 插件自己的版本，**不代表 ABI** |
+| `id` | `String` | ✅ | — | Non-empty; **only lowercase letters, digits, `.`, `-`, `_` allowed** |
+| `name` | `String` | ✅ | — | Human-readable name, not validated |
+| `version` | `String` | | `"0.0.0"` | The plugin's own version, **does not represent the ABI** |
 | `api` | `PluginApiVersion` | ✅ | — | Same major as the host; plugin minor must not exceed the host minor |
-| `entry` | `String` | | `"main.lua"` | 不许含 `..`，不许是绝对路径 |
+| `entry` | `String` | | `"main.lua"` | Must not contain `..`, must not be an absolute path |
 | `description` | `String` | | `""` | |
 | `authors` | `Vec<String>` | | `[]` | |
 | `license` | `String` | | `""` | |
-| `capabilities` | `Vec<String>` | | `[]` | 逐个过 `Capability::parse`；**空 = 纯声明式插件**（只贡献菜单/面板，不碰文档与磁盘） |
+| `capabilities` | `Vec<String>` | | `[]` | Each is checked against `Capability::parse`; **empty = pure declarative plugin** (only contributes menus/panels, touches neither documents nor disk) |
 
-必填项缺失 = TOML 解析失败 → `NotaError::Manifest`。
-⚠️ **`name` / `description` 这两栏可以被插件的语言表改写**（**保留键**，2026-09-27 起是两个）：`lang/<tag>.toml` 里同名的两条分别盖掉清单里的值（`lua/api/i18n.rs` 的 `语言包::名字` / `语言包::描述`，落点是 `plugin/mod.rs` 拼 `PluginInfo` 那两处）。⚠️ **主语言是英语**（用户 2026-09-27 定：「英文才是主语言，中文才是翻译包」）——所以清单里这两行写英语、中文挪进 `lang/zh-CN.toml`。⚠️ **`id` 不在可改写之列**：它是身份，签名、信任表、设置段全按它索引（§7.3 第一条）。口径在 `docs/11` §2.4 ②。
+Missing required fields = TOML parse failure → `NotaError::Manifest`.
+⚠️ **The `name` / `description` fields can be overridden by the plugin's language table** (**reserved keys**, two of them since 2026-09-27): the two same-named entries in `lang/<tag>.toml` respectively override the manifest values (`lua/api/i18n.rs`'s `语言包::名字` / `语言包::描述`, applied at the two places where `plugin/mod.rs` concatenates `PluginInfo`). ⚠️ **The primary language is English** (user decided 2026-09-27: "English is the primary language, Chinese is the translation pack")—so these two lines in the manifest are written in English, and Chinese moves into `lang/zh-CN.toml`. ⚠️ **`id` is not overridable**: it is the identity, and signatures, the trust table, and settings sections are all indexed by it (§7.3 first rule). The rule is in `docs/11` §2.4 ②.
 
-### 7.2 `Manifest`：解析好、校验过的清单
+### 7.2 `Manifest`: A parsed and validated manifest
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 |---|---|---|
-| `meta` | `PluginMeta` | 原样保留（前端 `PluginInfo.capabilities` 用的就是 `meta.capabilities` 这批**原始字符串**） |
-| `dir` | `PathBuf` | 插件根目录（`plugin.toml` 所在处） |
-| `capabilities` | `Vec<Capability>` | 解析并**去重**后的能力表 |
+| `meta` | `PluginMeta` | Kept as-is (the frontend `PluginInfo.capabilities` uses exactly these **raw strings** from `meta.capabilities`) |
+| `dir` | `PathBuf` | Plugin root directory (where `plugin.toml` lives) |
+| `capabilities` | `Vec<Capability>` | The parsed and **deduplicated** capability table |
 
-`entry_path()` = `dir.join(meta.entry)`；`has(cap)` 是唯一的查询口。
+`entry_path()` = `dir.join(meta.entry)`; `has(cap)` is the only query entry point.
 
-### 7.3 三条校验规则与它们挡的东西
+### 7.3 Three validation rules and what they block
 
-| 规则 | 挡住的攻击/事故 |
+| Rule | Attack/incident blocked |
 |---|---|
-| **id 字符集**：`[a-z0-9.\-_]`，非空 | 通道名与依赖引用要能拼得出来；大写/空格/中文在事件名里非法（见 §7.5） |
-| **`api` 精确匹配** | 老插件在新宿主上静默拿到别的东西。见 §8 |
-| **`entry` 不许逃出插件目录**：含 `..` 或绝对路径即拒 | 清单是**插件自带**的，`entry = "../../../etc/passwd"` 必须在门口挡住 |
+| **id character set**: `[a-z0-9.\-_]`, non-empty | Channel names and dependency references must be constructible; uppercase/spaces/Chinese are illegal in event names (see §7.5) |
+| **`api` exact match** | Old plugins silently getting something else on a new host. See §8 |
+| **`entry` must not escape the plugin directory**: containing `..` or an absolute path is rejected | The manifest is **bundled with the plugin**, so `entry = "../../../etc/passwd"` must be blocked at the door |
 
-⚠️ 这三条都在 `Manifest::from_meta()` 里、**加载期**执行；插件跑起来之后不再复核。
+⚠️ All three are in `Manifest::from_meta()` and are enforced **at load time**; they are not re-checked after the plugin is running.
 
-### 7.4 `find_manifests()`：认两种形状
+### 7.4 `find_manifests()`: Recognizes two shapes
 
-- `<dir>/plugin.toml` —— 找到就**只认它**，不再往下扫；
-- 否则扫 `<dir>/*/plugin.toml`（每个子目录一层），结果排序。
+- `<dir>/plugin.toml` — if found, **only that one is recognized**, no further scanning;
+- Otherwise scan `<dir>/*/plugin.toml` (one level per subdirectory), and sort the results.
 
-第二种是为了开发时少写一层目录。
+The second exists to save writing an extra directory level during development.
 
-### 7.5 `channel_id()`：id → 事件通道名
+### 7.5 `channel_id()`: id → event channel name
 
 ```rust
 pub fn channel_id(id: &str) -> String
 ```
 
-口径：**不在 `[A-Za-z0-9_-]` 里的字符一律换成 `-`**。
+Rule: **any character not in `[A-Za-z0-9_-]` is replaced with `-`**.
 
-**为什么需要它**：Tauri 的**事件名只允许字母数字与 `-` `/` `:` `_`**，而清单里的 id
-允许点（`nota.git` 这种反域名风格是主流写法）。漏了这一步的表现是：插件加载"成功"，
-但**第一次 `emit` 才抛** `only alphanumeric, '-', '/', ':', '_' permitted for event
-names`——静态看代码完全看不出来（`docs/07` BUG-3）。
+**Why it's needed**: Tauri's **event names only allow alphanumerics and `-` `/` `:` `_`**, while manifest ids
+allow dots (the reverse-domain style like `nota.git` is the mainstream convention). The symptom of missing this step is: the plugin loads "successfully",
+but **only on the first `emit` does it throw** `only alphanumeric, '-', '/', ':', '_' permitted for event
+names`——静态看代码完全看不出来（`docs/07` BUG-3).
 
-事件的完整形状是 `plugin:<channel_id>:<名字>`：`plugins/git/main.lua` 里的
-`nota.event.emit("git:status", …)` 从 `nota.git` 发出去，实际通道是
-`plugin:nota-git:git:status`（名字里自带冒号是合法的——Tauri 允许 `:`）。
+The full shape of the event is `plugin:<channel_id>:<名字>`: the
+`nota.event.emit("git:status", …)` in `plugins/git/main.lua` is emitted from `nota.git`, and the actual channel is
+`plugin:nota-git:git:status` (a colon in the name is legal—Tauri allows `:`).
 
-⚠️ **归一化有代价**：`.` 与 `-` 在通道名里是同一个字符，所以 `nota.git` 与 `nota-git`
-这两个**都合法**的 id 会占同一个通道。撞了事件就分不清是谁发的，所以
-`PluginHost::discover()` 直接**把后到的那个判为加载失败**（`LuaPlugin::rejected`），
-让失败显式暴露，而不是让它们悄悄混在一起。
+⚠️ **Normalization has a cost**: `.` and `-` are the same character in channel names, so `nota.git` and `nota-git`
+these two **both legal** ids occupy the same channel. If events collide, you can't tell who sent them, so
+`PluginHost::discover()` directly **marks the later one as a load failure** (`LuaPlugin::rejected`),
+making the failure explicit rather than letting them silently mix together.
 
-⚠️ **`_` 不在被替换的字符里**（`channel_id("a_b-c") == "a_b-c"`，`manifest.rs` 有用例钉着）。
-✅ 2026-09-25 更正：`plugin/mod.rs` 的撞名注释**已经不写错了**——它现在明写
-「只有 `.` 这一类不合法字符会被换掉，`-` 与 `_` 原样保留」，并留了一句「早期的错误信息写成『`.` 与 `_` 都写作 `-`』，那是错的，2026-09-22 核对用例后改掉」。
-`docs/07` BUG-3 那一格是否还留着旧写法，以那一格自己的现状为准。
+⚠️ **`_` is not among the replaced characters** (`channel_id("a_b-c") == "a_b-c"`, pinned by a test case in `manifest.rs`).
+✅ Corrected 2026-09-25: the collision comment in `plugin/mod.rs` **no longer states it incorrectly**—it now explicitly says
+"only illegal characters of the `.` kind are replaced; `-` and `_` are kept as-is", and leaves a note: "an earlier error message said '`.` and `_` are both written as `-`', which was wrong and was fixed on 2026-09-22 after checking the test cases".
+Whether the BUG-3 entry in `docs/07` still keeps the old wording is subject to that entry's current state.
 
 ---
 
-### 7.6 安装账本与信任表（两个 `.toml`，都在 `config` 下）
+### 7.6 Install ledger and trust table (two `.toml`, both under `config`)
 
-插件那一摊有**两个**记账文件，形状不同、回答的问题也不同，别混：
+The plugin area has **two** bookkeeping files, with different shapes and answering different questions—don't mix them up:
 
-| 文件 | 回答的问题 | 代码 |
+| File | Question answered | Code |
 |---|---|---|
-| `plugins.toml` | **这台机器上**：哪些插件开着、当初装进来时验签验出了什么 | `plugin/installed.rs::Installed` |
+| `plugins.toml` | **On this machine**: which plugins are enabled, and what signature verification found when they were installed | `plugin/installed.rs::Installed` |
 | `trusted-keys.toml` | TOFU trust store for signing keys | `plugin/trust.rs::TrustStore` |
 
 #### ① `plugins.toml`
@@ -1257,30 +1257,30 @@ key_id = "a1b2c3d4e5f60718"
 public_key = "…base64…"         # 签名者的公钥，给「信任」按钮用
 ```
 
-⚠️ **只记"用户做过决定"的那些。** 没出现在文件里的插件走
-`Installed::没记过时开不开()` 那条默认值——所以这个文件小、可读，而且
-**删掉它就等于恢复出厂**（这一点是刻意的，写在 `docs/11` §1.6）。
+⚠️ **Only records "decisions the user has made".** Plugins not appearing in the file use
+the default value from `Installed::没记过时开不开()`—so this file is small, readable, and
+**deleting it is equivalent to a factory reset** (this is intentional, written in `docs/11` §1.6).
 
-⚠️ **默认值分两种构建，这是刻意的**：
+⚠️ **The default value differs between the two builds, and this is intentional**:
 
-- **调试构建**：没记过 = **开着**。开发时改完 Lua 存盘就该看到效果，不该还要先去
-  面板里打开一次；仓库里新加一个插件也该直接出现在界面上。
-- **发布构建**：没记过 = **关着**。这条只表示“已发现但用户没启用”的默认；
-  **2026-10-11 起发布安装包不随附任何插件**（`bundle.resources = {}`），所以干净安装后
-  拓展页本来就没有官方插件，用户从 `.nota-plugin` 安装。开发态仍会从同级
-  `Nota-plugins` 仓库发现四个官方插件，且默认启用。
+- **Debug build**: not recorded = **enabled**. During development, saving the modified Lua should show the effect immediately, without first having to
+enable it once in the panel; a newly added plugin in the repo should also appear in the UI directly.
+- **Release build**: not recorded = **disabled**. This only means the default for "discovered but not enabled by the user";
+**starting 2026-10-11, release installers ship no plugins** (`bundle.resources = {}`), so after a clean install
+the extensions page has no official plugins to begin with, and users install from `.nota-plugin`. In development mode, four official plugins are still discovered from the sibling
+`Nota-plugins` repo, and are enabled by default.
 
-⚠️ `signature` 是 `Option<Signature>`：**老记录里没有这一栏 = `None`**，
-**不是 `Unsigned`**——后者会谎称"当初验过，是没签名的"。这一栏
-`skip_serializing_if` 掉，所以文件里不出现就是没记过。
+⚠️ `signature` is `Option<Signature>`: **old records lacking this field = `None`**,
+**not `Unsigned`**—the latter would falsely claim "it was verified back then, and it was unsigned". This field
+is `skip_serializing_if`, so if it doesn't appear in the file, it was never recorded.
 
-⚠️ **`public_key` 也存了一份**，虽然指纹就在旁边那一栏。指纹是
-`sha256(公钥)` 的前 8 字节，**反推不回去**，而留公钥是为了「信任」那颗按钮能**事后**点——
-装完之后原包文件不在手里了（签名块也不落进安装目录，`包::从文件们` 会摘掉它），
-而信任一把钥匙要的是**公钥本身**。
+⚠️ **`public_key` is also stored**, even though the fingerprint is in the adjacent field. The fingerprint is
+the first 8 bytes of `sha256(公钥)`, **which cannot be reversed**, and the public key is kept so that the "Trust" button can be clicked **after the fact**—
+once installed, the original package file is no longer at hand (the signature block is also not left in the install directory; `包::从文件们` strips it),
+and trusting a key requires **the public key itself**.
 
-⚠️ 三个字段**一起写**（`来路` 那个结构），不分成三次落盘：它们是"同一件事的
-三个侧面"，分三次就会出现"结论记上了、指纹还没记"这种中间态。
+⚠️ The three fields are **written together** (the `来路` structure), not persisted in three separate writes: they are "three sides of the same thing,"
+and splitting them into three writes would create an intermediate state where "the conclusion is recorded but the fingerprint is not yet recorded."
 
 #### ② `trusted-keys.toml`
 
@@ -1291,27 +1291,27 @@ public_key = "…base64…"
 added_at = "2026-09-25"
 ```
 
-形状是 `[keys.<指纹>]`：**指纹是键**，所以"信不信这把"是一次哈希查表。
-`name` 只是**给人看的**（记下当时那个插件的名字），信任**按指纹判**。
+The shape is `[keys.<指纹>]`: **the fingerprint is the key**, so "do I trust this key" is a single hash lookup.
+`name` is **for human eyes only** (it records the name of the plugin at the time); trust is **judged by fingerprint**.
 
-⚠️ `added_at` **是 UTC 的今天，不是本机的今天**（`package.rs::今天`）。
-取 UTC 是为了**不引 `chrono`、也不碰 `unsafe`**（读本机时区要 `localtime_r`）：
-一个"给人看的"栏不值得这两样。代价是 UTC+8 的用户在本地凌晨 0 点到 8 点之间
-信任一把钥匙，这里会记成前一天——界面不显示它，验签也不读它。
-📌 这个栏**2026-09-25 之前一直是空串**（`String::new()`），因为宿主当时没有任何
-时间来源；现在填上了，见 `docs/07` 那一轮的记录。
+⚠️ `added_at` **is today in UTC, not today on the local machine** (`package.rs::今天`).
+UTC is used to **avoid pulling in `chrono` and avoid touching `unsafe`** (reading the local timezone requires `localtime_r`):
+a "for human eyes only" column is not worth those two. The cost is that for users in UTC+8, between local midnight and 8 a.m.,
+when a key is trusted, it will be recorded here as the previous day — the UI does not display it, and signature verification does not read it.
+📌 This column **was an empty string until 2026-09-25** (`String::new()`), because the host had no
+time source at the time; it is filled in now, see the record for the `docs/07` round.
 
-⚠️ **没有"信任任何签名"这一档，而且不得加。** 三种结论里只有
-「有签名但验不过」是硬拒（`Err`，见 §7.6① 之上那段），另外两种照装、
-只是如实标出来。信任库的作用是让「已验证」这个标签有意义，
-不是一道"不给装"的门。
+⚠️ **There is no "trust any signature" tier, and one must not be added.** Of the three outcomes, only
+"signed but verification fails" is a hard rejection (`Err`, see the paragraph above §7.6①); the other two are installed as usual,
+just labeled truthfully. The purpose of the trust store is to make the "verified" label meaningful,
+not to serve as a "do not install" gate.
 
-⚠️ **指纹是算出来的**（`公钥指纹(public_key)`），包里那份 `key_id` 只是
-"方便人看"——验签时会拿公钥**重算一遍再对比**，对不上就拒。否则改一个
-`key_id` 就能冒充别人已经信任的那把钥匙。
+⚠️ **The fingerprint is computed** (`公钥指纹(public_key)`); the `key_id` in the package is only
+"for human convenience" — during signature verification the public key is used to **recompute it and compare**; if they do not match, it is rejected. Otherwise, changing a
+`key_id` would allow impersonating a key that someone else already trusts.
 
 ⚠️ A broken trust store is treated as empty (`TrustStore::from_text` uses `unwrap_or_default`).
-同理 `plugins.toml` 读不了就当没记过——这条降级是安全的（回到按构建档的默认值）。
+Likewise, if `plugins.toml` cannot be read, treat it as never recorded — this degradation is safe (falls back to the default value based on the build profile).
 
 ---
 
@@ -1325,225 +1325,225 @@ The current version is `v2.6`. Plugins must use the same major version and may
 request an older or equal minor version. Legacy integer `api = 2` is read as
 `v2.0`.
 
-### 什么时候该动号
+### When to bump the version number
 
-| 改动 | 动不动号 | 为什么 |
+| Change | Bump the number? | Why |
 |---|---|---|
-| 给 `nota.*` 表**增加**成员 | **不动** | 老插件照样跑（它不会去调没见过的东西） |
-| **改名**某个 `nota.*` 成员，或**改变它的语义** | **动** | 老插件会静默拿到别的东西 |
-| 增删 `capabilities` 里的取值，并让它影响放行 | **动** | 放行面变了 |
+| **Adding** members to the `nota.*` table | **No** | Old plugins still run (they will not call something they have never seen) |
+| **Renaming** a `nota.*` member, or **changing its semantics** | **Yes** | Old plugins would silently get something else |
+| Adding or removing values in `capabilities` and making them affect admission | **Yes** | The admission surface has changed |
 
-⚠️ 这里**与 `AGENTS.md` §0.5 那条"提交 GitHub 之前不必兼容老接口"不冲突**：
-`api` 之所以是精确匹配而不是 `>=`，是因为宿主与内置插件**永远同批构建**，
-`>=` 只会让"插件作者以为存在一个他没见过的新版本"这种事发生。号一变，
-内置插件同批改号，**没有迁移动作**。
+⚠️ This **does not conflict with the rule in `AGENTS.md` §0.5 that "there is no need to stay compatible with old interfaces before committing to GitHub"**:
+The reason `api` is an exact match rather than `>=` is that the host and built-in plugins are **always built in the same batch**,
+and `>=` would only cause "a plugin author to believe there is a new version they have never seen." Once the number changes,
+the built-in plugins change their numbers in the same batch, **with no migration action**.
 
 ---
 
-## 9. 常量表
+## 9. Constant tables
 
-### 9.1 前端常量
+### 9.1 Frontend constants
 
-| 常量 | 值 | 在哪 | 说明 |
+| Constant | Value | Where | Description |
 |---|---|---|---|
-| `SYNC_DEBOUNCE_MS` | `300` / `1000` | `src/ui/EditorPane.tsx` | 前端→后端推文本的去抖间隔；普通文档 300ms，超过 20 万字符的大文件 1000ms |
-| toast 存活时间（非 error） | `3200` ms | `src/ui/useToasts.ts::toast` | 自动消失。⚠️ 调用方传 `ttlMs = 0` 是**不自动消失**（那一分支见 §3） |
-| toast 存活时间（error） | `8000` ms | 同上 | 错误留久一点——用户多半要读完再决定怎么办 |
-| 文件树请求深度 | `1` | `App.tsx::refreshTree` / `openFolder` | `api.workspace.tree(undefined, 1)`：**本轮只列一层** |
-| `save` 对话框过滤器 | `md`, `markdown`, `mdx` | `ui/useDocuments.ts::saveDoc` | |
-| `open` 对话框过滤器 | `MARKDOWN后缀`（`md`, `markdown`, `mdown`, `mkd`, `mdx`, `txt`） | `ui/useDocuments.ts::openViaDialog` | ⚠️ **2026-09-28 起不再手抄**：直接展开 `editor/file-kind.ts` 那张唯一的表 |
-| 「插入图片」对话框的文件过滤器 | `png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, `bmp`, `avif` | `ui/ImageDialog.tsx` | 与宿主那张「认得的后缀」表是**两份手抄的常量**，加一种格式要一起改——见 §9.6 |
+| `SYNC_DEBOUNCE_MS` | `300` / `1000` | `src/ui/EditorPane.tsx` | Debounce interval for pushing text from frontend to backend; 300ms for ordinary documents, 1000ms for large files over 200,000 characters |
+| toast lifetime (non-error) | `3200` ms | `src/ui/useToasts.ts::toast` | Auto-dismiss. ⚠️ If the caller passes `ttlMs = 0`, it **does not auto-dismiss** (see §3 for that branch) |
+| toast lifetime (error) | `8000` ms | Same as above | Errors stay longer — users most likely need to finish reading before deciding what to do |
+| File tree request depth | `1` | `App.tsx::refreshTree` / `openFolder` | `api.workspace.tree(undefined, 1)`: **list only one level in this round** |
+| `save` dialog filter | `md`, `markdown`, `mdx` | `ui/useDocuments.ts::saveDoc` | |
+| `open` dialog filter | `MARKDOWN后缀` (`md`, `markdown`, `mdown`, `mkd`, `mdx`, `txt`) | `ui/useDocuments.ts::openViaDialog` | ⚠️ **No longer hand-copied as of 2026-09-28**: directly expand the single `editor/file-kind.ts` table |
+| File filter for the "Insert Image" dialog | `png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, `bmp`, `avif` | `ui/ImageDialog.tsx` | This and the host's "recognized suffixes" table are **two hand-copied constants**; adding a format requires changing both — see §9.6 |
 
-### 9.6 插图相关的常量（2026-09-26 加）
+### 9.6 Constants related to image insertion (added 2026-09-26)
 
-全部在 `src-tauri/src/image/` 里，**唯一一份**：
+All in `src-tauri/src/image/`, **the only copy**:
 
-| 项 | 值 | 在哪 | 说明 |
+| Item | Value | Where | Description |
 |---|---|---|---|
-| 认得的图片后缀 | `png` / `jpg` / `jpeg` / `gif` / `webp` / `svg` / `bmp` / `avif`（**8 种**，小写不带点） | `image.rs::认得的后缀` | 认不出的后缀一律**当作认不出**：网络地址那条会补一个 `.png`，本地文件那条会照原后缀写 |
-| 文件名长度上限 | `80` 个**字符**（不是字节） | `image/target.rs::名字上限` | 太长会 `ENAMETOOLONG`，而那个报错对用户毫无意义；中文名一个算一个 |
-| 下载大小上限 | `16 MiB` | `image/plan.rs::下载上限` | 网络地址与剪贴板兜底那条路都受它管 |
-| 下载超时 | `30` 秒 | `image/plan.rs::下载超时` | ⚠️ **这是整条命令最长耗时**，所以 `nota_image_place` 必须是异步命令（`docs/06` §3.1） |
-| 剪贴板/粘贴过来的数据上限 | `16 MiB`（与上面那条同量级，但**是另一个常量**） | `commands/image.rs::粘贴上限` | 走 IPC 的 base64 比走网络更容易失控；超了报错让用户先存成文件 |
-| 名字冲突时的重试上限 | `1000` 次（`-1`、`-2`……`-999`，再不行就用 `-999` 那个名字） | `image/target.rs::定名` | 同内容的文件**直接复用**，不写第二份 |
-| 剪贴板图片的默认名 | `image-<内容摘要前 8 位>.png` | `image/target.rs::内容短名` | 用摘要不用时间戳，为的是**同一张图永远得到同一个名字**（连粘两次只有一条地址、一份文件） |
-| 词法判据「这是不是网络地址」 | **只看前缀**：`http://` 或 `https://`（大小写不敏感），别的全算本地——`data:` / `file:` / `C:\…` / `./x.png` 都走本地那一支 | `image/address.rs::是网络地址` | ⚠️ 是**前缀**不是"解析出 scheme"：`data:` 故意不认（那种地址没有"原处"、也没有副本可写） |
-| 转义的字符集 | 空格 / `"` / `<` / `>` / `` ` `` **一律转**；`?` `#` **只在本地时转**；`%` **只在本地、且后面不是两位十六进制时转**（`%20` 已经是编码结果，再转一次就毁了） | `image/address.rs::转义地址` | ⚠️ 由 `escape_url` 那个开关决定**要不要调它**；`?` `#` 分本地/网络是因为它们在网络地址里是**定界符**、在文件名里是**普通字符** |
+| Recognized image suffixes | `png` / `jpg` / `jpeg` / `gif` / `webp` / `svg` / `bmp` / `avif` (**8 kinds**, lowercase without dot) | `image.rs::认得的后缀` | Unrecognized suffixes are always **treated as unrecognized**: the network address path appends a `.png`, and the local file path writes the original suffix |
+| Filename length limit | `80` **characters** (not bytes) | `image/target.rs::名字上限` | Too long triggers `ENAMETOOLONG`, and that error is meaningless to users; each Chinese character counts as one |
+| Download size limit | `16 MiB` | `image/plan.rs::下载上限` | Both the network address path and the clipboard fallback path are governed by it |
+| Download timeout | `30` seconds | `image/plan.rs::下载超时` | ⚠️ **This is the maximum duration of the entire command**, so `nota_image_place` must be an async command (`docs/06` §3.1) |
+| Data limit for clipboard/pasted data | `16 MiB` (same order of magnitude as the item above, but **a different constant**) | `commands/image.rs::粘贴上限` | base64 over IPC is easier to lose control of than over the network; if exceeded, report an error and ask the user to save it as a file first |
+| Retry limit on name conflict | `1000` times (`-1`, `-2` ... `-999`, and if that still fails, use the name `-999`) | `image/target.rs::定名` | Files with the same content are **reused directly**, not written a second time |
+| Default name for clipboard images | `image-<内容摘要前 8 位>.png` | `image/target.rs::内容短名` | Uses a digest instead of a timestamp so that **the same image always gets the same name** (pasting twice yields only one address and one file) |
+| Lexical criterion for "is this a network address" | **Prefix only**: `http://` or `https://` (case-insensitive); everything else counts as local — `data:` / `file:` / `C:\…` / `./x.png` all take the local branch | `image/address.rs::是网络地址` | ⚠️ It is a **prefix** check, not "parse out the scheme": `data:` is deliberately not recognized (such addresses have no "origin" and no copy to write) |
+| Character set to escape | space / `"` / `<` / `>` / `` ` `` **一律转**；`?` `#` **只在本地时转**；`%` **只在本地、且后面不是两位十六进制时转**（`%20` 已经是编码结果，再转一次就毁了） | `image/address.rs::escape address ` | ⚠️ 由 `escape_url` 那个开关决定**要不要调它**；`?` `#` They are split into local/network because in network addresses they are **delimiters**, while in filenames they are **ordinary characters** |
 
-⚠️ **`取网络字节` 是本仓唯一一处"主动去网上拿东西"的地方**（`image/plan.rs`，
-`lua/api/http.rs` 那条只被插件调用），几条口径与别处**故意不同**，改之前先读它注释：
-**(a)** 它**放行 `http://`**——文档里的图片地址是用户自己写的，网上大量老图就是明文；
-**(b)** 最多跟 **5** 次重定向，超时是**全局**的（`timeout_global`，不是只算握手）；
-**(c)** 只带 `User-Agent`，**不带任何认证头**；**(d)** 收字节时用 `limit(下载上限)`
-——**超了报错，不截断**（半张图写进磁盘比没有更糟：它看起来是张图，打开才知道坏了）。
+⚠️ **`取网络字节` is the only place in this repository that "actively fetches things from the internet"** (`image/plan.rs`,
+`lua/api/http.rs` is only called by plugins), and several of its policies are **deliberately different** from elsewhere; read its comments before changing it:
+**(a)** It **allows `http://`** — image addresses in documents are written by users themselves, and many old images on the web are plaintext;
+**(b)** It follows at most **5** redirects, and the timeout is **global** (`timeout_global`, not just the handshake);
+**(c)** It sends only `User-Agent`, **no authentication headers**; **(d)** When receiving bytes it uses `limit(下载上限)`
+— **if exceeded, report an error, do not truncate** (writing half an image to disk is worse than nothing: it looks like an image, and you only find out it is broken when you open it).
 
-### 9.2 宿主事件名表
+### 9.2 Host event name table
 
-`src/bridge/ipc.ts` 的 `events` 是**唯一**的名字来源，别处不许硬写字符串：
+`events` of `src/bridge/ipc.ts` is the **only** source of names; hardcoded strings are not allowed elsewhere:
 
-| 键 | 字符串 | 谁发 | 前端监听了吗 |
+| Key | String | Who emits | Does the frontend listen? |
 |---|---|---|---|
 | `events.notify` | `nota:notify` | `nota.ui.notify`（`lua/api/ui.rs`） | ✅ `App.tsx` → toast |
 | `events.documentChanged` | `nota:document-changed` | `nota.document.set_text` / `append_text` | ✅ `App.tsx` → `setMarkdown` |
-| `events.documentEdit` | `nota:document-edit` | `nota.document.insert_at_cursor`（第 14 项，2026-10-04） | ✅ `ui/useAppEvents.ts` → `editorRef.插入在光标处(p.text)`（**落一笔真事务**，不是 `setMarkdown`） |
+| `events.documentEdit` | `nota:document-edit` | `nota.document.insert_at_cursor` (item 14, 2026-10-04) | ✅ `ui/useAppEvents.ts` → `editorRef.插入在光标处(p.text)` (**commits a real transaction**, not `setMarkdown`) |
 
-⚠️ 上一行那条**不是「发生类」事件**——它是一条**意图**（"请你替我改"）。
-⚠️ 它**允许被丢掉**：编辑器没挂着、或那条消息到的时候用户已经切走了文档，
-意图就作废（宿主没改过任何东西，报错也没用）。表里其余每一条都是"已经发生了"，
-丢了就是真的丢了一件事实——**这两类不能按同一条规矩处理**（`docs/05` §5.2b）。
+⚠️ The row above is **not an "occurrence-type" event** — it is an **intent** ("please change this for me").
+⚠️ It **may be dropped**: if the editor is not attached, or the user has already switched away from the document when the message arrives,
+the intent becomes void (the host has not changed anything, and reporting an error is useless). Every other entry in the table is "already happened";
+dropping one means a fact is truly lost — **these two categories cannot be handled by the same rule** (`docs/05` §5.2b).
 
-⚠️ **表里只该有「发生类」事件**（2026-09-22）。曾经还有
-`events.pluginPanel` / `events.pluginMenu` 两条，随 BUG-13 一并删掉了——
-面板与菜单是**声明（状态）**，走 `api.plugin.panels()` / `menus()` **拉**。
-判据与理由见 `docs/05` §5.3。
+⚠️ **The table should contain only "occurrence-type" events** (2026-09-22). There used to be
+`events.pluginPanel` / `events.pluginMenu` as well, deleted together with BUG-13 —
+panels and menus are **declarations (state)**, fetched via `api.plugin.panels()` / `menus()` **pull**.
+For the criterion and rationale, see `docs/05` §5.3.
 
-插件自定事件的通道是 `plugin:<channel_id>:<名字>`（§7.5），不入这张表；
-⚠️ 那条通道**对「发生类」数据是正解**，只是前端还没有订阅端（`docs/07` 第 17 项）。
+The channel for plugin-defined events is `plugin:<channel_id>:<名字>` (§7.5), which is not in this table;
+⚠️ That channel **is the right answer for "occurrence-type" data**, but the frontend does not yet have a subscriber (`docs/07` item 17).
 
-### 9.3 认领的 Markdown 后缀（`is_markdown()`）
+### 9.3 Claimed Markdown suffixes (`is_markdown()`)
 
 `src-tauri/src/commands/workspace.rs`：
 
-| 后缀 | 大小写 |
+| Suffix | Case |
 |---|---|
-| `.md` | 不敏感（`name.to_lowercase()` 后比对） |
-| `.markdown` | 同上 |
-| `.mdown` | 同上 |
-| `.mkd` | 同上 |
-| `.mdx` | 同上 |
-| `.txt` | 同上 |
+| `.md` | Insensitive (compared after `name.to_lowercase()`) |
+| `.markdown` | Same as above |
+| `.mdown` | Same as above |
+| `.mkd` | Same as above |
+| `.mdx` | Same as above |
+| `.txt` | Same as above |
 
-⚠️ **`open` 那张 2026-09-28 起与这张表一致了**（展开 `MARKDOWN后缀`，不再手抄）。
-`save` 那张**仍然窄**（`md`/`markdown`/`mdx`，写在 `ui/useDocuments.ts::saveDoc` 里）——
-⚠️ 这是**有意的**，两者回答的不是同一个问题：`open` 问"哪些文件归我读"，`save` 问
-"我该把新文件写成什么"。过滤项只是对话框的默认筛选，用户仍可手打别的后缀，所以不是硬伤。
+⚠️ **The `open` table has been consistent with this table since 2026-09-28** (expands `MARKDOWN后缀`, no longer hand-copied).
+The `save` table **is still narrower** (`md`/`markdown`/`mdx`, written in `ui/useDocuments.ts::saveDoc`) —
+⚠️ This is **intentional**; the two answer different questions: `open` asks "which files are mine to read," while `save` asks
+"what should I write new files as." The filter item is only the dialog's default filter; users can still type other suffixes manually, so it is not a critical flaw.
 
-⚠️ 文件树**只列 Markdown**（口径如此）。另外三类**整类跳过**：
-点开头的名字（`.git` / `.obsidian` 这类元数据）、`node_modules`、以及**符号链接本身**
-（跟了就可能绕出工作区，也可能成环把内存吃光）。排序是目录在前、文件在后，
-各自按名字不区分大小写比较。
+⚠️ The file tree **lists only Markdown** (that is the policy). Three other categories are **skipped entirely**:
+names starting with a dot (metadata such as `.git` / `.obsidian`), `node_modules`, and **symlinks themselves**
+(following them could escape the workspace, or form cycles that exhaust memory). Sorting puts directories first and files after,
+each compared by name case-insensitively.
 
-### 9.4 目录与文件落点
+### 9.4 Directories and file locations
 
-| 路径 | 内容 | 算法 |
+| Path | Content | Algorithm |
 |---|---|---|
-| `$XDG_CONFIG_HOME/nota/settings.toml` | 用户设置 | `paths::settings_file()` |
-| `$XDG_DATA_HOME/nota/session.toml` | **会话侧车**（2026-09-27）：`open` / `active` / `recent` / `[scroll]` / **`workspace`**（第五样，2026-09-27 晚加）——上次开着哪几份、前台是哪一份、最近打开过哪些、每份滚到哪儿、上次那个文件夹。⚠️ **放 `data` 不放 `config`**：判据是 `paths.rs` 顶上那条（`config` 放"用户该能拿编辑器直接改的东西"），这一份是**看的时候的状态**；⚠️ 也**不并进 `settings.toml`**（那份是标量表，这一份是一串随开随关一直在变的路径，形状与生命周期都不同——与 `plugins.toml` 分出去同一个理由）。⚠️ **删掉它的后果只有"记忆没了"**：标签不恢复、最近文件空掉、滚动位置回顶上，**文档正文一个字节都不受影响** | `paths::session_file()` |
-| `$XDG_DATA_HOME/nota/plugins/` | 用户自装插件（**覆盖内置同名**） | `paths::user_plugins_dir()` |
-| 资源目录的 `plugins/`，debug 构建额外加仓库根的 `plugins/` | 内置插件 | `paths::builtin_plugins_dirs()` |
-| `$XDG_CONFIG_HOME/nota/themes/document/<id>/theme.css` | **用户文档主题包**。应用启动时自动创建 `themes/document`；文档主题入口只打开这里 | `paths::user_themes_dir()` |
-| `$XDG_CONFIG_HOME/nota/themes/document/<collection>/.nota-themes.json` | **Typora 原生主题集合**。集合目录内原样保存多个根 CSS、`@import`、字体和图片；清单只登记主题 id、显示名与入口 CSS | `theme_import::typora` |
-| `$XDG_CONFIG_HOME/nota/themes/ui/<id>/theme.css` | **用户界面主题包**。应用启动时自动创建 `themes/ui`；外观页的界面主题入口只打开这里 | `paths::user_ui_styles_dir()` |
-| `$XDG_CONFIG_HOME/nota/plugins.toml` | **插件账本**：哪些插件开着、当初装进来时验签验出了什么（见 §7.6）。⚠️ **删掉它 = 恢复出厂**（这一点是刻意的）。⚠️ 与 `settings.toml` 分开两个文件：那份是一张**标量表**，这一份是一张 **id 名单**，形状与生命周期都不同 | `paths::plugin_state_file()` |
-| `$XDG_CONFIG_HOME/nota/image-upload.toml` | **图床上传的配置**（2026-09-26 第二批）：地址 / 方法 / 字段名 / 请求头 / 从响应取哪一格 / 内容类型 / 网络图片的字段名 / 总开关。⚠️ **明文，文件 `0600`、目录 `0700`**（`OpenOptions::mode` 建，不是"先建再 chmod"）——「请求头」那一栏里放的是 `Authorization: Bearer …`。⚠️ **它为什么不并进 `settings.toml`**：那一份走裸 `fs::write`、权限跟着 umask 走（通常 0644），而用户会同步它、备份它、排查问题时贴给别人看。⚠️ **这不是「安全存储」，只是「不给同机器的其他用户看」**——谁能读用户的家目录谁就能读到它（与 `plugin-settings/` 那句同义）。⚠️ **不预设任何服务商** | `paths::image_upload_file()` |
-| `$XDG_CONFIG_HOME/nota/trusted-keys.toml` | **信任的签名公钥表**（TOFU，参照物是 SSH 的 `known_hosts`）。见 §7.6。⚠️ 里面只有**公钥**——签名私钥从来不在这台机器上，所以泄露它没有风险，**被篡改**才有 | `paths::trusted_keys_file()` |
-| `<插件目录>/lang/<tag>.toml` | **插件自己的文案表**（2026-09-25）：键就是作者在 `main.lua` 里写下的**那句原文**，值是该语言的译文。⚠️ 路径由**宿主**拿插件自己的目录拼（插件只交键，见 §5.1b 与 `lua/api/i18n.rs`）；⚠️ 声明了某个语言却**没放这个文件**不算错——那条语言下全退回原文（`ok` 只看清单，不看文件） | 插件作者自己放在插件目录里 |
-| `$XDG_CONFIG_HOME/nota/plugin-settings/<安全文件名(id)>.toml` | **插件自己的设置**（`nota.settings`）。一个插件一个文件，**明文**、文件 `0600`、目录 `0700`。⚠️ 文件名是**归一小过的**：插件 id 来自插件清单（也就是插件自带的一份文件），所以这里是一道**安全边界**——少了它 `nota.settings.set` 就是任意路径写入，见 `paths::安全文件名` 与 `docs/13` §10。⚠️⚠️ **2026-10-04 起这份文件有两个写者**：插件自己（`nota.settings.set`）与**宿主界面**（「设置 → 拓展」那一页上、插件在清单里用 `[[settings]]` 声明的那几格 → `nota_plugin_setting_set`）。两个写者共用**同一份进程内的表**，所以"界面刚写完、插件马上 `get`"读到的是新值；三条纪律（锁顺序 / 值没变不落盘 / 键的校验仍是唯一一道门）在 `docs/13` §10.1，声明方式在 `docs/11` §2.5 | `paths::plugin_settings_file()` 📌 **2026-10-10：那一页上的控件从一种加到三种**（`range` / `text` / `toggle`），所以这个文件里躺着的是**三种 TOML 标量**：数是 `20000`、文本是 `"https://…"`、开关是 `true`——**不再是清一色的字符串**（AI 插件从前自己写的 `"1"` / `"0"` 仍然认，见 `util.read_setting` 那段）。⚠️ 用户手改成别的形状一律**当没设过**（退默认值），不报错也不白屏 |
+| `$XDG_CONFIG_HOME/nota/settings.toml` | User settings | `paths::settings_file()` |
+| `$XDG_DATA_HOME/nota/session.toml` | **Session sidecar** (2026-09-27): `open` / `active` / `recent` / `[scroll]` / **`workspace`** (the fifth item, added on the evening of 2026-09-27) — which documents were open last time, which one was in the foreground, which were recently opened, where each was scrolled to, and the last folder. ⚠️ **Put in `data`, not `config`**: the criterion is the one at the top of `paths.rs` (`config` is for "things the user should be able to edit directly with an editor"), and this one is **state at viewing time**; ⚠️ It is also **not merged into `settings.toml`** (that one is a scalar table, while this one is a string of paths that keep changing as documents are opened and closed — different shape and lifecycle — the same reason `plugins.toml` was split out). ⚠️ **The only consequence of deleting it is "the memory is gone"**: tabs are not restored, recent files become empty, scroll positions return to the top, and **not a single byte of document body is affected** | `paths::session_file()` |
+| `$XDG_DATA_HOME/nota/plugins/` | User-installed plugins (**override built-in ones with the same name**) | `paths::user_plugins_dir()` |
+| `plugins/` in the resource directory; debug builds additionally add `plugins/` at the repository root | Built-in plugins | `paths::builtin_plugins_dirs()` |
+| `$XDG_CONFIG_HOME/nota/themes/document/<id>/theme.css` | **User document theme packages**. `themes/document` is created automatically at app startup; the document theme entry opens only here | `paths::user_themes_dir()` |
+| `$XDG_CONFIG_HOME/nota/themes/document/<collection>/.nota-themes.json` | **Typora native theme collection**. Multiple root CSS files, `@import`, fonts, and images are stored as-is inside the collection directory; the manifest registers only theme id, display name, and entry CSS | `theme_import::typora` |
+| `$XDG_CONFIG_HOME/nota/themes/ui/<id>/theme.css` | **User interface theme packages**. `themes/ui` is created automatically at app startup; the interface theme entry on the appearance page opens only here | `paths::user_ui_styles_dir()` |
+| `$XDG_CONFIG_HOME/nota/plugins.toml` | **Plugin ledger**: which plugins are enabled, and what signature verification found when they were originally installed (see §7.6). ⚠️ **Deleting it = factory reset** (this is intentional). ⚠️ Separate from `settings.toml` into two files: that one is a **scalar table**, while this one is an **id list**; different shape and lifecycle | `paths::plugin_state_file()` |
+| `$XDG_CONFIG_HOME/nota/image-upload.toml` | **Image host upload configuration** (2026-09-26, second batch): address / method / field name / request headers / which field to take from the response / content type / field name for network images / master switch. ⚠️ **Plaintext, file `0600`, directory `0700`** (created by `OpenOptions::mode`, not "create then chmod") — the "request headers" column holds `Authorization: Bearer …`. ⚠️ **Why it is not merged into `settings.toml`**: that one uses bare `fs::write` and permissions follow umask (usually 0644), while users will sync it, back it up, and paste it to others when troubleshooting. ⚠️ **This is not "secure storage," only "not visible to other users on the same machine"** — anyone who can read the user's home directory can read it (same meaning as the `plugin-settings/` sentence). ⚠️ **No provider is preset** | `paths::image_upload_file()` |
+| `$XDG_CONFIG_HOME/nota/trusted-keys.toml` | **Table of trusted signing public keys** (TOFU, modeled on SSH's `known_hosts`). See §7.6. ⚠️ It contains only **public keys** — the signing private key is never on this machine, so leaking it poses no risk; **tampering** does | `paths::trusted_keys_file()` |
+| `<插件目录>/lang/<tag>.toml` | **The plugin's own text table** (2026-09-25): the key is the **original sentence** the author wrote in `main.lua`, and the value is the translation for that language. ⚠️ The path is assembled by the **host** using the plugin's own directory (the plugin supplies only keys, see §5.1b and `lua/api/i18n.rs`); ⚠️ Declaring a language but **not providing this file** is not an error — everything under that language falls back to the original text (`ok` looks only at the manifest, not at files) | Placed by the plugin author in the plugin directory |
+| `$XDG_CONFIG_HOME/nota/plugin-settings/<安全文件名(id)>.toml` | **The plugin's own settings** (`nota.settings`). One file per plugin, **plaintext**, file `0600`, directory `0700`. ⚠️ The filename is **normalized**: the plugin id comes from the plugin manifest (that is, a file bundled with the plugin), so this is a **security boundary** — without it, `nota.settings.set` would be arbitrary path writes, see `paths::安全文件名` and `docs/13` §10. ⚠️⚠️ **As of 2026-10-04 this file has two writers**: the plugin itself (`nota.settings.set`) and the **host UI** (on the "Settings → Extensions" page, the fields the plugin declares in the manifest with `[[settings]]` → `nota_plugin_setting_set`). Both writers share **the same in-process table**, so "the UI just wrote it, and the plugin immediately `get`" reads the new value; the three disciplines (lock ordering / do not persist if the value is unchanged / key validation remains the only gate) are in `docs/13` §10.1, and the declaration method is in `docs/11` §2.5 | `paths::plugin_settings_file()` 📌 **2026-10-10: the controls on that page increased from one kind to three** (`range` / `text` / `toggle`), so what lies in this file is **three kinds of TOML scalars**: numbers are `20000`, text is `"https://…"`, switches are `true` — **no longer uniformly strings** (the `"1"` / `"0"` that the AI plugin used to write itself are still recognized, see the `util.read_setting` paragraph). ⚠️ If the user manually changes it to another shape, it is **treated as never set** (falls back to the default), with no error and no blank screen |
 
-⚠️ **`安全文件名` 只钉三条结果**：不含路径分隔符、不是空名、不是纯点的名字
-（`..` 指向上级目录）。⚠️ 它**不保证"里面没有 `..`"**——`nota/../../etc/passwd`
-会被归一成 `nota_.._.._etc_passwd`，那两个点这时只是普通字符了。
-判据的完整理由写在 `paths.rs` 那两条用例上（`docs/06` §6.1），
-**改这个函数之前先读那两条**，只看"还有 `..`"容易误判成漏了。
+⚠️ **`安全文件名` pins only three outcomes**: contains no path separator, is not an empty name, is not a name consisting only of dots
+(`..` points to the parent directory). ⚠️ It **does not guarantee "there is no `..` inside"** — `nota/../../etc/passwd`
+will be normalized to `nota_.._.._etc_passwd`, and those two dots are then just ordinary characters.
+The full rationale for the criterion is written on the two test cases in `paths.rs` (`docs/06` §6.1);
+**read those two before changing this function**; looking only at "there is still `..`" easily leads to misjudging it as an omission.
 
-⚠️ **那条 `0600` 是"创建时就带上"的**（`OpenOptions::mode`），**不是"写完再 chmod"**——
-后者中间有一个窗口，此刻任何进程都能读到刚写下去的明文密钥。目录的 `0700`
-倒是"事后收"（`set_permissions`），而且**收不上也不算存盘失败**：
-目录权限是加固，不是正确性。见 `lua/api/settings.rs::写` / `收紧目录权限`。
+⚠️ **That `0600` is applied "at creation time"** (`OpenOptions::mode`), **not "write first, then chmod"** —
+the latter has a window in between during which any process can read the plaintext secret just written. The directory's `0700`
+is instead "tightened afterward" (`set_permissions`), and **failure to tighten does not count as a save failure**:
+directory permissions are hardening, not correctness. See `lua/api/settings.rs::写` / `收紧目录权限`.
 
-⚠️ **主题目录只有这一个。** 2026-09-23 之前还扫过两个外部编辑器的主题目录
-（外部编辑器自己装的主题，只读），连同 `paths::theme_dirs()` 一起**删了**——
-用户 2026-09-23 定了两条：「不要内置外部编辑器的主题，会侵权」「先不兼容外部编辑器主题」，
-那版整个作废。
+⚠️ **There is only this one theme directory.** Before 2026-09-23, two external editor theme directories were also scanned
+(themes installed by the external editors themselves, read-only), and they were **deleted** together with `paths::theme_dirs()` —
+on 2026-09-23 the user set two rules: "do not bundle external editor themes, it would infringe copyright" and "do not support external editor themes for now,"
+and that entire version was scrapped.
 
-⚠️ **目录里一个文件都没有也算正常**（内置三套是 `include_str!` 编进二进制的，
-菜单不是空的），`discover()` 返回的还是那六条，不是空表也不是报错。
-⚠️ 只看 `.css` 后缀，别的后缀一律不看；文件名（也就是 id）的形状由
-`themes.rs::check_id` 把关——**只放行 ASCII 字母数字与 `-` `_`**，因为路径是拿它拼的。
+⚠️ **It is also normal for the directory to contain no files at all** (the three built-in sets are compiled into the binary via `include_str!`,
+so the menu is not empty), and `discover()` still returns those six entries, not an empty table and not an error.
+⚠️ Only the `.css` suffix is considered; other suffixes are ignored entirely; the shape of the filename (that is, the id) is
+validated by `themes.rs::check_id` — **only ASCII letters, digits, and `-` `_` are allowed**, because the path is assembled from it.
 
-应用名常量：`pub const APP_DIR: &str = "nota";`
+App name constant: `pub const APP_DIR: &str = "nota";`
 
-### 9.5 其他跨边界常量
+### 9.5 Other cross-boundary constants
 
-| 项 | 值 | 在哪 |
+| Item | Value | Where |
 |---|---|---|
-| 应用 ID | `io.github.nota.Nota` | `src-tauri/tauri.conf.json` |
-| 版本 | `0.1.0` | **三处**：`src-tauri/Cargo.toml`、`package.json`、`src-tauri/tauri.conf.json`（第三处最容易漏） |
-| 窗口初始尺寸 | `1100 × 760`，最小 `560 × 400` | `tauri.conf.json` |
-| CSP | 只写在 `tauri.conf.json` 的 `app.security.csp` | ⚠️ **不要**再往 `windows/index.html` 加 CSP meta，两条策略会同时生效并互相冲突 |
-| 正文宽度 CSS 变量 | `--content-width`（**只有开着「限制正文宽度」才写**，1200 时会覆盖） | `EditorPane` 内联 style → `editor.css` 的 `.ProseMirror > *:not(hr)`（兜底 `none` ＝铺满）。⚠️ 2026-10-09 起**不写这个变量是常态**，所以那条规则要按 `var(--content-width, none)` 读 |
+| App ID | `io.github.nota.Nota` | `src-tauri/tauri.conf.json` |
+| Version | `0.1.0` | **Three places**: `src-tauri/Cargo.toml`, `package.json`, `src-tauri/tauri.conf.json` (the third is the easiest to miss) |
+| Initial window size | `1100 × 760`, minimum `560 × 400` | `tauri.conf.json` |
+| CSP | Written only in `tauri.conf.json`'s `app.security.csp` | ⚠️ **Do not** add a CSP meta to `windows/index.html`; the two policies would take effect simultaneously and conflict |
+| Body width CSS variable | `--content-width` (**written only when "limit body width" is enabled**; overridden at 1200) | `EditorPane` inline style → `editor.css`'s `.ProseMirror > *:not(hr)` (fallback `none` = full width). ⚠️ As of 2026-10-09, **not writing this variable is the norm**, so that rule should be read as `var(--content-width, none)` |
 
 ---
 
-## 10. 跨语言形状对应（改一边必须改另一边）
+## 10. Cross-language shape correspondence (changing one side requires changing the other)
 
-`src/bridge/types.ts`（2026-09-26 之前这些类型在 `ipc.ts` 顶部，那天 `ipc.ts`
-涨到 1035 行、顶破硬线，类型整块搬了出去；`ipc.ts` 里一行 `export * from "./types"`
-让引用点一处都没改）与 Rust 侧结构体是**手抄的对应关系**，
-`invoke` 本身是 `any`。⚠️ 两边不一致时 `invoke` **不会报错**，只会返回一个少了字段的
-对象，然后在某个 `.map` 上抛异常。
+`src/bridge/types.ts` (before 2026-09-26 these types were at the top of `ipc.ts`; that day `ipc.ts`
+grew to 1035 lines and broke through the hard limit, so the whole block of types was moved out; in `ipc.ts` one line `export * from "./types"`
+left not a single reference point changed) and the Rust-side structs are a **hand-copied correspondence**,
+`invoke` itself is `any`. ⚠️ When the two sides disagree, `invoke` **does not report an error**; it only returns an object
+missing fields, and then throws an exception on some `.map`.
 
-| Rust | TypeScript | 备注 |
+| Rust | TypeScript | Notes |
 |---|---|---|
-| `document::DocId` | `export type DocId = number;` | 新类型序列化成裸数字 |
+| `document::DocId` | `export type DocId = number;` | The new type serializes to a bare number |
 | `document::Document` | `export interface Document` | `path: Option<PathBuf>` → `path: string \| null` |
-| `workspace::TreeNode` | `export interface TreeNode` | `path` 是**相对工作区根、`/` 分隔**；`children: Option<Vec<_>>` → `TreeNode[] \| null` |
-| `settings::Settings` | `export interface Settings` | 枚举字段 → 字符串联合类型（§5.3） |
-| `settings::UiStyle` / `UiMode` / `ViewMode` | `export type UiStyle` / `UiMode` / `ViewMode` | kebab-case 串。⚠️ `ViewMode` **不是外观轴**，见 §5.2 |
-| `plugin::PluginInfo` | `export interface PluginInfo` | `state` 是 `"loaded" \| "failed" \| "disabled"` 字符串；`origin` 是 `"builtin" \| "user"`；`signature` 是 `"verified" \| "unknown" \| "unsigned"` 或 `null`（⚠️ `null` 有两种意思：**内置插件**、或早于这套机制的老记录）；`key_id` / `error` 是 `Option<String>` → `string \| null`；`removable` 是 `bool` |
-| `plugin::信任记录` | `export interface 信任记录` | `nota_plugin_trust_list` 的返回：`{key_id, name}`。⚠️ 名字只是**给人看的**，信任是按**指纹**判的 |
-| `plugin::PluginPanel` | `export interface PluginPanel` | 插件声明的面板（`nota_plugin_panels` 的返回）。`icon` 是 `Option<String>` → `string \| null`，`location` 是**普通字符串**不是联合类型——见下 |
-| `plugin::PluginMenuItem` | `export interface PluginMenuItem` | 插件声明的菜单项（`nota_plugin_menus` 的返回）。`accelerator` 同上 |
-| `error::NotaError` | `string` | 自定义 `Serialize`：**直接序列化成 Display 的中文那句话**，前端 `catch (e) => toast(String(e))` 就能用 |
-| `AppState::settings_problem` | `string \| null` | `nota_settings_problem` 的返回。⚠️ `Option<String>` → `string \| null`，**空串和 `null` 不是一回事**：这里判的是 `null` |
-| `settings::image::InsertImageAction` | `export type InsertImageAction` | 五档 kebab-case 串（`none` / `copy-to-current-dir` / `copy-to-assets` / `copy-to-doc-assets` / `copy-to-custom`）。⚠️ **老设置文件里那两个写法今天仍然有效**，`settings/image.rs` 有一条用例钉着 |
-| `commands::image::图片来源` | `export type ImageSourceArg` | `nota_image_place` 的入参。⚠️ **是一张 `tag = "kind"` 的枚举**（`rename_all = "kebab-case"`），三个 `kind` 是 `path` / `url` / `base64`（`base64` 那条还带可选 `ext`）。⚠️ 它**不是** `image::来源`——那个是宿主内部的领域对象（`本地文件` / `网络地址` / `剪贴板` 三个中文变体、**没有 serde 派生**），命令层负责翻译 |
-| `commands::image::落地结果` | `export interface ImagePlaced` | `nota_image_place` 的返回：`{src, savedTo, did, action}`。⚠️ **不是一个 `rename_all` 就完事**：三个字段各写了一条 `#[serde(rename)]`（中文变体名配 `rename_all` 只是**碰巧**对），改字段名要一处一处改 |
-| `image::做了` | `export type ImageDid` | `"kept" \| "copied" \| "downloaded" \| "written" \| "existing"`，五个值**逐条 `rename`** 过（枚举变体是中文）。⚠️ **这里只有事实，句子在前端拼**（宿主不替界面决定用什么语言、怎么说）——所以两边不一致时症状不是报错，是**界面上少一句解释** |
-| `image::做了` | `export type ImageDid` | `"kept" \| "copied" \| "downloaded" \| "written" \| "existing"`。⚠️ **这里只有事实，句子在前端拼**（宿主不替界面决定用什么语言、怎么说）——所以两边不一致时症状不是报错，是**界面上少一句解释** |
+| `workspace::TreeNode` | `export interface TreeNode` | `path` is **relative to the workspace root, separated by `/`**; `children: Option<Vec<_>>` → `TreeNode[] \| null` |
+| `settings::Settings` | `export interface Settings` | Enum field → string union type (§5.3) |
+| `settings::UiStyle` / `UiMode` / `ViewMode` | `export type UiStyle` / `UiMode` / `ViewMode` | kebab-case strings. ⚠️ `ViewMode` **is not an appearance axis**; see §5.2 |
+| `plugin::PluginInfo` | `export interface PluginInfo` | `state` is a `"loaded" \| "failed" \| "disabled"` string; `origin` is `"builtin" \| "user"`; `signature` is `"verified" \| "unknown" \| "unsigned"` or `null` (⚠️ `null` has two meanings: **built-in plugin**, or an old record predating this mechanism); `key_id` / `error` are `Option<String>` → `string \| null`; `removable` is `bool` |
+| `plugin::信任记录` | `export interface 信任记录` | The return of `nota_plugin_trust_list`: `{key_id, name}`. ⚠️ The name is only **for humans to read**; trust is judged by **fingerprint** |
+| `plugin::PluginPanel` | `export interface PluginPanel` | Panels declared by the plugin (the return of `nota_plugin_panels`). `icon` is `Option<String>` → `string \| null`; `location` is a **plain string**, not a union type—see below |
+| `plugin::PluginMenuItem` | `export interface PluginMenuItem` | Menu items declared by the plugin (the return of `nota_plugin_menus`). `accelerator` is the same as above |
+| `error::NotaError` | `string` | Custom `Serialize`: **serialized directly into the Chinese sentence from Display**, so the frontend `catch (e) => toast(String(e))` can use it |
+| `AppState::settings_problem` | `string \| null` | The return of `nota_settings_problem`. ⚠️ `Option<String>` → `string \| null`, **an empty string and `null` are not the same thing**: what is checked here is `null` |
+| `settings::image::InsertImageAction` | `export type InsertImageAction` | Five-level kebab-case strings (`none` / `copy-to-current-dir` / `copy-to-assets` / `copy-to-doc-assets` / `copy-to-custom`). ⚠️ **Those two spellings in old settings files are still valid today**; `settings/image.rs` has a test case pinning this down |
+| `commands::image::图片来源` | `export type ImageSourceArg` | The input parameter of `nota_image_place`. ⚠️ **It is an enum of `tag = "kind"`** (`rename_all = "kebab-case"`); the three `kind` are `path` / `url` / `base64` (the `base64` one also carries an optional `ext`). ⚠️ It is **not** `image::来源`—that is a host-internal domain object (three Chinese variants `本地文件` / `网络地址` / `剪贴板`, **with no serde derive**), and the command layer is responsible for translating |
+| `commands::image::落地结果` | `export interface ImagePlaced` | The return of `nota_image_place`: `{src, savedTo, did, action}`. ⚠️ **It is not done with just one `rename_all`**: each of the three fields has its own `#[serde(rename)]` (the Chinese variant names matching `rename_all` is only **coincidental**); renaming a field requires changing each place one by one |
+| `image::做了` | `export type ImageDid` | `"kept" \| "copied" \| "downloaded" \| "written" \| "existing"`, the five values are each **`rename` one by one** (the enum variants are in Chinese). ⚠️ **Only facts here; sentences are assembled in the frontend** (the host does not decide for the UI what language to use or how to phrase it)—so when the two sides disagree, the symptom is not an error but **a missing explanation in the UI** |
+| `image::做了` | `export type ImageDid` | `"kept" \| "copied" \| "downloaded" \| "written" \| "existing"`. ⚠️ **Only facts here; sentences are assembled in the frontend** (the host does not decide for the UI what language to use or how to phrase it)—so when the two sides disagree, the symptom is not an error but **a missing explanation in the UI** |
 
-⚠️ `NotaError::Read` / `Write` 里那个 `{source}`（`std::io::Error`）**不直接显示**：
+⚠️ The `{source}` (`std::io::Error`) in `NotaError::Read` / `Write` **is not displayed directly**:
 Pass through `error.rs::io_message()`, which handles `NotFound` / `PermissionDenied` / `InvalidData` /
-`IsADirectory` / `AlreadyExists` / `StorageFull` 翻成中文，**没见过的 kind 原样透出**
-（那句英文虽然夹生，但它说的是到底哪儿不对；换成一句笼统的"读文件失败"等于把线索丢了）。
-起因是打开一个非 UTF-8 文件时界面上弹的是 "stream did not contain valid UTF-8"。
-📌 **2026-11-01**：`Document` 增加 `encoding` 属性；打开/重载先看 BOM，再认合法
-UTF-8，最后用 `chardetng` 探测，保存按文档记着的编码写回。GBK / GB2312、Big5、
-Shift_JIS、UTF-16 等不再被强行当 UTF-8；编码名也会在状态栏统计提示里显示。
+`IsADirectory` / `AlreadyExists` / `StorageFull` are translated into Chinese, and **unseen kinds are passed through as-is**
+(although that English sentence is awkward, it says exactly what is wrong; replacing it with a generic "failed to read file" would be throwing away the clue).
+The cause was that when opening a non-UTF-8 file, the UI popped up "stream did not contain valid UTF-8".
+📌 **2026-11-01**: `Document` adds the `encoding` attribute; opening/reloading first checks the BOM, then recognizes valid
+UTF-8, and finally probes with `chardetng`; saving writes back using the encoding recorded in the document. GBK / GB2312, Big5,
+Shift_JIS, UTF-16, etc. are no longer forcibly treated as UTF-8; the encoding name is also shown in the status bar statistics hint.
 
-前端还有两个 payload 类型（`NotifyPayload` / `DocumentChangedPayload`）与上面这些
-**不是**一一对应——它们对应的是事件里 `serde_json::json!` 现拼的对象（`PluginInfo`
-那个 `state` 字段也是同理：Rust 侧是 `String`，`ipc.ts` 收了窄成三个字面量）。
-**改事件字段要同时在两边改**，而这类不一致**没有任何一层会报错**。
+The frontend also has two payload types (`NotifyPayload` / `DocumentChangedPayload`) that do
+**not** correspond one-to-one with the above—they correspond to the object assembled on the fly from `serde_json::json!` in the event (`PluginInfo`
+that `state` field is the same: on the Rust side it is `String`, and `ipc.ts` narrows it to three literals).
+**Changing an event field requires changing both sides at the same time**, and this kind of inconsistency **will not be reported by any layer**.
 
-⚠️ 曾经还有 `PluginPanelPayload` / `PluginMenuPayload` 两个，随 BUG-13 删掉了。
-**声明类的类型在 Rust 侧有对应结构体**（`plugin::PluginPanel` / `PluginMenuItem`，
-`Serialize` 派生），两边一致由 serde 保证——这正是"改成拉"时一并修掉的一处隐患。
+⚠️ There used to be two more, `PluginPanelPayload` / `PluginMenuPayload`, which were removed along with BUG-13.
+**Declaration-type types have corresponding structs on the Rust side** (`plugin::PluginPanel` / `PluginMenuItem`,
+`Serialize` derive), and consistency between the two sides is guaranteed by serde—this is exactly one hidden risk that was fixed along with the switch to "pull".
 
 ---
 
 
-## 11. 已知缺陷与容易踩的坑
+## 11. Known defects and easy pitfalls
 
-下面的编号只用于区分本表内的条目；**逐项状态与排期一律以 `docs/07-feature-status.md`
-为准**（代码注释里出现的"docs/07 第 N 项 / BUG-N"用的是那份文档的编号，这里不重编）。
+The numbers below are only used to distinguish entries within this table; **per-item status and scheduling are always governed by `docs/07-feature-status.md`
+** (the "docs/07 item N / BUG-N" appearing in code comments uses that document's numbering and is not renumbered here).
 
-⚠️ **下面 8 条里有 7 条已经修掉了**（保留行、改写结论——编号在本表内有效，
-但**跨文档引用一律用 `docs/07` 的 BUG-N / 第 N 项**）。⚠️ 这个数**要跟着条目一起改**：
-早先它写的是 4，2026-09-23 第 5 条结清之后就变成 5 了；2026-09-25 第 4 条（自动保存）
-结清，**真值第一次和这个数对上**——那之前它其实一直多算一条（当时 ✅ 四行、⬜ 两行）。
-**这个数本身不可靠，以逐行内容为准。**
+⚠️ **7 of the 8 items below have already been fixed** (rows retained, conclusions rewritten—the numbers are valid within this table,
+but **cross-document references always use `docs/07`'s BUG-N / item N**). ⚠️ This number **must be changed together with the items**:
+earlier it said 4, and after item 5 was settled on 2026-09-23 it became 5; on 2026-09-25 item 4 (autosave)
+was settled, and **for the first time the true value matched this number**—before that it had actually been overcounting by one all along (at the time ✅ four rows, ⬜ two rows).
+**This number itself is unreliable; rely on the per-row content.**
 
-| # | 现象 | 原因 | 影响 |
+| # | Symptom | Cause | Impact |
 |---|---|---|---|
-| 1 | ~~活动文档的后端副本可能与前端不一致~~ **✅ 已修（BUG-6）** | 原先是 `api.doc.setActive` **从未被调用**。现在 `App.tsx` 有一段盯 `activeId` 的 effect 去喊它，`open` / `new` / `close` 几条路一起兜住 | 当时的影响：插件读的是**后端 active**，用户点了别的标签后插件可能读错文档。现在不会再分叉了 |
-| 2 | ~~插件改了**非活动**文档时，改动会丢~~ **✅ 已修（backlog 第 33 项）** | 原先是 `nota:document-changed` 的处理器见 `p.id !== activeId` **直接丢弃**。现在非活动那份走 `refreshDocs()` 把 state 拉齐 | 当时的影响：下一次去抖 sync 会把旧文本推回后端、覆盖插件的改动 |
-| 3 | ~~**`parseMarkdown()` 没有调用点**~~ **✅ 已结清（2026-10-04，`docs/07` 第 31 项）** | `create.ts` 导出了它、却全仓没有调用点。**处置是删掉它**，不是补调用点：`replaceAll` 内部走的就是同一个解析器（remark 宽容、不抛错），"先手动解析一遍再把结果扔掉"可观测行为一个字节都不变 | 当时的影响：无实际影响（这正是它吊了很久的原因）——"语法坏掉的串只能靠肉眼发现"是 remark 的本性，不是这个没人调用的函数能治的。口径原文随函数一起退役，理由写在 `create.ts` 删除处的注释里 |
-| 4 | ~~`autosave_seconds` 是死设置~~ **✅ 已修（`docs/07` 第 20 项，2026-09-25）** | 原先是字段能存能读、**没有任何代码读它**。现在消费者是 `ui/useAutosave.ts`（停笔 N 秒）与 `ui/useDocuments.ts` 的 `切换文档`（切页前先存） | 当时的影响：用户改了它不会有任何效果。📌 **2026-11-01**：「恢复未保存的草稿」与「清除历史文件记录」也已接通，文件页不再留下灰着却说明未实现的按钮 |
-| 5 | ~~三条外观轴都只有设置项与 CSS~~ **✅ 已结清（2026-09-23）** | 三条轴现在都有入口：`document_theme` 走菜单栏「主题」，`ui_style` / `ui_mode` 走偏好设置 → 外观（`docs/07` 第 10/11 项已做）。`api.settings.set` 的调用者是 `updateSettings` | 当时的影响：明暗与界面风格只能手改 `settings.toml` 再重启 |
-| 6 | ~~`applyTheme()` 返回的退订函数被丢掉~~ **✅ 已修（BUG-7）** | 现在写的是 `if (settings) return applyTheme(settings);`——**退订函数交出去了** | 当时的影响：`ui_mode = "auto"` 时每次 `settings` 变化都会**再挂一个** `prefers-color-scheme` 监听器，旧监听器闭包里是旧设置。⚠️ 这条已经**不只是理论**了：主题切换会改 `settings`，所以那种情形现在已经会真发生 |
-| 7 | ~~`[markdown]` 里智能标点那六个字段是死设置~~ **✅ 已修（`docs/07` 第 72 项，2026-09-27）** | 原先是六个字段能存能读、界面上有整组控件，**全仓一个消费者都没有**（`grep` 过：只有 `settings/markdown.rs` 的字段、`bridge/types.ts` 的类型、`MarkdownPane.tsx` 的控件与文案）。现在消费者是 `src/editor/smart-punctuation.ts`，经 `create-types.ts` 的 `标点` 那一格进 `.use()` 链 | 当时的影响：用户把「模式」拨到「输入时转换」、开关全开，**打出来的 `--` 一个都不会变**。⚠️ **同组的 `unicode_punctuation` 到今天仍然没有消费者**（它管的是**解析**侧，与那天接线的**输入**侧不是一回事），所以这一条**不算全清**——剩下那一格的缺口在 `docs/10` §11.2 |
-| 8 | ~~`[editor]` 里 `emoji_autocomplete` 是死设置~~ **✅ 已修（`docs/07` 第 73 项，2026-09-27）** | 原先是字段能存能读、设置页「编辑器」那一页有开关、**全仓一个消费者都没有**（`grep` 过：只有 `settings/editor.rs` 的字段与用例、`bridge/types.ts` 的类型、`settings/panes/EditorPane.tsx` 的开关）。现在消费者是 `src/editor/emoji.ts`，经 `create-types.ts` 的 `emoji` 那一格进 `.use()` 链（`App.tsx` → `ui/EditorPane.tsx` 一路传下去）。⚠️ **一个字段管两件事**（短代码替换 ＋ 补全面板），拆两个开关会让"别管我打字"变成"关掉一个还弹另一个" | 当时的影响：用户把「Emoji 补全」关掉（或打开），**编辑器两边都没有任何变化**——`:` 开头打不出任何东西。⚠️ 同页那一组里**还有几条没接**（换行符 / 匹配括号 / 匹配 Markdown 字符 / 块源码 / 整行复制 / 打字机），缺口在 `docs/10` §11.2 的「编辑器」那一行 |
+| 1 | ~~The backend copy of the active document may be inconsistent with the frontend~~ **✅ Fixed (BUG-6)** | Originally `api.doc.setActive` **was never called**. Now `App.tsx` has an effect watching `activeId` that calls it, and `open` / `new` / `close` several paths together cover it | Impact at the time: plugins read the **backend active** document, so after the user clicked another tab a plugin might read the wrong document. It no longer diverges now |
+| 2 | ~~When a plugin modified a **non-active** document, the change would be lost~~ **✅ Fixed (backlog item 33)** | Originally the handler of `nota:document-changed` saw `p.id !== activeId` and **discarded it directly**. Now the non-active one goes through `refreshDocs()` to bring the state in line | Impact at the time: the next debounced sync would push the old text back to the backend, overwriting the plugin's change |
+| 3 | ~~**`parseMarkdown()` has no call site**~~ **✅ Settled (2026-10-04, `docs/07` item 31)** | `create.ts` exported it, yet there was no call site anywhere in the repo. **The disposition was to delete it**, not to add a call site: `replaceAll` internally goes through the same parser (remark is lenient and does not throw), so "manually parse once first and then throw the result away" changes observable behavior by not a single byte | Impact at the time: no actual impact (which is exactly why it hung around for so long)—"a string with broken syntax can only be found by the naked eye" is the nature of remark, not something this uncalled function could cure. The original wording was retired together with the function, and the reason is written in the comment at the deletion site of `create.ts` |
+| 4 | ~~`autosave_seconds` is a dead setting~~ **✅ Fixed (`docs/07` item 20, 2026-09-25)** | Originally the field could be stored and read, **but no code read it**. Now the consumers are `ui/useAutosave.ts` (N seconds after stopping typing) and `ui/useDocuments.ts`'s `切换文档` (save before switching pages) | Impact at the time: changing it had no effect whatsoever. 📌 **2026-11-01**: "Restore unsaved drafts" and "Clear history file records" have also been wired up, and the file page no longer leaves grayed-out buttons that say they are unimplemented |
+| 5 | ~~All three appearance axes had only a setting and CSS~~ **✅ Settled (2026-09-23)** | All three axes now have entry points: `document_theme` goes through the menu bar "Theme", `ui_style` / `ui_mode` go through Preferences → Appearance (`docs/07` items 10/11 done). The caller of `api.settings.set` is `updateSettings` | Impact at the time: light/dark and UI style could only be changed by hand-editing `settings.toml` and restarting |
+| 6 | ~~The unsubscribe function returned by `applyTheme()` was discarded~~ **✅ Fixed (BUG-7)** | It now reads `if (settings) return applyTheme(settings);`—**the unsubscribe function is handed over** | Impact at the time: on `ui_mode = "auto"`, every change to `settings` would **attach another** `prefers-color-scheme` listener, and the old listener's closure held the old settings. ⚠️ This is **no longer merely theoretical**: theme switching changes `settings`, so that situation can now actually happen |
+| 7 | ~~The six smart-punctuation fields in `[markdown]` are dead settings~~ **✅ Fixed (`docs/07` item 72, 2026-09-27)** | Originally the six fields could be stored and read, and the UI had a whole group of controls, **but there was not a single consumer in the whole repo** (`grep` checked: only `settings/markdown.rs`'s fields, `bridge/types.ts`'s types, `MarkdownPane.tsx`'s controls and copy). Now the consumer is `src/editor/smart-punctuation.ts`, entering the `.use()` chain through the `标点` cell of `create-types.ts` | Impact at the time: the user set "Mode" to "convert on input" and turned all switches on, **yet not a single `--` typed would change**. ⚠️ **The `unicode_punctuation` in the same group still has no consumer to this day** (it governs the **parsing** side, which is not the same as the **input** side wired up that day), so this item **does not count as fully cleared**—the remaining gap is in `docs/10` §11.2 |
+| 8 | ~~`emoji_autocomplete` in `[editor]` is a dead setting~~ **✅ Fixed (`docs/07` item 73, 2026-09-27)** | Originally the field could be stored and read, the "Editor" page of the settings had a switch, **but there was not a single consumer in the whole repo** (`grep` checked: only `settings/editor.rs`'s field and test cases, `bridge/types.ts`'s type, `settings/panes/EditorPane.tsx`'s switch). Now the consumer is `src/editor/emoji.ts`, entering the `.use()` chain through the `emoji` cell of `create-types.ts` (`App.tsx` → `ui/EditorPane.tsx` passed all the way down). ⚠️ **One field governs two things** (shortcode replacement + completion panel); splitting it into two switches would turn "leave my typing alone" into "turn one off and the other still pops up" | Impact at the time: the user turned "Emoji completion" off (or on), **and nothing changed on either side of the editor**—nothing could be typed at the start of `:`. ⚠️ In that group on the same page **several are still not wired up** (line break / matching brackets / matching Markdown characters / block source / copy whole line / typewriter); the gap is in the "Editor" row of `docs/10` §11.2 |
 
 ## Developer input playback
 

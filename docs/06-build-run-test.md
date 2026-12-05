@@ -1,29 +1,29 @@
-# 06 · 依赖、构建、运行、调试与测试
+# 06 · Dependencies, Build, Run, Debug, and Test
 
-> 最后同步：2026-11-14
+> Last synced: 2026-11-14
 >
-> 本文是 `AGENTS.md` §3 的**展开**。§3 给的是"三条命令"，这里讲**为什么是这三条**、
-> 每一步的已知陷阱、不接显示器怎么看界面、以及 `cargo test` 里那 599 条各钉住了什么。
+> This document is an **expansion** of `AGENTS.md` §3. §3 gives the "three commands"; here we explain **why these three**,
+> the known pitfalls of each step, how to view the UI without a monitor, and what each of the 599 entries in `cargo test` pins down.
 >
-> ⚠️ **测试数只在本文记数（Rust 当前 690 ／ 前端当前 1769）**，别处一律写"见 `docs/06`"。
+> ⚠️ **Test counts are recorded only in this document (Rust currently 690 / frontend currently 1769)**; everywhere else write "see `docs/06`".
 >
-> ⚠️⚠️ **2026-10-09：插件源码与它的工装搬去了独立仓库**（`Nota-plugins`，与主仓库
-> 同级）。⇒ 本文里凡是写 **`tools/pack-plugin.py` / `tools/stats-state-test.lua` /
-> `tools/ai-stream-test.lua` / `tools/stub-openai.py` / `tools/stub-slidev.py`** 的命令，
-> 都要在**那个仓库的根目录**跑（那几份文件 2026-10-09 起不在本仓库）。插件那边自己的
-> 闸是 `bash tools/check.sh`；宿主怎么找到插件见 `docs/11` §1.1。
-> ⚠️ **这个数别照抄——以现跑为准**（`grep -r '#\[test\]' src-tauri/src --include=*.rs | wc -l`
-> 与 `cargo test --lib` 报的 `N passed` 两半互证）。同一目录可能有别的会话在改，
-> 本文这段 2026-09-27 当天就落后过两次（见 §6.2 那段"当前 N 条"）。
-> 理由见 `docs/07` §4 第二条漂移登记：这个总数已经漂过一次了。
+> ⚠️⚠️ **2026-10-09: The plugin source and its tooling moved to a separate repository** (`Nota-plugins`, at the same level as the main repository).
+> ⇒ Any command in this document that writes **`tools/pack-plugin.py` / `tools/stats-state-test.lua` /
+> `tools/ai-stream-test.lua` / `tools/stub-openai.py` / `tools/stub-slidev.py`**
+> must be run **in the root directory of that repository** (those files have not been in this repository since 2026-10-09). The plugin side's own
+> gate is `bash tools/check.sh`; for how the host finds plugins see `docs/11` §1.1.
+> ⚠️ **Do not copy this number — use the current run as the source of truth** (`grep -r '#\[test\]' src-tauri/src --include=*.rs | wc -l`
+> and `cargo test --lib` report `N passed`, the two halves corroborate each other). Other sessions may be modifying the same directory,
+> and this section of the document fell behind twice on 2026-09-27 alone (see the "currently N entries" passage in §6.2).
+> For the rationale see `docs/07` §4, second drift entry: this total has already drifted once.
 
 ---
 
-## 1. 依赖
+## 1. Dependencies
 
-### 1.1 系统包（容器里那份）
+### 1.1 System packages (the ones in the container)
 
-**只在构建/运行时要，不随 Nota 分发。** 许可证与分发口径见 `THIRD-PARTY.md` §3。
+**Only needed at build/run time, not distributed with Nota.** For licenses and distribution policy see `THIRD-PARTY.md` §3.
 
 ```sh
 # 一次性。容器里跑，`-u 0` 免密（宿主的 sudo 要密码）
@@ -32,119 +32,119 @@ podman exec -u 0 tauri-dev dnf install -y gcc gcc-c++ make pkgconf-pkg-config \
     nodejs npm git
 ```
 
-| 包 | 干什么 | 少了它会怎样 |
+| Package | What it does | What happens without it |
 |---|---|---|
-| `gcc` / `gcc-c++` / `make` / `pkgconf-pkg-config` | 编译 Rust 与 `mlua` 的 vendored Lua 源码 | `cargo test` 第一句就失败 |
-| `webkit2gtk4.1-devel` | Tauri 在 Linux 上的 WebView | ⚠️ **Tauri 2 用的是 webkit2gtk **4.1**，与 Folio 的 `webkitgtk-6.0` 不是同一个 ABI**，装错那个照样编不过 |
-| `openssl-devel` | TLS | 构建期报 `openssl-sys` 找不到 |
-| `libappindicator-gtk3-devel` | 托盘图标（Tauri 的可选件） | 构建期链接失败 |
-| `librsvg2-devel` | 图标渲染 | 同上 |
-| `nodejs` / `npm` | 前端工具链（容器里是 Node **v22.23.1**） | `npx vite build` 无从谈起 |
-| `git` | 内置 Git 插件的**运行时**依赖 —— `nota.git` 是起 `git` 子进程，不是 libgit2（为什么见 `docs/13` §`nota.git` 文件头） | 插件加载**成功**，但每次调用返回一张 `code != 0` 的结果表、`stderr` 写「找不到 `git` 命令，请先安装 git」 |
+| `gcc` / `gcc-c++` / `make` / `pkgconf-pkg-config` | Compile Rust and `mlua`'s vendored Lua source | `cargo test` fails on the first line |
+| `webkit2gtk4.1-devel` | Tauri's WebView on Linux | ⚠️ **Tauri 2 uses webkit2gtk **4.1**, which is not the same ABI as Folio's `webkitgtk-6.0`**; installing the wrong one still fails to compile |
+| `openssl-devel` | TLS | Build-time error: `openssl-sys` not found |
+| `libappindicator-gtk3-devel` | Tray icon (Tauri optional component) | Link failure at build time |
+| `librsvg2-devel` | Icon rendering | Same as above |
+| `nodejs` / `npm` | Frontend toolchain (Node **v22.23.1** in the container) | `npx vite build` is out of the question |
+| `git` | **Runtime** dependency of the built-in Git plugin — `nota.git` starts a `git` subprocess, not libgit2 (for why see `docs/13` §`nota.git` file header) | The plugin loads **successfully**, but every call returns a `code != 0` result table, and `stderr` writes "`git` command not found, please install git first" |
 
-容器里另有 `Xvfb` / `xdotool` / `ImageMagick(import)`，**无头目检要用**（见 §5）。
-它们不在上面那条安装命令里——是 toolbox 镜像自带的，`podman exec tauri-dev command -v Xvfb xdotool import` 可确认。
+The container also has `Xvfb` / `xdotool` / `ImageMagick(import)`, **needed for headless visual inspection** (see §5).
+They are not in the install command above — they come with the toolbox image, as `podman exec tauri-dev command -v Xvfb xdotool import` can confirm.
 
 ### 1.2 Rust crates（`src-tauri/Cargo.toml`）
 
-**许可证不在这里记**——那份清单在 `THIRD-PARTY.md` §1，两处不要各写一份。
+**Licenses are not recorded here** — that list is in `THIRD-PARTY.md` §1; do not write a second copy in both places.
 
-| crate | 声明 | 在这里做什么 |
+| crate | Declaration | What it does here |
 |---|---|---|
-| `tauri` | `2`, features `["protocol-asset", "devtools"]` | 宿主框架：窗口、IPC、WebView。`protocol-asset` 给 `asset:` 协议（CSP 里那个 `asset:` 源）；`devtools` 让 **debug 构建**能开 WebView 检查器（配合 `capabilities/default.json` 的 `core:webview:allow-internal-toggle-devtools`） |
-| `tauri-plugin-fs` | `2` | 前端直接读写文件的通道。⚠️ **注册了但没给权限**——`capabilities/default.json` 里**没有**它的任何 permission。原则写在那个文件的 `description` 里：能用 Nota 自己的 `#[tauri::command]` 走通的，就不开插件权限 |
-| `tauri-plugin-opener` | `2` | 用系统默认程序打开 URL。开了 `opener:allow-open-url` |
-| `serde` / `serde_json` | `1` / `1` | 序列化。插件命令的入参出参走 JSON（`commands/plugin.rs` 文件头解释了为什么不定自定义类型） |
+| `tauri` | `2`, features `["protocol-asset", "devtools"]` | Host framework: windows, IPC, WebView. `protocol-asset` provides the `asset:` protocol (the `asset:` source in the CSP); `devtools` lets **debug builds** open the WebView inspector (together with `capabilities/default.json`'s `core:webview:allow-internal-toggle-devtools`) |
+| `tauri-plugin-fs` | `2` | Channel for the frontend to read/write files directly. ⚠️ **Registered but no permissions granted** — `capabilities/default.json` contains **none** of its permissions. The principle is written in that file's `description`: if it can be done through Nota's own `#[tauri::command]`, do not open plugin permissions |
+| `tauri-plugin-opener` | `2` | Open URLs with the system default program. `opener:allow-open-url` is enabled |
+| `serde` / `serde_json` | `1` / `1` | Serialization. Plugin command inputs/outputs go through JSON (the `commands/plugin.rs` file header explains why no custom types are defined) |
 | `argon2` / `rand_core` | `0.5` / `0.6` (`getrandom`) | Developer bridge password hashing and OS-backed random salts/session tokens |
 | `tiny_http` | `0.12` | Authenticated Host Control HTTP listener. It is bound only while developer mode and the bridge setting are enabled |
 | `tauri-plugin-screenshots` | `2.2` | Window enumeration and capture for the authenticated `capture.window` method |
-| `toml` | `0.9` | 读两个 TOML：插件清单 `plugin.toml` 与用户设置 `settings.toml` |
-| `mlua` | `0.12`, features `["lua54", "vendored", "serialize", "send"]` | Lua 5.4 插件运行时。四个 feature 各有用处，逐条见 §1.4 之后那段 |
-| `thiserror` | `2` | `NotaError` 的样板代码 |
-| `dirs` | `6` | 探 XDG 目录。**只在 `paths.rs` 里用**——散落的 `dirs::config_dir()` 是将来换存法时最先烂掉的地方 |
-| `ureq` | `3`（默认 feature：`rustls` + `webpki-roots` + `flate2`） | **只给 `nota.http` 用，也就是只给插件用**（2026-09-24）。选它是因为它是**同步**的——插件那一侧本来就是一条阻塞的 Lua 调用，宿主放进 `spawn_blocking` 即可；换 `reqwest` 得把 async 引到 Lua 桥的每一层。⚠️ 默认 feature 就**不依赖系统 OpenSSL**（容器里不用装 `libssl-dev`），而**开 `native-tls` 会把系统库拖回来**。见 `docs/13` §9 |
-| `notify` | `8` | ⚠️ **零引用**，见 §1.4 |
-| `similar` | `3` | ⚠️ **零引用**，见 §1.4 |
-| `shlex` | `1` | ⚠️ **零引用**，见 §1.4 |
-| `tauri-build` | `2`（`[build-dependencies]`） | 构建期代码生成，`build.rs` 里就一句 `tauri_build::build()` |
-| `libc` | `0.2`（`[target.'cfg(unix)'.dependencies]`） | `window_registry::process_alive`：Unix 上用 `kill(pid, 0)` 清掉已死进程的窗口登记。⚠️ **不要**挂在 `target_os = "linux"` 下——macOS 也是 `unix`，Linux-only 声明会让本机 macOS `cargo check` 报 `cannot find crate \`libc\`` |
+| `toml` | `0.9` | Read two TOMLs: the plugin manifest `plugin.toml` and user settings `settings.toml` |
+| `mlua` | `0.12`, features `["lua54", "vendored", "serialize", "send"]` | Lua 5.4 plugin runtime. Each of the four features has its purpose; see the passage after §1.4 for details |
+| `thiserror` | `2` | Boilerplate for `NotaError` |
+| `dirs` | `6` | Probe XDG directories. **Used only in `paths.rs`** — scattered `dirs::config_dir()` is the first thing to rot when the storage method changes |
+| `ureq` | `3` (default features: `rustls` + `webpki-roots` + `flate2`) | **Only for `nota.http`, i.e. only for plugins** (2026-09-24). Chosen because it is **synchronous** — the plugin side is already a blocking Lua call, so the host can just put it in `spawn_blocking`; switching to `reqwest` would drag async into every layer of the Lua bridge. ⚠️ The default features do **not depend on system OpenSSL** (no need to install `libssl-dev` in the container), while **enabling `native-tls` pulls the system library back in**. See `docs/13` §9 |
+| `notify` | `8` | ⚠️ **Zero references**, see §1.4 |
+| `similar` | `3` | ⚠️ **Zero references**, see §1.4 |
+| `shlex` | `1` | ⚠️ **Zero references**, see §1.4 |
+| `tauri-build` | `2` (`[build-dependencies]`) | Build-time code generation; `build.rs` has just one line, `tauri_build::build()` |
+| `libc` | `0.2` (`[target.'cfg(unix)'.dependencies]`) | `window_registry::process_alive`: on Unix, use `kill(pid, 0)` to clear window registrations of dead processes. ⚠️ **Do not** put it under `target_os = "linux"` — macOS is also `unix`, and a Linux-only declaration makes local macOS `cargo check` report `cannot find crate \`libc\`` |
 
-#### `mlua` 的四个 feature，每一个都是必需的
+#### The four features of `mlua`, each one is required
 
-| feature | 不加会怎样 |
+| feature | What happens without it |
 |---|---|
-| `lua54` | 默认是 Lua 5.5/最新；`Lua 5.4` 是 Nota 对外承诺的版本（`AGENTS.md` §1） |
-| `vendored` | 把 Lua 5.4 源码编进二进制，不依赖系统 `liblua`——**容器里根本没有 `liblua`** |
-| `send` | ⚠️ **`Lua` 要放进 Tauri 的托管状态（跨线程），不加这个 feature 整个结构编不过**。而报错信息**不会提到** `send` 这个 feature。这条也写在 `AGENTS.md` §4b |
-| `serialize` | `commands/plugin.rs` 用 `mlua::LuaSerdeExt`（`to_value` / `from_value`）在 JSON 与 Lua 值之间转 |
+| `lua54` | Defaults to Lua 5.5/latest; `Lua 5.4` is the version Nota publicly commits to (`AGENTS.md` §1) |
+| `vendored` | Compiles Lua 5.4 source into the binary, no dependency on system `liblua` — **the container has no `liblua` at all** |
+| `send` | ⚠️ **`Lua` must be placed in Tauri's managed state (cross-thread); without this feature the whole struct fails to compile**. And the error message **does not mention** the `send` feature. This is also written in `AGENTS.md` §4b |
+| `serialize` | `commands/plugin.rs` uses `mlua::LuaSerdeExt` (`to_value` / `from_value`) to convert between JSON and Lua values |
 
-### 1.3 npm 依赖（`package.json`）
+### 1.3 npm dependencies (`package.json`)
 
-| 包 | 干什么 |
+| Package | What it does |
 |---|---|
-| `@milkdown/kit` | 编辑器内核总包：ProseMirror + remark 的封装。`preset/commonmark`、`preset/gfm`、若干 `plugin/*` 都从它进 |
-| `@milkdown/plugin-prism` | 代码块语法高亮。⚠️ **必须显式写进 `package.json`** ——它不在 `@milkdown/kit` 的 `exports` 转发表里，而且**不是** kit 的传递依赖，漏了就是一句 `Cannot find module`（`AGENTS.md` §4b） |
-| `refractor` | `plugin-prism` 底下的高亮引擎（Prism 的 hast 封装）。⚠️ **2026-09-22 起成了"直接被使用"的包**：`src/editor/create.ts` 里有一句 `import "refractor/all"`，用来把语言表从 36 种补到 400 个名字。判据同 `plugin-prism`：`src/` 里有一句 `import "x"`，`x` 就得在 `package.json` 里 |
-| `@milkdown/plugin-math` | 数学公式（内部带 `remark-math` 与 `katex`）。⚠️ **依赖装了、没有插入入口**，与图表同属 backlog 第 3 项 |
-| `@milkdown/plugin-diagram` | Mermaid 图表的**节点与输入规则**：`` ```mermaid `` 围栏 → `diagram` 节点（`atom`，源码存在 `attrs.value` 里）。⚠️ **它自己不画图**——`toDOM` 只有一句 `dom.textContent = code`，全包没有一处 `mermaid.render`。画的那一半是本仓的 `src/editor/diagram-view.ts`（2026-09-26）。**它也是那堆超大 chunk 的来源**（见 §4） |
-| `mermaid` | 真正画图的那个（10.9.8）。⚠️ **显式列在 `package.json` 里**，不是蹭 `plugin-diagram` 的嵌套依赖——理由写在 `src/editor/diagram-view.ts` 文件头：那个包的 `exports` 只声明了 `"."`，任何子路径 import 会被 `tsc` 与 `vite` 双双拒掉 |
-| `katex` | 公式渲染。⚠️ **本行已过期过一次**：原文写的是"`src/` 里没有任何一处直接 import 它"。2026-09-22 起 `src/main.tsx` **确实 import 了它的样式**（`katex/dist/katex.min.css`）——那行之前是漏的，后果见 `docs/05` §2.2。列在 `package.json` 里的另一个作用是把版本钉在 `^0.16.11` |
-| `dompurify` | **块级 HTML 安全渲染**。2026-10-25 起 `editor/html-block-view.ts` 直接 import；虽然此前通过 `@milkdown/kit` / Mermaid 传递安装，但直接使用必须直接声明。配置只放行文档标签与属性，再叠一层 URL 闸门 |
-| `@codemirror/state` · `view` · `commands` | **源码模式**（`src/editor/source.ts`）的状态容器 / 视图 / 键位表与撤销栈。⚠️ 与 Milkdown **并列**的一套，不是它的插件——见 `docs/05` §2.5 |
-| `@codemirror/lang-markdown` · `@lezer/highlight` | Markdown 的语法切分与高亮标签。`language` 那半边（`syntaxHighlighting` / `HighlightStyle`）也从 `@codemirror/language` 进 |
-| `@codemirror/language` | 把 token 映射成样式的机制（`notaHighlight`） |
-| `react` / `react-dom` | 界面框架（React 19，`main.tsx` 用 `createRoot`） |
-| `qrcode` | 分享图中可选的 Nota 官网二维码。用户打开开关后才动态加载；二维码矩阵写成 SVG path，不请求外部服务 |
-| `@tauri-apps/api` | `invoke` / `listen`。**只在 `src/bridge/ipc.ts` 里用** |
-| `@tauri-apps/plugin-fs` | ⚠️ 装了但**没给权限**，与上面对应的 Rust 侧同理 |
-| `@tauri-apps/plugin-opener` | 用系统程序打开链接 |
-| `@tauri-apps/cli`(dev) | `tauri dev` / `tauri build`，`package.json` 的 `app` / `app:build` 脚本调它 |
-| `@vitejs/plugin-react`(dev) | Vite 的 React 支持（快刷新） |
-| `vite`(dev) | 构建器。⚠️ 固定端口 `5273`、`strictPort: true`，理由见 §2.3 |
-| `typescript`(dev) | `tsc --noEmit`。开了 `noUnusedLocals` / `noUnusedParameters` / `noUncheckedIndexedAccess` |
-| `@types/node` / `@types/react` / `@types/react-dom` / `@types/qrcode`(dev) | 类型 |
+| `@milkdown/kit` | Editor kernel meta-package: a wrapper around ProseMirror + remark. `preset/commonmark`, `preset/gfm`, and several `plugin/*` all come in through it |
+| `@milkdown/plugin-prism` | Code block syntax highlighting. ⚠️ **Must be explicitly written into `package.json`** — it is not in `@milkdown/kit`'s `exports` transpilation table, and it is **not** a transitive dependency of the kit; omit it and you get a single `Cannot find module` (`AGENTS.md` §4b) |
+| `refractor` | The highlighting engine under `plugin-prism` (a hast wrapper around Prism). ⚠️ **Since 2026-09-22 it has become a "directly used" package**: `src/editor/create.ts` has a line `import "refractor/all"`, used to expand the language table from 36 to 400 names. The criterion is the same as `plugin-prism`: if `src/` has a line `import "x"`, then `x` must be in `package.json` |
+| `@milkdown/plugin-math` | Math formulas (bundles `remark-math` and `katex` internally). ⚠️ **Dependency installed, no insertion entry point**; together with diagrams it is backlog item 3 |
+| `@milkdown/plugin-diagram` | Mermaid diagram **nodes and input rules**: `` ```mermaid `` 围栏 → `diagram` 节点（`atom`，源码存在 `attrs.value` 里）。⚠️ **它自己不画图**——`toDOM` 只有一句 `dom.textContent = code`，全包没有一处 `mermaid.render`。画的那一半是本仓的 `src/editor/diagram-view.ts` (2026-09-26). **It is also the source of that pile of oversized chunks** (see §4) |
+| `mermaid` | The one that actually draws (10.9.8). ⚠️ **Explicitly listed in `package.json`**, not piggybacking on `plugin-diagram`'s nested dependency — the reason is in the `src/editor/diagram-view.ts` file header: that package's `exports` only declares `"."`, and any subpath import is rejected by both `tsc` and `vite` |
+| `katex` | Formula rendering. ⚠️ **This line has already been stale once**: the original text said "nothing in `src/` directly imports it". Since 2026-09-22 `src/main.tsx` **does import its styles** (`katex/dist/katex.min.css`) — that line was previously missing, consequences in `docs/05` §2.2. Another purpose of listing it in `package.json` is to pin the version at `^0.16.11` |
+| `dompurify` | **Safe rendering of block-level HTML**. Since 2026-10-25 `editor/html-block-view.ts` imports it directly; although it was previously installed transitively via `@milkdown/kit` / Mermaid, direct use requires direct declaration. The configuration only allows document tags and attributes, plus an additional URL gate |
+| `@codemirror/state` · `view` · `commands` | **Source mode** (`src/editor/source.ts`) state container / view / keymap and undo stack. ⚠️ A set **parallel to** Milkdown, not its plugin — see `docs/05` §2.5 |
+| `@codemirror/lang-markdown` · `@lezer/highlight` | Markdown syntax tokenization and highlight tags. The `language` half (`syntaxHighlighting` / `HighlightStyle`) also comes in through `@codemirror/language` |
+| `@codemirror/language` | Mechanism for mapping tokens to styles (`notaHighlight`) |
+| `react` / `react-dom` | UI framework (React 19, `main.tsx` uses `createRoot`) |
+| `qrcode` | Optional Nota official website QR code in share images. Dynamically loaded only after the user turns on the switch; the QR matrix is written as SVG paths, no external service requests |
+| `@tauri-apps/api` | `invoke` / `listen`. **Used only in `src/bridge/ipc.ts`** |
+| `@tauri-apps/plugin-fs` | ⚠️ Installed but **no permissions granted**, same as the corresponding Rust side above |
+| `@tauri-apps/plugin-opener` | Open links with the system program |
+| `@tauri-apps/cli`(dev) | `tauri dev` / `tauri build`; `package.json`'s `app` / `app:build` scripts call it |
+| `@vitejs/plugin-react`(dev) | Vite's React support (fast refresh) |
+| `vite`(dev) | Bundler. ⚠️ Fixed port `5273`, `strictPort: true`, rationale in §2.3 |
+| `typescript`(dev) | `tsc --noEmit`. `noUnusedLocals` / `noUnusedParameters` / `noUncheckedIndexedAccess` enabled |
+| `@types/node` / `@types/react` / `@types/react-dom` / `@types/qrcode`(dev) | Types |
 
-### 1.4 ⚠️ 三个声明了但没用上的 crate
+### 1.4 ⚠️ Three crates declared but unused
 
-`notify` / `similar` / `shlex` 在 `src-tauri/src/` 下**零处引用**（口径与处置建议见
-`THIRD-PARTY.md` §4，那里有"当初为什么加、现状、留着还是删掉"的完整表）。
+`notify` / `similar` / `shlex` have **zero references** under `src-tauri/src/` (for the criterion and disposition recommendations see
+`THIRD-PARTY.md` §4, which has a complete table of "why it was added, current status, keep or delete").
 
-**这一节与 `docs/06` 的依赖清单是同一件事的两面**，别只改一处：
-`docs/09-doc-sync-policy.md` §2.3 钉着"`Cargo.toml` 变了要同批改 `06` 与 `THIRD-PARTY.md`"。
+**This section and `docs/06`'s dependency list are two sides of the same thing**; do not change only one:
+`docs/09-doc-sync-policy.md` §2.3 pins "if `Cargo.toml` changes, `06` and `THIRD-PARTY.md` must be changed in the same batch".
 
 ---
 
-## 2. 构建与运行
+## 2. Build and Run
 
-### 2.1 为什么必须 `-u 1000`
+### 2.1 Why `-u 1000` is mandatory
 
-**宿主（这台 Fedora）没有构建工具链**：`gcc` / `cargo` / `rustc` 全无。所以一切构建都在
-toolbox 容器 `tauri-dev` 里跑。容器里有两个用户身份可选，**日常一律用 uid 1000**：
+**The host (this Fedora machine) has no build toolchain**: `gcc` / `cargo` / `rustc` are all absent. So all builds run in
+the toolbox container `tauri-dev`. The container offers two user identities; **daily work always uses uid 1000**:
 
-| | `-u 0`（root） | `-u 1000`（日常用户） |
+| | `-u 0` (root) | `-u 1000` (daily user) |
 |---|---|---|
-| 用途 | **只用来装包**（`dnf install`，免密） | **一切构建与运行** |
-| 产物归属 | 归 root | 归 uid 1000 |
+| Purpose | **Only for installing packages** (`dnf install`, passwordless) | **All builds and runs** |
+| Artifact ownership | Owned by root | Owned by uid 1000 |
 
-用 root 构建的后果是 `src-tauri/target/` 与 `dist/` 里出现 root 拥有的文件，
-**之后以 uid 1000 跑 `cargo build` 会因权限失败**——而报错长得像"编译错误"，
-不像权限问题。修起来要整目录 `chown`。所以：**装包用 `-u 0`，其余一律 `-u 1000`。**
+The consequence of building as root is that root-owned files appear in `src-tauri/target/` and `dist/`,
+**and later running `cargo build` as uid 1000 fails due to permissions** — and the error looks like a "compile error",
+not a permission problem. Fixing it requires `chown` on the whole directory. So: **use `-u 0` for installing packages, `-u 1000` for everything else.**
 
-⚠️ **2026-09-26 亲历一次，把症状和修法记全。** 当时 `dist/` 已经被 root 写过，于是**在宿主上**跑的 `npx vite build` 以这一行收场：
+⚠️ **Experienced this firsthand on 2026-09-26; record the symptoms and fix in full.** At the time `dist/` had already been written by root, so `npx vite build` **run on the host** ended with this line:
 
 ```
 [vite:prepare-out-dir] EACCES, Permission denied: /home/lqy/项目/…/Nota/dist/assets
 ```
 
-注意它是**在 `2438 modules transformed` 之后**才炸的，而且出现在 `error during build:` 下面、带着一串 rollup 的调用栈——**看着像插件／打包错误，其实是权限问题**，很容易往错的方向查。死在的那一步是「清空输出目录」。当场修：
+Note that it blew up **after** `2438 modules transformed`, and appeared under `error during build:` with a rollup call stack — **it looks like a plugin/bundling error but is actually a permission problem**, very easy to investigate in the wrong direction. The step it died at was "clearing the output directory". Fixed on the spot:
 
 ```sh
 podman exec -u 0 -w "$PWD" tauri-dev chown -R 1000:1000 dist
 ```
 
-⚠️ 顺带记一个可用的事实：**这台宿主机上是有 Node 的** —— `npx tsc --noEmit` 与 `npx vite build` 在宿主上跑得通（`cargo` / `tauri` 跑不通，那两个才非容器不可）。所以前端两条命令不一定要进容器；但**只要 `dist/` 曾被容器 root 写过，宿主这条就必炸**，先 `chown` 再跑。
+⚠️ Also record a useful fact: **this host machine does have Node** — `npx tsc --noEmit` and `npx vite build` run fine on the host (`cargo` / `tauri` do not, those two really require the container). So the two frontend commands do not necessarily need to go into the container; but **as long as `dist/` has ever been written by container root, the host command will definitely blow up**; run `chown` first.
 
-### 2.2 四条日常命令
+### 2.2 Four daily commands
 
 ```sh
 cd /home/lqy/项目/30_计算机/30-01_一些AI编程项目/Nota
@@ -176,36 +176,36 @@ and `PERF_DIAGNOSTICS=1` reports mutation/intersection counts and DOM node
 breakdowns. The report contains both long jumps and a point-to-point scroll
 sweep. This command never installs or replaces a desktop package.
 
-`$PWD` 就是仓库根——`podman exec -w` 收的是**容器内**路径，而仓库在容器里
-就是同一个绝对路径（toolbox 容器把 `$HOME` 挂进去了）。
+`$PWD` is the repository root — `podman exec -w` takes an **in-container** path, and the repository in the container
+is the same absolute path (the toolbox container mounts `$HOME`).
 
-四条命令与 `docs/09` §6 的"提交前四条"一致。`package.json` 里的脚本对照：
+The four commands match the "four before commit" in `docs/09` §6. Script comparison in `package.json`:
 
-| 脚本 | 实际命令 | 说明 |
+| Script | Actual command | Notes |
 |---|---|---|
-| `dev` | `vite` | 只起前端 |
-| `build` | `tsc --noEmit && vite build` | ②③ 的合并版 |
+| `dev` | `vite` | Frontend only |
+| `build` | `tsc --noEmit && vite build` | Combined version of ②③ |
 | `typecheck` | `tsc --noEmit` | ② |
-| `app` | `tauri dev` | ④，tauri 会自己按 `beforeDevCommand` 起 vite |
-| `app:build` | `tauri build` | 出安装包，见 §2.4 |
+| `app` | `tauri dev` | ④, tauri starts vite itself per `beforeDevCommand` |
+| `app:build` | `tauri build` | Produce installer packages, see §2.4 |
 
-⚠️ **在容器外直接 `cargo build` 会失败**（没有 GTK/WebKit 开发头）。
+⚠️ **Running `cargo build` directly outside the container fails** (no GTK/WebKit development headers).
 
-### 2.3 ⚠️ 两个必踩的运行坑
+### 2.3 ⚠️ Two runtime pitfalls you will definitely hit
 
-**① debug 二进制钉死在 `devUrl` 上。**
-`src-tauri/tauri.conf.json` 的 `build.devUrl` 是 `http://localhost:5273`，
-而 `cargo build` 出来的 debug 二进制是**按 dev 模式**编的——它启动后去连这个地址。
-没有 vite 在跑时：
+**① The debug binary is pinned to `devUrl`.**
+`src-tauri/tauri.conf.json`'s `build.devUrl` is `http://localhost:5273`,
+and the debug binary produced by `cargo build` is compiled **in dev mode** — after starting it connects to this address.
+When no vite is running:
 
 ```sh
 podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev ./target/debug/nota    # ✗ 别这么跑
 ```
 
-现象是**窗口开了、内容区一片空白**（WebKit 自己那页会显示
+The symptom is **the window opens but the content area is blank** (WebKit's own page will show
 `Could not connect to localhost: Connection refused`），
-而 ⚠️ **终端 stderr 里一句提示都没有**——所以这个问题不能靠日志发现，只能事先知道。
-要跑单文件二进制就**先**起 vite：
+and ⚠️ **there is not a single hint in the terminal stderr** — so this problem cannot be discovered from logs, only known in advance.
+To run the single-file binary, **first** start vite:
 
 ```sh
 podman exec -u 1000 -w "$PWD" tauri-dev npx vite      # 让它先起来
@@ -213,38 +213,38 @@ podman exec -u 1000 -w "$PWD" tauri-dev npx vite      # 让它先起来
 podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev ./target/debug/nota
 ```
 
-或者直接用 `npm run app`，让 tauri 自己起。
+Or just use `npm run app` and let tauri start it itself.
 
-**② 端口必须是 5273，被占了就直接失败。**
-`vite.config.ts` 里 `strictPort: true`：端口被占时 vite **直接退出**而不是悄悄换一个。
-这是刻意的——换端口会让 `devUrl` 指向空处，症状会变成上面那个"白屏 + 零日志"，
-比一句端口冲突难查得多。
+**② The port must be 5273; if it is occupied it fails immediately.**
+`vite.config.ts` has `strictPort: true`: when the port is occupied vite **exits directly** instead of quietly switching to another.
+This is deliberate — switching ports would make `devUrl` point at nothing, and the symptom would become the "white screen + zero logs" above,
+far harder to diagnose than a port conflict message.
 
-### 2.4 打包
+### 2.4 Packaging
 
 ```sh
 podman exec -u 1000 -w "$PWD" tauri-dev npm run app:build            # = tauri build
 podman exec -u 1000 -w "$PWD" tauri-dev npx tauri build --bundles deb # 只打 deb，验证配置用
 ```
 
-#### 六种安装包，以及**为什么只能在各自的系统上打**
+#### Six kinds of installers, and **why they can only be built on their respective systems**
 
-目标是：Windows x86_64 / arm64 的 `setup.exe`、macOS Intel / Apple Silicon 的 `.dmg`、
-Linux x86_64 / arm64 的 `.deb` + `.rpm` + `.AppImage`。**六格，两类。**
+The targets are: Windows x86_64 / arm64 `setup.exe`, macOS Intel / Apple Silicon `.dmg`,
+Linux x86_64 / arm64 `.deb` + `.rpm` + `.AppImage`. **Six cells, two categories.**
 
-**两类里的第一类：跨不过去的。** Windows 的 `setup.exe` 由 **NSIS** 生成、
-macOS 的 `.dmg` 由 **`hdiutil`** 生成，两个都是原生工具，Linux 上没有；
-Linux 三种反过来要 `dpkg-deb` / `rpmbuild` / linuxdeploy。
-这不是配置问题，是工具链的硬约束。
-⚠️ 但**"编译"和"打包"要分开看**：Windows 的**可执行文件**在 Linux 上是编得出来的
-（`x86_64-pc-windows-gnu`，见下面 §2.4 末尾），跨不过去的是**安装程序**那一步。
+**First category: the ones that cannot be crossed.** Windows `setup.exe` is generated by **NSIS**,
+macOS `.dmg` is generated by **`hdiutil`**, both are native tools, unavailable on Linux;
+the three Linux ones conversely need `dpkg-deb` / `rpmbuild` / linuxdeploy.
+This is not a configuration issue, it is a hard constraint of the toolchain.
+⚠️ But **"compiling" and "packaging" must be viewed separately**: Windows **executables** can be compiled on Linux
+(`x86_64-pc-windows-gnu`, see the end of §2.4 below); what cannot be crossed is the **installer** step.
 
-**第二类是能省的：架构。** Windows 那一格一条 runner 就能出 x64 和 arm64
-（只是换了 `--target`，SDK 是同一套）；而 macOS 那两格**必须分开**，
-因为 `macos-15-intel` 是 Intel 机器、`macos-latest` 是 Apple Silicon，
-dmg 只能在对应的机器上打——**交叉那一步 Tauri 不做**。
+**Second category: the ones that can be saved — architecture.** The Windows cell can produce x64 and arm64 with one runner
+(only `--target` changes, the SDK is the same); while the two macOS cells **must be separate**,
+because `macos-15-intel` is an Intel machine and `macos-latest` is Apple Silicon,
+the dmg can only be built on the corresponding machine — **Tauri does not do the cross step**.
 
-所以落点是 `.github/workflows/release.yml`，六格矩阵。
+So the landing point is `.github/workflows/release.yml`, a six-cell matrix.
 ⚠️ Linux release runners use **Ubuntu 24.04** because the GTK4 4.14 dialog
 helper cannot be built against Ubuntu 22.04's GTK 4.6. This raises the practical
 glibc baseline for released Linux binaries.
@@ -259,63 +259,63 @@ the modules inside the AppDir. Without those two steps, a Debian or Fedora host
 can mix newer GIO or Wayland modules with the Ubuntu libraries in the AppImage
 and crash during startup.
 
-⚠️ 工作流里 **`--bundles` 一定要给**。配置里写的是 `"targets": "all"`，
-在 Windows 上 `all` 会连 **MSI** 一起打，而目标是 exe 安装程序（NSIS）。
-收包路径也**用的是产物目录**（`src-tauri/target/<三元组>/release/bundle/**`）
-而不是 `target/release/bundle`——带 `--target` 时 Tauri 换目录，
-写死路径在 CI 上会一个文件都收不到。
+⚠️ In the workflow **`--bundles` must be given**. The config says `"targets": "all"`,
+on Windows `all` will also build **MSI**, while the target is the exe installer (NSIS).
+The artifact collection path also **uses the artifact directory** (`src-tauri/target/<三元组>/release/bundle/**`)
+rather than `target/release/bundle` — with `--target` Tauri switches directories,
+and a hardcoded path on CI will collect zero files.
 
-#### `bundle` 段里每一项为什么是那样
+#### Why each item in the `bundle` section is the way it is
 
-| 键 | 值 | 为什么 |
+| Key | Value | Why |
 |---|---|---|
-| `targets` | `"all"` | 本地想打哪种就打哪种（配合 `--bundles`），CI 上用 `--bundles` 收窄 |
-| `category` | `"Productivity"` | ⚠️ **必须是 Tauri 2 那张枚举里的值**。可选项是 `Business` / `DeveloperTool` / `Education` / `GraphicsAndDesign` / `Music` / `Photography` / `Productivity` / `Utility` / … **没有 `Office`**。写错不会在 `cargo build` 时报——⚠️ **编到最后一刻**才 `failed to build bundler settings: invalid category`，等于多等一轮（见 §2.4 末尾那条实测） |
-| `resources` | `{}` | **当前发布策略：安装包不随附插件**。开发态另从同级 `Nota-plugins` 仓库发现；只有重新决定随包时才加目录映射，且键必须是目录、不能带 glob |
-| `icon` | 6 个（见 `icons/`） | Tauri 各平台各取所需：Windows 要 `.ico`、macOS 要 `.icns`、Linux 要 `.png` |
-| `windows.nsis` | `languages: [SimpChinese, English]` + 语言选择器 | 中文用户双击安装看到中文。⚠️ 界面文案一律中文，但**安装器的是语言选择器**，两种都列出来让用户选 |
-| `windows.nsis.installMode` | `both` | 安装时选择“当前用户”或“所有用户”；分别在 `%LOCALAPPDATA%` 与 `%ProgramFiles%` 下安装，并保留自定义安装目录页 |
+| `targets` | `"all"` | Locally you can build whichever you want (together with `--bundles`); on CI use `--bundles` to narrow it down |
+| `category` | `"Productivity"` | ⚠️ **Must be a value from Tauri 2's enum**. The options are `Business` / `DeveloperTool` / `Education` / `GraphicsAndDesign` / `Music` / `Photography` / `Productivity` / `Utility` / … **there is no `Office`**. A wrong value is not reported at `cargo build` — ⚠️ it only `failed to build bundler settings: invalid category` **at the very last moment of compilation**, costing an extra round (see the measured note at the end of §2.4) |
+| `resources` | `{}` | **Current release policy: installers do not bundle plugins**. In development they are discovered from the sibling `Nota-plugins` repository; only when bundling is decided again should a directory mapping be added, and the key must be a directory, not a glob |
+| `icon` | 6 (see `icons/`) | Tauri takes what it needs per platform: Windows needs `.ico`, macOS needs `.icns`, Linux needs `.png` |
+| `windows.nsis` | `languages: [SimpChinese, English]` + language selector | Chinese users double-click the installer and see Chinese. ⚠️ UI text is always Chinese, but **the installer's is a language selector**; list both and let the user choose |
+| `windows.nsis.installMode` | `both` | Choose "current user" or "all users" during installation; install under `%LOCALAPPDATA%` and `%ProgramFiles%` respectively, and keep the custom install directory page |
 
-应用内更新调用 NSIS 时使用 `/S /UPDATE /R`。`/UPDATE` 跳过“是否卸载旧版本”
-的交互，`/R` 在静默覆盖完成后启动新版本；外部 PowerShell 先等待当前 Nota
-进程退出，因此不会覆盖仍在运行的二进制。Linux deb/rpm 同样先等待进程退出，
-再经 `pkexec` 安装并启动原路径；AppImage 与便携 ZIP 由替换脚本完成同一流程。
-| `macOS.minimumSystemVersion` | `10.15` | 与 `tauri` 2.x 的 WebView 要求对齐 |
-| `linux.deb.depends` | `libwebkit2gtk-4.1-0` / `libgtk-3-0` | Tauri 会自动填大部分，Nota 补的是**运行期真正要的那两个 soname** |
-| `linux.rpm.depends` | `webkit2gtk4.1` / `gtk3` | 同上，rpm 的包名和 deb 不一样 |
+In-app updates use `/S /UPDATE /R` when invoking NSIS. `/UPDATE` skips the "uninstall old version" interaction,
+`/R` launches the new version after the silent overwrite completes; the external PowerShell first waits for the current Nota
+process to exit, so it will not overwrite a binary that is still running. Linux deb/rpm likewise wait for the process to exit first,
+then install via `pkexec` and launch from the original path; AppImage and portable ZIP complete the same flow via a replacement script.
+| `macOS.minimumSystemVersion` | `10.15` | Aligned with `tauri` 2.x's WebView requirements |
+| `linux.deb.depends` | `libwebkit2gtk-4.1-0` / `libgtk-3-0` | Tauri fills in most automatically; what Nota adds is **the two sonames actually needed at runtime** |
+| `linux.rpm.depends` | `webkit2gtk4.1` / `gtk3` | Same as above; rpm package names differ from deb |
 
-#### 插件在打包后从哪儿扫（当前：发布包不随附）
+#### Where plugins are scanned from after packaging (currently: release packages do not bundle them)
 
-2026-10-11 起 `bundle.resources = {}`：发布包**没有**资源目录插件，只加载用户安装的
-`.nota-plugin`。开发态从同级 `Nota-plugins` 仓库发现官方插件，展开见 `docs/11` §1.1。
-下面保留 BUG-11 的弯路，作为“若重新随包”时的验收警告。
+Since 2026-10-11 `bundle.resources = {}`: release packages have **no** resource-directory plugins, only user-installed ones are loaded
+`.nota-plugin`. In development mode, official plugins are discovered from the sibling `Nota-plugins` repository; for details, see `docs/11` §1.1.
+The detour from BUG-11 is kept below as an acceptance warning for "if it is ever bundled again".
 
-⚠️ **2026-09-23 之前这里是坏的**：`bundle` 段**没有 `resources` 键**，
-那份 `plugins/` 根本不会被塞进包里，`resource_dir.join("plugins")` **永不命中**，
-release 下也不走 `debug_assertions` 分支。**开发期看不出来**（走的是仓库目录），
-只有真装一次包才会发现"一个内置插件都没有"。
+⚠️ **Before 2026-09-23 this was broken**: the `bundle` section **had no `resources` key**,
+so that `plugins/` was never stuffed into the package at all, and `resource_dir.join("plugins")` **never matched**,
+and under release it also did not take the `debug_assertions` branch. **You cannot see this during development** (it runs from the repository directory),
+and only after actually installing the package once would you discover "there is not a single built-in plugin".
 
-⚠️⚠️ **修法改了三版，前两版都"看起来成了"**。这一节保留这条弯路，是因为**它的失败方式很隐蔽**：
+⚠️⚠️ **The fix went through three versions, and the first two both "looked like they worked"**. This section keeps this detour because **its failure mode is very subtle**:
 
-| 版本 | 写法 | 实际打出来什么 |
+| Version | Form | What was actually emitted |
 |---|---|---|
-| ① 数组 | `["../../Nota-plugins/plugins/**/*"]`（独立仓库之前是 `"../plugins/**/*"`） | 目标路径由 `resource_relpath()` 算，它把 `..` **映射成 `_up_`** → `_up_/plugins/...`，`resource_dir.join("plugins")` 命不中 |
-| ② 映射 + glob | `{"../../Nota-plugins/plugins/**/*": "plugins/"}` | **目录名对了、里面是错的**：`plugins/main.lua` + `plugins/plugin.toml` ——**只取文件名**，两个插件的 `main.lua` 互相盖掉一个。根因在 `tauri-utils` 的 `resources.rs`：glob 且 dest 非空时目标就是 `dest.join(path.file_name())`，树被**拍平**（源码注释自己写着 "preserving the file name as it is"） |
-| ③ ~~映射~~（**2026-10-11 起不要了，见下**） | `{"../../Nota-plugins/plugins": "plugins"}`（独立仓库之前写的是 `"../plugins"`；⚠️ 键相对 `src-tauri/`，所以是两级 `..`） | ✅ 走的是 `Walk` 分支：`dest.join(path.strip_prefix(pattern))`，**保留结构**。实测包里是 `usr/lib/Nota/plugins/ai/{plugin.toml,main.lua}` + `git/` 各自一份 |
+| ① Array | `["../../Nota-plugins/plugins/**/*"]` (before the standalone repository it was `"../plugins/**/*"`) | The target path is computed by `resource_relpath()`, which **maps `..` to `_up_`** → `_up_/plugins/...`, so `resource_dir.join("plugins")` does not match |
+| ② Mapping + glob | `{"../../Nota-plugins/plugins/**/*": "plugins/"}` | **The directory name is right, but the contents are wrong**: `plugins/main.lua` + `plugins/plugin.toml` — **only the file name is taken**, so the `main.lua` of the two plugins overwrite each other. The root cause is `resources.rs` in `tauri-utils`: with glob and a non-empty dest, the target is `dest.join(path.file_name())`, and the tree is **flattened** (the source comment itself says "preserving the file name as it is") |
+| ③ ~~Mapping~~ (**not wanted as of 2026-10-11, see below**) | `{"../../Nota-plugins/plugins": "plugins"}` (before the standalone repository it was written as `"../plugins"`; ⚠️ the key is relative to `src-tauri/`, so it is two levels of `..`) | ✅ It takes the `Walk` branch: `dest.join(path.strip_prefix(pattern))`, **preserving the structure**. In the actual package there is one copy each of `usr/lib/Nota/plugins/ai/{plugin.toml,main.lua}` + `git/` |
 
-**判据：`**键要写成目录，不要写 glob**`。要吃"某几个文件"而不是"整棵目录"时，
-📌 **2026-10-11：这条映射整个删了**（用户：「安装包内默认不分发拓展。重新编译」）——
-拓展在**独立仓库** `Nota-plugins` 里、有自己的发布节奏，塞进主程序包里等于把两个东西
-的发版绑死；而且四个内置插件里有一个（AI）要填密钥、一个（Slidev）要另装 node 工具链，
-"装上就有一堆用不了的东西"比"装上什么都没有、要去装拓展"更让人困惑。
-⇒ 现在安装包里**一份拓展都没有**，用户自己装（「设置 → 拓展 → 从文件安装」或把
-`plugins/` 放到 exe 旁边）。上面那三行**留着当历史**：把这条映射加回来时，
-**必须走 ③ 那个写法**（glob 会被拍平、数组会映射成 `_up_`）。
+**Criterion: `**键要写成目录，不要写 glob**`. When you want "a few specific files" rather than "the whole directory tree",
+📌 **2026-10-11: this mapping was deleted entirely** (user: "By default, extensions are not distributed inside the installer. Recompile.") —
+the extensions live in the **standalone repository** `Nota-plugins` and have their own release cadence; stuffing them into the main program package amounts to tying the releases of the two things
+together; moreover, among the four built-in plugins, one (AI) needs a key filled in and one (Slidev) needs a separate node toolchain installed,
+and "after installing you have a bunch of things that do not work" is more confusing than "after installing you have nothing and need to install extensions".
+⇒ Now the installer package contains **not a single extension**; users install them themselves ("Settings → Extensions → Install from file" or by putting
+`plugins/` next to the exe). The three lines above **are kept as history**: when adding this mapping back,
+**you must use the ③ form** (glob gets flattened, arrays get mapped to `_up_`).
 
-（以下是当年的两条反例，留着不动）这条不成立——那时得逐条列出来（`{"../../Nota-plugins/plugins/git/main.lua": "plugins/git/main.lua"}`），
-因为 glob 那一支没有保留结构的能力。
+(The following are the two counterexamples from back then, left untouched.) This does not hold — at that time they had to be listed one by one (`{"../../Nota-plugins/plugins/git/main.lua": "plugins/git/main.lua"}`),
+because the glob branch has no ability to preserve structure.
 
-**验证方法**（三条缺一不可，只做第一条会漏掉上面的版本②）：
+**Verification method** (all three are required; doing only the first will miss version ② above):
 
 ```sh
 cd /tmp && ar x <包>.deb && tar tf data.tar.gz | grep plugins   # ⚠️ 别停在这一步，见下
@@ -326,19 +326,19 @@ cd /tmp && ar x <包>.deb && tar tf data.tar.gz | grep plugins   # ⚠️ 别停
 #    usr/lib/Nota/plugins/git/main.lua
 ```
 
-⚠️ **`grep plugins` 这一步本身不够**：上面那个"版本②"**也能** grep 到
-`usr/lib/Nota/plugins/…`。**要看全量清单**
-（`tar tf data.tar.gz`，不加管道）——平的布局在完整清单里一眼就能看出来。
-⚠️ **宿主是 Fedora，没有 `dpkg-deb`**（`command not found`），容器里也没有——
-用 `ar` + `tar` 拆，`ar` 和 `tar` 都是标准工具。
-⚠️ 这三版都发生在 **deb** 上；rpm / AppImage 走的是同一份 `bundle.resources`
-与同一段 bundler 代码，**但没有逐平台验过**。
+⚠️ **The `grep plugins` step alone is not enough**: the "version ②" above **can also** be grepped for
+`usr/lib/Nota/plugins/…`. **You need to look at the full listing**
+(`tar tf data.tar.gz`, without a pipe) — a flat layout can be seen at a glance in the complete listing.
+⚠️ **The host is Fedora, which has no `dpkg-deb`** (`command not found`), and neither does the container —
+split with `ar` + `tar`; `ar` and `tar` are both standard tools.
+⚠️ All three versions happened on **deb**; rpm / AppImage go through the same `bundle.resources`
+and the same bundler code, **but have not been verified per platform**.
 
-#### 图标：**矢量母版在 `icons/nota.svg`**（2026-09-23 换过两次，第二次是最终稿）
+#### Icon: **the vector master is in `icons/nota.svg`** (changed twice on 2026-09-23; the second was the final draft)
 
-`src-tauri/icons/nota.svg` 是**唯一的手写源**，其余全部由它派生：
+`src-tauri/icons/nota.svg` is the **only hand-written source**, and everything else is derived from it:
 
-⚠️ **2026-10-16 起是三步**（第 ② 步是那次加的，见下面"白底"那段）：
+⚠️ **As of 2026-10-16 it is three steps** (step ② was added that time; see the "white background" part below):
 
 ```sh
 # ① 矢量母版 → 1024 PNG（Chrome 无头光栅化，宿主就能跑，不需要容器）
@@ -365,10 +365,10 @@ podman exec -u 1000 -w "$PWD" tauri-dev npx tauri icon /tmp/master-alpha.png
 rm -rf src-tauri/icons/android src-tauri/icons/ios   # 这两个不要
 ```
 
-⚠️⚠️ **"四角是不是透明的"这件事必须验**（上面那条 `magick -format` 就是在验它）：
-白底那种毛病**在自己机器上是看不出来的**（浅色主题、浅色桌面下，"白底 + 浅卡片"
-跟"透明 + 浅卡片"长得一样），只有落到深色任务栏的用户那儿才现形
-（用户朋友 2026-10-11 报的「图标裁切问题：没有裁切好透明底」正是这个）。
+⚠️⚠️ **"Whether the four corners are transparent" must be verified** (the `magick -format` item above is verifying exactly that):
+the white-background kind of problem **cannot be seen on your own machine** (under a light theme and light desktop, "white background + light card"
+looks the same as "transparent + light card"), and only shows up for users with a dark taskbar
+(the "icon cropping issue: transparent background not cropped properly" reported by the user's friend on 2026-10-11 is exactly this).
 
 `nota.svg` declares the numeric intrinsic size `1254x1254` together with
 `viewBox="0 0 1254 1254"`. WebKitGTK treats percentage SVG dimensions loaded
@@ -376,34 +376,34 @@ through an image data URL as zero-sized, which made Markdown images disappear.
 The explicit dimensions keep direct icon generation and WebView image loading
 both reliable while the viewBox preserves proportional scaling.
 
-⚠️ `tauri icon` 会把 `android/` 和 `ios/` 也一并生成，而 Nota 不做移动端，
-留着会让人以为 Nota 有手机版。
+⚠️ `tauri icon` will also generate `android/` and `ios/`, and Nota does not do mobile,
+so keeping them would make people think Nota has a phone version.
 
-**设计稿的来历**：用户自己画的（蓝色 `N` + 光标竖条 + 折角纸 + 三行文字），
-本仓库里那份 SVG 是**照图逆向**出来的，不是设计稿的原生文件。
+**Origin of the design draft**: drawn by the user themself (blue `N` + cursor bar + folded-corner paper + three lines of text);
+the SVG in this repository was **reverse-engineered from the image**, not the native file of the design draft.
 
-⚠️ **2026-09-23 换过两版**：第一版是照第一张图逆向的；用户随后把重画的稿子
-放进下载文件夹，第二版（也就是现在这份）是照着它落的。两版的**设计意图没变**，
-差别都在几何与用色上——底衬由"采样出来的超椭圆路径"换成**普通圆角矩形 `rx=250`**、
-纸的圆角 `A52 → A70`、`N` 改成"fill + 同色 stroke + `stroke-linejoin: round`"、
-光标条由渐变改成**平色 `#4f82fb`**。**具体逐条差异记在 `icons/nota.svg` 的文件头里**，
-改图标之前先读那一段。
+⚠️ **Changed twice on 2026-09-23**: the first version was reverse-engineered from the first image; the user then put the redrawn draft
+into the Downloads folder, and the second version (that is, the current one) was produced from it. The **design intent did not change** between the two versions;
+the differences are all in geometry and color — the backing was changed from a "sampled superellipse path" to a **plain rounded rectangle `rx=250`**,
+the paper's corner radius `A52 → A70`, `N` changed to "fill + same-color stroke + `stroke-linejoin: round`",
+and the cursor bar changed from a gradient to a **flat color `#4f82fb`**. **The specific item-by-item differences are recorded in the file header of `icons/nota.svg`**;
+read that section before changing the icon.
 
-⚠️ 母版里那层浅灰底占画布约 **74%**，所以在 32px 这种小尺寸下会比较"小一圈"
-（四周留白多）——这是**忠实于原图**的做法；需要图形更满时，把底衬那个 `<rect>` 整体放大即可。
+⚠️ The light gray backing layer in the master occupies about **74%** of the canvas, so at small sizes like 32px it will look somewhat "a size smaller"
+(more whitespace around it) — this is the **faithful-to-the-original** approach; when you need the graphic to fill more, just scale up the `<rect>` backing as a whole.
 
-⚠️ `tools/gen-squircle.py` 是给**第一版**那条采样路径（逼近超椭圆 `n=4.4`，
-每象限 6 段贝塞尔）用的，第二版底衬换成了普通圆角矩形，**这个脚本暂时没有调用点了**。
-留着没删：原图那个底衬确实是超椭圆的形状，若哪天要更贴原图，还得靠它重新采样。
-⚠️ 那条路径是**采出来的数据**不是可读参数，手改不动；脚本默认参数跑出来的那条
-与第一版里现存的那条**逐字符一致**（用脚本对着 SVG 反查过）。
+⚠️ `tools/gen-squircle.py` is for the sampled path of the **first version** (approximating the superellipse `n=4.4`,
+6 Bezier segments per quadrant); the second version's backing was changed to a plain rounded rectangle, so **this script currently has no call sites**.
+It is kept rather than deleted: the backing in the original image really is superellipse-shaped, and if one day we want to be closer to the original image, we will still need it to resample.
+⚠️ That path is **sampled data**, not readable parameters, and cannot be edited by hand; the one produced by the script's default parameters
+is **character-for-character identical** to the one currently present in the first version (verified by running the script against the SVG).
 
-#### Windows 交叉编译：**在 ASCII 挂载路径下能出安装程序**
+#### Windows cross-compilation: **an installer can be produced under an ASCII mount path**
 
-本机（Fedora）没有 Windows 工具链。实测的结论分三层，**第一层最容易误判**。
+The local machine (Fedora) has no Windows toolchain. The measured conclusions fall into three layers, and **the first layer is the easiest to misjudge**.
 
-**① 目标必须是 `x86_64-pc-windows-gnu`，`msvc` 在这台机器上走不通。**
-⚠️ Tauri 文档和网上都主推 `cargo-xwin` + `msvc`，那条路在这里**失败得极像"代码写坏了"**：
+**① The target must be `x86_64-pc-windows-gnu`; `msvc` does not work on this machine.**
+⚠️ Tauri docs and the internet both mainly push `cargo-xwin` + `msvc`, and that path here **fails in a way that looks extremely like "the code is broken"**:
 
 ```text
 error[E0514]: found crate `core` compiled by an incompatible version of rustc
@@ -414,34 +414,34 @@ error: requires `sized` lang_item
 …（`serde_core` 一个包就 5883 个报错）
 ```
 
-⚠️ **根因跟代码一行关系都没有**：本机 rustc 是 Fedora 打过补丁的 RPM
-（sysroot 在 `/usr`，**没有 rustup**），编译器哈希与 `static.rust-lang.org`
-发的 `rust-std` 对不上。`E0514` 于是把 `core` 判成"别的编译器编的"，
-**凡是从 `core` 来的东西全部找不到**——`Ok` / `Err` / `Clone` / `Sized` /
-`include_str!` / `derive` / `assert!` 一起消失，每个包都塌成一堆 E0425/E0405。
-出现 `cannot find macro panic` 时，先确认有没有 E0514——原因不在代码里。
+⚠️ **The root cause has nothing to do with a single line of code**: the local rustc is a Fedora-patched RPM
+(sysroot at `/usr`, **no rustup**), and the compiler hash does not match the `rust-std`
+shipped by `static.rust-lang.org`. `E0514` therefore judges `core` as "compiled by a different compiler",
+and **everything coming from `core` cannot be found** — `Ok` / `Err` / `Clone` / `Sized` /
+`include_str!` / `derive` / `assert!` all disappear together, and every crate collapses into a pile of E0425/E0405.
+When `cannot find macro panic` appears, first check whether there is an E0514 — the cause is not in the code.
 
-⚠️ 而且 **msvc 在 Fedora 上无解**：`dnf list rust-std-static*` 里只有
-`*-windows-gnu` / `wasm32*` / `none` / `uefi`，**没有任何 msvc**。
-手动解进去的那份 std 现在挪到了容器的 `/root/msvc-std-rejected`（留作证据，不要装回去）。
+⚠️ Moreover, **msvc is unsolvable on Fedora**: `dnf list rust-std-static*` contains only
+`*-windows-gnu` / `wasm32*` / `none` / `uefi`, **no msvc at all**.
+The manually extracted std has now been moved to the container's `/root/msvc-std-rejected` (kept as evidence; do not install it back).
 
-**② `windows-gnu` 是 Fedora 自带的，版本戳天然对得上，编得出来。**
+**② `windows-gnu` is shipped with Fedora, its version stamp naturally matches, and it compiles.**
 
 ```bash
 podman exec -u 0 tauri-dev dnf install -y \
   rust-std-static-x86_64-pc-windows-gnu mingw64-gcc mingw64-winpthreads
 ```
 
-`rust-std-static-x86_64-pc-windows-gnu` 是 Fedora 自己编的（`rpm -qf` 查得到，
-不像解进去的那份"不属于任何包"），所以没有 E0514；`mingw64-gcc` 提供链接器。
-实测（`cargo-xwin` 那套完全不用装）：
+`rust-std-static-x86_64-pc-windows-gnu` is built by Fedora itself (it can be found via `rpm -qf`,
+unlike the extracted copy which "belongs to no package"), so there is no E0514; `mingw64-gcc` provides the linker.
+Measured (the `cargo-xwin` set does not need to be installed at all):
 
 ```bash
 cd src-tauri && cargo build --release --target x86_64-pc-windows-gnu   # 约 4 分半
 ```
 
-得到 `src-tauri/target/x86_64-pc-windows-gnu/release/nota.exe`，
-`file` 认它是 **PE32+ executable for MS Windows 5.02 (GUI), x86-64**；当前
+yields `src-tauri/target/x86_64-pc-windows-gnu/release/nota.exe`,
+and `file` recognizes it as **PE32+ executable for MS Windows 5.02 (GUI), x86-64**; currently
 stripped release build is about 15 MB.
 
 Desktop builds declare the library as `rlib` only. Nota has no mobile target, and
@@ -449,18 +449,18 @@ building the unused `cdylib` on `windows-gnu` can fail in GNU ld with an export
 ordinal overflow. The executable links the `rlib` directly; the portable
 launcher still embeds `nota.exe`, `WebView2Loader.dll`, and the payload marker.
 
-⚠️ **这不是 CI 出的那个包**：这里是 mingw（gnu），CI 用 msvc。
-**mingw 编过 ≠ msvc 编过**，所以它不能当替身。它唯一的价值是
-**在本地提前发现"这段代码在 Windows 上根本编不过"**（比如误用了 unix 专有的 API）。
+⚠️ **This is not the package produced by CI**: here it is mingw (gnu), while CI uses msvc.
+**Compiled with mingw ≠ compiled with msvc**, so it cannot serve as a substitute. Its only value is
+**catching locally and in advance that "this code simply does not compile on Windows"** (for example, mistakenly using a unix-only API).
 
-**③ NSIS 本体能跑，但路径里不能有中文。**
+**③ The NSIS binary itself runs, but the path must not contain Chinese characters.**
 
-容器里的 `makensis` 是 Linux 原生版，不需要 Wine。不过 2026-10-18 实测：
-从 `/home/lqy/项目/…/Nota` 直接打包会在 `Running makensis` 之后报
-`FATAL: main argv conversion failed!`。手写的 `.nsi` 里只有 ASCII，真正的问题是
-生成脚本把含中文的绝对源码路径写进了 argv。
+`makensis` in the container is the Linux native version and does not need Wine. However, measured on 2026-10-18:
+packaging directly from `/home/lqy/项目/…/Nota` reports, after `Running makensis`,
+`FATAL: main argv conversion failed!`. The hand-written `.nsi` contains only ASCII; the real problem is that
+the generation script wrote the absolute source path containing Chinese into argv.
 
-解决办法是给同一个目录加一个 ASCII 绑定挂载：
+The solution is to add an ASCII bind mount for the same directory:
 
 ```bash
 podman exec -u 0 tauri-dev mkdir -p /work/nota
@@ -469,15 +469,15 @@ podman exec -u 1000 -w /work/nota tauri-dev \
   npm run tauri build -- --target x86_64-pc-windows-gnu --bundles nsis
 ```
 
-这样 `std::env::current_dir()` 和生成的 `installer.nsi` 都是 `/work/nota/...`，
-0.8.0-beta 的 `Nota_0.8.0-beta_x64_setup.exe` 已用这条路径实际生成。便携版由
-`tools/make-windows-portable.sh` 生成：Nota 自己的 Win32 启动器嵌入运行时归档，
-带 Nota 图标与 `asInvoker` 清单，首次运行解到当前用户的
-`%LOCALAPPDATA%\Nota\Portable\<版本>`，不请求管理员权限，也不显示 7-Zip
-安装器身份。
+this way both `std::env::current_dir()` and the generated `installer.nsi` are `/work/nota/...`,
+and the `Nota_0.8.0-beta_x64_setup.exe` of 0.8.0-beta has actually been generated using this path. The portable version is generated by
+`tools/make-windows-portable.sh`: Nota's own Win32 launcher embeds the runtime archive,
+carries the Nota icon and the `asInvoker` manifest, and on first run extracts to the current user's
+`%LOCALAPPDATA%\Nota\Portable\<版本>`, without requesting administrator privileges and without showing the 7-Zip
+installer identity.
 
-`aarch64-pc-windows-*` 的 std 在 Fedora 仓库里仍没有，Windows arm64 继续交给 CI。
-CI 仍是签名与 arm64 的权威出处；本地 gnu 包用于功能验收和更新链路测试。
+The std for `aarch64-pc-windows-*` is still not in the Fedora repositories, so Windows arm64 continues to be left to CI.
+CI remains the authoritative source for signing and arm64; local gnu packages are used for functional acceptance and update-path testing.
 
 ---
 
@@ -497,143 +497,143 @@ checksums and `.SRCINFO`, validates the PKGBUILDs and pushes `nota-md` followed
 by `nota-md-bin`. AUR authentication uses the `AUR_SSH_PRIVATE_KEY` Actions
 secret and the pinned host key in `packaging/aur/known_hosts`.
 
-## 3. 调试旋钮
+## 3. Debug knobs
 
-### 3.1 后端打出来的那几行
+### 3.1 The lines printed by the backend
 
-后端**没有日志框架**，全部是 `eprintln!` 到 stderr。⚠️ 但从 **2026-09-25** 起，
-**默认一行都不打**（用户要求）：宿主是给人用的桌面程序，双击图标进来的人
-看不到 stderr，从终端跑的人也会被「载入 2 个插件」这类行刷得以为哪里不对。
+The backend **has no logging framework**; everything is `eprintln!` to stderr. ⚠️ But starting from **2026-09-25**,
+**by default not a single line is printed** (user request): the host is a desktop program for people to use, and people who come in by double-clicking the icon
+cannot see stderr, while people running it from a terminal would also be flooded by lines like "loaded 2 plugins" and think something is wrong.
 
-**想看就先开调试闸门**：
+**If you want to see them, first open the debug gate**:
 
 ```sh
 NOTA_DEBUG=1 npm run tauri dev
 ```
 
-闸门只有一处实现：`src-tauri/src/log.rs`（一个 `OnceLock` 缓存的环境变量 ＋
-`日志!` 宏）。下面这些调用点**全走它**。⚠️ **新加 stderr 输出也走 `日志!`**，
-不要再写裸 `eprintln!`——那会把"默认静默"这条规矩一点点漏掉。
+The gate has only one implementation: `src-tauri/src/log.rs` (an environment variable cached by `OnceLock` +
+the `日志!` macro). The call sites below **all go through it**. ⚠️ **Newly added stderr output must also go through `日志!`**;
+do not write bare `eprintln!` again — that will leak away the "silent by default" rule bit by bit.
 
-⚠️ **同一份二进制上实测过三遍**（2026-09-25，无头 `:96`，日志各存在
-`/tmp/nota-ol-{A,B,C}.log`）。⚠️ 三遍里**都**有那两行 `MESA-EGL: warning: DRI3 …`——
-那是 Xvfb 上 Mesa 自己打的，**不是应用打的**，别把它当成"闸门漏了"：
+⚠️ **Measured three times on the same binary** (2026-09-25, headless `:96`, with logs stored in
+`/tmp/nota-ol-{A,B,C}.log`). ⚠️ All three runs **had** those two `MESA-EGL: warning: DRI3 …` lines —
+those are printed by Mesa itself on Xvfb, **not by the application**; do not take them as "the gate leaked":
 
-| 环境变量 | stderr 里应用自己的行 |
+| Environment variable | The application's own lines in stderr |
 |---|---|
-| 不设（默认） | **0 行**（140 字节，全是 Mesa 那两行） |
-| `NOTA_DEBUG=0` | **0 行** —— "关"是字面意义上的关，不是"只认 1" |
-| `NOTA_DEBUG=1` | `[nota] 调试模式（NOTA_DEBUG）…` ＋ `[nota] WebKitGTK 使用默认 DMA-BUF/GPU 渲染` ＋ `[nota] 载入 2 个插件` |
+| Not set (default) | **0 lines** (140 bytes, all of it Mesa's two lines) |
+| `NOTA_DEBUG=0` | **0 lines** — "off" means off literally, not "only recognizes 1" |
+| `NOTA_DEBUG=1` | `[nota] 调试模式（NOTA_DEBUG）…` + `[nota] WebKitGTK 使用默认 DMA-BUF/GPU 渲染` + `[nota] 载入 2 个插件` |
 
-| 位置 | 打出什么 | 什么时候看它 |
+| Location | What is printed | When to look at it |
 |---|---|---|
-| `log.rs`（`run()` 开头） | `[nota] 调试模式（NOTA_DEBUG）；下面这些行默认不输出…` | **闸门开着的第一句**。没看到它，就说明变量没传进来（设在了另一个终端、或者写成了 `NOTA_DEBUG=0`） |
-| `lib.rs` `run()` | `[nota] 载入 N 个插件` | **启动第一句该看的**。N 比预期少，就是有插件没被扫到（清单读不了会另打一行） |
-| `plugin/mod.rs` `discover()` | `[nota] 插件清单读不了：{e}` | ⚠️ **清单解析失败的插件不会出现在插件列表里**，只在这里有一行。现象是"装了插件但列表里没有它" |
-| `lua/mod.rs`（卸载） | `[nota] 插件 {id} 的 on_unload 出错：{e}` | 退出时。卸载报错只记不抛，不卡卸载流程 |
-| `lua/api/mod.rs`（`nota.log` 那一族） | `[nota:{插件 id}] INFO/WARN/ERROR {消息}` | 插件的 `nota.log.*`。多插件同时刷输出时靠前缀分清是谁。⚠️ **插件别拿它当用户提示**——默认不输出；要对用户说话走 `nota.ui.notify` |
-| `lib.rs` `setup()` | `[nota] 读设置失败，本次用默认值：{e}` | 一份坏掉的 `settings.toml` **不会**让应用打不开。⚠️ 但**用户看到的是启动 toast**（BUG-23 的修法），这一行只给开发者（`state.rs::settings_problem`） |
-| `lib.rs` `配置_webkit_渲染器()` | `[nota] WebKitGTK 使用默认 DMA-BUF/GPU 渲染`；`NOTA_SAFE_RENDERING=1` 时改成安全回退提示 | 默认启用 GPU；只有旧驱动崩溃时才用安全回退 |
-| ~~`lib.rs` `nota_startup_file()`~~ | ⚠️ **这一处 2026-09-25 撤了** | 命令行那个文件名不是合法 UTF-8 时，现在改成**报错给前端**（`NotaError::NonUtf8Path`）→ 启动那段弹一条提示条。原来那句 stderr 静默的后果是"双击了没反应"，记在 `docs/07` §2 |
-| `lua/api/settings.rs` | `[nota] 插件设置文件读不了（本次当空的用）：{路径}：{e}` | 插件的 `settings.toml` 坏了，插件拿到一张空表 |
-| `native_menu.rs` `leaf_accel()` | `[nota] 原生菜单：菜单项 {} 的快捷键 "…" 转不成原生写法，这一项不带快捷键` | 菜单项**照样能点**，只是没有快捷键——界面上看不出异常 |
+| `log.rs` (starts with `run()`) | `[nota] 调试模式（NOTA_DEBUG）；下面这些行默认不输出…` | **The first line when the gate is open**. If you do not see it, the variable was not passed in (set in another terminal, or written as `NOTA_DEBUG=0`) |
+| `lib.rs` `run()` | `[nota] 载入 N 个插件` | **The first line to look at on startup**. If N is less than expected, some plugin was not scanned (an unreadable manifest prints another line) |
+| `plugin/mod.rs` `discover()` | `[nota] 插件清单读不了：{e}` | ⚠️ **A plugin whose manifest fails to parse will not appear in the plugin list**; there is only one line here. The symptom is "the plugin is installed but not in the list" |
+| `lua/mod.rs` (unload) | `[nota] 插件 {id} 的 on_unload 出错：{e}` | On exit. Unload errors are only logged, not thrown, and do not block the unload flow |
+| `lua/api/mod.rs` (the `nota.log` family) | `[nota:{插件 id}] INFO/WARN/ERROR {消息}` | The plugin's `nota.log.*`. When multiple plugins flush output at the same time, the prefix tells you who is who. ⚠️ **Plugins must not use it as a user-facing message** — it does not output by default; to talk to the user, use `nota.ui.notify` |
+| `lib.rs` `setup()` | `[nota] 读设置失败，本次用默认值：{e}` | A broken `settings.toml` **will not** prevent the app from opening. ⚠️ But **what the user sees is a startup toast** (the BUG-23 fix); this line is only for developers (`state.rs::settings_problem`) |
+| `lib.rs` `配置_webkit_渲染器()` | `[nota] WebKitGTK 使用默认 DMA-BUF/GPU 渲染`; changed to a safe-fallback notice when `NOTA_SAFE_RENDERING=1` | GPU is enabled by default; the safe fallback is used only when an old driver crashes |
+| ~~`lib.rs` `nota_startup_file()`~~ | ⚠️ **This one was withdrawn on 2026-09-25** | When the command-line file name is not valid UTF-8, it now **reports an error to the frontend** (`NotaError::NonUtf8Path`) → a notice bar pops up during startup. The original silent stderr had the consequence of "double-clicked and nothing happened", recorded in `docs/07` §2 |
+| `lua/api/settings.rs` | `[nota] 插件设置文件读不了（本次当空的用）：{路径}：{e}` | The plugin's `settings.toml` is broken, and the plugin gets an empty table |
+| `native_menu.rs` `leaf_accel()` | `[nota] 原生菜单：菜单项 {} 的快捷键 "…" 转不成原生写法，这一项不带快捷键` | The menu item **can still be clicked**, it just has no shortcut — no abnormality is visible in the UI |
 
-⚠️ **"默认静默"不等于"用户什么都看不到"**：真正该让用户知道的失败**都有界面出口**
-（启动 toast、提示条、侧栏插件页那行红字）。判据是一句话——
-**用户看了也不知道该做什么的，才收进闸门。**
+⚠️ **"Silent by default" does not mean "the user sees nothing"**: failures that the user really should know about **all have a UI outlet**
+(startup toast, notice bar, the red text line on the sidebar plugin page). The criterion is one sentence —
+**only things that the user would not know what to do about after seeing them go into the gate.**
 
-### 3.2 前端打出来的那几行
+### 3.2 The lines printed by the frontend
 
-| 位置 | 打出什么 |
+| Location | What is printed |
 |---|---|
-| `src/App.tsx` 启动那一段的握手 `catch` | `[nota] frontendReady 失败：` —— 握手失败不影响使用，只记一笔 |
+| The handshake `catch` in the `src/App.tsx` startup section | `[nota] frontendReady 失败：` — a handshake failure does not affect usage; it is only recorded |
 | `src/ui/ErrorBoundary.tsx:30` | `[nota] 渲染出错：` + `componentStack` |
 | `src/ui/ErrorBoundary.tsx:64` | `[nota] 未处理的 Promise 拒绝：` |
 | `src/ui/ErrorBoundary.tsx:67` | `[nota] 全局错误：` |
 
-⚠️ **这几行没有进 §3.1 那道调试闸门**（2026-09-25 定）：它们压根不出现在终端里
-（Tauri **不转发** WebView 的控制台），而"要看它得先按 Ctrl+Shift+I 开 devtools"
-这个动作**本身就等于调试模式**——所以前端不必再加一个开关。
+⚠️ **These lines do not go through the debug gate in §3.1** (decided on 2026-09-25): they do not appear in the terminal at all
+(Tauri **does not forward** the WebView console), and "to see them you must first press Ctrl+Shift+I to open devtools"
+— that action **itself is equivalent to debug mode**, so the frontend does not need another switch.
 
-`installErrorHooks()` 在 `src/main.tsx` 里**在渲染之前**调——理由写在那个文件的注释里：
-**打包后的应用没有 devtools，那时未捕获的 Promise 拒绝就是彻底静默的。**
+`installErrorHooks()` is called in `src/main.tsx` **before rendering** — the reason is written in that file's comments:
+**the packaged application has no devtools, and at that point an uncaught Promise rejection is completely silent.**
 
-⚠️ **`src/main.tsx` 里那串 CSS import 的次序是有讲究的，不能按字母排**：
-`theme.css` 打头，`app.css` 跟上（它那段 `*` / `html, body` 的 reset 是所有人的底子），
-然后 `menubar.css` / `tabs-status.css` / `home.css` / `toast.css`（**2026-09-29 从 `app.css` 拆出的四份**，
-彼此之间不承重，但都在 `app.css` 之后）`sidebar.css` / `dock.css` / `panel.css` / `panel-data.css` /
-`plugin-list.css`（同一天从 `dock.css` 拆出的三份）/ `gate.css` /
-`settings.css` / `settings-controls.css` / `settings-widgets.css`（同一天从 `settings.css` 拆出的两份）/
-`editor.css` / `editor-inline.css` / `editor-blocks.css`（同一天从 `editor.css` 拆出的两份，⚠️ 这两份**必须继续排在 `code-block.css` 与 `marks.css` 之前**）/ `diagram.css` / `diff.css` / `review.css` / `bars.css` / `icons.css`
-**一律在 `app.css` 之后**（⚠️ 这里原来写的是 `slidev.css`——那份 2026-09-25 改名成了
-`gate.css` 并**挪到了 `dock.css` 之后**，见 `docs/04` §2.6e；`diff.css` / `review.css`
-是 2026-09-25 新加的；`diagram.css`（图表那块的错误卡 / 空态 / 预览壳）是
-**2026-09-26** 加的，插在 `editor.css` 之后——它要盖的是 `editor.css` 里
-`.ProseMirror` 那一族给块级节点定的默认样式）。它们的选择器都有和 `app.css`
-重叠的部分（`.confirm-dialog` 的宽度、`.ProseMirror` 那棵树、`.app-main` 的 `flex`、
-折叠三角与缩进那几条），**同权重靠顺序取胜**。其中 `editor.css` 那条最要命：
-顺序反了，正文区的字号、行高、代码块底色会被外壳那几条整片盖掉，而**没有任何报错**。
-`icons.css`（2026-09-24 加的，那套图标的遮罩画法）与上面几份**没有重叠的选择器**，
-接在 `bars.css` 后面只是照这条规矩来；它**没有** `.sr-only`（可读名字走 `aria-label`），
-不能因为看着少了点什么就补回去。全文件**最后一行**是 `katex/dist/katex.min.css`，
-理由见 `docs/05` §2.2（少了它公式只有 HTML 没有排版）。
+⚠️ **The order of the CSS imports in `src/main.tsx` matters and must not be sorted alphabetically**:
+`theme.css` comes first, `app.css` follows (its `*` / `html, body` reset is everyone's foundation),
+then `menubar.css` / `tabs-status.css` / `home.css` / `toast.css` (**the four split out of `app.css` on 2026-09-29**,
+which do not depend on each other, but all come after `app.css`) `sidebar.css` / `dock.css` / `panel.css` / `panel-data.css` /
+`plugin-list.css` (the three split out of `dock.css` on the same day) / `gate.css` /
+`settings.css` / `settings-controls.css` / `settings-widgets.css` (the two split out of `settings.css` on the same day) /
+`editor.css` / `editor-inline.css` / `editor-blocks.css` (the two split out of `editor.css` on the same day; ⚠️ these two **must continue to come before `code-block.css` and `marks.css`**) / `diagram.css` / `diff.css` / `review.css` / `bars.css` / `icons.css`
+**all come after `app.css`** (⚠️ this originally said `slidev.css` — that file was renamed on 2026-09-25 to
+`gate.css` and **moved to after `dock.css`**, see `docs/04` §2.6e; `diff.css` / `review.css`
+were added on 2026-09-25; `diagram.css` (the error card / empty state / preview shell for the chart area) was
+added on **2026-09-26**, inserted after `editor.css` — what it needs to override is the default styles that the
+`.ProseMirror` family in `editor.css` sets for block-level nodes). Their selectors all have parts that overlap with `app.css`
+(the width of `.confirm-dialog`, the `.ProseMirror` tree, `flex` of `.app-main`,
+the collapse triangle and indentation rules), and **with equal specificity, order wins**. Among them, the `editor.css` one is the most critical:
+if the order is reversed, the body area's font size, line height, and code block background will be completely overridden by the shell rules, and **there will be no error at all**.
+`icons.css` (added on 2026-09-24, the mask drawing method for that icon set) and the files above **have no overlapping selectors**;
+it is placed after `bars.css` only to follow this rule; it **does not** have `.sr-only` (the readable name goes through `aria-label`),
+and you must not add it back just because it looks like something is missing. The **last line** of the whole file is `katex/dist/katex.min.css`;
+for the reason, see `docs/05` §2.2 (without it, formulas have only HTML and no typesetting).
 
-这些都在 WebView 的控制台里，要看它得先开 devtools（见 §3.3）。
+These are all in the WebView console; to see them you must first open devtools (see §3.3).
 
-### 3.3 WebView 检查器
+### 3.3 WebView Inspector
 
-`tauri.conf.json` 依赖里 `tauri` 开了 **`devtools`** feature，
-`capabilities/default.json` 里开了 `core:webview:allow-internal-toggle-devtools`。
-所以 **debug 构建**里可以开 WebView 检查器（默认快捷键 **Ctrl+Shift+I**），
-看控制台、看 DOM、看 `data-ui-*` 三个属性有没有落上（`applyTheme` 的效果）。
+In the dependencies, `tauri` enables the **`devtools`** feature,
+and `capabilities/default.json` enables `core:webview:allow-internal-toggle-devtools`.
+So in **debug builds** you can open the WebView Inspector (default shortcut **Ctrl+Shift+I**),
+to view the console, view the DOM, and check whether the three `data-ui-*` properties have been applied (the effect of `applyTheme`).
 
-⚠️ 检查器只在 debug 构建里有。release 包里前端出错就只剩 §3.2 那三行
-——而它们在 release 里也没有地方显示，所以**发布前一定要在 debug 里过一遍**。
+⚠️ The Inspector only exists in debug builds. If the frontend errors out in a release package, all you have left is the three lines from §3.2
+—and those have nowhere to display in release either, so **you must run through it in debug before releasing**.
 
-### 3.4 环境变量
+### 3.4 Environment Variables
 
-| 变量 | 作用 | 值 |
+| Variable | Purpose | Value |
 |---|---|---|
-| `RUST_BACKTRACE` | Rust panic 的栈 | `1`（或 `full`）。⚠️ 宿主的 panic 多半在 `setup()`，这时**只有**这一条能给出位置 |
-| `GDK_BACKEND` | 强制 GTK 走哪个后端 | `x11`。无头目检时要（§5） |
-| `WEBKIT_DISABLE_COMPOSITING_MODE` | 关掉 WebKit 的合成层 | `1`。⚠️ **Xvfb 下不开它常常抓到一片黑**：没有 GPU 合成器时 WebKit 的加速路径会渲染不出来 |
-| `NOTA_SAFE_RENDERING` | 给旧 WebKit/驱动启用软件渲染兼容回退 | `1` / `true` / `yes` / `on`。⚠️ 默认不设＝保留 DMA-BUF/GPU；回退会显著降低帧率 |
-| `TAURI_DEV_HOST` | 让 vite 监听一个可达的 host，并把 HMR 挂到 5274 | 由 `vite.config.ts` 读（`process.env.TAURI_DEV_HOST`）。只在容器/远程开发时才需要 |
-| `TAURI_ENV_DEBUG` | 由 tauri 在 dev 时自己设 | `vite.config.ts` 用它决定**不压缩 + 出 sourcemap**。所以 dev 构建的 JS 是可读的 |
-| **`NOTA_DEBUG`** | **打开后端调试输出**（2026-09-25 加，见 §3.1） | `1` / `true` / `yes` / `on`（不分大小写）。⚠️ **默认关着，关着时后端一个字都不打**。它只管 stderr——前端的 `console.*` 不走它（那要看 devtools，§3.3） |
-| `NOTA_SLIDEV_CMD` | **换掉 Slidev 的启动命令**（空格分词） | 默认 `npx @slidev/cli`（⚠️ 2026-09-24 去掉了 `--yes`：它的意思是「别问，直接下几百 MB」，正是"点了菜单半天没反应"的成因）。⚠️ **2026-09-25 起这个变量名由插件自己报**：`plugins/slidev/plugin.toml` 的
-`[devserver] cmd_env = "NOTA_SLIDEV_CMD"`，读到它的仍然是 `proc::command_or_default` 那一处
-（`manifest.rs:253` 的 `DevServerSpec::command`），探测与启动跑的是**同一条命令**。用途照旧：不下载真 Slidev 也能验那条链（指向 `tools/stub-slidev.py`，见 §5.7） |
-| `NOTA_PANDOC_CMD` | 换掉探测/调用 pandoc 的命令 | 同形状（`proc.rs::command_or_default` 读它）。⚠️ **探测和导出共用同一条命令**，所以改它两边一起变 |
+| `RUST_BACKTRACE` | Stack for Rust panics | `1` (or `full`). ⚠️ Host panics are mostly in `setup()`, and in that case **only** this one can give the location |
+| `GDK_BACKEND` | Force which backend GTK uses | `x11`. Needed for headless visual inspection (§5) |
+| `WEBKIT_DISABLE_COMPOSITING_MODE` | Disable WebKit's compositing layers | `1`. ⚠️ **Under Xvfb, not setting it often captures a black frame**: without a GPU compositor, WebKit's accelerated path fails to render |
+| `NOTA_SAFE_RENDERING` | Enable the software-rendering compatibility fallback for older WebKit/drivers | `1` / `true` / `yes` / `on`. ⚠️ Unset by default = keep DMA-BUF/GPU; the fallback significantly lowers the frame rate |
+| `TAURI_DEV_HOST` | Make vite listen on a reachable host and mount HMR on 5274 | Read by `vite.config.ts` (`process.env.TAURI_DEV_HOST`). Only needed for container/remote development |
+| `TAURI_ENV_DEBUG` | Set by tauri itself in dev | `vite.config.ts` uses it to decide **no minification + emit sourcemaps**. So dev-build JS is readable |
+| **`NOTA_DEBUG`** | **Turn on backend debug output** (added 2026-09-25, see §3.1) | `1` / `true` / `yes` / `on` (case-insensitive). ⚠️ **Off by default; when off, the backend prints nothing at all**. It only governs stderr—the frontend's `console.*` does not go through it (for that, see devtools, §3.3) |
+| `NOTA_SLIDEV_CMD` | **Replace Slidev's launch command** (space-separated) | Default `npx @slidev/cli` (⚠️ 2026-09-24 removed `--yes`: it meant "don't ask, just download hundreds of MB", which is exactly what caused "clicked the menu and nothing happened for ages"). ⚠️ **As of 2026-09-25 this variable name is reported by the plugin itself**: `plugins/slidev/plugin.toml`'s
+`[devserver] cmd_env = "NOTA_SLIDEV_CMD"`, and the place that reads it is still the one in `proc::command_or_default`
+(`manifest.rs:253`'s `DevServerSpec::command`); probing and launching run the **same command**. Use is unchanged: you can verify that chain without downloading real Slidev (point it at `tools/stub-slidev.py`, see §5.7) |
+| `NOTA_PANDOC_CMD` | Replace the command for probing/invoking pandoc | Same shape (`proc.rs::command_or_default` reads it). ⚠️ **Probing and export share the same command**, so changing it changes both |
 
-⚠️ **应用自己读的自定义变量就三个**（2026-09-25 更正；这句话以前写的是
-"只有 `NOTA_SLIDEV_CMD` 一个"，`NOTA_PANDOC_CMD` 加进来之后就成了过期信息）：
-`NOTA_DEBUG` / `NOTA_SLIDEV_CMD` / `NOTA_PANDOC_CMD`——全部**只在一处读**
-（`log.rs::开着()`、`proc.rs::command_or_default`）。Folio 那边有十几个
-`FOLIO_*` 变量，这边的口径是**每加一个都要有"不改代码就能验一条链"的理由**，
-而不是留一堆旋钮。排查主要靠 §3.1（开 `NOTA_DEBUG`）与 §5 的抓图。
+⚠️ **The app itself reads only three custom variables** (corrected 2026-09-25; this sentence used to say
+"only `NOTA_SLIDEV_CMD`", which became stale after `NOTA_PANDOC_CMD` was added):
+`NOTA_DEBUG` / `NOTA_SLIDEV_CMD` / `NOTA_PANDOC_CMD`—all **read in exactly one place**
+(`log.rs::开着()`, `proc.rs::command_or_default`). On the Folio side there are a dozen-plus
+`FOLIO_*` variables; the policy here is that **every addition must have a reason of "verify a chain without changing code"**,
+rather than leaving a pile of knobs. Troubleshooting relies mainly on §3.1 (turn on `NOTA_DEBUG`) and the screenshots in §5.
 
-> `tools/open-window.sh` 自己还认 `NOTA_CONTAINER` / `NOTA_DISPLAY` /
-> `NOTA_PORT` / `NOTA_WINDOW_LOG` / `NOTA_GDK_BACKEND`。宿主有 Wayland socket 时
-> 默认走原生 Wayland，`--wayland` / `--x11` 可强制；`--stop` 保存实际 Nota PID，
-> 不会因 `podman exec` 外层进程先退出而漏杀。
-> 📌 **2026-11-01 容器内必须加 `NO_AT_BRIDGE=1`**：容器虽然能看到宿主 D-Bus
-> socket，但 AT-SPI 握手可能收不到回复；GTK 打一条 `dbind-WARNING` 后，Wayland
-> 下的 WebKit 进程会继续段错误（实测退出码 139）。`tools/open-window.sh` 只对
-> 容器开发实例关闭无障碍桥；正式安装包不受影响。开窗成功应以
-> `editor ready; showing main window` 和窗口可见为准，不能只看前面的日志行。
+> `tools/open-window.sh` itself also recognizes `NOTA_CONTAINER` / `NOTA_DISPLAY` /
+> `NOTA_PORT` / `NOTA_WINDOW_LOG` / `NOTA_GDK_BACKEND`. When the host has a Wayland socket,
+> it defaults to native Wayland; `--wayland` / `--x11` can force it; `--stop` saves the actual Nota PID,
+> so it won't miss killing it just because the outer `podman exec` process exits first.
+> 📌 **As of 2026-11-01, `NO_AT_BRIDGE=1` must be added inside containers**: although the container can see the host D-Bus
+> socket, the AT-SPI handshake may get no reply; after GTK prints a `dbind-WARNING` line, the WebKit process under Wayland
+> keeps segfaulting (measured exit code 139). `tools/open-window.sh` only disables the accessibility bridge for
+> container dev instances; official install packages are unaffected. A successful window open should be judged by
+> `editor ready; showing main window` and the window being visible, not just the preceding log lines.
 
-### 3.5 前端热重载（HMR）
+### 3.5 Frontend Hot Reload (HMR)
 
-`npm run app` 时 vite 带 HMR：改 `src/**` 存盘即刷新，**不用重启 tauri**。
+With `npm run app`, vite has HMR: edit `src/**`, save, and it refreshes—**no need to restart tauri**.
 
-⚠️ **改 `plugins/**` 不在其列。** `vite.config.ts` 的 `server.watch.ignored` 明确忽略
-`**/src-tauri/**`；而 `plugins/` 不在监听范围内。debug 构建确实会扫仓库根的 `plugins/`
-（`paths.rs:54`，`cfg!(debug_assertions)` 那条分支），所以**改完 Lua 不用重编 Rust**
-——但**要重启应用**，因为插件只在 `setup()` 里加载一次
-（`lib.rs` 的 `PluginHost::discover`）。
+⚠️ **Editing `plugins/**` is not included.** `vite.config.ts`'s `server.watch.ignored` explicitly ignores
+`**/src-tauri/**`; and `plugins/` is not in the watched scope. Debug builds do scan the repo root's `plugins/`
+(`paths.rs:54`, the `cfg!(debug_assertions)` branch), so **after editing Lua you don't need to rebuild Rust**
+—but **you must restart the app**, because the plugin is loaded only once in `setup()`
+(`lib.rs`'s `PluginHost::discover`).
 
-### 3.6 顺手的两条
+### 3.6 Two Handy Ones
 
 ```sh
 # 后端只跑某一条测试（中文测试名可以直接当过滤串）
@@ -643,44 +643,44 @@ podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev cargo test 通道名
 cat ~/.config/nota/settings.toml
 ```
 
-### 3.7 ⚠️ 三条测试用例自己造的坑（踩过，2026-09-22）
+### 3.7 ⚠️ Three Pitfalls the Test Cases Created Themselves (hit before, 2026-09-22)
 
-**现象**：`cargo test` 突然有两条失败，报的是这个：
+**Symptom**: `cargo test` suddenly had two failures, reporting this:
 
 ```
 panicked at src/lua/api/mod.rs:298:10:
 called `Result::unwrap()` on an `Err` value: Os { code: 13, kind: PermissionDenied, ... }
 ```
 
-失败点在 `造清单()` 里 `std::fs::write(dir.join("plugin.toml"), ...)` 那一句，
-而**跟能力、跟清单格式、跟这次改动一点关系都没有**。
+The failure point is the `std::fs::write(dir.join("plugin.toml"), ...)` line in `造清单()`,
+and it has **nothing to do with capabilities, the manifest format, or this change**.
 
-**根因**：那几条用例往 `std::env::temp_dir()` 下写 `nota-api-test-<名字>/`，
-而**曾经有一次 `cargo test` 是用 `-u 0`（root）跑的**——那几个目录就成了 `root:root`。
-之后用 `-u 1000` 跑，`remove_dir_all` 失败（**被 `let _ =` 吞掉了，连一行输出都没有**），
-紧接着 `create_dir_all` 撞上 root 的目录，`PermissionDenied`。
+**Root cause**: those test cases write `nota-api-test-<名字>/` under `std::env::temp_dir()`,
+and **once `cargo test` was run with `-u 0` (root)**—those directories became `root:root`.
+Afterwards, running with `-u 1000`, `remove_dir_all` fails (**swallowed by `let _ =`, not even one line of output**),
+and then `create_dir_all` runs into the root-owned directory, `PermissionDenied`.
 
-**修法**（先确认，再动手）：
+**Fix** (confirm first, then act):
 
 ```sh
 podman exec -u 1000 tauri-dev ls -ld /tmp/nota-api-test-*     # 看 owner 是不是 root
 podman exec -u 0    tauri-dev rm -rf /tmp/nota-api-test-*     # 只有清掉才要 root
 ```
 
-**两条规矩**：
+**Two rules**:
 
-- ⚠️ **跑 `cargo test` 一律 `-u 1000`。** `-u 0` 只给 `dnf install` 用（`docs/06` §2）。
-  用 root 跑一次测试，就会给后面每一次留下一样 root 的目录。
-- ⚠️ **报错位置离根因很远时，先怀疑环境而不是先读代码。** 这条的失败点在
-  "写一个临时文件"，而真相是"那个目录属于 root"——**中间隔着一次被 `let _ =`
-  吃掉的失败**。`let _ =` 在这里是对的（"目录不存在"是正常情况），
-  但它会让失败现场静默，所以**看到 PermissionDenied 就先 `ls -ld` 看一眼 owner**。
+- ⚠️ **Always run `cargo test` with `-u 1000`.** `-u 0` is only for `dnf install` (`docs/06` §2).
+Run the tests once as root, and you leave the same root-owned directories behind for every run after.
+- ⚠️ **When the error location is far from the root cause, suspect the environment before reading the code.** This one's failure point is
+"write a temp file", while the truth is "that directory belongs to root"—**with a failure swallowed by `let _ =`
+in between**. `let _ =` is correct here ("directory does not exist" is normal),
+but it silences the failure scene, so **when you see PermissionDenied, first run `ls -ld` to check the owner**.
 
-### 3.8 ⚠️⚠️ 容器与宿主**共用 PID 命名空间**：容器里的 `pkill` 会打死宿主 shell
+### 3.8 ⚠️⚠️ Container and Host **Share the PID Namespace**: `pkill` in the container will kill the host shell
 
-**现象**：在容器里跑带 `pkill` 的脚本，`podman exec` 报 **退出码 144**，
-而且**发起命令的那条宿主命令行里，排在后面的命令静默不执行**——
-`echo`、`cat`、`ls` 一个都没输出，看起来像工具坏了。
+**Symptom**: running a script with `pkill` in the container, `podman exec` reports **exit code 144**,
+and **in the host command line that launched the command, the commands after it silently do not execute**—
+`echo`, `cat`, `ls` produce no output at all, looking like the tool is broken.
 
 ```sh
 # 这样写就会中招：heredoc 里的模式串出现在**宿主**自己的 cmdline 里
@@ -688,41 +688,41 @@ podman exec -u 1000 tauri-dev bash -c 'pkill -f "tauri dev"; …'
 echo "这行会不会执行 —— 看运气"
 ```
 
-**根因**（2026-09-22 查清）：`tauri-dev` 这个容器**和宿主共享 PID 命名空间**
-（工具链容器为了能用宿主 D-Bus/X11 往往会带上 `--pid=host` 一类设置）。
-于是容器里的 `pkill -f 'tauri dev'` 能看见**宿主进程**——而"发起命令的那个宿主 shell"
-的命令行里恰好含有这串模式（脚本用 heredoc 写在同一条命令里），
-于是它**匹配了自己、把自己打死了**。
+**Root cause** (figured out 2026-09-22): the `tauri-dev` container **shares the PID namespace with the host**
+(toolchain containers often carry settings like `--pid=host` so they can use the host's D-Bus/X11).
+So `pkill -f 'tauri dev'` in the container can see **host processes**—and the command line of "the host shell that launched the command"
+happens to contain this pattern string (the script is written with a heredoc in the same command),
+so it **matched itself and killed itself**.
 
-⚠️ **此前把这个现象误记成"podman 报了假的退出码，忽略即可"——那是错的。**
-它是真的把父进程杀了，只是**在脚本跑完之前还是之后有随机性**：
+⚠️ **Previously this phenomenon was misrecorded as "podman reported a fake exit code, just ignore it"—that was wrong.**
+It really does kill the parent process; it's just **random whether that happens before or after the script finishes**:
 
-| 那次 `pkill` 的结果 | 脚本本身 | 观察到的现象 |
+| Result of that `pkill` run | The script itself | Observed phenomenon |
 |---|---|---|
-| 脚本先跑完 | 完整跑完，日志齐全 | 只有退出码 144，看着像"podman 的问题" |
-| 先打到父进程 | **连带被杀**，日志文件根本没生成 | 退出码 144 **且**截图/日志全无 |
+| Script finishes first | Runs to completion, logs complete | Only exit code 144, looks like "a podman problem" |
+| Hits the parent process first | **Killed along with it**, log file never generated | Exit code 144 **and** no screenshots/logs at all |
 
-`verify8` 是前者、`verify9` 是后者——**同一个写法，两次结果不同**，
-所以"忽略退出码"这个经验一直没被证伪。
+`verify8` was the former, `verify9` the latter—**same way of writing it, two different results**,
+so the "ignore the exit code" lesson was never falsified.
 
-**规矩（两条，都要照做）**：
+**Rules (two, both must be followed)**:
 
-1. ⚠️ **验证脚本一律用 Write 工具直接落盘**，不要用 heredoc 从宿主命令行写。
-   这样模式串**只出现在脚本文件里**，不会出现在任何一条宿主命令行里。
-   跑法就是干净的一句：`podman exec -u 1000 tauri-dev bash /tmp/xxx.sh`。
-2. ⚠️ **成败看日志文件，不看退出码。** 脚本里把每一步都 `echo` 出来重定向到
-   `/tmp/vN.log`，跑完读那个文件。退出码 0 与 144 都说明不了什么。
+1. ⚠️ **Always write verification scripts to disk directly with the Write tool**, not with a heredoc from the host command line.
+That way the pattern string **only appears in the script file**, never in any host command line.
+Running it is then a clean one-liner: `podman exec -u 1000 tauri-dev bash /tmp/xxx.sh`.
+2. ⚠️ **Judge success by the log file, not the exit code.** In the script, `echo` every step and redirect it to
+`/tmp/vN.log`, then read that file when done. Exit codes 0 and 144 prove nothing.
 
-⚠️ 还有一条相关的自匹配：`pgrep -af '<模式>'` / `pkill -f '<模式>'` 会匹配
-**发起它的那个 shell 自己**。`[t]arget/debug/nota` 这种方括号写法能绕开
-**同一个命令行里的自匹配**，但**绕不开上面这条**（模式串出现在别处，比如 heredoc
-正文里）。所以方括号是补丁，**Write 落盘才是治法**。
+⚠️ There's also a related self-match: `pgrep -af '<模式>'` / `pkill -f '<模式>'` will match
+**the shell that launched it itself**. The bracket form like `[t]arget/debug/nota` can avoid
+**self-matching within the same command line**, but **cannot avoid the above** (the pattern string appears elsewhere, e.g. in the heredoc
+body). So brackets are a patch; **writing to disk with Write is the cure**.
 
 ---
 
-### 3.9 ⚠️ 并行跑测试随机报 `Text file busy (os error 26)`（已修，2026-09-25）
+### 3.9 ⚠️ Running Tests in Parallel Randomly Reports `Text file busy (os error 26)` (fixed, 2026-09-25)
 
-**现象**：`cargo test --lib` 并行跑，十几回里有**一两回**坏一两条，报的是：
+**Symptom**: running `cargo test --lib` in parallel, **one or two times out of a dozen-plus** one or two tests break, reporting:
 
 ```
 ---- pandoc::tests::相对路径的图片按文档目录找 stdout ----
@@ -730,82 +730,82 @@ panicked at src/pandoc.rs:776:10: 应该成功:
   Other("起 `/tmp/nota-pandoc-test-cwd-bin-531328/假pandoc` 失败：Text file busy (os error 26)")
 ```
 
-⚠️ **`--test-threads=1` 连跑三回全绿**，而失败的那几条**与被改动的代码毫无关系**——
-这就是最早的分辨依据：**并行坏、串行绿的，先怀疑机制，别改测试**。
+⚠️ **`--test-threads=1` run three times in a row is all green**, and the failing tests **have nothing to do with the changed code**—
+this is the earliest distinguishing criterion: **fails in parallel, green in serial—suspect the mechanism first, don't change the tests**.
 
-**根因**（2026-09-25 查出来的，**不是测试写错了**）：
+**Root cause** (found 2026-09-25, **the tests were not written wrong**):
 
-> `fork` 会把整个 fd 表复制一份给孩子，而 close-on-exec 要等**那个孩子自己 `exec`
-> 的那一刻**才生效——在那之前，它手里攥着我们早先写脚本时那个可写 fd 的副本。
-> 于是"写脚本 → `close` → `chmod` → `spawn`"这条路上，只要**另一条线程**在我们
-> `write` 的那一刻恰好 `fork` 了一次，那个孩子就能让我们的 `execve` 吃 `ETXTBSY`
-> （`execve` 的 `deny_write_access` 判的是"这个 inode 有没有人开着写"），
-> 而那个孩子的 `exec` 排在前面还是后面**全看调度器**。
+> `fork` copies the entire fd table to the child, and close-on-exec only takes effect **at the moment that child itself `exec`
+> **—before that, it holds a copy of the writable fd from when we wrote the script earlier.
+> So on the path "write script → `close` → `chmod` → `spawn`", as long as **another thread** happens to `fork` once
+> at the moment we `write`, that child can make our `execve` get `ETXTBSY`
+> (`execve`'s `deny_write_access` judges "is anyone holding this inode open for writing"),
+> and whether that child's `exec` comes before or after **is entirely up to the scheduler**.
 
-复现是拿 Python 做的（四条线程各跑 150 轮 `write`+`chmod`+`fork`+`exec`）：不重试时
-600 轮里错 **13~34** 轮；而**先写成 `s.tmp` 再 `rename` 进去没用**——`rename` 换的是
-名字、不是 inode，攥着旧 fd 的孩子照样拦。📌 这一条也顺手排除了"把夹具写得更小/更快"
-这类改法：窗口不在我们的线程里，改夹具一点用都没有。
+Reproduction was done in Python (four threads each running 150 rounds of `write`+`chmod`+`fork`+`exec`): without retries,
+13~34 of 600 rounds fail; and **writing it as `s.tmp` first and then `rename` into it doesn't help**—`rename` changes the
+name, not the inode; a child holding the old fd still blocks. 📌 This also rules out "make the fixture smaller/faster"
+type of changes: the window is not in our thread, so changing the fixture does nothing.
 
-**修法**：`proc.rs::spawn_retrying`——碰 `ETXTBSY` 等一小下再试（5 + 20 + 60 毫秒）。
-两个 `spawn` 的地方都走它（`run_capture` 与 `devserver` 起进程那一处；⚠️ 后者原来写作
-`slidev::spawn_with`，那个文件 2026-09-25 并进了 `devserver.rs`）。⚠️ 这**不是**在掩错误：
-`ETXTBSY` 本来就是暂时状态（另一头可能是编辑器正在存那个包装脚本、包管理器正在装它），
-真错误（权限不对、格式不对、目录不存在）报的是别的 errno，**一次都不会重试**。
+**Fix**: `proc.rs::spawn_retrying`—when touching `ETXTBSY`, wait a little and retry (5 + 20 + 60 ms).
+Both `spawn` places go through it (`run_capture` and the place in `devserver` that starts the process; ⚠️ the latter was originally written as
+`slidev::spawn_with`, and that file was merged into `devserver.rs` on 2026-09-25). ⚠️ This is **not** masking an error:
+`ETXTBSY` is inherently a temporary state (the other side may be an editor saving that wrapper script, or a package manager installing it),
+while real errors (wrong permissions, wrong format, directory does not exist) report other errnos and **are never retried even once**.
 
-**判据**：`proc::tests::文件正被别人写着时等一下再起` 把那个随机状态**做成确定的**
-（自己拿着可写 fd 不放、另一条线程 40ms 后放掉）。把它短路掉，它就如实报
-`Failed("… Text file busy (os error 26)")`；修好之后 `cargo test --lib` 并行连跑
-**16 回全绿**（199 条；⚠️ 那时还没算上插件装卸那一批，到 2026-09-25 末是 226，**2026-09-26 是 247、当晚 278、第二批收工 308**——见 §6）。
+**Criterion**: `proc::tests::文件正被别人写着时等一下再起` makes that random state **deterministic**
+(hold the writable fd open itself, and have another thread release it after 40ms). Short-circuit it, and it truthfully reports
+`Failed("… Text file busy (os error 26)")`; after the fix, `cargo test --lib` run in parallel
+**16 times all green** (199 tests; ⚠️ that didn't yet count the plugin install/uninstall batch, which by the end of 2026-09-25 was 226, **247 on 2026-09-26, 278 that evening, 308 when the second batch wrapped up**—see §6).
 
 ---
 
-## 4. 已知的构建噪音
+## 4. Known Build Noise
 
-**下面这些都不是问题，不要为它们改代码：**
+**None of the following are problems; do not change code for them:**
 
-| 输出 | 说明 |
+| Output | Description |
 |---|---|
-| `Gtk-Message: Failed to load module "canberra-gtk-module"` | 容器里没装 `libcanberra-gtk3`（事件音效）。**纯装饰**，与应用功能无关 |
-| `Gtk-Message: Failed to load module "pk-gtk-module"` | 同上一类，容器里没装 `PackageKit-gtk3-module`（软件包集成那一套）。**纯装饰**，2026-09-27 开窗时才见到这一条 |
-| `(!) Some chunks are larger than 500 kB after minification.` | 见下 |
-| `warning: unused ...`（若出现） | 目前 `cargo test` 是**零警告**；一旦有警告，先当真的处理 |
+| `Gtk-Message: Failed to load module "canberra-gtk-module"` | `libcanberra-gtk3` (event sounds) is not installed in the container. **Purely decorative**, unrelated to app functionality |
+| `Gtk-Message: Failed to load module "pk-gtk-module"` | Same category as above; `PackageKit-gtk3-module` (the package-integration set) is not installed in the container. **Purely decorative**; this line was only seen when opening a window on 2026-09-27 |
+| `(!) Some chunks are larger than 500 kB after minification.` | See below |
+| `warning: unused ...` (if it appears) | Currently `cargo test` is **zero warnings**; if a warning ever appears, treat it as real first |
 
-**超大 chunk 警告**是**已知且已登记**的欠账，不是配置错误：
+The **oversized chunk warning** is **known and already logged** technical debt, not a configuration error:
 
-| chunk | 体积 |
+| chunk | Size |
 |---|---|
 | `flowchart-elk-definition` | 1,451 kB |
-| `index`（主包） | 1,373 kB |
+| `index` (main bundle) | 1,373 kB |
 | `mindmap-definition` | 543 kB |
-| 外加 `flowDiagram` / `sequenceDiagram` / `ganttDiagram` / `c4Diagram` 等十几个 20–85 kB 的 |
+| Plus a dozen-plus 20–85 kB ones such as `flowDiagram` / `sequenceDiagram` / `ganttDiagram` / `c4Diagram` |
 
-⚠️ 那十几个 chunk **全部来自 mermaid**（`mermaid` 是显式依赖，见 §1.3；
-`@milkdown/plugin-diagram` 只是把 `mermaid` 当依赖带着）。
-⚠️ **2026-09-26 更正**：这一段原来写着「来自 `@milkdown/plugin-diagram` 自带的 mermaid」，
-并建议"如果一直不做图表插入，可以考虑先把 `plugin-diagram` 摘掉"——**图表那天做了**
-（`` ```mermaid `` 围栏 → 渲染，落点 `src/editor/diagram-view.ts`），所以那条建议
-**已经作废，不要再照它摘包**：摘掉等于把图表功能删掉。
-处置意见改为 `docs/07` backlog **第 27 项**（前端代码拆分）那一条：
-按需加载（`import()` 动态引入 `mermaid`），让这几个大 chunk 不压在首屏上。
-调 `build.chunkSizeWarningLimit` 去消警告不可取，那只是把警告藏起来，体积并没有变。
+⚠️ Those dozen-plus chunks **all come from mermaid** (`mermaid` is an explicit dependency, see §1.3;
+`@milkdown/plugin-diagram` merely carries `mermaid` along as a dependency).
+⚠️ **Corrected 2026-09-26**: this paragraph originally said "comes from the mermaid bundled with `@milkdown/plugin-diagram`",
+and suggested "if diagram insertion is never done, consider removing `plugin-diagram` first"—**diagrams were done that day**
+(`` ```mermaid `` 围栏 → 渲染，落点 `src/editor/diagram-view.ts`), so that suggestion
+**is now obsolete; do not remove the package according to it**: removing it means deleting the diagram feature.
+The disposition is changed to `docs/07` backlog **item 27** (frontend code splitting):
+load on demand (`import()` dynamically imports `mermaid`), so these large chunks don't weigh down the first screen.
+Tuning `build.chunkSizeWarningLimit` to silence the warning is not advisable; that only hides the warning, the size doesn't change.
 
 ---
 
-## 5. 无头目检（容器里没有显示器时）
+## 5. Headless Visual Inspection (when the container has no display)
 
-`docs/07` §1 那张"真的能用"表，验法一栏写的就是 `docs/06` §5 ——**就是这一节**。
-这一节整节是**在容器里实测过的**（2026-09-22），不是设想的流程。
+`docs/07` §1's "really works" table has `docs/06` §5 in the verification column—**that is this section**.
+This entire section is **measured in the container** (2026-09-22), not an imagined procedure.
 
-### 5.1 四步
+### 5.1 Four Steps
 
-⚠️⚠️ **第 ② 步（起 vite）和第 ③ 步是二选一的，不是都要做**（2026-09-27 标注）：
-本节写的是**连着 vite 跑**的路子（改前端热更新、不用重建），而 **§5.30 那条
-"改了前端就必须 `npm run build`"说的是另一条路**——**直接跑 `./target/debug/nota`
-吃的是 `dist/`**。两条本身不矛盾，但**照着本节四步一步一步抄下来会以为"起了 vite
-就够了"**：如果 `dist/` 是旧的、你又没起 vite，看到的就是旧界面（那种"改了没生效"
-最容易被当成没改对）。**判据很简单**：起了 vite 走开发服务器；没起就必须先
-`npm run build`。⚠️ 本节早先那句"⚠️ 必须先起"只在**这条路子**里成立。
+⚠️⚠️ **Step ② (start vite) and step ③ are either/or, not both** (annotated 2026-09-27):
+This section describes the path of **running with vite attached** (frontend hot reload, no rebuild), while **§5.30's
+"after changing the frontend you must `npm run build`" describes the other path**—**running `./target/debug/nota` directly
+consumes `dist/`**. The two don't contradict each other, but **copying this section's four steps one by one makes you think "starting vite
+is enough"**: if `dist/` is stale and you didn't start vite, you see the old UI (that kind of "changed it but it didn't take effect"
+is most easily mistaken for not having changed it correctly). **The criterion is simple**: if vite is running, use the dev server; if not, you must first
+`npm run build`. ⚠️ This section's earlier line "⚠️ must start first" only holds **on this path**.
 
 ```sh
 cd /home/lqy/项目/30_计算机/30-01_一些AI编程项目/Nota
@@ -826,37 +826,37 @@ podman exec -u 1000 -e DISPLAY=:99 tauri-dev import -window root /tmp/shot.png
 podman cp tauri-dev:/tmp/shot.png /tmp/shot.png     # ⚠️ 图片在容器里，要拷出来才看得到
 ```
 
-**读到的画面**：窗口**居中**，尺寸 1100×760（`tauri.conf.json` 里写的
-`width`/`height`），左侧「文件 / 大纲」两页，中间主页，右侧插件栏，底部状态栏。
-第一轮抓到的图里，插件栏里两个内置插件都是**「已加载」**。
-⚠️ 2026-09-22 起插件栏在**右**边（原先在左侧第三页），左侧只剩两页；
-窗口大小没变，所以「中间那栏」的像素宽度比原来窄了 260px。
+**What you should see**: the window **centered**, size 1100×760 (written in `tauri.conf.json` as
+`width`/`height`), with two pages "Files / Outline" on the left, the main page in the middle, the plugin bar on the right, and the status bar at the bottom.
+In the screenshot captured in the first round, both built-in plugins in the plugin bar are **"Loaded"**.
+⚠️ As of 2026-09-22 the plugin bar is on the **right** (it used to be the third page on the left); the left side has only two pages left;
+the window size is unchanged, so the pixel width of "the middle column" is 260px narrower than before.
 
-⚠️ **窗口位置跟屏幕大小走，不能照抄某个数**：`1400x900` 的屏上量到 `(150,70)`，
-`1500x1050` 的屏上量到 `(200,145)`。**每次先 `xdotool getwindowgeometry` 量一遍**
-（它给的是**客户区左上角**；无 WM 时没有边框，所以那个数就是内容原点）。
-尺寸 1100×760 是 `tauri.conf.json` 定死的，这个值可以照用。
+⚠️ **Window position follows screen size; don't copy a specific number**: on `1400x900`'s screen it measured `(150,70)`,
+on `1500x1050`'s screen it measured `(200,145)`. **Measure with `xdotool getwindowgeometry` first every time**
+(it gives the **top-left corner of the client area**; with no WM there is no border, so that number is the content origin).
+The size 1100×760 is fixed by `tauri.conf.json`; this value can be reused.
 
-⚠️ **等窗口不能只等 180 秒。** 起应用那一步若是 `cargo run`，而上一轮又跑过
-`cargo test`，**两边交替会让构建产物互相作废，于是每次都在从零重编**——
-实测 463/529 → 529/529 用了将近 4 分钟。等 180 秒的脚本会在这时候放弃并打印
-「没等到窗口」，**但编译照常在后台跑完、窗口随后就起来了**。所以：
-要么等够（`for i in $(seq 1 120)`），要么脚本超时后别急着重启，
-先 `pgrep -af 'target/debug/nota'` + `xdotool search --name Nota` 看一眼——
-**很可能 app 已经在跑了**，那就接上去接着驱动，不必再花四分钟。
+⚠️ **Waiting for the window can't just be a 180-second wait.** If the step that starts the app is `cargo run`, and the previous round also ran
+`cargo test`, **alternating between the two sides makes the build artifacts invalidate each other, so every time it recompiles from scratch**—
+Measured 463/529 → 529/529 took nearly 4 minutes. A script waiting 180 seconds will give up at this point and print
+"didn't wait for the window", **but the compilation continues running in the background as usual, and the window comes up shortly after**. So:
+Either wait long enough (`for i in $(seq 1 120)`), or after the script times out, don't rush to restart;
+first run `pgrep -af 'target/debug/nota'` + `xdotool search --name Nota` to take a look—
+**the app is very likely already running**, in which case just attach to it and keep driving it; no need to spend another four minutes.
 
-⚠️ `-screen 0` **必须比窗口大**（1100×760）。用 `900x700` 试过：窗口被裁，
-抓到的是一片白，看不出是加载失败还是被裁——会因此在错误的怀疑方向上花掉大量时间。
+⚠️ `-screen 0` **must be larger than the window** (1100×760). Tried with `900x700`: the window got clipped,
+and what was captured was a blank white area—you can't tell whether it's a load failure or clipping—and you'll waste a lot of time suspecting the wrong thing because of this.
 
-### 5.2 ⚠️ 两个坑
+### 5.2 ⚠️ Two pitfalls
 
-**① 不能走 GNOME 的截图 D-Bus。**
-`org.gnome.Shell.Screenshot.ScreenshotWindow` 对**非 shell 调用者**返回 `AccessDenied`
-——它只认 GNOME Shell 自己。所以抓真桌面这条路是堵的，**走 Xvfb + `import`**。
-（`import` 是 ImageMagick 的；容器里有 `import` / `convert` / `magick` 三个入口。）
+**① You can't go through GNOME's screenshot D-Bus.**
+`org.gnome.Shell.Screenshot.ScreenshotWindow` returns `AccessDenied` to **non-shell callers**
+—it only recognizes GNOME Shell itself. So the path of capturing the real desktop is blocked; **use Xvfb + `import`**.
+(`import` is ImageMagick's; the container has three entry points: `import` / `convert` / `magick`.)
 
-**② 没有窗口管理器，`xdotool windowactivate` 一定失败。**
-Xvfb 起的是**裸 X 服务器，没有 WM**，所以：
+**② Without a window manager, `xdotool windowactivate` will definitely fail.**
+Xvfb starts a **bare X server with no WM**, so:
 
 ```sh
 xdotool windowactivate <id>
@@ -865,45 +865,45 @@ xdotool windowactivate <id>
 # xdo_activate_window on window:<id> reported an error
 ```
 
-**用 `windowfocus` 代替**——它走 `X_SetInputFocus`，不需要 WM。
-`getactivewindow` 同样会因缺 `_NET_ACTIVE_WINDOW` 而失败，
-**要看当前焦点用 `xdotool getwindowfocus`**。
+**Use `windowfocus` instead**—it goes through `X_SetInputFocus` and doesn't need a WM.
+`getactivewindow` will likewise fail due to the missing `_NET_ACTIVE_WINDOW`;
+**to see the current focus, use `xdotool getwindowfocus`**.
 
-### 5.3 ⚠️ 第三个坑：`search --name Nota` 会返回一堆窗口
+### 5.3 ⚠️ Third pitfall: `search --name Nota` returns a bunch of windows
 
-实测 `xdotool search --name Nota` 从来不只回一行。**主窗口混在一堆 GTK 内部窗口里**，
-而且 ⚠️ **2026-09-25 起主窗口的名字不再恒为 `Nota`**（第 51 项：标题跟着当前文档走，
-见 §5.19），所以"按名字认窗口"这条路**从根上就不该走**。
+Measured: `xdotool search --name Nota` never returns just one line. **The main window is mixed in among a bunch of GTK internal windows**,
+and ⚠️ **as of 2026-09-25 the main window's name is no longer always `Nota`** (item 51: the title follows the current document,
+see §5.19), so the path of "identifying the window by name" **should never have been taken in the first place**.
 
-在这一台（`:96`，`nota /tmp/nota-fixture/words.md`）实测到的一组：
+On this machine (`:96`, `nota /tmp/nota-fixture/words.md`), one measured set:
 
-| 窗口 | 名字 | 几何 | 是什么 |
+| Window | Name | Geometry | What it is |
 |---|---|---|---|
-| `8388609` | `nota` | **10×10，不可见** | GTK 的内部窗口 |
-| `8388658` | `nota` | **10×10，不可见**（在 -100,-100） | GTK 的内部窗口 |
-| `8401590` | `nota` | 931×52，在 (312,101) | 又一个内部窗口（浮层一类） |
-| `8388611` | `字数样张 — Nota` | **1100×760，在 (151,92)** | **这才是主窗口** |
+| `8388609` | `nota` | **10×10, not visible** | GTK internal window |
+| `8388658` | `nota` | **10×10, not visible** (at -100,-100) | GTK internal window |
+| `8401590` | `nota` | 931×52, at (312,101) | yet another internal window (some kind of overlay) |
+| `8388611` | `字数样张 — Nota` | **1100×760, at (151,92)** | **this is the main window** |
 
-⚠️ **四个的 `WM_CLASS` 与 `_NET_WM_PID` 完全一样**（都是 `"nota", "Nota"`、同一个 PID），
-所以 `--class` / `--pid` **也筛不出来**，只能按几何挑。
-⚠️ 而 `--name '^Nota$'` 之所以还能**顺带**命中主窗口，是因为 xdotool 的 `--name`
-连 `WM_CLASS` 一起匹配（`res_class` 正是 `Nota`）——**这是巧合，不是判据**。
+⚠️ **All four have exactly the same `WM_CLASS` and `_NET_WM_PID`** (all `"nota", "Nota"`, same PID),
+so `--class` / `--pid` **can't filter them out either**; you can only pick by geometry.
+⚠️ And the reason `--name '^Nota$'` can still **incidentally** hit the main window is that xdotool's `--name`
+also matches `WM_CLASS` (`res_class` happens to be `Nota`)—**this is a coincidence, not a criterion**.
 
-⚠️ **对那个 10×10 的窗口调 `windowfocus` 会报 `BadMatch`**：
+⚠️ **Calling `windowfocus` on that 10×10 window reports `BadMatch`**:
 
 ```
 X Error of failed request:  BadMatch (invalid parameter attributes)
   Major opcode of failed request:  42 (X_SetInputFocus)
 ```
 
-它不是因为 `windowfocus` 不能用，而是因为那个窗口**不可见**（`X_SetInputFocus`
-要求目标 viewable）。所以选窗口**按几何挑，不要按名字挑**。
+not because `windowfocus` can't be used, but because that window **is not visible** (`X_SetInputFocus`
+requires the target to be viewable). So when choosing a window, **pick by geometry, not by name**.
 
-⚠️ **门槛别用 `-gt 100`**：上表那个 931×52 的内部窗口比 100 宽得多，
-按这个条件它会**排在主窗口前面被选中**（`break` 取第一个命中的），
-而它就是那个 `windowfocus` 会报 `BadMatch` 的东西。
-判据用 `tauri.conf.json` 里写死的那两个下限（`minWidth: 560` / `minHeight: 400`）
-——**比最小尺寸还小的窗口，不可能是主窗口**，这句话是配置说了算的：
+⚠️ **Don't use `-gt 100` as the threshold**: the 931×52 internal window in the table above is much wider than 100,
+and under this condition it will **be selected ahead of the main window** (`break` takes the first match),
+and it is exactly the thing for which `windowfocus` reports `BadMatch`.
+Use the two lower bounds hardcoded in `tauri.conf.json` as the criterion (`minWidth: 560` / `minHeight: 400`)
+—**a window smaller than the minimum size cannot be the main window**; this statement is decided by the configuration:
 
 ```sh
 # 挑那个不小于窗口最小尺寸的
@@ -914,11 +914,11 @@ W=$(xdotool search --name 'Nota' | while read w; do
 xdotool windowfocus "$W"        # ✔ 成功
 ```
 
-⚠️ **读标题验事的时候不用挑窗口**：`xdotool getwindowname <id>` 直接读 `WM_NAME`，
-**不需要 WM、不需要窗口可见**，比截图那一路稳（截图还得有个 WM 把标题栏画出来
-才看得见——`:96` 上跑着 Openbox，别的显示号上未必有）。见 §5.19。
+⚠️ **When reading the title to verify things, you don't need to pick a window**: `xdotool getwindowname <id>` reads `WM_NAME` directly,
+**no WM needed, no window visibility needed**, which is more robust than the screenshot path (screenshots also need a WM to draw the title bar
+before it's visible—`:96` runs Openbox, other display numbers may not have one). See §5.19.
 
-### 5.4 驱动界面
+### 5.4 Driving the UI
 
 ```sh
 # 点「新建文档」（坐标按 1400x900 的 root 量；窗口在 (150,70)）
@@ -927,88 +927,88 @@ sleep 3                                   # ⚠️ 给 ProseMirror 挂载留时�
 xdotool type --delay 30 "# Hello Nota"    # ASCII 可以
 ```
 
-⚠️ **坐标要"量"，不要"估"**（2026-09-22 因此走过一次弯路，前后试了五个脚本）。
+⚠️ **Coordinates must be "measured", not "estimated"** (a detour was taken because of this on 2026-09-22; five scripts were tried back and forth).
 
-`import -window root` 出的文件是 1500×1050，但**按截图目测读出的坐标
-和真实像素对不上**：标签栏真在 `y≈862`，按看图估的 820 去点——那一行还是
-**编辑区**，于是"点了没反应"。接着一路怀疑到 `onClick` 没接上，而
-`src/App.tsx:500` 那个 `onClick={() => props.onSelect(d.id)}` 一直是好的。
-**这一段自始至终没有 BUG，错的是测量用的坐标。**
+The file produced by `import -window root` is 1500×1050, but **coordinates read by eyeballing the screenshot
+don't match the real pixels**: the tab bar is actually at `y≈862`, but clicking at the estimated 820 from looking at the image—that row is still
+**the edit area**, so "clicking had no effect". Then suspicion went all the way to `onClick` not being connected, while
+that `onClick={() => props.onSelect(d.id)}` of `src/App.tsx:500` had been fine all along.
+**There was never a BUG in this whole episode; what was wrong was the coordinates used for measurement.**
 
-要按坐标点之前，先裁一小块放大核一遍：
+Before clicking by coordinates, first crop a small patch, enlarge it, and verify:
 
 ```sh
 # ⚠️ ImageMagick 7 里 convert 会打一条 deprecated 警告，用 magick
 podman exec tauri-dev magick /tmp/shot.png -crop 500x65+200+840 +repage -scale 300% /tmp/crop.png
 ```
 
-裁块里"目标在第几行第几列"是能直接数出来的，除回去就是真实坐标。
+in the cropped patch, "which row and column the target is in" can be counted directly; dividing back gives the real coordinates.
 
-📌 判据：**点击"没反应"时，先证明坐标对得上，再怀疑代码。** 同一个脚本里
-顶栏那个 `插件` 按钮一点就动（侧栏整块消失），这说明合成点击本身有效，
-问题只可能在落点上。
+📌 Criterion: **when a click "has no effect", first prove the coordinates match, then suspect the code.** In the same script,
+the `插件` button in the top bar responds to a single click (the whole sidebar disappears), which shows the synthetic click itself works;
+the problem can only be in where it lands.
 
-📌 另一条：**"悬停没反馈"不一定是没收到指针事件**——要看那个元素
-**有没有 `:hover` 规则**。`.tab-label` 就没有（只有 `.tab-close:hover` 有，
-见 `app.css:661`），拿它当探针等于没测。
+📌 Another one: **"no feedback on hover" doesn't necessarily mean pointer events aren't received**—check whether that element
+**has a `:hover` rule**. `.tab-label` doesn't have one (only `.tab-close:hover` does,
+see `app.css:661`); using it as a probe is equivalent to not testing at all.
 
-📌 **"这个装饰到底落到 DOM 上了没有"——别猜，加一条临时 CSS 问它。**
-2026-09-26 实测：宽松标题那条装饰（`lax-heading.ts`，`Decoration.node` + `nodeName`）
-在开窗里看着"怎么都不生效"，一路怀疑到 `$prose` 的装配方式、缓存键、主题里
-`h1` 与内层 `p` 的字号继承——**真正分清楚只用了三步**：往 `src/styles/editor.css`
-末尾**临时**加一条 `h1.nota-lax-heading { outline: 4px solid red !important; }`，
-⚠️ **那两个名字都过期了**（2026-09-30）：`h1.nota-lax-heading` 已删，现在要问的类名是
-`.nota-heading-pending`，加的行照旧挂 `h1` 也没什么用——它作用在**段落**上，写成
-`.ProseMirror .nota-heading-pending { outline: 4px solid red !important; }` 才问得对。
-三步本身（临时规则→重启→截图看红框）与下面那句"问完就删"**一个字没变**：
-重新起一次应用（或等 HMR），把光标挪出那一段，截图看**有没有红框**。
-有红框 = 装饰在、问题在样式；没红框 = 装饰根本没算上，往插件那边查。
-⚠️ **问完就删**：`src/styles/editor.css` 的 mtime 会因此变新，
-`tools/doc-sync-check.sh` 的 ② 会照旧报一条 WARN（脚本只比 mtime，不看内容）。
+📌 **"Did this decoration actually land on the DOM or not"—don't guess; add a temporary CSS rule and ask it.**
+Measured on 2026-09-26: the decoration for the loose heading (`lax-heading.ts`, `Decoration.node` + `nodeName`)
+in the open window looked like it "just wouldn't take effect"; suspicion went all the way to `$prose`'s assembly method, cache keys, and in the theme
+the font-size inheritance of `h1` and the inner `p`—**it only took three steps to really tell them apart**: at the end of `src/styles/editor.css`
+**temporarily** add a `h1.nota-lax-heading { outline: 4px solid red !important; }`,
+⚠️ **both of those names are outdated** (2026-09-30): `h1.nota-lax-heading` has been deleted; the class name to ask about now is
+`.nota-heading-pending`; adding the line under `h1` as before is also useless—it acts on **paragraphs**, so write it as
+`.ProseMirror .nota-heading-pending { outline: 4px solid red !important; }` to ask correctly.
+The three steps themselves (temporary rule → restart → screenshot to see the red box) and the line below "delete it after asking" **haven't changed a single word**:
+restart the application once (or wait for HMR), move the cursor out of that paragraph, and take a screenshot to see **whether there's a red box**.
+Red box = the decoration is there, the problem is in the styling; no red box = the decoration wasn't counted at all, so check on the plugin side.
+⚠️ **Delete it after asking**: `src/styles/editor.css`'s mtime will become newer because of this,
+and ② of `tools/doc-sync-check.sh` will report a WARN as usual (the script only compares mtime, not content).
 
-📌 **先确认编辑器在哪个模式，再看画面对不对。** 同一轮里"装饰、面板怎么都没反应"
-的真正原因是**窗口在源码模式**（那是 2026-10-07 之前的事：当时模式落在
-`settings.toml` 的 `view_mode` 里，隔离配置写着 `"source"`）——源码模式下
-根本没有 WYSIWYG 那一层，屏幕上是一篇纯文本，**整轮结论作废**。
-判据在**状态栏左二那颗 `</>`**（点亮 = 源码模式；分屏下不亮，那是它的口径），
-**别靠"正文长什么样"猜**：源码模式里 `#abc` 也会被语法高亮着色，看着挺像渲染过的。
-⚠️ **2026-10-07 起没有"配置里预置模式"这条路了**：`view_mode` 已从设置里退休，
-任何实例起来**都是所见即所得**（用户点名要的默认值）。要进源码模式只能在窗口里
-当场切（`Ctrl+/` 或菜单「视图 → 源码」）——**而那个切换不再落盘**，重启又回所见即所得。
+📌 **First confirm which mode the editor is in, then check whether the screen is right.** In the same round, "decorations and panels just wouldn't respond"
+the real reason was **the window was in source mode** (that was before 2026-10-07: at that time the mode was stored in
+`view_mode` of `settings.toml`, and the isolated config said `"source"`)—in source mode
+there is no WYSIWYG layer at all; what's on screen is a plain-text document, **and the whole round's conclusions are void**.
+The criterion is **the second-from-left `</>` in the status bar** (lit = source mode; in split view it's not lit, that's its convention),
+**don't guess from "what the body text looks like"**: in source mode `#abc` is also colored by syntax highlighting, and it looks quite like it's been rendered.
+⚠️ **As of 2026-10-07 there is no longer a path of "presetting the mode in the config"**: `view_mode` has been retired from settings,
+and any instance that starts up **is WYSIWYG** (the default the user explicitly asked for). To enter source mode, you can only
+switch on the spot in the window (`Ctrl+/` or the menu "View → Source")—**and that switch no longer persists**, so after a restart it's back to WYSIWYG.
 
-⚠️ **`xdotool type` 打不了中文。** 实测报：
+⚠️ **`xdotool type` can't type Chinese.** Measured error:
 
 ```
 Invalid multi-byte sequence encountered
 xdo_enter_text_window reported an error
 ```
 
-裸 Xvfb 没有输入法、也没有配 CJK 的键盘映射，`xdotool` 给多字节字符找不到 keysym。
-所以**中文场景（`# 中文标题`、IME）没法用这条路验**——
-硬件键盘或另一种输入注入方式才能覆盖。能验的是：点击、菜单、ASCII 打字、
-渲染结果、字数统计变化、脏标记亮起。
-⚠️ **指望这条流程去结 `docs/07` 的 IME 类缺陷是错的方向**：BUG-5 最后是
-**用户在真机上打了一段中文**才结掉的（2026-09-23），无头流程至今也验不了它。
+bare Xvfb has no input method and no CJK keymap configured; `xdotool` can't find a keysym for multibyte characters.
+So **Chinese scenarios (`# 中文标题`, IME) can't be verified via this path**—
+only a hardware keyboard or another input injection method can cover them. What can be verified: clicks, menus, ASCII typing,
+rendering results, word-count changes, and the dirty marker lighting up.
+⚠️ **Expecting this flow to close IME-type defects of `docs/07` is the wrong direction**: BUG-5 was ultimately
+**closed only after the user typed a passage of Chinese on a real machine** (2026-09-23); the headless flow still can't verify it to this day.
 
-✅ **2026-09-25 更正一半：中文是能打进去的，缺的是 `LANG` / `LC_ALL`。**
-上面那个 `Invalid multi-byte sequence` **不是 Xvfb 没有 CJK 键盘映射**，
-是 `podman exec` 进去的 shell 没带 UTF-8 的 locale（本仓默认 `LANG=C`）。
-补上就能打，实测把一整篇含中文的 Markdown 逐行打进了源码模式的 CodeMirror
-（`第二块：Typora 的 js-sequence-diagrams 语法。` 一字不差）：
+✅ **2026-09-25 half correction: Chinese can be typed in; what's missing is `LANG` / `LC_ALL`.**
+The `Invalid multi-byte sequence` above **is not because Xvfb has no CJK keymap**,
+it's because the shell entered via `podman exec` didn't carry a UTF-8 locale (this repo defaults to `LANG=C`).
+Add it and you can type; measured: an entire Markdown document containing Chinese was typed line by line into CodeMirror in source mode
+(`第二块：Typora 的 js-sequence-diagrams 语法。` exactly identical):
 
 ```sh
 podman exec -u 1000 -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 -e DISPLAY=:99 tauri-dev \
     xdotool type --delay 25 -- "一段中文"
 ```
 
-⚠️ **但 IME 那条结论不变**：这走的是"直接注入字符"，**不经过输入法**，
-所以"打拼音选字""候选框"这类缺陷**照旧验不了**——上面那段话从"中文全都打不了"
-缩小成"只有 IME 打不了"。📌 老规矩：**"这条路易不通"也要拿最小反例核一遍**，
-否则一句当年"对得很合理"的话会一直挡着后面的人。
+⚠️ **But the IME conclusion is unchanged**: this goes through "direct character injection", **not through the input method**,
+so defects like "type pinyin and select characters" and "candidate box" **still can't be verified**—the passage above shrinks from "all Chinese can't be typed"
+to "only IME can't be typed". 📌 Old rule: **"this path doesn't work" also needs to be checked against a minimal counterexample**,
+otherwise a sentence that was "quite reasonably correct" back then will keep blocking the people after you.
 
-⚠️ **同批另一条纯手滑的坑：`xdotool type --file <文件>` 不会把换行翻译成 Return。**
-整篇内容会被打成**一行**（实测：一篇 35 行的 `.md` 打进去变成 2 行、所有围栏和空行
-都粘进了正文）。要按行来：
+⚠️ **Another pure slip-up pitfall in the same batch: `xdotool type --file <文件>` doesn't translate newlines into Return.**
+The entire content gets typed as **one line** (measured: a 35-line `.md` typed in became 2 lines, with all fences and blank lines
+stuck into the body text). To go line by line:
 
 ```sh
 while IFS= read -r line; do
@@ -1017,26 +1017,26 @@ while IFS= read -r line; do
 done < 文件.md
 ```
 
-⚠️ **在**所见即所得**里逐行打 Markdown 是靠不住的**：打到 ```` ``` ```` 会当场触发
-代码块输入规则，后面几行会被吃掉（实测只进了标题和第一段）。要灌 Markdown，
-**先 `Ctrl+/` 进源码模式再打**（那边是 CodeMirror 纯文本，围栏和空行都原样收下），
-打完切回来即可。这也解释了 `docs/06` §5.6 那条"用试验台省事"的建议：
-**灌长文本本来就该走源码模式或文件，不该指望在富文本里模拟逐字输入。**
+⚠️ **Typing Markdown line by line in** WYSIWYG **is unreliable**: typing ```` ``` ```` triggers
+the code-block input rule on the spot, and the following lines get eaten (measured: only the heading and the first paragraph went in). To feed Markdown,
+**first `Ctrl+/` into source mode and then type** (there it's CodeMirror plain text, and fences and blank lines are all accepted as-is),
+and switch back after typing. This also explains the "use the test bench to save trouble" suggestion in `docs/06` §5.6:
+**feeding long text should go through source mode or a file in the first place; you shouldn't expect to simulate character-by-character input in rich text.**
 
-⚠️⚠️ **2026-09-23 起反过来又多了一种情况：宿主的 `fcitx5` 会来抢合成按键，
-连 ASCII 都打不进去了。** 用户把 IME 修好之后，`fcitx5` 就常驻在宿主上；
-容器与宿主**共用 PID 命名空间**（本文件 §3.7 那条），所以：
-`podman exec -u 1000 tauri-dev pgrep -a fcitx5` **看得到它**，
-而跑在 `:99` 上的 Nota **也被它接管了**（⚠️ 中间那条路——XIM 还是会话 DBus——
-**没往下追**，但现象只可能是它）——于是 `xdotool type "ctrl+shift"`
-打出来的搜索框里是**「传统人力+」**（被当拼音组了词），
-而且**一旦那次组合还开着，后面所有按键都不进输入框**（`BackSpace` 删不掉、
-`Escape` 也不管用）。⚠️ **症状极具迷惑性**：不报错、不退出、窗口状态正常，
-只是"打字没反应"——很容易误判成"焦点没给对"或者"这个输入框坏了"。
-**判据**（照这个顺序查）：① `pgrep -a fcitx5`；② 看输入框里出现的是不是
-**一串看着有道理的汉字**——是，就基本可以确定是它。
+⚠️⚠️ **As of 2026-09-23, conversely, another situation has been added: the host's `fcitx5` will grab synthetic keystrokes,
+and even ASCII can't be typed in.** After the user fixed the IME, `fcitx5` stays resident on the host;
+the container and the host **share the PID namespace** (the item in §3.7 of this file), so:
+`podman exec -u 1000 tauri-dev pgrep -a fcitx5` **can see it**,
+and Nota running on `:99` **is also taken over by it** (⚠️ the middle path—XIM or the session DBus—
+**wasn't traced further**, but the phenomenon can only be it)—so what `xdotool type "ctrl+shift"`
+types into the search box is **"传统人力+"** (treated as pinyin and composed into a word),
+and **once that composition is still open, all subsequent keystrokes don't go into the input box** (`BackSpace` can't delete,
+`Escape` doesn't help either). ⚠️ **The symptom is extremely misleading**: no error, no exit, window state normal,
+just "typing has no effect"—it's easy to misjudge as "focus wasn't given correctly" or "this input box is broken".
+**Criterion** (check in this order): ① `pgrep -a fcitx5`; ② see whether what appears in the input box is
+**a string of plausible-looking Chinese characters**—if so, you can basically be sure it's this.
 
-**绕法**：起应用时把 GTK 的输入法上下文钉死成"没有输入法"那个：
+**Workaround**: when starting the app, pin GTK's input method context to the "no input method" one:
 
 ```sh
 podman exec -d -u 1000 -w "$PWD/src-tauri" \
@@ -1045,12 +1045,12 @@ podman exec -d -u 1000 -w "$PWD/src-tauri" \
     tauri-dev ./target/debug/nota
 ```
 
-实测这样 `xdotool type` 恢复正常（本轮开窗复验过）。
-⚠️ **宿主的 `fcitx5` 不能动**（那是用户正在用的东西），只能在 **Nota 自己起的进程**上设。
-⚠️ 这一条也**不构成**"IME 验不了"的理由——它只说明**这条路验不了 IME**，
-而 BUG-5 是**在真机上验的**，两回事。
+measured: this way `xdotool type` returns to normal (re-verified with an open window this round).
+⚠️ **The host's `fcitx5` must not be touched** (that's what the user is using); it can only be set on **processes started by Nota itself**.
+⚠️ This item also **does not constitute** a reason that "IME can't be verified"—it only shows that **this path can't verify IME**,
+while BUG-5 was **verified on a real machine**; the two are different matters.
 
-清理：
+Cleanup:
 
 ```sh
 # ⚠️⚠️ 按**显式 PID** 收场，不要 pkill -f：容器与宿主共用 PID 命名空间，
@@ -1059,11 +1059,11 @@ podman exec -u 1000 tauri-dev pgrep -af 'target/debug/nota'   # 先看 PID
 podman exec -u 1000 tauri-dev kill <pid>                      # 逐个 kill
 ```
 
-⚠️ 别 `pkill -f ".*"` 这种宽匹配——容器里可能还有**别的会话**在跑构建。
+⚠️ Don't use broad matches like `pkill -f ".*"`—there may be **other sessions** running builds in the container.
 
-### 5.5 不看画面还能拿到的信息
+### 5.5 Information you can get without looking at the screen
 
-`import` 之外，另两条不需要眼睛的路：
+Besides `import`, two other paths that don't need eyes:
 
 ```sh
 # 启动那五行日志（§3.1）——插件数量、清单读不了的原因都在这儿
@@ -1074,18 +1074,18 @@ podman exec -u 1000 -w "$PWD/src-tauri" -e DISPLAY=:99 -e GDK_BACKEND=x11 \
 # 或看 ⑤ 里那张图是不是白屏
 ```
 
-### 5.6 菜单试验台（`tools/menu-harness/`）
+### 5.6 Menu test bench (`tools/menu-harness/`)
 
-**要问"菜单/快捷键在某个状态下长什么样、键按下走哪一项"时用它**，
-比开窗省事得多——⚠️ **不是"送不进按键"**（`xdotool key` 一直好使，§5.4 整节都在讲怎么送），
-而是**开窗那条路又慢又脆**：要等 WebKit 起来、坐标每次得量、界面状态得自己造，
-而试验台是个普通网页，系统 Chrome 无头就能跑脚本 + 截图，改一次跑一次几秒钟。
-📌 2026-09-25 更正：这里原先写的是"Xvfb 里 `xdotool` 送不进按键"——**是句过头话**，
-照它办会让人以为开窗根本驱动不了（于是**该开窗验的事也拿试验台糊过去**）。
-真实约束只有两条：**IME 打不了**（§5.4 末）、**长文本要逐行打且最好在源码模式里打**。
+**Use it when you need to ask "what does the menu/shortcut look like in a certain state, and which item does a key press go to"**;
+it's much less trouble than opening a window—⚠️ **it's not that "keystrokes can't be sent in"** (`xdotool key` has always worked; the whole of §5.4 is about how to send them),
+but that **the open-window path is slow and fragile**: you have to wait for WebKit to come up, measure coordinates every time, and construct the UI state yourself,
+whereas the test bench is an ordinary web page; headless system Chrome can run scripts + take screenshots, and changing it once and running it once takes a few seconds.
+📌 2026-09-25 correction: this originally said "`xdotool` in Xvfb can't send in keystrokes"—**that was an overstatement**;
+following it would make people think the open window can't be driven at all (and thus **things that should be verified with an open window get glossed over with the test bench**).
+There are only two real constraints: **IME can't type** (end of §5.4), and **long text must be typed line by line and preferably in source mode**.
 
-它把 `src/ui/` 里的**真组件**挂进一个网页（`@` 别名照抄根配置，**不是复制品**），
-用 `location.hash` 选场景，把结果打进页面上一块 `<pre>`——**断言就是读那几行**。
+It mounts the **real components** from `src/ui/` into a web page (the `@` alias copies the root config, **not a duplicate**),
+uses `location.hash` to select a scenario, and prints the results into a `<pre>` block on the page—**the assertions are just reading those lines**.
 
 ```sh
 podman exec -u 1000 -w "$PWD" tauri-dev npx vite build --config tools/menu-harness/vite.config.ts
@@ -1094,16 +1094,16 @@ google-chrome --headless --disable-gpu --screenshot=/tmp/x.png \
   --window-size=1280,900 --virtual-time-budget=3000 'http://127.0.0.1:8777/#accel'
 ```
 
-⚠️ **URL 里不带 `dist/`**——服务的根已经是它了（这一步出错过）。
-⚠️ **容器与宿主共用网络命名空间**，宿主上的 Chrome 直接连 `127.0.0.1:8777` 就行。
-⚠️ 场景表、断言条数、以及**它抓到过什么**都记在 `tools/menu-harness/README.md`，
-不在这儿重复。⚠️ 它是工装，**不参与根 `vite.config.ts` 的构建**，也不进任何 npm script。
+⚠️ **Don't include `dist/` in the URL**—the server root is already it (this step has gone wrong before).
+⚠️ **The container and the host share the network namespace**, so Chrome on the host can just connect to `127.0.0.1:8777`.
+⚠️ The scenario table, the number of assertions, and **what it has caught** are all recorded in `tools/menu-harness/README.md`,
+and are not repeated here. ⚠️ It is tooling, **does not participate in the build of the root `vite.config.ts`**, and is not in any npm script.
 
-⚠️ **它证明不了"在真 Tauri 窗口里按下去真响"**——只证明"表推得对、DOM 长对"。
-两条都要，见 §6.2 最后一行。
+⚠️ **It can't prove "pressing it in a real Tauri window really fires"**—it only proves "the table is derived correctly and the DOM is shaped correctly".
+Both are needed; see the last line of §6.2.
 
-**读结果用 `--dump-dom` ＋ 正则，别截图读字**（2026-09-26 起改的读法）：断言全打进
-`<pre id="harness-report">`，所以
+**Read results with `--dump-dom` + regex, don't read text from screenshots** (the reading method changed as of 2026-09-26): all assertions are printed into
+`<pre id="harness-report">`, so
 
 ```sh
 google-chrome --headless --disable-gpu --virtual-time-budget=15000 --dump-dom \
@@ -1112,63 +1112,63 @@ google-chrome --headless --disable-gpu --virtual-time-budget=15000 --dump-dom \
                 sys.stdin.read(), re.S).group(1)))'
 ```
 
-比 `--screenshot` 省事：截图里那些字得靠眼睛认，`--dump-dom` 里的 `FAIL` 是**精确字符串**，
-可以逐条 grep。⚠️ 两条实测的坑：① **正则要认属性**（那块 `<pre>` 带 `style=`，
-写成 `<pre id="harness-report">` 一条都抓不到，样子跟"场景没跑"一样）；
-② **要起真编辑器的场景（`#frontmatter`）得给足 `--virtual-time-budget`**——8 秒不够、15 秒够，
-纯函数场景 3 秒就行。⚠️ 页面**整页空白 + 控制台一条 `TypeError`** 是"试验台腐坏"的典型现场，
-`--dump-dom` 一眼就能看出来（`#root` 是空的）——见下面那条。
+it's less trouble than `--screenshot`: the text in screenshots has to be recognized by eye, whereas `FAIL` in `--dump-dom` is an **exact string**,
+so you can grep it item by item. ⚠️ Two measured pitfalls: ① **the regex must account for attributes** (that `<pre>` block carries `style=`;
+written as `<pre id="harness-report">` it catches nothing, looking the same as "the scenario didn't run");
+② **scenarios that need to start the real editor (`#frontmatter`) must be given enough `--virtual-time-budget`**—8 seconds isn't enough, 15 seconds is,
+and pure-function scenarios need only 3 seconds. ⚠️ A page that is **entirely blank + one `TypeError` in the console** is the typical scene of "test bench rot";
+`--dump-dom` shows it at a glance (`#root` is empty)—see the item below.
 
-⚠️⚠️ **它是工装，不在类型检查范围内——这是个会静默腐坏的坑（2026-09-26 撞实了）**：
-根 `tsconfig.json` 的 `include` 只有 `["src", "vite.config.ts"]`，**不含 `tools/`**；
-而 `vite build` **只转译不检查**。于是产品组件改一个必填 prop，试验台**编译得过、运行时白屏**：
-`MenuBar` 自 2026-09-24 起要求 `menus`，这里一直没传，`props.menus.map` 当场抛，
-**整页空白了两天没人发现**（那一批"改产品代码时这个试验台会跟着一起新"的话，当时是假的）。
-**规矩**：**改了 `src/ui/` 里任何组件的 props，就顺手跑一次**
+⚠️⚠️ **It is tooling and is outside the scope of type checking—this is a pitfall that rots silently (confirmed on 2026-09-26)**:
+The root `tsconfig.json`'s `include` only has `["src", "vite.config.ts"]`, **does not include `tools/`**;
+whereas `vite build` **only transpiles without checking**. So when a product component changes a required prop, the test bench **compiles fine but shows a white screen at runtime**:
+`MenuBar` has required `menus` since 2026-09-24, and it was never passed here, so `props.menus.map` throws on the spot,
+**the whole page was blank for two days and nobody noticed** (that batch of claims that "this test bench will be updated along with product code changes" was false at the time).
+**Rule**: **if you change the props of any component in `src/ui/`, run it once while you're at it**
 
 ```sh
 podman exec -u 1000 -w "$PWD" tauri-dev npx tsc --noEmit -p tools/menu-harness
 ```
 
-那份配置（`tools/menu-harness/tsconfig.json`）就一件事：把 `tools/` 拉进类型检查，
-`extends` 根那份、`@/*` 别名照旧。⚠️ 它**故意不进** `npm run typecheck`——那条命令是
-"产品代码干不干净"的闸门，工装坏了不该把闸门染红。2026-09-26 一开就再抓出两条静默失效：
-`byLabel` 返回 `HTMLElement` 让 `exportBtn.disabled` 恒 `undefined`（**一条永远为真的假断言**）、
-`Sidebar` 缺 `onJumpOutline`。⚠️ 同一条道理对**我自己写的断言**也成立：样本写错一条，
-断言就永远为真（那天就写错了一条，改对了才报红）。
+That config (`tools/menu-harness/tsconfig.json`) does exactly one thing: pull `tools/` into type checking,
+the `extends` root one and the `@/*` alias stay as before. ⚠️ It **deliberately does not go into** `npm run typecheck`—that command is
+the gate for "is the product code clean"; broken tooling should not turn the gate red. Turning it on on 2026-09-26 immediately caught two more silent failures:
+`byLabel` returns `HTMLElement`, making `exportBtn.disabled` always `undefined` (**a fake assertion that is always true**),
+`Sidebar` is missing `onJumpOutline`. ⚠️ The same principle also applies to **assertions I wrote myself**: if a sample is written wrong,
+the assertion is always true (one was written wrong that day, and it only went red after being fixed).
 
-**这一批（2026-09-24）**：键位表 **32 条全对**、构建无警告。原先 **30 条**，
-新加的正是 `F8`（专注模式）与 `F9`（打字机模式）——理由是**容器里按不出这两个键**
-（原因见 §5.11 陷阱一），既然开窗验不了，就得让表自己说话。
-⚠️ 这两条此前**一条断言都没有**：容器里按不出来，表里也没人问，于是两边都没覆盖到。
+**This batch (2026-09-24)**: the keymap table **all 32 entries correct**, build has no warnings. Originally **30 entries**,
+the newly added ones are exactly `F8` (focus mode) and `F9` (typewriter mode)—the reason is **these two keys cannot be pressed in the container**
+(for the reason see §5.11 pitfall one); since opening a window cannot verify them, the table has to speak for itself.
+⚠️ These two previously had **not a single assertion**: they cannot be pressed in the container, and nobody asked in the table either, so neither side covered them.
 
-**这一批（2026-09-26）**：新增 **`#frontmatter` 场景**（BUG-39 的判据，见 §5.23）——
-① 纯函数 15 条边界断言（CRLF、`...` 收尾、无闭栏、空块 `---\n---`、非首行、列表型、
-"一份全是 `键: 值` 的散文会被误认"那条已知边界）；② **真 `createEditor` 进→出逐字节相同**
-（⚠️ 这条是纯函数断言替不了的：正文过一遍 mdast 会不会被规范化，只有真实例答得上来）；
-③ 只读实例（分屏预览／导出那条路）出来的文本**不含 `theme`**。**20/20 通过**。
-既有场景（`#accel` / `#native` / `#sidebar` / `#sidebar-empty` / `#submenu` / 默认）**全绿**，
-`#sidebar` 同批补了一条「点第 2 行大纲 → 回调 1 次，给的是 `{"line":1,"index":1}`」。
+**This batch (2026-09-26)**: added the **`#frontmatter` scenario** (the criterion for BUG-39, see §5.23)—
+① 15 boundary assertions for the pure function (CRLF, `...` ending, no closing fence, empty block `---\n---`, not on the first line, list type,
+the known boundary "a piece of prose that is all `键: 值` will be misidentified"); ② **real `createEditor` in → out byte-for-byte identical**
+(⚠️ this one cannot be replaced by pure-function assertions: whether the body gets normalized after going through mdast can only be answered by a real instance);
+③ the text produced by the read-only instance (the split-preview/export path) **does not contain `theme`**. **20/20 passed**.
+Existing scenarios (`#accel` / `#native` / `#sidebar` / `#sidebar-empty` / `#submenu` / default) **all green**,
+`#sidebar` in the same batch added one "click outline line 2 → callback called once, giving `{"line":1,"index":1}`".
 
 ---
 
-### 5.7 验 Slidev 预览那条链（`tools/stub-slidev.py`）—— ⚠️ **本节已过期，见下面的"搬迁"**
+### 5.7 Verifying the Slidev preview chain (`tools/stub-slidev.py`) — ⚠️ **this section is outdated, see the "relocation" below**
 
-⚠️⚠️ **2026-09-25：预览整条链搬进了插件**，本节原来一步一步点的那些地方**大半不存在了**。
-不删掉是因为**下面那两条实测教训照旧有效**（`xdotool type` 打不进编辑器、无头环境里
-叉窗口会让应用直接死），而且**要验的东西没变，只是"在哪一层验"变了**：
+⚠️⚠️ **2026-09-25: the entire preview chain moved into the plugin**, and most of the places this section originally clicked step by step **no longer exist**.
+It is not deleted because **the two hands-on lessons below still hold** (`xdotool type` cannot type into the editor, and in a headless environment
+closing a window kills the app outright), and **what needs to be verified has not changed, only "at which layer to verify it" has changed**:
 
-| 原来在哪 | 现在在哪 |
+| Where it was originally | Where it is now |
 |---|---|
-| 菜单「视图 → Slidev 预览」 | 插件声明的菜单项，落在菜单栏的**「插件」那一栏**（`register_menu`，见 `plugins/slidev/main.lua`） |
-| 「装没装」是宿主的一块浮层（`ui/SlidevPanel.tsx`） | 插件**自己的面板**（`nota.ui.register_panel`，`location = "right"`、`wide = true`），那几句话由插件写 |
-| 预览开在插件栏里一页（内置页 `@slidev`） | 面板里的一个 `kind = "frame"` 块，地址由宿主填 |
-| 「另开窗口」→ 960×720 的 `nota_slidev_open_window` | 「用浏览器打开」→ `nota.devserver.open_in_browser()`（全屏演示与演讲者视图只有真浏览器有） |
-| 收摊走 `slidev::stop` ＋ `close_window` | 面板上那颗「停止预览」→ `nota.devserver.stop()`；进程退出时宿主 `stop_all()` 兜底 |
+| Menu "View → Slidev Preview" | A menu item declared by the plugin, landing in the **"Plugins" column** of the menu bar (`register_menu`, see `plugins/slidev/main.lua`) |
+| "Installed or not" was a host overlay (`ui/SlidevPanel.tsx`) | The plugin's **own panel** (`nota.ui.register_panel`, `location = "right"`, `wide = true`), and those sentences are written by the plugin |
+| Preview opened as a page in the plugin column (built-in page `@slidev`) | A `kind = "frame"` block in the panel, with the address filled in by the host |
+| "Open in another window" → 960×720 `nota_slidev_open_window` | "Open in browser" → `nota.devserver.open_in_browser()` (full-screen presentation and presenter view only exist in a real browser) |
+| Teardown via `slidev::stop` + `close_window` | The "Stop preview" button on the panel → `nota.devserver.stop()`; when the process exits, the host `stop_all()` catches it |
 
-⚠️ **宿主那半仍然可验、而且有单测**：`devserver.rs` 的十二个用例（§6 那张表）盖住了
-挑端口 / 写入口 / 写不进去时退回数据目录 / 整份覆盖 / 日志环 / 向上找 `node_modules` /
-命令不存在时报人话 / 收摊之后进程真没了。**要跑那一条链，用替身起应用照样可行**：
+⚠️ **The host half is still verifiable, and has unit tests**: the twelve cases of `devserver.rs` (the table in §6) cover
+picking a port / writing the entry / falling back to the data directory when it cannot be written / full overwrite / log ring / searching upward for `node_modules` /
+reporting a human-readable message when the command does not exist / the process really being gone after teardown. **To run that chain, starting the app with a stand-in is still feasible**:
 
 ```sh
 cd /home/lqy/项目/30_计算机/30-01_一些AI编程项目/Nota
@@ -1192,47 +1192,47 @@ $D xdotool mousemove <面板上那颗「仍然试一次」的坐标> click 1   #
 sleep 2
 ```
 
-⚠️ **2026-09-25 那批搬迁之后，这条链没有在无头 X 里重跑过一遍**——上面这一版是
-按新形状**改写**的操作步骤，不是"跑过一遍记下来的"。谁去跑，请把结果写回这里；
-⚠️ **别把"没跑过"写成"验过了"**。已经**确有**的是：`devserver.rs` 那十二个单测、
-面板 DSL 与 `frame` 那一条 CSP/白名单在 `docs/13` 有据、以及下文那两条**踩过的坑**。
+⚠️ **After the relocation batch on 2026-09-25, this chain has not been rerun once in headless X**—the version above is
+operating steps **rewritten** according to the new shape, not "recorded after running through once". Whoever runs it, please write the results back here;
+⚠️ **Do not write "not run" as "verified"**. What is **already certain**: the twelve unit tests of `devserver.rs`,
+the panel DSL and the CSP/allowlist item of `frame` are evidenced in `docs/13`, and the two **pitfalls already hit** below.
 
-⚠️ **为什么要用菜单而不是打字制造改动：`xdotool type` 打不进那个编辑器**（2026-09-23 实测）。
-`windowfocus` 成功、`Ctrl+Shift+L` 这种应用级快捷键**也能生效**，但往正文里打字就是不进——
-新建的空文档尤其明显（点编辑区那一下多半落在「正文以下的留白」上，正是 BUG-15 那条）。
-**所以这条路不必再试**：用**菜单**制造文档改动（「段落 → 水平分割线」最省事），一样能验同步——
-入口文件是**整份覆盖**的，所以"改完正文之后入口文件里出现那个 `***`"就是同步通了。
-入口文件在哪：有文档目录就写在文档旁边、否则退到 `~/.local/share/nota/slidev/`
-（名字是 `.nota-slidev-<doc_id>.md`，**点开头**，文件管理器默认不显示）。
+⚠️ **Why use the menu instead of typing to create changes: `xdotool type` cannot type into that editor** (measured on 2026-09-23).
+`windowfocus` succeeds, and app-level shortcuts like `Ctrl+Shift+L` **also work**, but typing into the body just does not go in—
+especially obvious in a newly created empty document (the click on the edit area mostly lands on "the blank space below the body", which is exactly BUG-15).
+**So there is no need to try this path again**: use the **menu** to create document changes ("Paragraph → Horizontal Rule" is the easiest), and synchronization can be verified the same way—
+the entry file is **fully overwritten**, so "after changing the body, that `***` appears in the entry file" means synchronization worked.
+Where the entry file is: if there is a document directory, it is written next to the document; otherwise it falls back to `~/.local/share/nota/slidev/`
+(the name is `.nota-slidev-<doc_id>.md`, **starts with a dot**, and file managers do not show it by default).
 
-⚠️ **以下两条都实测过**：
+⚠️ **Both of the following have been measured**:
 
-1. **`xdotool search --name` 找一个刚开出来的窗口常常找不到，用 `--pid`**。
-   新窗口的标题由 WebKit 加载页面之后才定下来，刚开出来那几百毫秒里**还没有名字**——
-   按名字搜会得到空，看起来像"窗口没开"。按 `--pid <应用的 pid>` 搜就稳。
-   ⚠️ 2026-09-25 起预览**不再开第二个窗口**了，所以这条现在只对"将来又有哪个窗口"有用。
-2. **在这个无头环境里，用 `xdotool windowclose` 叉掉任何一个窗口都会让应用直接死掉**，日志尾巴是：
+1. **`xdotool search --name` often cannot find a just-opened window; use `--pid`**.
+A new window's title is only determined after WebKit loads the page; in the few hundred milliseconds right after it opens, **it has no name yet**—
+searching by name returns empty, which looks like "the window did not open". Searching by `--pid <应用的 pid>` is reliable.
+⚠️ Since 2026-09-25 the preview **no longer opens a second window**, so this item is now only useful for "whatever window appears in the future".
+2. **In this headless environment, closing any window with `xdotool windowclose` kills the app outright**, and the log tail is:
    ```
    Gdk-WARNING: The program 'nota' received an X Window System error.
    The error was 'BadDrawable (invalid Pixmap or Window parameter)'.
      (Details: ... request_code 14 (core protocol) ...)
    ```
-   ⚠️ **这不是预览窗的问题**：**叉主窗口也一样死**（A/B 验过，2026-09-23 又复验了一次）。裸 Xvfb + 没有窗口管理器
-   的环境里 GDK 撞上 X 错误就 `abort`，Drop 不跑、子进程留在原地。
-   ⚠️ **这条今天仍然要记住，但"叉预览窗"那个案例已经不存在了**（2026-09-25 起没有预览窗）。
-   真机上要验的**反向**那件事（"浏览器那一页关掉，Nota 这边照旧"）也不在容器里办得到。
-   （留下的替身进程按 pid 手动 `kill` 掉，不要用 `pkill -f`——见 §3.7。）
+⚠️ **This is not a problem with the preview window**: **closing the main window also kills it** (A/B verified, and re-verified again on 2026-09-23). In a bare Xvfb + no window manager
+environment, when GDK hits an X error it `abort`, Drop does not run, and the child process stays where it is.
+⚠️ **This still needs to be remembered today, but the "close the preview window" case no longer exists** (since 2026-09-25 there is no preview window).
+The **reverse** thing to verify on a real machine ("close that browser page, and Nota stays as before") also cannot be done in the container.
+(Manually `kill` the leftover stand-in process by pid; do not use `pkill -f`—see §3.7.)
 
 ---
 
-### 5.8 验「装没装」那个面板的四格画面（⚠️ 现在指的是 **pandoc** 那一块）
+### 5.8 Verifying the four-cell screen of the "installed or not" panel (⚠️ now refers to the **pandoc** block)
 
-⚠️ **本节原先是 Slidev 的**（`docs/04` §2.6c）。2026-09-25 起那块面板搬进了插件，
-**宿主这一侧只剩 pandoc 那一块用同一个形状**（`docs/04` §2.6e）——所以下面这张表
-**逐格照旧，但考的是 `NOTA_PANDOC_CMD`**。
+⚠️ **This section was originally about Slidev** (`docs/04` §2.6c). Since 2026-09-25 that panel moved into the plugin,
+**on the host side only the pandoc block still uses the same shape** (`docs/04` §2.6e)—so the table below
+**is unchanged cell by cell, but it tests `NOTA_PANDOC_CMD`**.
 
-它的四格状态**取决于 `NOTA_PANDOC_CMD` 指向什么**，所以四格都能在本机画出来——
-⚠️ 但**画出来 ≠ 真装了一份 pandoc**，"真装"那一格只有真装才算（见 §6.2 最后一条）。
+Its four-cell state **depends on what `NOTA_PANDOC_CMD` points to**, so all four cells can be drawn locally—
+⚠️ but **drawing it ≠ actually having pandoc installed**; the "actually installed" cell only counts if it is really installed (see the last item of §6.2).
 
 ```sh
 cd /home/lqy/项目/30_计算机/30-01_一些AI编程项目/Nota
@@ -1245,93 +1245,93 @@ podman exec -d -u 1000 -w "$PWD/src-tauri" -e DISPLAY=:99 -e GDK_BACKEND=x11 \
 # 「用 Nota 自己排版导出」，那考的是另一格）
 ```
 
-| 想要哪一格 | `NOTA_PANDOC_CMD` 给什么 | 期望看见 |
+| Which cell you want | What `NOTA_PANDOC_CMD` gives | What you expect to see |
 |---|---|---|
-| **检测中**（`gate-spin`） | 三选一都行，**点下去立刻截图** | 转圈 ＋ 那句"正在检测"＋一颗**按不动**的「检测中…」 |
-| **`missing` ＋ 有自带 PDF**（`.is-warn`） | `nota-根本没有这个命令`，且点是 **PDF** | 橘色 `!`，主按钮**「用 Nota 自己排版导出」** |
-| `missing`，其余格式 | 同上，点是 Word / RTF / ePub… | 橘色 `!`，主按钮**「去官网看安装指南」** |
-| **`unknown`**（`.is-ask`） | 一个挂住不动的命令 | **等满 20 秒**才出灰色 `?`，主按钮**「仍然试一次」**（⚠️ 它不是"没装"，是"没问出结果"） |
-| **`ready`**（`.is-ok`） | 系统里那个真 pandoc | ⚠️ **到不了这儿**——探通了**不出面板**，直接进保存对话框。这一格由 §5.15 那条"两条路都点通"盖住 |
+| **Detecting** (`gate-spin`) | Any of the three choices, **screenshot immediately after clicking** | A spinner + the sentence "detecting" + a **non-clickable** "Detecting…" |
+| **`missing` + has built-in PDF** (`.is-warn`) | `nota-根本没有这个命令`, and the clicked one is **PDF** | Orange `!`, primary button **"Export with Nota's own typesetting"** |
+| `missing`, other formats | Same as above, clicked one is Word / RTF / ePub… | Orange `!`, primary button **"See installation guide on the official site"** |
+| **`unknown`** (`.is-ask`) | A command that hangs and does not move | Only after **waiting a full 20 seconds** does gray `?` appear, primary button **"Try anyway"** (⚠️ it is not "not installed", it is "no result obtained") |
+| **`ready`** (`.is-ok`) | The real pandoc in the system | ⚠️ **Cannot get here**—if detection succeeds, **no panel appears** and it goes straight to the save dialog. This cell is covered by the "both paths click through" item in §5.15 |
 
-⚠️ **`printf` 那一招在这儿不适用**：pandoc 的探测问的是 `--version`，
-拿 `printf 1.2.3` 去顶替能让它"报出版本"，但那是**画出来的 `ready`**，
-而 `ready` 这一格在今天的产品里根本不会画（不开面板）——所以这张表**没有"画的 ready"那一行**。
+⚠️ **The `printf` trick does not apply here**: pandoc detection asks `--version`,
+substituting `printf 1.2.3` can make it "report a version", but that is a **drawn `ready`**,
+and the `ready` cell is not drawn at all in today's product (the panel does not open)—so this table **has no "drawn ready" row**.
 
-⚠️ 点下去之后走的就是 §5.15 那条导出链，逐条对照那几步即可。
+⚠️ After clicking, it goes through the export chain in §5.15; just compare those steps one by one.
 
-⚠️ **探测起过的进程不会留下孤儿**：超时那条路走 `kill_group`，杀的是**整个进程组**。
-验完可以核一遍——`pgrep -af stub- | grep -v pgrep` 应该是空的
-（⚠️ **别用 `pkill -f` 清场**，见 §3.7）。
+⚠️ **Processes started by detection do not leave orphans**: the timeout path goes through `kill_group`, which kills **the entire process group**.
+After verifying, you can check once—`pgrep -af stub- | grep -v pgrep` should be empty
+(⚠️ **do not use `pkill -f` to clean up**, see §3.7).
 
-### 5.9 改前端时的四条目检经验（2026-09-24）
+### 5.9 Four visual-check lessons when changing the frontend (2026-09-24)
 
-**① 「改了没生效」先看 vite 的 HMR 日志，不必猜缓存，也不必怀疑 Rust。**
+**① For "the change did not take effect", first look at vite's HMR log; do not guess about caching, and do not suspect Rust.**
 
 ```sh
 podman exec -u 1000 tauri-dev tail -30 /tmp/nota-vite.log
 ```
 
-⚠️ 实测过的现场：`lax-heading.ts` 中间层多了一个 `}`，vite 报
-`Transform failed … Unexpected "}"`，HMR 推不过去、**界面就停在上一版上**——
-症状是"改了源码界面一点反应都没有"，看着像逻辑错。这条日志是当时唯一能说明问题的信息。
+⚠️ A measured scene: an extra `}` appeared in the middle layer of `lax-heading.ts`, and vite reported
+`Transform failed … Unexpected "}"`; HMR could not push through, and **the UI stayed on the previous version**—
+the symptom was "after changing the source code, the UI does not react at all", which looks like a logic error. This log was the only information that explained the problem at the time.
 
-⚠️ **同时排除一个错误猜测**：debug 二进制**确实**连 `devUrl`（§2.3 那条是对的），
-不是吃 `dist/`——vite 日志里能看到它对 `/src/…` 的请求与 HMR 推送。
-所以「改了源码」和「界面变了」之间**不需要 `npx vite build`**；
-真没生效时看日志，别急着重新构建。
+⚠️ **Also rule out a wrong guess**: the debug binary **does** connect to `devUrl` (the item in §2.3 is correct),
+it is not using `dist/`—the vite log shows its requests to `/src/…` and HMR pushes.
+So between "changed the source code" and "the UI changed" **no `npx vite build` is needed**;
+when it really does not take effect, look at the log; do not rush to rebuild.
 
-**② 打开文件要用「点」的方式，不能靠打字。** `xdotool type` 打不了中文（§5.4），
-所以验中文内容时**不走打字这条路**——把测试文件先放进 `/tmp/nota-home`
-（`HOME` 指向它，见 §5.1 那条启动命令），然后 Ctrl+O → 点列表里那一行 → `Return`。
-⚠️ 点之前按 §5.4 裁块核一遍坐标；⚠️ 文件**必须**在 `/tmp/nota-home` 底下，
-否则对话框里列不出来（它列的是 `HOME` 那一带）。
+**② Opening a file must use "clicking", not typing.** `xdotool type` cannot type Chinese (§5.4),
+so when verifying Chinese content **do not take the typing path**—put the test file into `/tmp/nota-home` first
+(`HOME` points to it, see the startup command in §5.1), then Ctrl+O → click that row in the list → `Return`.
+⚠️ Before clicking, crop the block and check the coordinates according to §5.4; ⚠️ the file **must** be under `/tmp/nota-home`,
+otherwise it will not be listed in the dialog (it lists the `HOME` area).
 
-**③ 「存盘没改字」这类断言只能比字节。** 屏幕上显示对**证明不了**这条——
-第一版宽松模式就是这样漏过去的：显示一切正常，序列化时序列化器给行首井号加了个 `\#`。
-做法：打开文件 → Ctrl+S → 比 md5，**存前存后要一样**：
+**③ Assertions like "saving did not change the text" can only compare bytes.** What is displayed on screen **cannot prove** this—
+that is how the first version of lenient mode slipped through: the display was all normal, but during serialization the serializer added a `\#` to the leading hash.
+Method: open the file → Ctrl+S → compare md5, **before and after saving must be the same**:
 
 ```sh
 podman exec -u 1000 tauri-dev md5sum /tmp/nota-home/<那个文件>.md
 ```
 
-⚠️ **两种模式各存一次**都要一样：宽松（默认）与严格。
-严格那一次把 `/tmp/nota-home/.config/nota/settings.toml` 里的
-`strict_markdown` 改成 `true`（界面上拨那个开关也行，改完编辑器会**当场重建**）。
-⚠️ "看了看，没变"不能当证据——这条不变量（`docs/03` §5.5）就是靠这个命令守的。
+⚠️ **Save once in each of the two modes** and both must be the same: lenient (default) and strict.
+For the strict one, change the
+`strict_markdown` in `/tmp/nota-home/.config/nota/settings.toml` to `true` (toggling that switch in the UI also works; after the change the editor **rebuilds on the spot**).
+⚠️ "Looked at it, did not change" cannot be used as evidence—this invariant (`docs/03` §5.5) is guarded by exactly this command.
 
-⚠️ **2026-09-26 补两条，都是"白按了几轮"换来的：**
+⚠️ **2026-09-26 added two items, both bought with "several rounds of wasted clicking":**
 
-**(a) 这个"存前存后 md5 一样"必须是端到端的，不能拿裸 `remark-parse` →
-`remark-stringify` 的探针代替。** 同一天拿**同一个表格样本**跑两条路，结论**相反**——
-裸探针给 `| 1 |   |` / `| - | - |`（看着"只多一个空格"），真窗口给
-`| 1 | <br /> |` / `| ------ | ------ |`。`<br />` 是**过 ProseMirror 那一层才产生的**
-（`preset-commonmark` 给空段落写的那条序列化，推导见 `docs/05` §4.7），裸探针根本
-走不到那里。**裸探针只够快速排掉纯 stringify 选项那一类**（`bullet` / `rule`）。
-⚠️ 反过来也成立：真窗口这条路**幂等**（连按三次 `Ctrl+S`，md5 不变），
-所以"字节变了"与"越存越多"是两件事，别混。
+**(a) This "md5 same before and after saving" must be end-to-end; it cannot be replaced by a bare `remark-parse` →
+`remark-stringify` probe.** On the same day, running both paths with **the same table sample** gave **opposite** conclusions—
+the bare probe gave `| 1 |   |` / `| - | - |` (looks like "only one extra space"), the real window gave
+`| 1 | <br /> |` / `| ------ | ------ |`. `<br />` is **produced only after passing through the ProseMirror layer**
+(the serialization that `preset-commonmark` writes for empty paragraphs; for the derivation see `docs/05` §4.7), and the bare probe simply
+cannot reach there. **The bare probe is only enough to quickly rule out the pure stringify option category** (`bullet` / `rule`).
+⚠️ The reverse also holds: the real-window path is **idempotent** (pressing `Ctrl+S` three times in a row, md5 unchanged),
+so "bytes changed" and "grows with every save" are two different things; do not mix them up.
 
-**(b) 按键要真的进 WebView，得先给窗口输入焦点。** 做法是
-`xdotool windowfocus <id>`（无窗口管理器时 `windowactivate` 会直接报
-`_NET_ACTIVE_WINDOW` 不支持），然后用**不带** `--window` 的 `xdotool key`；
-⚠️ 用 `--window` 发的合成事件只对 **GTK 那一层**有效——`Ctrl+S` 这种**菜单加速器**
-照样触发（所以"保存成功"证明不了按键进了 WebView），而 **WebView 里的 `End` /
-`Return` / 打字会被丢掉**。2026-09-26 就是栽在这里：`Ctrl+S` 明明生效，`Return`
-却像没按，症状是"文件没变"，看着像功能坏了。
-⚠️ 判据是**屏幕上真出现了那个改动**（裁块看图），不是"文件时间戳变了"。
+**(b) For key presses to really enter the WebView, the window must first be given input focus.** The method is
+`xdotool windowfocus <id>` (without a window manager, `windowactivate` directly reports
+`_NET_ACTIVE_WINDOW` not supported), then use `xdotool key` **without** `--window`;
+⚠️ synthetic events sent with `--window` are only valid for **the GTK layer**—**menu accelerators** like `Ctrl+S`
+still trigger (so "save succeeded" does not prove the key press entered the WebView), while **`End` /
+`Return` / typing in the WebView are dropped**. This is exactly where things failed on 2026-09-26: `Ctrl+S` clearly took effect, but `Return`
+acted as if it was not pressed, and the symptom was "the file did not change", which looks like the feature is broken.
+⚠️ The criterion is **that the change really appears on screen** (crop the block and look), not "the file timestamp changed".
 
-**④ 合成键鼠事件只往自己起的窗口里发。** ⚠️ 用户正在用的窗口**一个都不能碰**——
-`xdotool` 没有"发给哪个窗口"的判据，只能靠脚本自行保证（本节的流程默认
-`DISPLAY=:99` 是自己起的 Xvfb，就没有这个问题）。
+**④ Synthetic keyboard/mouse events are only sent to windows you started yourself.** ⚠️ **Not a single** window the user is using may be touched—
+`xdotool` has no criterion for "which window to send to", so it can only be guaranteed by the script itself (the procedure in this section defaults to
+`DISPLAY=:99` being a self-started Xvfb, so there is no such problem).
 
-### 5.10 验导出与打印（2026-09-24，**已开窗点过**）
+### 5.10 Verifying export and printing (2026-09-24, **already clicked through with a window open**)
 
-⚠️ **先纠一句自己写错的话**：这一节原先写着「原生对话框 `xdotool` 看不见它的控件、
-也点不准」——**机制写反了**。实测（2026-09-24）：那个 `@tauri-apps/plugin-dialog`
-起的「保存为」**看得见、按钮按得中**（鼠标事件按坐标派发，**不需要焦点**）。真正拦人的
-是**键盘**：裸 Xvfb 没有窗口管理器，输入焦点一直留在应用窗口上，`xdotool type`
-打进的是**编辑器**——实测把一条路径打进了正文，状态栏字数当场跟着变。
+⚠️ **First correct a sentence I wrote wrong**: this section originally said "the native dialog `xdotool` cannot see its controls,
+nor click them accurately"—**the mechanism was written backwards**. Measured (2026-09-24): that `@tauri-apps/plugin-dialog`
+started "Save As" **is visible and its buttons can be clicked** (mouse events are dispatched by coordinates, **no focus needed**). What really blocks people
+is **the keyboard**: bare Xvfb has no window manager, input focus stays on the app window, and `xdotool type`
+types into **the editor**—measured typing a path into the body, and the status bar word count changed on the spot.
 
-**能跑通的跑法（这一批导出与打印就是靠它验完的）：**
+**The method that works (this batch of export and printing was verified with it):**
 
 ```sh
 # 1) 菜单里点「导出 HTML（含样式）」/「打印」，等原生对话框起来
@@ -1343,50 +1343,50 @@ DISPLAY=:99 xdotool key Return
 podman exec -u 1000 tauri-dev ls -l /tmp/nota-export-test.html
 ```
 
-⚠️ **`windowfocus` 那一步不能省**，也不能用 `tail -1` 任取一个窗口——按**几何**挑，
-桩窗口的情况见 §5.3。（对话框也一样：`search --name '导出 HTML'` 可能多命中，
-挑不到就先把全部窗口的几何打出来看。）
+⚠️ **The `windowfocus` step cannot be skipped**, and you cannot use `tail -1` to pick any window—pick by **geometry**;
+for the stub window case see §5.3. (The same applies to dialogs: `search --name '导出 HTML'` may match multiple,
+if you cannot pick one, first print the geometry of all windows and look.)
 
-⚠️ `--delay` 要给够（30ms 起）：`type` 打得太快，GTK 的输入框会**丢字符**。
+⚠️ `--delay` must be given enough (start from 30ms): `type` types too fast, and GTK input boxes **drop characters**.
 
-**① 生成那一段（也能验）。** `导出HTML()` 是纯函数式的：给一段 Markdown 要回一份
-HTML 字符串。它**不弹框、不落盘**，所以在开发者工具（§3.3）里直接 await 就能看结果：
+**① The generation part (also verifiable).** `导出HTML()` is purely functional: given a piece of Markdown it returns an
+HTML string. It **does not pop up a dialog and does not write to disk**, so in the developer tools (§3.3) you can await it directly and see the result:
 
 ```js
 const m = await import("/src/editor/export.ts");
 (await m.导出HTML("# 标题\n\n正文", { styled: true, title: "试" }))
 ```
 
-⚠️ 那个 `strict: false` **2026-09-26 已经删掉了**（`导出选项` 上不再有这一格），
-传了会被 TS 挡下来。原来那两档现在指的同一件事，见 `docs/02` 的 `导出HTML` 一节。
+⚠️ That `strict: false` **has already been deleted on 2026-09-26** (this cell no longer exists on `导出选项`),
+passing it will be blocked by TS. The original two levels now refer to the same thing; see the `导出HTML` section of `docs/02`.
 
-⚠️ 重点核三处：**含样式那份里没有 `nota-` 开头的 class**；**行号、语言选择器、
-图表的按钮条与源码框都不在里面**（容器型零件，不是靠前缀规则洗掉的，见下面 ③）；
-**`<style>` 段有三份**（`theme/base.css` ＋ `editor.css` ＋ `katex.min.css`）再叠主题。
+⚠️ Focus on checking three places: **the styled version contains no class starting with `nota-`**; **line numbers, language selector,
+chart button bar and source box are not in it** (container-type parts, not washed out by prefix rules, see ③ below);
+**the `<style>` section has three copies** (`theme/base.css` + `editor.css` + `katex.min.css`) plus the theme on top.
 
-**② 落盘那一段（能验）。** 打印的落点是**确定**的：文档同目录下的
-`.nota-print.html`。所以点一次菜单 → 系统默认程序打开之后：
+**② The write-to-disk part (verifiable).** The print destination is **deterministic**: in the same directory as the document,
+`.nota-print.html`. So after clicking the menu once → the system default program opens it:
 
 ```sh
 podman exec -u 1000 tauri-dev ls -l -a /tmp/nota-home/<文档目录>/.nota-print.html
 ```
 
-⚠️ 它是个**点开头的隐藏文件**，`ls` 不加 `-a` 看不见——找不到时先想到这一点。
-⚠️ "系统默认程序"是否真的被拉起来了，看进程（`xdg-open` 或它拉起的浏览器），
-**"没弹窗"不等于失败**：容器里可能就没有配默认程序。
+⚠️ It is a **dot-prefixed hidden file**; `ls` cannot see it without `-a`—think of this first when you cannot find it.
+⚠️ Whether the "system default program" was really launched: look at the process (`xdg-open` or the browser it launched),
+**"no popup" does not mean failure**: the container may simply have no default program configured.
 
-**这一批点出来的实测值**（细节与判据记在 `docs/07` §1 与 §3 第 1 项）：
+**Measured values from this batch of clicking** (details and criteria are recorded in `docs/07` §1 and §3 item 1):
 
-| 项 | 值 |
+| Item | Value |
 |---|---|
-| 导出对话框标题 / 预填名 / 筛选器 | 「导出 HTML（含样式）」/ `nota-export-test.html` / HTML |
-| 导出落盘 | 22990 字节，`<style>` 段 = `editor.css` 的字节，正文是 `<body class="editor-pane">…<div class="ProseMirror"><p>aa</p><p>bb</p>` |
-| 打印落盘 | 同尺寸 `22990` 字节的 `.nota-print.html`，**写在文档自己的目录里** |
+| Export dialog title / prefilled name / filter | "Export HTML (with styles)" / `nota-export-test.html` / HTML |
+| Export written to disk | 22990 bytes, `<style>` section = bytes of `editor.css`, body is `<body class="editor-pane">…<div class="ProseMirror"><p>aa</p><p>bb</p>` |
+| Print written to disk | `.nota-print.html` of the same size, `22990` bytes, **written in the document's own directory** |
 
-**③ 真 PDF 目检（2026-09-27 加，查「导出的东西正不正常」最快的一条路）。**
-`导出HTML()` 返回的是字符串，**看一眼字符串判断不了排版**——代码块有没有底色、
-公式画了几遍、图表画出来没有，都得到纸上才看得见。所以：**让应用自己写一份
-`.nota-print.html`，再拿浏览器把它印成 PDF，最后转成 PNG 用眼睛看。**
+**③ Visual inspection of the real PDF (added 2026-09-27, the fastest way to check "is the exported thing normal").**
+`导出HTML()` returns a string, and **looking at the string cannot judge the layout**—whether code blocks have a background color,
+how many times formulas are drawn, whether charts are drawn at all, can only be seen on paper. So: **let the app write a copy of
+`.nota-print.html` itself, then use a browser to print it to PDF, and finally convert it to PNG and look with your eyes.**
 
 ```sh
 # 1) 起应用（隔离的 XDG，别碰用户真实配置）并让它聚焦，然后按打印快捷键
@@ -1404,64 +1404,64 @@ pdftoppm -png -r 80 /tmp/导出诊断.pdf /tmp/导出诊断
 # 3) 用 Read 工具打开 /tmp/导出诊断-1.png 看图
 ```
 
-⚠️ **`windowfocus` 不能用 `windowactivate` 替**：`windowactivate` 要 WM 支持
-`_NET_ACTIVE_WINDOW`，而裸 Xvfb **没有窗口管理器**，会直接报错。XTEST 按键送的是
-**焦点窗口**，所以必须先 `windowfocus`；`xdotool key --window <id>` 走的是
-`XSendEvent`，GTK 常常直接忽略。
+⚠️ **`windowfocus` cannot be replaced by `windowactivate`**: `windowactivate` requires WM support
+`_NET_ACTIVE_WINDOW`, whereas bare Xvfb **has no window manager** and will error out directly. XTEST key events are sent to
+the **focused window**, so you must first `windowfocus`; `xdotool key --window <id>` goes through
+`XSendEvent`, and GTK often ignores it outright.
 
-⚠️ **前端改了要 `npx vite build`**：调试二进制加载的是 `dist/`（`tauri.conf.json`
-的 `frontendDist: "../dist"`），不是别人那个 5273 端口上的 vite dev server。
+⚠️ **If the frontend changed, you must `npx vite build`**: the debug binary loads `dist/` (`tauri.conf.json`
+'s `frontendDist: "../dist"`), not someone else's vite dev server on port 5273.
 
-⚠️ **这一趟要核的清单**（用户 2026-09-27 报的就是头两条）：
-**行号 / 语言选择器 / 图表按钮条 / 公式源码面板这些编辑零件不在纸上**、
-**公式只画一遍**、代码块有浅底与 token 配色、任务项的方框在、表格有边框、
-图表是**浅色**的（白纸上一张深色图 = 离屏子树没钉 `data-ui-mode="light"`）。
+⚠️ **The checklist to verify on this pass** (the user's 2026-09-27 report was about the first two items):
+**Editing parts such as line numbers / language selector / chart button bar / formula source panel are not on the paper**,
+**formulas are drawn only once**, code blocks have a light background and token coloring, task item checkboxes are present, tables have borders,
+charts are **light-colored** (a dark chart on white paper = the offscreen subtree did not pin `data-ui-mode="light"`).
 
-### 5.11 三个"看着像代码坏了、实际是环境"的陷阱（2026-09-24）
+### 5.11 Three traps that "look like broken code but are actually the environment" (2026-09-24)
 
-**陷阱三（2026-09-24 验插件时遇到的）：容器里跑着 `fcitx5`，`xdotool type` 送进去的
-字符串会被输入法吃掉。** 症状是"应用的输入框把 ASCII 变成了中文"——
-看起来像 `PromptDialog` 的输入处理坏了。
+**Trap three (encountered on 2026-09-24 while verifying the plugin): `fcitx5` is running in the container, and the
+strings sent in by `xdotool type` get eaten by the input method.** The symptom is "the app's input box turns ASCII into Chinese"—
+it looks like `PromptDialog`'s input handling is broken.
 
 ```
 podman exec -u 1000 tauri-dev pgrep -af fcitx     # → /usr/bin/fcitx5
 ```
 
-实测：`xdotool type "qwen2.5:7b"` 落进输入框的是 **`全文。5:7b`**——`qwen` 被
-按拼音转成了「全文」，半角的 `.` 被转成了全角 `。`。⚠️ **应用这边没错**
-（同一串字符走别的路径、以及 `sk-abc-12345` 这种纯字母数字，都是原样进去的）。
+Measured: what `xdotool type "qwen2.5:7b"` lands in the input box is **`全文。5:7b`**—`qwen` was
+converted by pinyin into 「全文」, and the half-width `.` was converted into full-width `。`. ⚠️ **The app side is not at fault**
+(the same string of characters going through other paths, and pure alphanumerics like `sk-abc-12345`, all go in as-is).
 
-⚠️ **判别办法**：落进去的文本里出现**全角标点或汉字**，就是输入法，不是代码。
+⚠️ **How to tell**: if **full-width punctuation or Chinese characters** appear in the landed text, it is the input method, not the code.
 
-⚠️⚠️ **2026-09-26 更正：「逐键送」不管用**。这一节原先写的是"用
-`xdotool key --clearmodifiers` 逐键送就能绕开"——**实测不行**。逐键送
-`z h a n g` 进 `PromptDialog` 的输入框，一个字符都不落（`hang` 那一次倒是
-被转成了「行」，说明键是到了、被 IME 收走了）。输入法抢的是 **XIM 这一层**，
-而 `--clearmodifiers` 只管修饰键，管不到 XIM。
+⚠️⚠️ **2026-09-26 correction: "sending key by key" does not work**. This section originally said "using
+`xdotool key --clearmodifiers` to send key by key bypasses it"—**measured: it does not work**. Sending key by key
+`z h a n g` into `PromptDialog`'s input box, not a single character lands (in the `hang` case it was instead
+converted into 「行」, which shows the keys did arrive and were taken by the IME). The input method grabs the **XIM layer**,
+while `--clearmodifiers` only handles modifier keys and cannot reach XIM.
 
-**真正的绕法是把输入法上下文钉死成"没有输入法"**（`tauri-dev` 那条内存里
-早就记着，本节 §5.1 和末尾也有同一份），**只加在 Nota 自己起的进程上**：
+**The real workaround is to pin the input method context to "no input method"** (`tauri-dev`'s in-memory
+note has long recorded this, and §5.1 of this section and the end also have the same copy), **applied only to processes started by Nota itself**:
 
 ```sh
 -e GTK_IM_MODULE=gtk-im-context-simple -e XMODIFIERS=@im=none -e QT_IM_MODULE=none
 ```
 
-实测（2026-09-26）：加上这三个之后，`xdotool key --clearmodifiers --delay 100
-Z h a n g space S a n` 落进输入框的是**一字不差的 `Zhang San`**，
-`@` 用 `shift+2` 送也正常（`@` 直接写会报 `No such key name '@'`）。
+Measured (2026-09-26): after adding these three, `xdotool key --clearmodifiers --delay 100
+Z h a n g space S a n` 落进输入框的是**一字不差的 `Zhang San`**,
+`@` sent with `shift+2` also works normally (writing `@` directly reports `No such key name '@'`).
 
-⚠️ **但要记住另一条真结论**：`nota.settings` 落盘的内容**不经过输入法那层**，
-所以"键盘送歪了"和"存歪了"是两件事，**界面上的字不能用来判存盘对不对**——
-判据是那份 TOML。哪天只是想验落盘，就**别跟输入法较劲**，直接读文件
-（本节验 `nota.settings` 就是这么做的：`cat ~/.config/nota/plugin-settings/nota.ai.toml`
-拿到的是**逐字节正确**的 `api_key = "sk-abc-12345"`）。
+⚠️ **But remember another real conclusion**: what `nota.settings` writes to disk **does not go through the input method layer**,
+so "the keyboard sent it wrong" and "it was saved wrong" are two different things, **the text on the UI cannot be used to judge whether saving is correct**—
+the criterion is that TOML. If some day you only want to verify saving to disk, **don't fight the input method**, just read the file
+(this section's verification of `nota.settings` did exactly this: `cat ~/.config/nota/plugin-settings/nota.ai.toml`
+got a **byte-for-byte correct** `api_key = "sk-abc-12345"`).
 
-⚠️ **同类的还有 `Esc`**：`fcitx5` 也抓它，所以无头目检里"按 Esc 关不掉对话框"
-**不等于**对话框的 Esc 处理坏了。换成点「取消」那颗按钮验。
+⚠️ **The same kind of thing includes `Esc`**: `fcitx5` also grabs it, so in headless visual inspection "pressing Esc cannot close the dialog"
+**does not mean** the dialog's Esc handling is broken. Verify by clicking the 「取消」 button instead.
 
-⚠️ **点不中的时候别猜坐标，验一下**。"点上去没反应"在无头目检里是最费时间的一种
-错觉——2026-09-26 我为此在提交树上白试了四轮，最后发现是 y 差 8 个像素。
-**可靠办法**：点之前先截图，点完再截一张，拿 `compare -metric AE` 数变化像素：
+⚠️ **When you can't click it, don't guess coordinates—verify them**. "No response after clicking" is the most time-consuming kind of
+illusion in headless visual inspection—on 2026-09-26 I wasted four rounds on the commit tree because of this, and finally found it was an 8-pixel y offset.
+**Reliable method**: take a screenshot before clicking, take another after clicking, and use `compare -metric AE` to count changed pixels:
 
 ```sh
 import -window root /tmp/pre.png; xdotool mousemove X Y click 1; sleep 2
@@ -1469,107 +1469,107 @@ import -window root /tmp/post.png
 compare -metric AE /tmp/pre.png /tmp/post.png null:   # 0 = 这一下根本没进去
 ```
 
-⚠️ **变化 0 就是没打中**（本节的 `提交树` 按钮就是这么定位到的：扫到
-`x=1134 y=366` 才出现 4538 的跳变）。⚠️ **但工具栏的悬停提示会让数字非零**——
-所以判据是"**跳变够大**"（一整块新内容通常是几千），不是"非零"。
-⚠️ 而**内容变了之后所有行的 y 都会跟着挪**（比如选中一颗提交会多插一行
-「已选：…」），**每点一次都要重新量**。
+⚠️ **0 changes means you missed** (this section's `提交树` button was located exactly this way: only after scanning to
+`x=1134 y=366` did a jump of 4538 appear). ⚠️ **But toolbar hover tooltips make the number non-zero**—
+so the criterion is "**the jump is large enough**" (a whole block of new content is usually several thousand), not "non-zero".
+⚠️ And **after the content changes, the y of all rows shifts accordingly** (for example, selecting a commit inserts an extra row
+「已选：…」), **you must re-measure after every click**.
 
-**陷阱一：`xdotool` 送 `F8` 时自己带了一个 `Alt`。** 现象是"按 `F8` 状态不变"。
-把**真实到达的按键**打出来看：
+**Trap one: `xdotool` brings its own `Alt` when sending `F8`.** The symptom is "pressing `F8` leaves the state unchanged".
+Print out the **keys that actually arrive** to see:
 
 ```js
 window.addEventListener("keydown", e => console.log(e.key, e.code,
   e.ctrlKey, e.shiftKey, e.altKey), true);
 ```
 
-得到 `key=F8 code=F8 ctrl=false shift=false alt=true` —— 应用算出的键位是
-`--a:f8`，而菜单里写的是 `F8`（`--:f8`）——**对不上是对的**。同一时刻 `Ctrl+H`
-到达的是 `ctrl=true … alt=false`（所以它一直好用）。
+you get `key=F8 code=F8 ctrl=false shift=false alt=true` — the key computed by the app is
+`--a:f8`, while the menu says `F8` (`--:f8`)—**the mismatch is correct**. At the same moment what `Ctrl+H`
+receives is `ctrl=true … alt=false` (which is why it always works).
 
-⚠️ **判据**：界面"没反应"时，**先把到达的 key/code/修饰键打出来**，再谈机制；
-不要从"没反应"直接推"绑定坏了"。`src/ui/accel.ts` 用 `e.code` 优先于 `e.key`
-正是为了少受这类污染。
+⚠️ **Criterion**: when the UI "does not respond", **first print the arriving key/code/modifiers**, then discuss the mechanism;
+do not infer "the binding is broken" directly from "no response". `src/ui/accel.ts` using `e.code` takes priority over `e.key`
+precisely to suffer less from this kind of contamination.
 
-⚠️ **这一族问题的后果，2026-09-25 记一笔**：沉浸模式那两条（`F8` 专注 / `F11` 全屏）
-在本容器里**按不出效果**，所以那一批目检**走的是菜单**（点的是同一批处理函数），
-而 `Esc` 是**真按键**（`docs/07` §4 那条漂移登记里记着这次的口径）。
-⚠️ **要复验就点菜单，别在 `xdotool key F8` 上耗时间。**
+⚠️ **The consequence of this family of problems, noted on 2026-09-25**: the two immersive mode items (`F8` focus / `F11` fullscreen)
+**cannot be triggered** in this container, so that batch of visual inspection **went through the menu** (clicking the same batch of handler functions),
+while `Esc` is **real key presses** (`docs/07` §4's drift registry records this pass's convention).
+⚠️ **To re-verify, click the menu; don't waste time on `xdotool key F8`.**
 
-**陷阱二：本容器的字体栈里没有一个字有 `✓`（U+2713）。** 现象是「视图」菜单里
-`状态栏`（状态上是开着）后面**一个勾都没有**，看着像 `checks` 那条线断了。
-判据是**临时把 `✓` 换成 ASCII**（一行改动、HMR 立刻生效）：
+**Trap two: not a single character in this container's font stack has `✓` (U+2713).** The symptom is that in the 「视图」 menu,
+`状态栏` (which is on in state) has **no checkmark at all** after it, looking like `checks`'s line is broken.
+The criterion is to **temporarily replace `✓` with ASCII** (a one-line change, HMR takes effect immediately):
 
 ```tsx
 <span className="menu-check">{entry.checkable && checks[entry.id] ? "Y" : "-"}</span>
 ```
 
-换完勾**全出来了、状态也全对**（`状态栏 Y` / `打字机模式 -` / `专注模式 Y`）——
-于是问题只剩字形。核实：`fc-list ':charset=2713'` 在本容器里只列出 **Outfit**，
-而界面字体栈（`system-ui` / `Noto Sans CJK SC`…）没有一个覆盖 U+2713；
-`.menu-check` 的 `flex:none; width:12px` 又让它**占着位置但不画**，所以看起来是"空白"。
+after the change the checkmarks **all appear and the states are all correct** (`状态栏 Y` / `打字机模式 -` / `专注模式 Y`)—
+so the only remaining problem is the glyph. Confirmed: `fc-list ':charset=2713'` in this container lists only **Outfit**,
+and none of the UI font stack (`system-ui` / `Noto Sans CJK SC`…) covers U+2713;
+`.menu-check`'s `flex:none; width:12px` makes it **occupy space but not draw**, so it looks like "blank".
 
-⚠️ **两条可迁移**：① 查"界面少了个东西"时，**先把"状态对不对"和"字形画不画得出来"
-分开**，否则很容易去改一个本来正确的组件；② 容器里的字体集是**运行时环境**，
-`✓`/`⚠` 这类符号在真机上不一定同样表现——截图里看不见一个符号，**先怀疑字体**。
+⚠️ **Two transferable lessons**: ① When checking "something is missing from the UI", **first separate "is the state correct" from "can the glyph be drawn"**,
+otherwise it is very easy to go modify a component that was correct all along; ② the font set in the container is a **runtime environment**,
+symbols like `✓`/`⚠` may not behave the same on a real machine—if you can't see a symbol in a screenshot, **suspect the font first**.
 
-⚠️ 换 ASCII 的那次是**临时改动，已逐字节还原**（`diff` 过）；运行中的窗口里可能
-还留着调试浮层 / 调试标签，**刷新窗口就没了**。
-⚠️ "系统默认程序"是否真的被拉起来了，看进程（`xdg-open` 或它拉起的浏览器），
-**"没弹窗"不等于失败**：容器里可能就没有配默认程序。
+⚠️ The ASCII replacement was a **temporary change, restored byte-for-byte** (`diff` passed); the running window may
+still have debug overlays / debug labels left, **refresh the window and they are gone**.
+⚠️ Whether the "system default program" was actually launched: check the process (`xdg-open` or the browser it launched),
+**"no popup" does not mean failure**: the container may simply have no default program configured.
 
-### 5.12 验插件那四件（2026-09-24，**已开窗点过**）
+### 5.12 The four items for verifying the plugin (2026-09-24, **already opened the window and clicked through**)
 
-**① 面板里的坐标会随窗口/字号漂，点之前要先裁一块核一遍。** 这一批碰到的实例：
-`插件`菜单的**行距是 30px**（不是按 20px 估出来的那个值），于是"点总结"点在了下一项「续写」上——
-预览里写着「预览：续写」。⚠️ **症状不是报错，是"功能对了但名字不对"**，
-很容易被当成"菜单项与命令对不上"这种真 bug 去查。核坐标的做法见 §5.4。
+**① Coordinates in the panel drift with the window/font size; before clicking, crop a region and check it first.** Instances encountered in this batch:
+the `插件` menu's **row spacing is 30px** (not the value estimated at 20px), so "click summarize" landed on the next item 「续写」—
+the preview says 「预览：续写」. ⚠️ **The symptom is not an error, it is "the function is right but the name is wrong"**,
+which is easily mistaken for a real bug like "menu items don't match commands". See §5.4 for how to check coordinates.
 
-**② 出网那一格要花真钱、也依赖真密钥。** AI 面板点一次预设就是一次真实请求
-（本批用的是用户自己填在 `plugin-settings/nota.ai.toml` 里的密钥）。
-⚠️ 所以**不能连着点**，也不适合作"看看界面画得对不对"的手段——**界面那一半可以用别的方式看**
-（`render` 是现跑的，改一行 Lua 再刷新面板就能验）。
-⚠️ 反过来，这一格的价值就在它**不是桩**：桩能证明"请求发出去了"，
-真接口才能证明"整条链通"（TLS、超时、JSON 解析、错误路径）。
+**② The network cell costs real money and also depends on a real key.** Clicking a preset in the AI panel is a real request
+(this batch used the key the user filled in `plugin-settings/nota.ai.toml`).
+⚠️ So **you cannot click it repeatedly**, and it is not suitable as a means of "checking whether the UI is drawn correctly"—**the UI half can be checked another way**
+(`render` is run live; change one line of Lua and refresh the panel to verify).
+⚠️ Conversely, the value of this cell is precisely that it is **not a stub**: a stub can prove "the request was sent",
+only the real API can prove "the whole chain works" (TLS, timeout, JSON parsing, error paths).
 
-**③ 设置落盘那一格，判据只能是那份 TOML，不能看界面。** 界面上显示 `deepseek-chat`
-只能说明**状态回来了**；"存下去的是什么"要 `cat` 出来看（为什么不能用界面上的字当判据，
-见 §5.11 陷阱三）：
+**③ For the settings-persistence cell, the only criterion can be that TOML, not the UI.** The UI showing `deepseek-chat`
+only means **the state came back**; "what was saved" requires `cat` to look at (for why the UI text cannot be used as the criterion,
+see §5.11 trap three):
 
 ```sh
 podman exec -u 1000 tauri-dev cat ~/.config/nota/plugin-settings/nota.ai.toml
 podman exec -u 1000 tauri-dev stat -c '%a %n' ~/.config/nota/plugin-settings/nota.ai.toml
 ```
 
-⚠️ **验完把值改回去**：这一格改的是**用户的**密钥/地址/模型（放在他的 `$HOME` 下），
-不是测试夹具。本批把模型改成 `deepseek-chat` 验完又改回了原值。
+⚠️ **Change the values back after verifying**: this cell changes **the user's** key/address/model (stored under his `$HOME`),
+not a test fixture. This batch changed the model to `deepseek-chat`, verified, then changed it back to the original value.
 
-**④ Git 那一格可以在容器里造真仓库验，不必碰用户的仓库。**
+**④ The Git cell can be verified by creating a real repository in the container; there is no need to touch the user's repository.**
 
 ```sh
 mkdir -p /tmp/nota-gitdemo && cd /tmp/nota-gitdemo && git init -q && echo 一号 > 笔记.md
 git add -A && git -c user.email=t@t -c user.name=t commit -qm init
 ```
 
-⚠️ 提交动作**要往仓库里写东西**（`git add -A` + `commit`），所以**只能拿这种一次性仓库验**。
-判据是两处：`git log --oneline` 里有没有那条提交信息、面板是不是**当场**变成了
-「没有未提交的改动。」（后者验的是"面板每次现拉"，不是快照）。
+⚠️ The commit action **writes things into the repository** (`git add -A` + `commit`), so **it can only be verified with this kind of throwaway repository**.
+The criteria are two places: whether that commit message is in `git log --oneline`, and whether the panel **immediately** becomes
+「没有未提交的改动。」 (the latter verifies "the panel pulls fresh every time", not a snapshot).
 
-**这一批点出来的实测值**（细节与判据记在 `docs/07` §1）：
+**Measured values from clicking through this batch** (details and criteria recorded in `docs/07` §1):
 
-| 项 | 值 |
+| Item | Value |
 |---|---|
-| 插件栏里两个插件 | `nota.ai`（AI 助手 0.1.0）/ `nota.git`（Git 版本控制 0.1.0），能力标签与 `plugin.toml` 逐项对得上 |
-| 「插件」菜单 | 五条 AI 预设 + 一条分隔线 + Git 两条（`提交…` / `刷新改动`） |
-| `nota.settings` 落盘 | `model = "deepseek-chat"`（换成 `deepseek-flash` 又改回），文件 0600 / 目录 0700，注释头保留；Esc 与「取消」都不写 |
-| `nota.http` | 续写真的回来了。⚠️ 2026-09-24 晚那一版把面板改成了**多对话＋末尾附改动块**，所以这一格现在的判据是「普通文本＋一块 diff」而不是「预览」——新的走法见 §5.13（用桩离线跑，不必花真钱） |
-| Git 提交 | 一次性仓库里 `3781221 第二份笔记`，状态栏与面板同步 |
+| The two plugins in the plugin bar | `nota.ai` (AI Assistant 0.1.0) / `nota.git` (Git Version Control 0.1.0), capability tags match `plugin.toml` item by item |
+| 「插件」 menu | Five AI presets + one separator + two Git items (`提交…` / `刷新改动`) |
+| `nota.settings` persistence | `model = "deepseek-chat"` (changed to `deepseek-flash` and changed back), file 0600 / directory 0700, comment header preserved; neither Esc nor 「取消」 writes |
+| `nota.http` | Continuation really came back. ⚠️ The 2026-09-24 evening version changed the panel to **multi-conversation + appended change block at the end**, so the criterion for this cell is now 「plain text + one diff block」 rather than 「preview」—see §5.13 for the new procedure (run offline with a stub, no need to spend real money) |
+| Git commit | `3781221 第二份笔记` in the throwaway repository, status bar and panel in sync |
 
-### 5.13 验 AI 那条链（`tools/stub-openai.py`，2026-09-24；**2026-10-04 加 `stream` 模式**，**离线，不要密钥**）
+### 5.13 Verifying the AI chain (`tools/stub-openai.py`, 2026-09-24; **2026-10-04 added `stream` mode**, **offline, no key needed**)
 
-§5.12 ② 说过：AI 那一格用真接口是要**花真钱**的，不适合作"看看界面画得对不对"的手段。
-2026-09-24 晚补了这条路：**起一个假的 OpenAI 兼容接口**，整条链（拼请求 → HTTP →
-解 JSON → 拆改动块 → 画面板 → 应用进文档）除了"模型本身"以外**全都真跑一遍**。
+§5.12 ② said: using the real API for the AI cell **costs real money**, and is not suitable as a means of "checking whether the UI is drawn correctly".
+On the evening of 2026-09-24 this path was added: **start a fake OpenAI-compatible API**, and the whole chain (assemble request → HTTP →
+parse JSON → split change blocks → draw panel → apply into document) **all runs for real** except "the model itself".
 
 ```sh
 # ① 起桩。STUB_MODE 决定它回什么（见下表）。默认 127.0.0.1:8731
@@ -1586,98 +1586,98 @@ curl -s http://127.0.0.1:8731/v1/models      # 自检：桩活着吗
 podman exec -u 1000 tauri-dev cat ~/.config/nota/plugin-settings/nota.ai.toml
 ```
 
-⚠️ **这一条是本节最容易忘的**（§5.12 ③ 同样的提醒）。2026-09-24 那一批就是靠
-`nota.ai.toml.bak-<时间戳>` 备份还原的——**改之前先 `cp` 一份**。
+⚠️ **This is the easiest thing to forget in this section** (the same reminder as §5.12 ③). The 2026-09-24 batch relied on
+`nota.ai.toml.bak-<时间戳>` backup to restore—**`cp` a copy before changing**.
 
-**桩的几种模式**（`STUB_MODE`，每一种对应一条要验的路径）：
+**Several stub modes** (`STUB_MODE`, each corresponding to a path to verify):
 
-| 模式 | 桩回什么 | 验的是 |
+| Mode | What the stub returns | What it verifies |
 |---|---|---|
-| `replace`（默认） | 一段普通文本 ＋ 末尾一块 `-`/`+` | 主路径：一红一绿，点「应用改动」文档真变 |
-| `insert` | 只有 `+` 行 | 追加到文末（续写那类预设） |
-| `twohunks` | 两块改动 | 多处改动按顺序各改各的 |
-| `bad` | 改动块里混一行既不 `-` 也不 `+` | 面板如实写"有 N 行…忽略掉了" |
-| `dirty` | `-` 引一行文档里**没有**的 | ⚠️ **失败路径**：点应用要报错、**文档一个字都不能动** |
-| `nofence` | 只有普通文本，没有围栏 | 不该画出「应用改动」那颗按钮 |
-| **`stream`**（2026-10-04 加） | **SSE**（`data: {…}` 一帧一帧往外吐，最后 `data: [DONE]`），而且**分块写** | 「边生成边显示」（第 58 项）：面板上的字**一点一点往外冒**。⚠️ 见下 |
+| `replace` (default) | A piece of plain text + a `-`/`+` block at the end | Main path: one red one green, clicking 「应用改动」 really changes the document |
+| `insert` | Only `+` lines | Append to the end of the document (continuation-type presets) |
+| `twohunks` | Two change blocks | Multiple changes each applied in order |
+| `bad` | A line in the change block that is neither `-` nor `+` | The panel truthfully writes "N lines…ignored" |
+| `dirty` | `-` references a line **not** in the document | ⚠️ **Failure path**: clicking apply must error, and **not a single character of the document may change** |
+| `nofence` | Only plain text, no fence | The 「应用改动」 button should not be drawn |
+| **`stream`** (added 2026-10-04) | **SSE** (`data: {…}` emits frame by frame, finally `data: [DONE]`), and **written in chunks** | "Display while generating" (item 58): the text on the panel **emerges little by little**. ⚠️ See below |
 
-⚠️ **`stream` 那两种"不认流式"的情形要分别试**（两条路在插件那侧的收尾不一样）：
+⚠️ **The two `stream` cases of "not recognizing streaming" must be tried separately** (the two paths finish differently on the plugin side):
 
-| 试法 | 期望 |
+| How to try | Expected |
 |---|---|
-| 用 `STUB_MODE=stream`，插件开关**开着** | 字一块一块出来；结束时面板上那段临时的字被真内容替换（`nota.ui.stream("")` 那一声） |
-| 用 `STUB_MODE=replace`（**非 stream 的任何模式**），插件开关**开着** | 桩**根本不认流式**、回一份普通 JSON ⇒ 插件**自动退回**整段收。⚠️ 面板上**一个字都不该冒**（`tools/ai-stream-test.lua` 第 (2) 段钉的就是这条），最后整段出现 |
-| 用 `STUB_MODE=stream`，插件开关**关掉** | 走的还是 `post`：桩那一侧会看到请求体里**没有** `stream` 这个键 |
+| Use `STUB_MODE=stream`, plugin switch **on** | Text comes out chunk by chunk; at the end the temporary text on the panel is replaced by the real content (the `nota.ui.stream("")` sound) |
+| Use `STUB_MODE=replace` (**any non-stream mode**), plugin switch **on** | The stub **does not recognize streaming at all** and returns ordinary JSON ⇒ the plugin **automatically falls back** to receiving the whole segment. ⚠️ **Not a single character should emerge** on the panel (`tools/ai-stream-test.lua` paragraph (2) pins exactly this), and the whole segment appears at the end |
+| Use `STUB_MODE=stream`, plugin switch **off** | Still goes through `post`: the stub side will see that the request body **does not have** the `stream` key |
 
-`stream` 那三个旋钮（都是环境变量，配上面那条 `STUB_MODE=stream` 一起用）：
-`STREAM_SLICE`（每个 HTTP 分块多少**字节**，默认 23）、`STREAM_PAUSE`（两块之间停多久，默认 0.03 秒）、
-`STREAM_DELTA`（一帧里几个**字**，默认 5）。⚠️ **故意按字节切**：这样"一帧 JSON 横跨两块"
-才会真发生——那正是流式那条路最容易写错的地方（`buf` 攒到换行才算一行）。
+The three knobs of `stream` (all environment variables, used together with the `STUB_MODE=stream` above):
+`STREAM_SLICE` (how many **bytes** per HTTP chunk, default 23), `STREAM_PAUSE` (how long to pause between chunks, default 0.03 seconds),
+`STREAM_DELTA` (how many **characters** per frame, default 5). ⚠️ **Deliberately split by bytes**: this way "one frame of JSON spanning two chunks"
+really happens—that is exactly where the streaming path is easiest to get wrong (`buf` only counts a line once it reaches a newline).
 
-⚠️ **逻辑那一半不必开窗**：`tools/ai-stream-test.lua`（桩宿主，不是桩服务）
-把六个场景（块边界切碎一帧／对方不认流式／`[DONE]` 之后再来的帧／答到一半断了／
-开关关着／设置项没了）跑一遍，毫秒级，跑法：
+⚠️ **The logic half does not need a window**: `tools/ai-stream-test.lua` (stub host, not stub service)
+runs the six scenarios (a frame split across chunk boundaries / the other side not recognizing streaming / frames arriving after `[DONE]` / the answer breaking off halfway /
+switch off / setting item gone) in milliseconds; how to run:
 
 ```sh
 podman exec -u 1000 -w "$PWD" tauri-dev lua tools/ai-stream-test.lua
 ```
 
-⚠️ 两个桩**验的不是一件事**，别混：上面这个替的是**宿主**（验"Lua 这边拆得对不对"），
-`stub-openai.py` 替的是**服务**（验"整条链子通不通"）。前者验不到"宿主分块读真的不会劈开
-汉字"（那是 `http.rs` 的活，用例在 `lua/api/http/tests.rs`），后者验不到"对方不认流式"
-这种分支（除非改桩）。
+⚠️ The two stubs **do not verify the same thing**, don't mix them up: the one above replaces the **host** (verifies "whether the Lua side splits correctly"),
+`stub-openai.py` replaces the **service** (verifies "whether the whole chain works"). The former cannot verify "whether the host's chunked reading really won't split
+Chinese characters" (that is `http.rs`'s job, test cases in `lua/api/http/tests.rs`), and the latter cannot verify branches like "the other side does not recognize streaming"
+(unless the stub is modified).
 
-⚠️ 桩**从请求里那份文档现取**改动块的内容（请求体里 `──── 当前文档全文开始/结束 ────`
-之间），所以"逐字一致"必然成立——它不会因为文档改了而失配。
-每次请求的**原文**写在 `STUB_LOG`（默认 `/tmp/stub-openai-last.json`），
-"请求里到底发出去了什么"要看这个文件，不能靠猜。
+⚠️ The stub **takes the content of the change block from the document in the request on the fly** (in the request body between `──── 当前文档全文开始/结束 ────`
+), so "character-for-character identical" necessarily holds—it will not mismatch because the document changed.
+The **raw text** of each request is written to `STUB_LOG` (default `/tmp/stub-openai-last.json`),
+"what was actually sent in the request" must be read from this file, not guessed.
 
-⚠️⚠️ **`cargo build` 会把插件源码拷一份进 `src-tauri/target/debug/plugins/`**
-（那是 `bundle.resources` 在 debug 下的副产物），而 `paths::builtin_plugins_dirs()`
-（`src-tauri/src/paths.rs`）里**开发态那几档排在它前面**（2026-09-25 修的顺序：
-先扫 `NOTA_PLUGINS_DIR` / 同级插件仓库 / 老落点，最后才是资源快照），去重是"先到先得"
-——所以**改完 Lua 存盘、重启应用就生效，不用重编**；`target/debug/plugins/` 那份快照
-是死代码，忽略它。
-⚠️ **本文这一段曾经写反过**（写成"先扫资源目录、再扫仓库"，那是 2026-09-25 之前那个
-坑的样子）：照那版理解，人会以为"改 Lua 必须重编"，而真相是**必须重启**（不重编）。
-顺带这一批当下也被它误导过一次（改了 `title_from` 没生效，其实是没重启）。
-⚠️ **2026-10-09 起源码在插件仓库**（`Nota-plugins`）：改的是那边的文件，宿主扫的还是
-那几档（同级仓库那一档），"存盘 ＋ 重启应用"这条不变。
+⚠️⚠️ **`cargo build` copies the plugin source into `src-tauri/target/debug/plugins/`**
+(that is a byproduct of `bundle.resources` under debug), and in `paths::builtin_plugins_dirs()`
+(`src-tauri/src/paths.rs`) **the development-state tiers come before it** (the order fixed on 2026-09-25:
+first scan `NOTA_PLUGINS_DIR` / sibling plugin repository / old landing spot, and only last the resource snapshot), deduplication is "first come, first served"
+—so **after changing Lua, save and restart the app for it to take effect; no recompile needed**; the `target/debug/plugins/` snapshot
+is dead code, ignore it.
+⚠️ **This passage was once written backwards** (written as "scan the resource directory first, then the repository", which was the state of the
+trap before 2026-09-25): understood that way, one would think "changing Lua requires recompiling", but the truth is **you must restart** (without recompiling).
+Incidentally this batch was misled by it once at the time (changed `title_from` and it did not take effect; actually it was not restarted).
+⚠️ **As of 2026-10-09 the source code is in the plugin repository** (`Nota-plugins`): change the files there; the host still scans
+those tiers (the sibling repository tier), and "save + restart the app" remains unchanged.
 
-### 5.14 验前端弹层的四条工装（2026-09-25，验代码块语言下拉那一批）
+### 5.14 The four tooling items for verifying frontend popups (2026-09-25, the batch verifying the code block language dropdown)
 
-**① `xdotool` 只装在 `tauri-dev` 容器里，宿主上没有**（宿主上只有 ImageMagick 的
-`import`）。所以送键送鼠标一律走 `podman exec`。⚠️ **危险的写法是宿主上那串
-`xdotool … 2>/dev/null`**：它把「命令不存在」（退出码 127）**连错误一起吞了**，
-命令看起来"跑过了"，按键其实**一次都没送出去**——症状正好是"点了没反应"，
-于是很容易反过来去查代码。上一批在这上面白查过一轮。
+**① `xdotool` is only installed in the `tauri-dev` container, not on the host** (the host only has ImageMagick's
+`import`). So sending keys and mouse events always goes through `podman exec`. ⚠️ **The dangerous form is the string on the host
+`xdotool … 2>/dev/null`**: it **swallows "command not found" (exit code 127) along with the error**,
+the command looks like it "ran", but the keys were actually **never sent even once**—the symptom is exactly "no response after clicking",
+so it is very easy to go check the code instead. The previous batch wasted a round on this.
 
 ```sh
 command -v xdotool                                        # 宿主上：没有
 podman exec -u 1000 tauri-dev command -v xdotool          # 容器里：有
 ```
 
-⚠️ **一条"没报错"的 `xdotool` 不等于它送到了**：先核在哪一侧。⚠️ 用 `;` 串起来的
-链要**显式 `export DISPLAY`**，否则只有第一条带环境——实测
-`xdotool mousedown 1; sleep 0.3; xdotool mouseup 1` 里 `mouseup` 是丢 DISPLAY 的
-（表现是"按下去没抬起来"）。
+⚠️ **A `xdotool` that "reports no error" does not mean it was delivered**: first check which side it is on. ⚠️ Chains joined with `;`
+must **explicitly `export DISPLAY`**, otherwise only the first command carries the environment—measured
+in `xdotool mousedown 1; sleep 0.3; xdotool mouseup 1`, `mouseup` loses DISPLAY
+(The symptom is "pressed down but never released").
 
-**② 界面下方那块黑方块是原生 GTK tooltip，不是网页里的弹层。** 上一批把它当成
-"弹层没画出来"，连查了六个假设（固定/绝对定位、400 个子元素、内联
-`background:red` + `z-index:99999`、借用主题变量……全部正常）。判据只有一条：
-**截 `root`，不是截应用窗口**。
+**② The black square below the interface is a native GTK tooltip, not a popup layer in the web page.** The previous batch treated it as
+"the popup layer wasn't drawn," and checked six hypotheses in a row (fixed/absolute positioning, 400 child elements, inline
+`background:red` + `z-index:99999`, borrowing theme variables... all normal). There is only one criterion:
+**Screenshot `root`, not the application window**.
 
 ```sh
 podman exec -u 1000 -e DISPLAY=:96 tauri-dev import -window root /tmp/shots/root.png
 ```
 
-⚠️ `import -window <应用窗口 id>` 截的是**屏幕那一块区域**，override-redirect 的
-窗口（原生 tooltip 就是这一类）**不在里面**，所以应用窗口截图里它就是一块黑；
-`root` 把整屏合起来截，才看得到里面的字——那次是「代码语言」，即按钮的 `title`。
-⚠️ **可迁移的那半条**：本容器里 `title` 会弹出**真窗口**，所以凡是"按钮下面莫名
-多一块方东西"，先想 tooltip，别先想 CSS。
+⚠️ `import -window <应用窗口 id>` captures **that region of the screen**; override-redirect
+windows (which is what native tooltips are) **are not included**, so in an application window screenshot it is just a black block;
+`root` captures the whole screen combined, and only then can the text inside be seen—that time it was "code language," i.e. the button's `title`.
+⚠️ **The transferable half**: in this container `title` pops up a **real window**, so whenever "a mysterious
+square thing appears below a button," think tooltip first, not CSS.
 
-**③ "弹层开没开"用采点比色断言，别靠眼睛。** 弹层底色与纸面底色不同，取固定一点比色：
+**③ Assert whether "the popup layer is open" by sampling a point and comparing colors, not by eye.** The popup layer's background color differs from the paper background; sample a fixed point and compare colors:
 
 ```sh
 podman exec -u 1000 -e DISPLAY=:96 tauri-dev sh -c \
@@ -1686,36 +1686,36 @@ podman exec -u 1000 -e DISPLAY=:96 tauri-dev sh -c \
 # 开 → rgb(238,231,216)（--bg-raised）   关 → rgb(251,247,239)（纸面）
 ```
 
-比眼力可靠，也能塞进"点完等 0.3s 再抓"的反复流程里。
-⚠️ **别只截一张末态就下结论**——"开了又秒关"和"从来没开"在单张截图里长得一样。
-区分办法是**探针分两次读**：同步读一次（当场）、延迟 0.8s 再读一次。那次实测
-同步读到的矩形有效、延迟读到的已经 `连接=false 父=无 [0,0 0x0]`，才把"没画出来"
-改判成"建了又被销毁"（真因见 `docs/07` §4 那批那条——是 `scrollIntoView` 触发的
-滚动被"滚动就关"的窗口级监听吃掉了）。
+more reliable than eyeballing, and it can be slotted into the repeated flow of "click, wait 0.3s, then capture."
+⚠️ **Don't conclude from a single final-state screenshot**—"opened then instantly closed" and "never opened" look the same in a single screenshot.
+The way to distinguish them is **the probe reads twice**: read once synchronously (on the spot), then read again after a 0.8s delay. In that actual test,
+the rectangle read synchronously was valid, and the one read after the delay was already `连接=false 父=无 [0,0 0x0]`; only then was "wasn't drawn"
+reclassified as "created and then destroyed" (for the real cause see the entry in that batch of `docs/07` §4—it was triggered by `scrollIntoView`
+scrolling being swallowed by the window-level "close on scroll" listener).
 
-**④ 清场要在容器里按 `DISPLAY` 筛，宿主上读不到容器进程的 `/proc/<pid>/environ`。**
-宿主上那个文件对容器进程是 root-only，所以"在宿主上遍历 PID、筛 `DISPLAY=:96`"
-这条路**会静默匹配不到任何东西**——上一批因此没杀干净，两个实例叠在同一块屏上，
-被我当成了渲染错位。放进容器里做：
+**④ Cleanup must filter by `DISPLAY` inside the container; on the host you cannot read the container process's `/proc/<pid>/environ`.**
+On the host that file is root-only for container processes, so "iterate PIDs on the host and filter `DISPLAY=:96`"
+**will silently match nothing**—which is why the previous batch didn't kill everything cleanly, two instances stacked on the same screen,
+and I mistook it for a rendering misalignment. Do it inside the container:
 
 ```sh
 podman exec -u 1000 tauri-dev sh -c 'for p in $(pgrep -x nota); do \
   grep -qa "DISPLAY=:96" /proc/$p/environ && echo $p; done'
 ```
 
-⚠️ 容器与宿主**共用 PID 命名空间**（本文件 §3.8 那条），所以**永远不要
-`pkill -f <宽泛模式>`**，只按上面筛出来的具体 PID 杀。
+⚠️ The container and host **share the PID namespace** (the entry in §3.8 of this file), so **never
+`pkill -f <宽泛模式>`**; only kill the specific PIDs filtered out above.
 
-⚠️ **另外一条这一批碰到的**：CSS 改动 vite 会**当场热替换**，但**改了 NodeView
-那个 TS 模块（`editor/code-block.ts`）本批是要重启应用才生效的**。别把它当成
-"代码写错了"——先按 §5.9 ① 看 `/tmp/nota-vite.log` 有没有 `Transform failed`，
-没有就重开应用再验。
+⚠️ **Another one hit in this batch**: vite **hot-replaces CSS changes on the spot**, but **changes to the NodeView
+TS module (`editor/code-block.ts`) require restarting the app to take effect in this batch**. Don't treat it as
+"the code is wrong"—first check per §5.9 ① whether `/tmp/nota-vite.log` has `Transform failed`,
+and if not, reopen the app and verify again.
 
-### 5.15 验 pandoc 那七种导出与两条 PDF 路（2026-09-25，**已开窗点过**）
+### 5.15 Verify pandoc's seven export formats and the two PDF paths (2026-09-25, **already clicked through with the window open**)
 
-这一批验的是「文件 → 导出 → PDF / Word / RTF / EPUB / LaTeX / OpenDocument / OPML」
-七条，以及 PDF 那条**兜底**（pandoc 走不通时改用 Nota 自带的 WebKit 打印）。
-起法照 §5.1 四步，另外三处和以前不同：
+This batch verifies "File → Export → PDF / Word / RTF / EPUB / LaTeX / OpenDocument / OPML"
+seven entries, plus the PDF **fallback** (when pandoc doesn't work, switch to Nota's built-in WebKit printing).
+Launch per the four steps in §5.1, with three other differences from before:
 
 ```sh
 podman exec -d -u 1000 -w /tmp/nota-pandoc-test \
@@ -1726,31 +1726,31 @@ podman exec -d -u 1000 -w /tmp/nota-pandoc-test \
     /tmp/nota-pandoc-test/测试.md
 ```
 
-⚠️ **`XDG_CONFIG_HOME` / `XDG_DATA_HOME` 指到 `/tmp` 下的隔离目录**：`/home/lqy` 是
-**bind mount 进容器**的（见「本机是 Fedora」那条记忆），不隔离就等于在动用户**真的**
-那份 `~/.config/nota`（里面有明文密钥）。这一批全部在这套隔离目录里跑。
+⚠️ **`XDG_CONFIG_HOME` / `XDG_DATA_HOME` point to an isolated directory under `/tmp`**: `/home/lqy` is
+**bind-mounted into the container** (see the "this machine is Fedora" memory); without isolation it means touching the user's **real**
+copy of `~/.config/nota` (which contains plaintext keys). This entire batch ran in this isolated directory.
 
-⚠️ **`GTK_IM_MODULE=gtk-im-context-simple`**：容器里跑着 `fcitx5`（§5.11 陷阱三），
-`xdotool type` 送进去的 ASCII 会被当拼音吃掉。这一批**又踩到了**，而且症状比上次更
-阴：要打的 `/tmp/nota-pandoc-test/out.docx` 变成
-**`/特没谱/你哦他盘动词托尔斯泰/呸毗。docx`**——`nota` 被拆成 `n-o-t-a` 拼成了汉字。
-两条绕法：① 起应用时把这个变量设上（本次用的）；② **不用键盘**——把应用的 `cwd`
-设在目标目录里，对话框起来就在那儿，直接点 `Save`（本次后半程用的就是这条）。
+⚠️ **`GTK_IM_MODULE=gtk-im-context-simple`**: the container is running `fcitx5` (§5.11 pitfall three),
+and ASCII sent in via `xdotool type` gets eaten as pinyin. This batch **hit it again**, and the symptom was more
+insidious than last time: the `/tmp/nota-pandoc-test/out.docx` to be typed became
+**`/特没谱/你哦他盘动词托尔斯泰/呸毗。docx`**—`nota` was split into `n-o-t-a` and assembled into Chinese characters.
+Two workarounds: ① set this variable when launching the app (used this time); ② **don't use the keyboard**—set the app's `cwd`
+to the target directory, so the dialog opens there, and just click `Save` (this is what the latter half of this session used).
 
-⚠️ **`xwininfo` / `wmctrl` / `xxd` 容器里都没有**。窗口树改用
-`xdotool search --onlyvisible --name ''` 再逐个 `getwindowgeometry --shell`；
-看文件头用 `head -c 4 | od -An -tx1` 或 `od -An -c`。
+⚠️ **`xwininfo` / `wmctrl` / `xxd` are all absent in the container**. For the window tree use
+`xdotool search --onlyvisible --name ''` and then `getwindowgeometry --shell` one by one;
+to inspect file headers use `head -c 4 | od -An -tx1` or `od -An -c`.
 
-**这一批点出来的实测值**（容器里 `pandoc 3.7.0.2`，PATH 里**没有**任何 LaTeX 引擎）：
+**The measured values clicked out in this batch** (`pandoc 3.7.0.2` in the container, with **no** LaTeX engine in PATH):
 
-| 情形 | 点/看到什么 | 落盘 |
+| Case | What was clicked/seen | Written to disk |
 |---|---|---|
-| pandoc 装好、探测 `ready` | 点「Word (.docx)…」→ **直接进保存对话框**（**没有**面板）：标题「导出 Word 文档」、预填 `导出测试.docx`、筛选器「Word 文档」 | 11453 字节，头 `50 4b 03 04`（zip）；`word/document.xml` 里的文字 = 正文原文；`word/media/rId9.png` = 那张图 |
-| 同上，点「PDF…」 | 同样直接进对话框，预填 `导出测试.pdf` / 筛选器「PDF」 | 69476 字节，`%PDF-1.4`，`/Producer (Skia/PDF m145)` = **WebKit 那条路**，1 页、1 张图 |
-| `NOTA_PANDOC_CMD=/nonexistent-pandoc-xyz`（`missing` 那一档） | 点「PDF…」→ **出面板**：标题「导出 PDF」、符号 `!`、正文「没找到 `/nonexistent-pandoc-xyz`。七种文档格式（PDF / Word / RTF / EPUB / LaTeX / OpenDocument / OPML）都由它来转…」、详细框里四条装法、事实两行（命令｜排版引擎「没在 PATH 里找到」）、按钮「重新检测」「取消」**「用 Nota 自己排版导出」** | 点主按钮 → 保存对话框 → `Replace` → 69476 字节，同样的 Skia PDF |
-| 正文里写了 `![](./根本没有这张.png)` | 导 docx **照样成功**（退出码 0、文件也在） | 出文件，但提示条多一句警告（见下） |
+| pandoc installed, probe `ready` | Click "Word (.docx)…" → **goes straight to the save dialog** (**no** panel): title "Export Word Document," prefilled `导出测试.docx`, filter "Word Document" | 11453 bytes, header `50 4b 03 04` (zip); text in `word/document.xml` = original body text; `word/media/rId9.png` = that image |
+| Same as above, click "PDF…" | Also goes straight to the dialog, prefilled `导出测试.pdf` / filter "PDF" | 69476 bytes, `%PDF-1.4`, `/Producer (Skia/PDF m145)` = **the WebKit path**, 1 page, 1 image |
+| `NOTA_PANDOC_CMD=/nonexistent-pandoc-xyz` (the `missing` tier) | Click "PDF…" → **panel appears**: title "Export PDF," icon `!`, body "`/nonexistent-pandoc-xyz` not found. All seven document formats (PDF / Word / RTF / EPUB / LaTeX / OpenDocument / OPML) are converted by it…," four install methods in the detail box, two fact rows (command | typesetting engine "not found in PATH"), buttons "Re-detect" "Cancel" **"Export with Nota's own typesetting"** | Click the primary button → save dialog → `Replace` → 69476 bytes, the same Skia PDF |
+| Body text contains `![](./根本没有这张.png)` | Exporting docx **still succeeds** (exit code 0, file present) | File produced, but the notice bar adds one extra warning (see below) |
 
-**提示条原文照登两段（这就是"如实说走哪条路"那条设计的成品）：**
+**Two passages of the notice bar transcribed verbatim (this is the finished product of the "honestly state which path was taken" design):**
 
 ```text
 已导出到 /tmp/nota-pandoc-test/导出测试.pdf。这份 PDF 是 Nota 自己排的版：pandoc 那条路
@@ -1765,14 +1765,14 @@ tectonic 之类）再导一次。
 ./根本没有这张.png: replacing image with description
 ```
 
-⚠️ **`missing` 那一档的面板上，主按钮是「用 Nota 自己排版导出」不是「去官网看安装指南」**
-——这是对的，不是写错了：这台机器上 pdf 兜底在（Linux），所以"没装 pandoc"对 PDF 来说
-不是死路。非 PDF 的六种在主按钮的位置才会是「去官网」。
+⚠️ **On the panel for the `missing` tier, the primary button is "Export with Nota's own typesetting," not "See the official install guide"**
+—this is correct, not a mistake: on this machine the pdf fallback exists (Linux), so "pandoc not installed" is not a dead end
+for PDF. Only for the six non-PDF formats will the primary button position say "See the official site."
 
-#### 这一批才踩出来的三条
+#### Three things only surfaced in this batch
 
-**① 语言环境不是 UTF-8 时，pandoc 会静默丢掉中文名的资源（已修）。** 第一次导出来的
-docx 只有 10900 字节、`word/media/` 是**空的**。隔离出来的过程：
+**① When the locale is not UTF-8, pandoc silently drops resources with Chinese names (fixed).** The first exported
+docx was only 10900 bytes, and `word/media/` was **empty**. The isolation process:
 
 ```sh
 # 容器默认（LANG 未设 → POSIX），同一份文档：
@@ -1783,40 +1783,40 @@ pandoc -t docx --resource-path=/tmp/nota-pandoc-test -o /tmp/probe.docx 测试.m
 LANG=C.UTF-8 LC_ALL=C.UTF-8 pandoc ...   # → word/media 三个
 ```
 
-⚠️ 三条合起来才要命：**退出码是 0**、**只是一句 WARNING**（在 `stderr` 里）、**图被换成
-替换文字**。修在 `pandoc.rs::补语言环境`：只在"当前语言环境不是 UTF-8"时给子进程补
-`LC_ALL=C.UTF-8`（用户的 `zh_CN.UTF-8` 不动）。**修完在同一台机器上复验**：还是没设
-`LANG` 的那个容器，docx 变成 11453 字节、`word/media/rId9.png` 在里面。
+⚠️ It takes all three together to be fatal: **the exit code is 0**, **it's only a WARNING** (in `stderr`), **the image was replaced with
+alt text**. Fixed in `pandoc.rs::补语言环境`: only when "the current locale is not UTF-8," add to the child process
+`LC_ALL=C.UTF-8` (the user's `zh_CN.UTF-8` is left untouched). **Re-verified on the same machine after the fix**: still without
+`LANG` set, the same container, docx became 11453 bytes, and `word/media/rId9.png` is inside it.
 
-**② 退出码 0 ≠ 全都做成了。** 上面那条的第 4 行——图没找到时 pandoc **成功返回**，
-所以"看退出码"这一条判据漏得掉一整类失败。现在成功那一路也扫一遍 `stderr` 里带
-`WARNING` 的行，塞进提示条（就是上面第二段提示条）。⚠️ 只挑 `warning` 那几行、
-最多三条：成功时的 `stderr` 里多数是无关杂音。
+**② Exit code 0 ≠ everything succeeded.** Row 4 above—when the image isn't found, pandoc **returns success**,
+so the "check the exit code" criterion can miss an entire class of failures. Now the success path also scans `stderr` for lines containing
+`WARNING` and stuffs them into the notice bar (the second notice-bar passage above). ⚠️ Only pick the `warning` lines,
+at most three: on success, most of `stderr` is irrelevant noise.
 
-**③ 提示语里那半句空的，一眼就该当 bug。** 修语言环境之前，兜底那条提示条读到的是
-**「pandoc 那条路没走通（pandoc 没能生成 PDF：）」**——括号里**一个字的病因都没有**。
-成因是 `一句话()` 取的是"第一行非空"，而本仓的报错是「结论行 + 换行 + 病因」那个形状，
-第一行以冒号结尾。⚠️ **可迁移的一条**：所有"摘要一行报错"的代码都有这个坑；
-判据很简单——**提示条上出现"冒号后面是空的"，就是它**（修在
-`commands/pandoc.rs::一句话`，跳过以 `:` / `：` 结尾的标题行）。
+**③ A half-empty sentence in a notice should be treated as a bug at a glance.** Before fixing the locale, the fallback notice bar read
+**"The pandoc path didn't work (pandoc failed to generate PDF:)"**—inside the parentheses there was **not a single word of cause**.
+The cause is that `一句话()` takes "the first non-empty line," while this repo's errors have the shape "conclusion line + newline + cause,"
+and the first line ends with a colon. ⚠️ **A transferable point**: all code that "summarizes an error in one line" has this pitfall;
+the criterion is simple—**if the notice bar shows "a colon followed by nothing," that's it** (fixed in
+`commands/pandoc.rs::一句话`, skipping heading lines ending with `:` / `：`).
 
-#### 一件只记在代码里、这里只留指针的事
+#### One thing recorded only in the code, with just a pointer left here
 
-⚠️ `pdf_print.rs` 那条路上，**先按名字猜着写的 `gtk_print_settings_set_output_uri(…)`
-编译期全过、链接期才炸**（`undefined reference`）——libgtk-3 根本没有导出那个符号
+⚠️ On the `pdf_print.rs` path, **`gtk_print_settings_set_output_uri(…)`, first written by guessing from the name,
+passed compilation entirely and only blew up at link time** (`undefined reference`)—libgtk-3 simply doesn't export that symbol
 （`nm -D --defined-only /usr/lib64/libgtk-3.so | grep gtk_print_settings_set_output`
-只有 `..._set_output_bin`）。结论与修法写在 `pdf_print.rs` 里 `KEY_URI` 那格注释上，
-**可迁移的一句是**：判"某个 C 函数在不在"，**不能只看绑定的 `.rs` 里有没有声明**，
-要 `nm -D` 去 `.so` 里查；而且**这类错 `cargo test --lib` 是照过不误的**（库目标不链接
-那个二进制），只有 `cargo build` 才炸。
+(only `..._set_output_bin`). The conclusion and fix are written in the `KEY_URI` cell comment in `pdf_print.rs`,
+**the transferable sentence is**: to determine "whether a certain C function exists," **you can't just check whether the binding's `.rs` declares it**;
+you need `nm -D` to look it up in `.so`; and **this kind of error `cargo test --lib` passes regardless** (the library target doesn't link
+that binary), and only `cargo build` blows up.
 
-### 5.16 验装卸 / 信任 / 硬拒那一整条链（2026-09-25，**已开窗点过**）
+### 5.16 Verify the whole chain of install/uninstall / trust / hard rejection (2026-09-25, **already clicked through with the window open**)
 
-这一节是 `docs/10` 里「插件装卸与签名」那一格 ✅ 的实证。**它的第一要务是别碰用户的
-配置目录**：装 / 卸 / 信任三件事都会写 `$XDG_CONFIG_HOME/nota/`，而开发机上那就是
-用户**真的**那份（里面还可能有 `plugin-settings/nota.ai.toml` 那种存着明文密钥的文件）。
+This section is the empirical evidence for the ✅ in the "plugin install/uninstall and signing" cell of `docs/10`. **Its first priority is not to touch the user's
+config directory**: install / uninstall / trust all three write to `$XDG_CONFIG_HOME/nota/`, and on the dev machine that is
+the user's **real** copy (which may also contain files like `plugin-settings/nota.ai.toml` that store plaintext keys).
 
-#### ① 隔离三个 XDG，然后在那上面起应用
+#### ① Isolate the three XDG variables, then launch the app on top of them
 
 ```sh
 X=/tmp/nota-xdg
@@ -1826,27 +1826,27 @@ podman exec -u 1000 -e DISPLAY=:95 -e GDK_BACKEND=x11 \
   -w "$PWD" tauri-dev ./src-tauri/target/debug/nota
 ```
 
-⚠️ **`-e GDK_BACKEND=x11` 不能省**（§5.1 那条配方里**一直有**，本节的命令块是手拼的，
-手拼就漏了它）。省掉它**不会报错**，后果是「看起来什么都没发生」：这个容器把
-`/run/user/1000` 整个挂了进来，那里有一个**活的** `wayland-0`——宿主跑的是
-**GNOME Wayland**（`/run/user/1000/.mutter-Xwaylandauth.*` 就是它的 XWayland 凭据）。
-于是 GDK **默认选了 Wayland 后端**，把窗口开到**宿主真实的那个桌面**上去，
-而 `:95` 这个无头 X 上从头到尾**一个 toplevel 都不会有**：进程活着、`WebKitWebProcess`
-在跑（还吃着 CPU）、跟 vite 的 `ESTAB` 也在、GTK 主循环老老实实停在
-`poll_schedule_timeout`、`import -window root` 截出来**纯黑**、`xdotool search`
-在每个 `:9x` 上都只找得到几个 1x1 的辅助窗——**日志里一行错都没有**。
-📌 **判据**：`ss -xp` 里能对上这个进程某个 fd 的对端是 `/run/user/1000/wayland-0`，
-就等于它**根本没连 X**（真连上 X 的话对端长这样：`/tmp/.X11-unix/X95`）。
-⚠️ **一次失败别急着怀疑代码**：这个坑的症状和「前端崩了」「窗口被藏起来了」一模一样，
-2026-09-25 为此绕了大半个小时，而真凶只是一条环境变量。
+⚠️ **`-e GDK_BACKEND=x11` cannot be omitted** (it is **always present** in the §5.1 recipe; the command block in this section was hand-assembled,
+and hand-assembling it omitted it). Omitting it **does not error**; the consequence is "it looks like nothing happened": this container mounts
+all of `/run/user/1000` in, and there is a **live** `wayland-0` there—the host runs
+**GNOME Wayland** (`/run/user/1000/.mutter-Xwaylandauth.*` is its XWayland credentials).
+So GDK **picks the Wayland backend by default**, opening the window on **the host's real desktop**,
+while on the headless X of `:95` there will **never be a single toplevel** from start to finish: the process is alive, `WebKitWebProcess`
+is running (still eating CPU), the `ESTAB` with vite is also there, the GTK main loop sits obediently at
+`poll_schedule_timeout`, `import -window root` captures **pure black**, and `xdotool search`
+on every `:9x` finds only a few 1x1 helper windows—**not a single error in the logs**.
+📌 **Criterion**: if in `ss -xp` you can match this process's fd peer to `/run/user/1000/wayland-0`,
+that means it **never connected to X at all** (if it really connected to X, the peer looks like this: `/tmp/.X11-unix/X95`).
+⚠️ **Don't rush to suspect the code after one failure**: the symptoms of this pitfall are identical to "the frontend crashed" and "the window was hidden,"
+and on 2026-09-25 this cost over half an hour of detours, while the real culprit was just one environment variable.
 
-⚠️ **三个都要给**。只给 `XDG_CONFIG_HOME` 的话，插件本体（`data/nota/plugins`）照样
-落到**用户的** `~/.local/share/nota/plugins` 里——那正是最不该动的地方。
-起之前先确认没有别的 `nota` 进程在这个 display 上（`pgrep -x nota` 看 PID 再对
-`/proc/<pid>/environ` 里的 `XDG_CONFIG_HOME`），本机 `DISPLAY=:0` 上那个是用户的，
-**不要碰**。
+⚠️ **All three must be provided**. If only `XDG_CONFIG_HOME` is provided, the plugin itself (`data/nota/plugins`) will still
+land in the **user's** `~/.local/share/nota/plugins`—which is exactly the place that must not be touched.
+Before launching, first confirm no other `nota` process is on this display (use `pgrep -x nota` to see the PID, then match
+the `XDG_CONFIG_HOME` in `/proc/<pid>/environ`); on this machine the one on `DISPLAY=:0` belongs to the user,
+**do not touch it**.
 
-#### ② 造夹具：一条真签名、一条改过的、一条没签名的
+#### ② Build fixtures: one properly signed, one modified, one unsigned
 
 ```sh
 tools/pack-plugin.py 目录 --new-key /tmp/nota-fixture/k.pem      # 一次性造把假钥匙
@@ -1865,37 +1865,37 @@ PY
 python3 tools/pack-plugin.py --verify tampered.nota-plugin       # 期望「✗ 签名对不上」，退出码 1
 ```
 
-⚠️ **夹具在容器里造、也在容器里用**——但理由是"图省事"，**不是"两边不共享"**。
-本节原来写着「`/tmp` 在宿主和容器之间**不共享**」，**这句是错的**（2026-09-25 实测更正）：
-`tauri-dev` 与宿主用的是**同一个 tmpfs**——`stat -c '%d %i' /tmp` 在两边都回 `50 1`，
-容器里 `touch /tmp/标记-$$`，宿主 `ls /tmp/标记-*` 立刻看得见。
-所以夹具在哪边造都行，文件框里要填的也是**同一个路径**。
-📌 **教训**：容器共享什么、不共享什么，**一律以 `podman inspect` 的挂载表 ＋ `stat` 的
-`dev/ino` 为准**，别凭印象——这条笔记当初就是凭印象写的，还顺手引去了 §5.2（那里也没说这事）。
+⚠️ **Build the fixtures in the container and use them in the container**—but the reason is "to save effort," **not "the two sides don't share."**
+This section originally said "`/tmp` is **not shared** between host and container"; **that sentence is wrong** (corrected by actual testing on 2026-09-25):
+`tauri-dev` and the host use **the same tmpfs**—`stat -c '%d %i' /tmp` returns `50 1` on both sides,
+and `touch /tmp/标记-$$` in the container is immediately visible to `ls /tmp/标记-*` on the host.
+So the fixtures can be built on either side, and the path to fill in the file dialog is **the same path**.
+📌 **Lesson**: what the container shares and doesn't share **must always be based on `podman inspect`'s mount table + `stat`'s
+`dev/ino`**, not on impression—this note was originally written from impression, and even cited §5.2 (which doesn't mention this either).
 
-⚠️ **`plugin.toml` 必须带 `[plugin]` 段**，顶层直接写 `id = "…"` 会被清单解析拒掉。
-这条不是猜的，是这一次撞上的：界面上弹的是
-「插件清单有误（`…/.装到一半-<pid>/plugin.toml`）：TOML parse error … missing field `plugin`」
-——**装不进去，但应用不崩，而且临时目录名把病灶说清楚了**（`.装到一半-<pid>`）。
+⚠️ **`plugin.toml` must include a `[plugin]` section**; writing `id = "…"` directly at the top level will be rejected by the manifest parser.
+This isn't a guess; it was hit this time: the UI popped up
+"Plugin manifest is invalid (`…/.装到一半-<pid>/plugin.toml`): TOML parse error … missing field `plugin`"
+—**it can't be installed, but the app doesn't crash, and the temp directory name makes the problem clear** (`.装到一半-<pid>`).
 
-#### ③ 四步，每步都有硬判据
+#### ③ Four steps, each with a hard criterion
 
-| 装什么 | 界面上的样子 | 磁盘上要验的 |
+| What to install | How it looks in the UI | What to verify on disk |
 |---|---|---|
-| `signed.nota-plugin` | 行上标「自装 · **未知签名者**」；随后自动弹出「信任这个签名者？**指纹：<16 位十六进制>**」 | `config/nota/plugins.toml` 里 `signature = "unknown"` ＋ `key_id` ＋ `public_key`；`data/nota/plugins/nota.demo/` 里**只有 `main.lua` 和 `plugin.toml`**（签名块**不落进来**） |
-| 点「信任」 | 行上标变「**已验证**」，「信任」那颗按钮消失；toast「信任了 <指纹>」；面板下方「已信任的签名者」列出「指纹 ＋ 名字」 | 多出 `config/nota/trusted-keys.toml`：`[keys.<指纹>]` 三栏；账本里 `signature = "verified"` |
-| `tampered.nota-plugin` | **红 toast「签名对不上——这个包在签完之后被改过，或者签名块是坏的。不装（这是唯一一条硬拒的路径）」** | 数据目录**一点没动**，也没留下 `.装到一半-*` |
-| `unsigned.nota-plugin` | 标「**未签名**」，**没有**「信任」按钮，也没有确认框 | 账本里 `signature = "unsigned"`，且 `key_id` / `public_key` **两栏直接不出现**（没签名的包三样都是空的） |
+| `signed.nota-plugin` | The row is marked "Self-installed · **Unknown signer**"; then a "Trust this signer? **Fingerprint: <16 位十六进制>**" prompt pops up automatically | In `config/nota/plugins.toml`: `signature = "unknown"` + `key_id` + `public_key`; in `data/nota/plugins/nota.demo/` **only `main.lua` and `plugin.toml`** (the signature block **does not land here**) |
+| Click "Trust" | The row mark changes to "**Verified**," the "Trust" button disappears; toast "Trusted <指纹>"; below the panel, "Trusted signers" lists "fingerprint + name" | `config/nota/trusted-keys.toml` appears: `[keys.<指纹>]` three columns; in the ledger `signature = "verified"` |
+| `tampered.nota-plugin` | **Red toast "Signature mismatch—this package was modified after signing, or the signature block is corrupt. Not installing (this is the only hard-rejection path)"** | The data directory is **completely untouched**, and no `.装到一半-*` is left behind |
+| `unsigned.nota-plugin` | Marked "**Unsigned**," **no** "Trust" button, and no confirmation dialog | In the ledger `signature = "unsigned"`, and the `key_id` / `public_key` **two columns simply don't appear** (for an unsigned package all three are empty) |
 
-**指纹那一栏是这套东西的要害**，所以它被验了两遍：界面弹出来的
-`d3aff3dd9ce4a1f3` 与 `tools/pack-plugin.py --verify` 报的**逐字符相同**。
-⚠️ **这条比它看起来重要**：Python 侧（作者打包用）和 Rust 侧（宿主验签用）是**两套
-独立的实现**（`tools/pack-plugin.py` 与 `plugin/package.rs`），摘要规则写错一个字节，
-两边都会"自洽"地算出各自的指纹。**只有拿同一份包在两边各算一次，才能证明它们一致。**
+**The fingerprint column is the crux of this whole thing**, so it was verified twice: the one popped up in the UI
+and the one reported by `tools/pack-plugin.py --verify` are **character-for-character identical**.
+⚠️ **This is more important than it looks**: the Python side (used by authors for packaging) and the Rust side (used by the host for signature verification) are **two independent
+implementations** (`tools/pack-plugin.py` and `plugin/package.rs`); if the digest rule is wrong by one byte,
+both sides will "self-consistently" compute their own fingerprints. **Only by computing once on each side with the same package can you prove they agree.**
 
-📌 **整条链在重编过的二进制上又原样跑了一遍**（2026-09-25 18:40 之后——重编本来就是
-为了验 ⑤① 那个落盘）。四步的样子与上表逐条一致，另外把两处**磁盘原文**抄下来钉死
-（这两个文件里都只有**公开**数据：公钥和指纹本来就是给人核对的东西）：
+📌 **The whole chain was run again verbatim on a recompiled binary** (after 2026-09-25 18:40—the recompile was originally
+to verify the disk write in ⑤①). The four steps matched the table above item by item, and additionally two **on-disk verbatim** excerpts were copied down and pinned
+(both files contain only **public** data: public keys and fingerprints are things meant for people to check):
 
 ```text
 # config/nota/plugins.toml —— 点过「信任」之后
@@ -1912,47 +1912,47 @@ public_key = "WIc5jspSDcrnEdLo+AVxCUP/mGuwm6/xB/LPAvGTtQU="
 added_at = "2026-09-25"
 ```
 
-⚠️ **两处 `public_key` 逐字符相同**这件事本身就是判据：账本记的是"这个包**当时**是谁签的"，
-信任表记的是"**这把钥匙**我信了"——**信任挂在钥匙上，不挂在包上**（所以 ④ 那一步用
-没签名的包盖掉之后，信任表一个字都不用动）。
-⚠️ 段里出现的那把假钥匙的**私钥**（`/tmp/nota-fixture/k.pem`）从头到尾只活在 `/tmp`，
-永远不入库、不进文档——这段抄进来的只有公钥。
+⚠️ **The fact that the two `public_key` are character-for-character identical is itself the criterion**: the ledger records "who signed this package **at the time**,"
+while the trust table records "**this key** I trust"—**trust hangs on the key, not on the package** (so after step ④ overwrites it with
+an unsigned package, the trust table doesn't need to change a single character).
+⚠️ The **private key** of the fake key appearing in the excerpt (`/tmp/nota-fixture/k.pem`) lived only in `/tmp` from start to finish,
+never entering the repo or the docs—only the public key was copied into this excerpt.
 
-#### ④ 用没签名的包盖掉已签名的那份，能看清"标注跟着谁走"
+#### ④ Overwrite the signed copy with an unsigned package to see clearly "who the label follows"
 
-同一 id 再装一次是**原地升级**。用 `unsigned.nota-plugin` 覆盖之后：
-行标注从「已验证」变「未签名」、账本里 `signature` 也跟着变，而
-**`trusted-keys.toml` 一个字都没动**。这是对的——**信任是钥匙的性质，不是包的性质**；
-真去改信任表反而是错的。
+Installing again with the same id is an **in-place upgrade**. After overwriting with `unsigned.nota-plugin`:
+the row label changes from "Verified" to "Unsigned," and `signature` in the ledger changes accordingly, while
+**`trusted-keys.toml` didn't change a single character**. This is correct—**trust is a property of the key, not of the package**;
+actually modifying the trust table would be wrong.
 
-#### ⑤ 同一批修出来的三条
+#### ⑤ Three things fixed in the same batch
 
-**① 弹性：`plugins.toml` 里那笔账的 `added_at` 一直是空的（已修）。**
-`信任的钥匙::记下` 里写的是 `String::new()`，于是 TOFU 表里那栏永远是 `""`——
-一张"我什么时候信的这把钥匙"都答不上来的信任表。现在填 `package.rs::今天()`：
-**只用 `std`**（`SystemTime` ＋ 一段 `civil_from_days` 换算），不引 `chrono`、
-不碰 `unsafe`。⚠️ 代价是**它算的是 UTC 的今天**：UTC+8 的用户在本地凌晨 0 点到 8 点
-之间信任一把钥匙会记成前一天。这一栏界面不显示、验签不读，所以值当。
-📌 用例只能验"填了、形状对"，**落盘那一半留给实机**——`记下` 会 `save()`，
-而 `save()` 写的是**用户真的**那份信任表；所以用例走的是新拆出来的
-`记下不落盘`（同一文件里的私有函数）。
-✅ **落盘那一半 2026-09-25 已实机点过**：就是上面那段磁盘原文里的
-`added_at = "2026-09-25"`（在隔离的 `XDG_CONFIG_HOME` 上，用户那份一个字没动）。
+**① Resilience: the `added_at` of that ledger entry in `plugins.toml` was always empty (fixed).**
+`信任的钥匙::记下` says `String::new()`, so that column in the TOFU table is always `""`—
+a trust table that can't even answer "when did I trust this key." Now it fills in `package.rs::今天()`:
+**using only `std`** (`SystemTime` + a bit of `civil_from_days` conversion), without pulling in `chrono`,
+and without touching `unsafe`. ⚠️ The cost is that **it computes UTC's today**: a UTC+8 user trusting a key between local midnight and 8 a.m.
+will have it recorded as the previous day. This column isn't shown in the UI and isn't read during signature verification, so it's worth it.
+📌 The test case can only verify "it's filled in and the shape is right"; **the disk-write half is left to the real machine**—`记下` will `save()`,
+and `save()` writes the **user's real** trust table; so the test case goes through the newly extracted
+`记下不落盘` (a private function in the same file).
+✅ **The disk-write half was clicked through on the real machine on 2026-09-25**: it is the
+`added_at = "2026-09-25"` in the on-disk excerpt above (on the isolated `XDG_CONFIG_HOME`, the user's copy untouched by a single character).
 
-**② 真 bug：装完自动问的那一句，指纹永远显示「（未知）」。**
-`usePlugins.ts::信任它` 里用 `plugins.find(...)` 现查指纹，而 `plugins` 是**这一次
-渲染的快照**——「装」调它的那一刻，新插件**还不在快照里**，于是
-`p?.key_id ?? "（未知）"` 走了兜底分支。**而指纹是那张对话框上唯一要给人看的东西**
-（信任按指纹判，名字不算数），所以这个 bug 的观感是"它问了，但问了个寂寞"。
-修法：指纹**由调用者传进来**（`装它` 手里有刚拉回来的清单，列表里那颗「信任」
-正在渲染这一行，两处都拿得到）。⚠️ 可迁移的一条：**`useCallback` 闭包里的 state
-是那一帧的**，"刚操作完的那个东西还不在里面"是这一类 bug 最常见的形状。
+**② Real bug: the auto-prompt after install always shows the fingerprint as "(unknown)."**
+In `usePlugins.ts::信任它` the fingerprint is looked up on the spot with `plugins.find(...)`, while `plugins` is **this time's
+The rendered snapshot**—at the moment "installing" invokes it, the new plugin **is not yet in the snapshot**, so
+`p?.key_id ?? "（未知）"` took the fallback branch. **And the fingerprint is the only thing on that dialog meant for a human to see**
+(trust is judged by fingerprint, not by name), so the perceived symptom of this bug is "it asked, but asked about nothing."
+Fix: the fingerprint is **passed in by the caller** (`装它` has the just-fetched list in hand; the "Trust" entry in the list
+is rendering this very row, so both places can get it). ⚠️ One transferable lesson: **the state inside the `useCallback` closure
+is that frame's state**; "the thing just operated on is not in it yet" is the most common shape of this class of bug.
 
-**③ 环境陷阱：`xdotool type` 打进文件框的中文路径会被输入法吃掉。**
-本机跑着 fcitx5，`xdotool type "/tmp/nota-fixture/x.nota-plugin"` 到了输入框里变成
-**`/特没谱/你哦他发/x.nota-plugin`**（拼音把 `tmp`、`nota-fixture` 都转成了汉字）。
-LANG/LC_ALL 那条老办法（§5.4）**治不了这个**——它不是编码问题。
-**解法是绕开逐键输入**：
+**③ Environment trap: a Chinese path typed into the file box by `xdotool type` gets eaten by the input method.**
+fcitx5 is running on this machine; `xdotool type "/tmp/nota-fixture/x.nota-plugin"`, once in the input box, becomes
+**`/特没谱/你哦他发/x.nota-plugin`** (pinyin converted both `tmp` and `nota-fixture` into Chinese characters).
+The old LANG/LC_ALL trick (§5.4) **does not fix this**—it is not an encoding problem.
+**The solution is to bypass per-key input**:
 
 ```sh
 printf '%s' "/tmp/nota-fixture/signed.nota-plugin" | xclip -selection clipboard
@@ -1960,43 +1960,43 @@ xdotool key --window $DLG ctrl+l; xdotool key --window $DLG ctrl+a
 xdotool key --window $DLG ctrl+v; xdotool key --window $DLG Return
 ```
 
-⚠️ **判据**：文件框的地址栏里出现**汉字**，就是这个坑（路径里本来不该有汉字）。
-同理，**凡是往界面里"打字"的验证，能用剪贴板就别用 `xdotool type`**。
+⚠️ **Criterion**: if **Chinese characters** appear in the file box's address bar, that is this trap (a path should not contain Chinese characters in the first place).
+Likewise, **for any verification that "types" into the UI, use the clipboard instead of `xdotool type` whenever possible**.
 
 ---
 
 
 ---
 
-### 5.17 验自动保存（2026-09-25，**已开窗点过**）
+### 5.17 Verifying autosave (2026-09-25, **already clicked through with a window open**)
 
-自动保存是这一批唯一"没有画面证据、只有盘上证据"的功能：**成不成看 mtime 和字节**，
-不看界面。三条判据都在无头 `:96` ＋ 隔离 `XDG_*` 上真点过。
+Autosave is the only feature in this batch with "no on-screen evidence, only on-disk evidence": **success is judged by mtime and bytes**,
+not by the UI. All three criteria were actually clicked through on headless `:96` + isolated `XDG_*`.
 
-#### ① 造一次"真改动"：点菜单，不要打字
+#### ① Create a "real change": click the menu, do not type
 
-⚠️ **`xdotool type` 在这个应用上不可靠**（§5.11 那条已经记过一次）。实测两种不灵：
-打完字屏幕上**一个字都没多**、光标也没动；以及关闭设置框之后**头一次点击只把窗口
-焦点拿回来、光标并不进编辑器**——那之后的 `xdotool type` 全落空。
+⚠️ **`xdotool type` is unreliable on this app** (already noted once in §5.11). Two failure modes observed:
+after typing, **not a single character** appears on screen and the cursor does not move; and after closing the settings dialog, **the first click only brings
+window focus back, the cursor does not enter the editor**—after that, all `xdotool type` fall through.
 
-可靠的做法是**点菜单**：`段落 → 水平分割线`（菜单栏 `(280,111)`，弹层里那一项
-`(326,576)`）会真的插一条 `---` 进去，`onChange` 照常触发。判据是**标签栏和状态栏上
-那个「● 已修改」**（分别在 `(161,728)` 和状态栏左端）——它出现就说明改动进了文档。
-⚠️ 想用打字的话：**先点两下**再用放大截图确认光标真在编辑器里，然后才 `xdotool type`。
+The reliable approach is to **click the menu**: `段落 → 水平分割线` (menu bar `(280,111)`, the item in the popup
+`(326,576)`) really inserts a `---`, and `onChange` fires as usual. The criterion is **the "● Modified" marker on
+the tab bar and status bar** (on `(161,728)` and at the left end of the status bar respectively)—once it appears, the change has entered the document.
+⚠️ If you want to use typing: **click twice first**, then use a zoomed screenshot to confirm the cursor is really in the editor, and only then `xdotool type`.
 
-#### ② 到点真的写盘 / 关着真的不写
+#### ② It really writes to disk when due / really does not write when closed
 
 ```sh
 stat -c '%y %s' /tmp/nota-fixture/words.md    # 记下 mtime 与大小
 # 造一次改动 → 等 >N 秒 → 再看一次；对照实验：把「自动保存」拨回「关闭」再走一遍
 ```
 
-⚠️ 缩短一次实验的等待：`settings.toml` 里 `autosave_seconds` 最短那档是 **30 秒**，
-所以一轮正负对照要 ~90 秒。⚠️ 夹具**先备份**（`cp x.md /tmp/x-before.md`）。
+⚠️ To shorten the wait for one experiment: in `settings.toml`, the shortest `autosave_seconds` setting is **30 seconds**,
+so one positive/negative control round takes ~90 seconds. ⚠️ **Back up the fixture first** (`cp x.md /tmp/x-before.md`).
 
-#### ③ "成功那一下不弹提示条"＝连拍求帧间差
+#### ③ "No toast on success" = burst-capture and diff frames
 
-"某个东西没有出现"没法用一张截图证明，用连拍：
+"Something did not appear" cannot be proven with a single screenshot; use burst capture:
 
 ```sh
 mkdir -p /tmp/burst && rm -f /tmp/burst/*.png
@@ -2006,15 +2006,15 @@ for i in $(seq -w 0 30); do
 done
 ```
 
-然后把每帧和"最早的"和"最晚的"各比一次（`magick compare -metric AE a.png b.png null:`）。
-**判读**：如果全程只有**两个**取值（本例是 **0** 与 **20.302**，那是光标闪烁），
-说明画面只有两个状态；存盘那一刻那个状态切换（脏点消失）差 **613.9 px**。
-**提示条一旦出现会是上万像素且多出一个状态**——没有第三个状态，就是没弹过。
+then compare each frame against both "the earliest" and "the latest" (`magick compare -metric AE a.png b.png null:`).
+**Interpretation**: if there are only **two** values throughout (in this case **0** and **20.302**, which is cursor blinking),
+the screen has only two states; the state switch at save time (dirty dot disappearing) differs by **613.9 px**.
+**A toast, once it appears, would be tens of thousands of pixels and add one more state**—no third state means it never popped.
 
-#### ④ 查"某个 effect 是不是在空转"：读 `/proc/<pid>/stat` 的 jiffies
+#### ④ Check "whether some effect is spinning idle": read `/proc/<pid>/stat`'s jiffies
 
-这条抓的是**没有画面的性能 BUG**（本例：一个 effect 每次列表刷新都重跑，把 CLI 那份
-文件反复重新打开）。`ps` 的 `%cpu` 是**开机到现在的均值**，看不出来；要读瞬时增量：
+This one catches **performance bugs with no on-screen symptom** (in this case: an effect re-runs on every list refresh, repeatedly reopening
+the CLI's file). `ps`'s `%cpu` is **the average since boot**, which hides it; read the instantaneous delta instead:
 
 ```sh
 PID=$(podman exec -u 1000 tauri-dev pgrep -x nota | head -1)
@@ -2023,25 +2023,25 @@ podman exec -u 1000 tauri-dev sh -c \
    B=$(awk "{print \$14+\$15}" /proc/'$PID'/stat); echo $((B-A))"'
 ```
 
-`100` 个 tick = 1 CPU 秒。实测同一个进程：**修好后 3**（≈0.5 %）／**把那一行依赖加回去
-447**（≈74 % 单核）／**去掉 1**。⚠️ **改一行依赖就能做 A/B**——Vite 的 HMR 会当场
-把改动推上去，不需要重启进程，所以"改前/改后"量的是**同一个进程**，排除了启动开销。
+`100` ticks = 1 CPU second. Measured on the same process: **3 after the fix** (≈0.5 %) / **447 with that one dependency line added back**
+(≈74 % of one core) / **removed 1**. ⚠️ **Changing one dependency line enables A/B**—Vite's HMR pushes
+the change live without restarting the process, so "before/after" measures **the same process**, ruling out startup overhead.
 
-#### ⑤ 崩溃在现场留下的唯一东西是日志最后一行
+#### ⑤ The only thing a crash leaves at the scene is the last line of the log
 
-无头实例整套窗口消失时，`import -window root` 拿到的是**纯黑**。这时先看进程还在不在
-（`pgrep -x nota`），再看启动时那份重定向日志的**最后一行**——本例是 glibc 的
-`malloc(): unaligned tcache chunk detected`（原生堆损坏，**不是 panic、不是 JS 异常**，
-前端那些兜底一条都不会响）。⚠️ 别把它当成"窗口关掉了"：日志里没有 Rust panic
-也没有 `Failed to` 之类的交代，那就不是应用层主动退的。
+When the whole window set of a headless instance disappears, `import -window root` captures **pure black**. At that point first check whether the process is still alive
+(`pgrep -x nota`), then look at the **last line** of the redirected log from startup—in this case glibc's
+`malloc(): unaligned tcache chunk detected` (native heap corruption, **not a panic, not a JS exception**,
+so none of the frontend fallbacks fire). ⚠️ Do not mistake it for "the window was closed": the log has no Rust panic
+and no `Failed to` or similar explanation, so it was not an application-level voluntary exit.
 
-### 5.18 验菜单交互与「打开文件夹」（2026-09-25，BUG-17 / BUG-27）
+### 5.18 Verifying menu interaction and "Open Folder" (2026-09-25, BUG-17 / BUG-27)
 
-#### ① 菜单项坐标怎么量（**别靠肉眼读数**）
+#### ① How to measure menu item coordinates (**do not rely on eyeballed readings**)
 
-菜单是浮层、位置跟着窗口走，而 `-crop` 之后**眼睛读出来的 y 值经常差二十几像素**——
-本批第一轮就是照着肉眼值点的，点在了旁边那一行上，白白怀疑了一轮"划过去也开不了"。
-两条能用的办法：
+Menus are overlays whose position follows the window, and after `-crop` **y values read by eye are often off by twenty-odd pixels**—
+the first round of this batch clicked by eyeballed values, landed on the adjacent row, and wasted a round suspecting "hovering over it does not open it either."
+Two workable methods:
 
 ```sh
 # 甲：给裁剪图叠一把尺子（每 20px 一条线并标上绝对 y），人眼对着读。
@@ -2061,10 +2061,10 @@ xdotool mousemove 250 573; sleep 0.8; import -window root /tmp/h.png
 magick /tmp/h.png -crop 300x90+150+530 +repage /tmp/h-crop.png
 ```
 
-⚠️ **`import -window root` 出来的坐标就是屏幕坐标**（窗口左上角在哪，菜单就在哪个绝对
-坐标上），不需要再换算。
+⚠️ **Coordinates from `import -window root` are already screen coordinates** (wherever the window's top-left corner is, the menu is at that absolute
+coordinate), no further conversion needed.
 
-#### ② BUG-17 的判据：**划过一帧、单击一帧，量两帧差**
+#### ② BUG-17's criterion: **one frame after hover, one frame after click, diff the two frames**
 
 ```sh
 xdotool mousemove 180 111 click 1          # 开「文件」菜单
@@ -2076,40 +2076,40 @@ sleep 1.0; import -window root /tmp/b.png  # 乙帧：单击之后
 magick compare -metric AE /tmp/a.png /tmp/b.png null:
 ```
 
-实测：修前 **43068.9 px**（子菜单整块消失）；修后 **87.3 px**（只剩光标闪烁那一档，
-见 §5.17 ④ 那张表）；再点第二下才关（**43319.2 px**）。
-⚠️ **必须"划过之后停半秒再拍甲帧"**：`xdotool mousemove` 之后浏览器还没派发
-`mouseenter` 时拍到的甲帧是"还没开"，那两帧差就变成别的东西了。
+Measured: **43068.9 px** before the fix (the whole submenu disappears); **87.3 px** after the fix (only the cursor-blink level remains,
+see the table in §5.17 ④); a second click is needed to close it (**43319.2 px**).
+⚠️ **You must "pause half a second after hovering before capturing frame A"**: after `xdotool mousemove`, if the browser has not yet dispatched
+`mouseenter`, the frame A captured is "not open yet," and the two-frame diff becomes something else.
 
-菜单栏那一份（划过另一栏再点它）用同一个套路，但判据换成**与「全关」基准帧的差**：
-菜单开着时差 **61363 px**，第二下点击后回到基准（**365.9 px**）。
+For the menu bar version (hover another bar, then click it), use the same routine, but change the criterion to **the diff against the "all closed" baseline frame**:
+with the menu open the diff is **61363 px**, and after the second click it returns to baseline (**365.9 px**).
 
-#### ③ 「这一步真的跑到了吗」——临时探针提示条
+#### ③ "Did this step really run?"—temporary probe toast
 
-`打开主题文件夹` / `打开文件夹` 这类命令**成功时没有任何界面反应**（只有失败才弹
-提示条），所以"点了一下、没有错误条"证明不了命令跑到了。本批用的办法是**把返回值
-临时吐成一条提示条**：
+Commands like `打开主题文件夹` / `打开文件夹` **produce no UI reaction on success** (only failures pop
+a toast), so "clicked once, no error toast" does not prove the command ran. The method used in this batch is to **temporarily emit the return value
+as a toast**:
 
 ```ts
 // 改完记得改回来（本批两处都改回来了）
 toast(`【临时探针】${await api.theme.openDir()}`, "success");
 ```
 
-截图上就能读到 `【临时探针】/tmp/nota-xdg/config/nota/themes`——**既证明命令跑了，
-也证明它算出来的目录是对的**（隔离 `XDG_*` 下正是那两条路径）。⚠️ Vite 的 HMR 当场
-生效，不用重启进程；**探针必须在同一批里撤掉**，否则它会留在仓库里假装是个功能。
+then `【临时探针】/tmp/nota-xdg/config/nota/themes` can be read off the screenshot—**proving both that the command ran
+and that the directory it computed is correct** (under isolated `XDG_*` those are exactly the two paths). ⚠️ Vite's HMR takes effect
+immediately, no process restart needed; **the probe must be removed in the same batch**, otherwise it stays in the repo pretending to be a feature.
 
-#### ④ 「打开文件夹」在容器里的结论只有一半
+#### ④ "Open Folder" in the container: only half a conclusion
 
-容器里有 `xdg-open`（`/usr/bin/xdg-open`）但**没有文件管理器**，所以"弹出了文件管理器
-窗口"这一步在这里**验不了**。能验的是：ACL 不再拦（修前必弹 `opener.open_path not
-allowed`）、命令返回的路径正确、应用不报错。⚠️ 真机上应当再点一次确认。
+The container has `xdg-open` (`/usr/bin/xdg-open`) but **no file manager**, so the step "a file manager window
+popped up" **cannot be verified** here. What can be verified: the ACL no longer blocks (before the fix it always threw `opener.open_path not
+allowed`), the path returned by the command is correct, and the app reports no error. ⚠️ On a real machine, click it once more to confirm.
 
 ---
 
-### 5.19 验窗口标题跟着文档走（2026-09-25，**已开窗点过**）
+### 5.19 Verifying that the window title follows the document (2026-09-25, **already clicked through with a window open**)
 
-第 51 项的验法。**这一步不需要截图、也不需要挑窗口**——标题就在 `WM_NAME` 里：
+The verification method for item 51. **This step needs no screenshot and no window picking**—the title is right in `WM_NAME`:
 
 ```sh
 # 把这一份容器里的 shell 当模板用（DISPLAY 换成本轮的显示号）
@@ -2119,79 +2119,79 @@ xdotool search --name 'Nota' | while read w; do
 done
 ```
 
-⚠️ 这会列出**所有**带 `Nota` 字样的窗口（一堆名字是 `nota` 的内部窗口），
-主窗口那行**是哪个**看名字就知道（它的名字是完整标题）。别用
-`xdotool search --name '^Nota$'` 去**定位**主窗口——理由与更强的几何判据在 §5.3。
+⚠️ This lists **all** windows containing the string `Nota` (a bunch of internal windows named `nota`),
+and **which one** is the main window is obvious from the name (its name is the full title). Do not use
+`xdotool search --name '^Nota$'` to **locate** the main window—the reasoning and a stronger geometric criterion are in §5.3.
 
-四个状态都要看，缺一个就不算验过：
+All four states must be checked; missing one means it is not verified:
 
-| 状态 | 怎么造 | 标题应当是 |
+| State | How to create | Title should be |
 |---|---|---|
-| 开着文档、没改动 | `nota /tmp/nota-fixture/words.md` | `字数样张 — Nota` |
-| 开着文档、有改动 | 点进正文敲一个字（**别存**） | `字数样张 • — Nota` |
-| 没开文档 | 在干净文档上按 `Ctrl+W` | `Nota` |
-| 再打开 | `Ctrl+O` → 在应用内选择器的路径栏粘路径 → `Enter` → 选中文件 → `Open` | 回到第一行 |
+| Document open, unmodified | `nota /tmp/nota-fixture/words.md` | `字数样张 — Nota` |
+| Document open, modified | Click into the body and type one character (**do not save**) | `字数样张 • — Nota` |
+| No document open | On a clean document press `Ctrl+W` | `Nota` |
+| Open again | `Ctrl+O` → paste the path into the in-app picker's path bar → `Enter` → select the file → `Open` | Back to the first row |
 
-⚠️ "敲一个字"那一步**记得 `Ctrl+Z` 撤销**，并核对夹具没被动过
-（`md5sum /tmp/nota-fixture/words.md`，基线 `82cab6dea322f837f53b2145b10cdf67`）。
-本批四个状态的字面读数依次是 `字数样张 • — Nota` / `字数样张 — Nota` / `Nota` /
-`字数样张 — Nota`，`Ctrl+Z` 之后 `•` 当场消失。
+⚠️ For the "type one character" step, **remember to `Ctrl+Z` to undo**, and verify the fixture was not touched
+(`md5sum /tmp/nota-fixture/words.md`, baseline `82cab6dea322f837f53b2145b10cdf67`).
+The literal readings for the four states in this batch are, in order, `字数样张 • — Nota` / `字数样张 — Nota` / `Nota` /
+`字数样张 — Nota`; after `Ctrl+Z`, `•` disappears immediately.
 
-⚠️ **`Ctrl+O` 现在打开的是应用内选择器**。路径写进顶部路径栏，按 `Enter`
-进入目录；文件行上双击可直接打开。旧的 `Ctrl+L` 只适用于已经移除的 GTK 原生对话框。
+⚠️ **`Ctrl+O` now opens the in-app picker**. Write the path into the top path bar and press `Enter`
+to enter the directory; double-clicking a file row opens it directly. The old `Ctrl+L` only applies to the removed GTK native dialog.
 
-⚠️ **主窗口的标题变了，别处依赖"标题恒为 Nota"的工装要跟着改**：本节的 §5.3 就是
-一处（那一节按名挑窗口的写法本批改掉了）。
+⚠️ **The main window's title has changed; tooling elsewhere that relies on "the title is always Nota" must be updated accordingly**: §5.3 of this section is
+one such place (that section's window-picking-by-name code was changed in this batch).
 
-### 5.20 验大纲跳转 / 查找滚动 / 打字机，以及查找条的 key 泄漏（2026-09-25）
+### 5.20 Verifying outline jump / find scrolling / typewriter, and the find bar's key leak (2026-09-25)
 
-这里三件事共用一套动作，所以写在一节里：**滚没滚**（第 48 项 ＋ 查找）、
-**打字机模式滚到正中**、以及 **BUG-33 那个"关掉的查找条不消失"**。
-三者的判据都是**两帧像素**（`magick compare -metric AE`），因为它们的症状
-全都是"屏幕上少了/多了点什么"，而这类毛病**看日志一个字都看不到**。
+Three things here share one set of actions, so they are written in one section: **did it scroll** (item 48 + find),
+**typewriter mode scrolling to center**, and **BUG-33's "a closed find bar does not disappear"**.
+All three criteria are **two-frame pixel diffs** (`magick compare -metric AE`), because their symptoms
+are all "something is missing/extra on screen," and this kind of defect **shows nothing at all in the logs**.
 
-**夹具**：`/tmp/nota-fixture/ol.md`（`md5 53b8b0931c564baf799dadd262e09b9e`）。
-形状是 `# 第一节` ＋ 12 段填充、`## 第一小节`、`## 第二小节`、`## 第二节`、
-`## 第三节`（里面有 `丙1`…`丙8`，查找用得上）。跑完记得核对 md5 没变。
+**Fixture**: `/tmp/nota-fixture/ol.md` (`md5 53b8b0931c564baf799dadd262e09b9e`).
+The shape is `# 第一节` + 12 filler paragraphs, `## 第一小节`, `## 第二小节`, `## 第二节`,
+`## 第三节` (containing `丙1`…`丙8`, useful for find). After running, remember to verify the md5 is unchanged.
 
-**开窗**：按 §5.1 那四步（隔离 `XDG_*` ＋ Xvfb `:96`）。本节的读数都在
-1100×760、窗口左上角 `(151,92)` 的几何下量的：
+**Open the window**: follow the four steps in §5.1 (isolated `XDG_*` + Xvfb `:96`). The readings in this section were all measured
+at 1100×760 with the window's top-left corner at `(151,92)`:
 
-| 要点的东西 | 绝对坐标 | 备注 |
+| Thing to click | Absolute coordinate | Notes |
 |---|---|---|
-| 菜单栏 | y ≈ **111** | 文件≈171 / 编辑≈244 / 段落≈308 / 格式≈354 / **视图≈401** / 主题≈451 / 插件≈503 / 帮助≈555 |
-| 「视图」弹出层 | x ≈ **400** | 项 y：侧边栏≈149、大纲≈177、文件树≈203、~~文档列表≈232~~（**这一项 2026-09-28 已删**，下面每一条要再上移约 28px）、搜索≈259、插件栏≈296、**格式化工具栏≈324**、`view.slidev` 的下一项起≈353…（⚠️ **这串数录于 2026-09-25 之前**，那天删掉了中间的「Slidev 预览」一项，所以**"所见即所得"往下每一条都要再往上挪约 27px**——逐项点之前**先裁块核一遍**，别抄旧数） |
-| 「插件」弹出层 | x ≈ **503** | 插件自己声明的菜单项（`__plugin:<插件>:<命令>`）。⚠️ 栏目本身在**没有任何插件菜单时不存在**（不画一栏空的）。`plugins/slidev/` 装好时是「开始 Slidev 预览」/「停止 Slidev 预览」两项。⚠️ 这一栏的坐标**没有录过**——要用就现量 |
-| 大纲里的行 | x ≈ **198** | 第一节≈189、第一小节≈214、第二小节≈242、第二节≈270、第三节≈296 |
-| 查找条的查询框 | x 687–995、y ≈ **141** | 条子横跨窗口正文区 |
+| Menu bar | y ≈ **111** | File≈171 / Edit≈244 / Paragraph≈308 / Format≈354 / **View≈401** / Theme≈451 / Plugins≈503 / Help≈555 |
+| "View" popup | x ≈ **400** | Item y: Sidebar≈149, Outline≈177, File Tree≈203, ~~Document List≈232~~ (**this item was removed on 2026-09-28**; every item below must shift up by about 28px), Search≈259, Plugin Bar≈296, **Formatting Toolbar≈324**, the item after `view.slidev` starts at≈353… (⚠️ **these numbers were recorded before 2026-09-25**; the "Slidev Preview" item in the middle was removed that day, so **every item from "WYSIWYG" downward must shift up by about another 27px**—**crop and check before clicking each item**, do not copy the old numbers) |
+| "Plugins" popup | x ≈ **503** | Menu items declared by plugins themselves (`__plugin:<插件>:<命令>`). ⚠️ The column itself **does not exist when there are no plugin menus** (an empty column is not drawn). With `plugins/slidev/` installed there are two items: "Start Slidev Preview" / "Stop Slidev Preview". ⚠️ The coordinates of this column **have never been recorded**—measure them on the spot if needed |
+| Rows in the outline | x ≈ **198** | Section 1≈189, Subsection 1≈214, Subsection 2≈242, Section 2≈270, Section 3≈296 |
+| Find bar's query box | x 687–995, y ≈ **141** | The bar spans the window's body area |
 
-⚠️ **「格式化工具栏」不是一条开关，是一个子菜单**（始终显示 / 鼠标悬停时显示 /
-始终不显示）——点它只会展开下一层，**别拿它当"点一下就切换"用**（本批在这上面
-白点过一轮）。
+⚠️ **"Formatting Toolbar" is not a toggle, it is a submenu** (Always show / Show on hover /
+Never show)—clicking it only expands the next level, **do not treat it as "click once to toggle"** (this batch wasted a round
+clicking on it).
 
-**① 大纲跳转（所见即所得）**：点一节，看正文有没有滚、滚到哪儿。
+**① Outline jump (WYSIWYG)**: click a section and see whether the body scrolls and where to.
 
-| 动作 | AE（`magick compare -metric AE 前 后 null:`） | 说明 |
+| Action | AE (`magick compare -metric AE 前 后 null:`) | Notes |
 |---|---|---|
-| 点「第三节」（在最下面） | **46704.7** | 滚过去了 |
-| 点「第一小节」 | **48348.1** | 同上 |
-| 点「第一节」（已经在视野里） | 顶到顶部就算对 | ⚠️ **"没动"也是正确结果**，别拿它当失败 |
+| Click "Section 3" (at the very bottom) | **46704.7** | It scrolled there |
+| Click "Subsection 1" | **48348.1** | Same as above |
+| Click "Section 1" (already in view) | Correct if it snaps to the top | ⚠️ **"Did not move" is also a correct result**; do not treat it as a failure |
 
-⚠️ **落点是"标题贴在视野顶部"**（和 VSCode / Typora 一致），不是"能看见就行"。
-⚠️ **必须点两次才算验过**：这个 bug 原来的症状就是**第一下不滚、第二下才滚**
-（根因见 `docs/04` §2.2a），所以只点一次会得到一个假的 ✅。
-源码模式（「视图 → 源码模式」，y≈407）走一遍同样的动作，判据一样。
+⚠️ **The landing position is "the heading pinned to the top of the viewport"** (consistent with VSCode / Typora), not "just visible."
+⚠️ **You must click twice to count as verified**: the original symptom of this bug was **the first click does not scroll, the second does**
+(root cause in `docs/04` §2.2a), so clicking only once yields a false ✅.
+In source mode ("View → Source Mode", y≈407), run the same actions; the criterion is the same.
 
-**② 查找的命中要滚进视野**：文档拉到最上面 → `Ctrl+H` → **点一下查询框**（见下面的
-坑）→ 打 `丙7`。命中应当出现在**底边**附近并可见，AE ≈ **46015.5**。
-⚠️ 记这个数的时候正文在文档顶部、命中在屏幕外，所以这一条真的在验"滚进来了"。
+**② Find hits must scroll into view**: scroll the document to the very top → `Ctrl+H` → **click the query box** (see the trap
+below) → type `丙7`. The hit should appear near the **bottom edge** and be visible, AE ≈ **46015.5**.
+⚠️ When this number was recorded, the body was at the top of the document and the hit was off-screen, so this really verifies "it scrolled in."
 
-**③ 打字机模式滚到正中**（「视图 → 打字机模式」，y≈532）：同一个光标位置，
-关着 vs 开着，AE ≈ **45538.3**。⚠️ 别指望它和"顶部对齐"那两档一样——它把光标
-那一行摆到**容器正中**，是另一档手感。
+**③ Typewriter mode scrolling to center** ("View → Typewriter Mode", y≈532): at the same cursor position,
+off vs on, AE ≈ **45538.3**. ⚠️ Do not expect it to match the two "top-aligned" levels—it places the cursor's
+line at the **center of the container**, which is a different feel.
 
-**④ BUG-33：关掉的查找条会不会消失。** 这是本节最值得照着做的一条，因为
-**它一次就能看出"泄漏"和"没泄漏"的区别**：
+**④ BUG-33: does a closed find bar disappear?** This is the most worth-following item in this section, because
+**it shows the difference between "leaked" and "not leaked" in one shot**:
 
 ```sh
 # 点进正文 → 然后 CTRL+H / ESC 各三次，每步拍一帧
@@ -2201,128 +2201,128 @@ for i in 1 2 3; do
 done
 ```
 
-| 比哪两帧 | 修前 | 修后 |
+| Which two frames compared | Before fix | After fix |
 |---|---|---|
-| 第 1 次开 vs 最后一次开 | **137147**（摞了三条） | **0.009**（量化噪声，等于同一张画面） |
-| 两次「关」之间 | — | **0**（干净） |
-| 开 vs 关（**对照组**） | — | **91941.7** |
+| 1st open vs last open | **137147** (three bars stacked) | **0.009** (quantization noise, i.e. the same image) |
+| Between two "close"s | — | **0** (clean) |
+| Open vs closed (**control group**) | — | **91941.7** |
 
-⚠️ **对照组不能省**：没有它，"两次开几乎一样"也可能是"这个判据根本看不见那条子"。
-⚠️ 泄漏的**视觉特征**是：条子还在，但**没有焦点框**（焦点已经被 `关查找` 还给编辑区了）。
-📌 本批修法：查找条的 key 加前缀（`find-<id>`），机理与"为什么当初没能复现"记在
-`docs/04` §2.2a 末尾、BUG 本身在 `docs/07` §2 BUG-33。
+⚠️ **The control group cannot be omitted**: without it, "two opens look almost identical" could also mean "this criterion simply cannot see that bar."
+⚠️ The **visual signature** of the leak is: the bar is still there, but **has no focus ring** (focus has already been returned to the editing area by `关查找`).
+📌 Fix in this batch: prefix the find bar's key (`find-<id>`); the mechanism and "why it could not be reproduced at first" are recorded at
+the end of `docs/04` §2.2a, and the BUG itself in `docs/07` §2 BUG-33.
 
-⚠️ **本节撞到的四个环境坑，记下来省得下一个人再撞**：
+⚠️ **Four environment traps hit in this section, recorded so the next person does not hit them again**:
 
-1. **`F8` / `F9` 送不进应用**（专注模式 / 打字机模式）。`xdotool key F8` 在这个
-   WebKitGTK ＋ Xvfb 组合下没有反应，而**菜单点得动**——所以这两项要验就用
-   「视图」菜单里那两行（y≈503 / 532）。同理别用 `xdotool key` 去碰其它功能键，
-   先拿菜单试一次。
-2. **`Ctrl+H` 之后必须点一下查询框再打字**。焦点这会儿还在正文里，直接打就把
-   字**打进文档了**（本批真弄脏过一次，`Ctrl+Z` 救回来的，之后核了夹具 md5）。
-3. **`xdotool type` 打不了中文**（`Invalid multi-byte sequence encountered`）：
-   要走 `xdotool key U4E19 7`（`丙7`）这种写法，或者用纯 ASCII 的查询词。
-4. **别把 `kill` 和别的命令写在同一个 `bash -c` 里**：匹配 `debug/nota` 的
-   `ps | grep` 会**命中调用者自己那条命令行**，结果是把自己的 shell 干掉
-   （`exit 144`，本批踩了两次）。要杀实例就单发一条，并且用
-   `ps -eo pid,cmd | grep "[t]arget/debug/not[a]"` 这种带方括号的写法。
+1. **`F8` / `F9` cannot be delivered to the app** (focus mode / typewriter mode). `xdotool key F8` under this
+WebKitGTK + Xvfb combination has no effect, while **menu clicks work**—so to verify these two, use
+the two rows in the "View" menu (y≈503 / 532). Likewise, do not use `xdotool key` on other function keys;
+try the menu once first.
+2. **After `Ctrl+H` you must click the query box before typing**. Focus is still in the body at this point; typing directly puts
+the characters **into the document** (this batch really dirtied it once; `Ctrl+Z` saved it, and the fixture md5 was checked afterward).
+3. **`xdotool type` cannot type Chinese** (`Invalid multi-byte sequence encountered`):
+use the `xdotool key U4E19 7` (`丙7`) form, or use a pure-ASCII query term.
+4. **Do not put `kill` in the same `bash -c` as other commands**: a `ps | grep` matching `debug/nota`
+will **match the caller's own command line**, and the result is killing your own shell
+(`exit 144`; hit twice in this batch). To kill an instance, send a separate command, and use
+the bracketed form like `ps -eo pid,cmd | grep "[t]arget/debug/not[a]"`.
 
-📌 本批把上面那串动作收成了一个 `/tmp/nota-gui.sh`（`start` / `stop` / `click` /
-`key` / `shot` 五个子命令，**放在 `/tmp`，不进仓库**）——它只是把本节这些命令
-包了一层，别把它当成项目的一部分。
+📌 In this batch the above sequence of actions was wrapped into one `/tmp/nota-gui.sh` (`start` / `stop` / `click` /
+`key` / `shot`, five subcommands, **placed in `/tmp`, not committed to the repo**)—it merely wraps the commands in this section
+in a layer; do not treat it as part of the project.
 
-### 5.21 验编辑手感那五件（2026-09-26，**已开窗点过**）
+### 5.21 Verifying the five editing-feel items (2026-09-26, **already clicked through with a window open**)
 
-标题回车成块 / 表格输入 / Mermaid 图表 / 三套新主题 / 分割线全行。
-五件的判据都是**截图里看得见的东西**（标题变大了没、表格出没出、图是不是
-自然尺寸、三套主题长得一不一样、横线有多长），所以这一节记的是**动作与读数**。
+Title Enter becomes block / table input / Mermaid diagram / three new themes / horizontal rule full width.
+The criteria for all five items are **things visible in the screenshot** (whether the title got bigger, whether the table appeared, whether the diagram is
+at natural size, whether the three themes look different, how long the horizontal line is), so this section records **actions and readings**.
 
-**开窗**：按 §5.1 那四步。本节读数在 **1100×760、窗口左上角 `(150,70)`** 的几何下量：
+**Open the window**: follow the four steps in §5.1. The readings in this section were measured under the geometry of **1100×760, window top-left corner `(150,70)`**:
 
-| 要点的东西 | 绝对坐标 |
+| What to click | Absolute coordinates |
 |---|---|
-| 菜单栏（y ≈ **91**） | 文件≈182 / 编辑≈238 / 段落≈294 / 格式≈350 / **视图≈370** / **主题≈423** / 插件≈475 / 帮助≈522 |
-| 「主题」弹出层里的项 | 无主题≈130 / **极简≈164** / **Adwaita≈192** / **LaTeX≈220** / 打开主题文件夹…≈248 |
-| 正文第一行 | x ≈ 250 起 |
+| Menu bar (y ≈ **91**) | File≈182 / Edit≈238 / Paragraph≈294 / Format≈350 / **View≈370** / **Theme≈423** / Plugins≈475 / Help≈522 |
+| Items in the "Theme" popup | No theme≈130 / **Minimal≈164** / **Adwaita≈192** / **LaTeX≈220** / Open theme folder…≈248 |
+| First line of body text | starts at x ≈ 250 |
 
-⚠️ **上面这串数与 §5.20 那张表对不上**（那边记的是「视图≈401 / 主题≈451」），
-**这不是笔误**：两次的窗口位置、字号档都可能不同，而这几个栏目**没有固定的
-屏幕坐标**。**用之前先裁一条 `1080x30+0+80` 看一眼栏目落在哪儿**，别抄。
-⭐ **点「主题」的正确姿势是两步**：先点 (423,91) 把菜单**开出来**，再点条目——
-一次性直接点条目会落进正文（本节在这上面白点过一轮，因为上一条脚本的点击
-已经把菜单关掉了）。
+⚠️ **The numbers above do not match the table in §5.20** (that one records "View≈401 / Theme≈451"),
+**this is not a typo**: the window position and font-size setting may differ between the two runs, and these menu items **have no fixed
+screen coordinates**. **Before using them, crop a `1080x30+0+80` first to see where the items land**, don't copy them.
+⭐ **The correct way to click "Theme" is two steps**: first click (423,91) to **open** the menu, then click the item——
+clicking the item directly in one go will land in the body text (this section wasted a round on this, because the previous script's click
+had already closed the menu).
 
-**① 标题回车成块**（`editor/heading-on-enter.ts`）——四帧：
+**① Title Enter becomes block** (`editor/heading-on-enter.ts`)——four frames:
 
-| 步骤 | 屏幕上应当看到 |
+| Step | What should be seen on screen |
 |---|---|
-| 打 `# Hello` | **还是普通段落**，`#` 与一个空格画在左侧装订线里、正文**加粗** |
-| 再按回车 | 变成 **h1**（大字），装订线里那个灰 `#` 还在 |
-| 同一刻 | 下面**多出一个空段落**，光标在那儿 |
-| 在 h1 行首按退格 | 退回**普通段落**（⚠️ 这一条是上游给的，见 `docs/07` §1 那一行） |
+| Type `# Hello` | **Still a normal paragraph**, `#` and a space are drawn in the left gutter, body text is **bold** |
+| Press Enter again | Becomes **h1** (large text), the gray `#` in the gutter is still there |
+| At the same moment | **An extra empty paragraph appears** below, with the cursor there |
+| Press Backspace at the start of the h1 line | Reverts to a **normal paragraph** (⚠️ this item is from upstream, see the line in `docs/07` §1) |
 
-**② 表格输入**（`table-input.ts`）：`| name | qty |` ＋ 回车，再 `| --- | --- |` ＋ 回车
-→ 真表格（表头 `name`/`qty`、下面一空行、光标在第一格）。
+**② Table input** (`table-input.ts`): `| name | qty |` + Enter, then `| --- | --- |` + Enter
+→ a real table (header `name`/`qty`, one empty line below, cursor in the first cell).
 
-**③ 分割线**（`---` ＋ 回车）：横线**从正文左沿拉到右沿**。判据是**长度**——
-用 `magick 图.png -crop 1x1+198+<y> -format "%[fx:mean]" info:` 这类采样，
-或者直接量那一条的起止像素（本节量到 **198 → 1195**，改之前只有左边一小截）。
+**③ Horizontal rule** (`---` + Enter): the horizontal line **stretches from the left edge of the body text to the right edge**. The criterion is **length**——
+sample with something like `magick 图.png -crop 1x1+198+<y> -format "%[fx:mean]" info:`,
+or directly measure the start and end pixels of that line (this section measured **198 → 1195**; before the change it was only a short segment on the left).
 
-**④ Mermaid**：打 ` ```mermaid ` ＋ 回车，然后**逐行**打
+**④ Mermaid**: type ` ```mermaid ` + Enter, then type **line by line**
 `graph TD` / `A[Start] --> B[End]`。
-⚠️ **别用 `xdotool type --file`**：它在 textarea 里**把换行吞掉**，
-`graph TD\nA[Start] --> B[End]` 会变成一行，mermaid 报
-`Expecting 'NEWLINE', got 'NODE_STRING'`——**这条报错本身反而把错误卡验了**
-（错误卡上有人话 ＋ mermaid 原文）。正确姿势是
+⚠️ **Don't use `xdotool type --file`**: it **swallows the newlines** in the textarea,
+`graph TD\nA[Start] --> B[End]` becomes one line, and mermaid reports
+`Expecting 'NEWLINE', got 'NODE_STRING'`——**this error itself actually verified the error card**
+(the error card has a human-readable message + the raw mermaid text). The correct approach is
 `xdotool type 'graph TD'` ＋ `xdotool key Return` ＋ `xdotool type 'A[Start] --> B[End]'`，
-每行一条命令。
-⚠️ 另外 `A --> B` 里有 `>`，**写进 `bash -c` 会被当成重定向**（报
-`bash: line N: B: No such file or directory`）——**把脚本写到宿主的 `/tmp` 再
-`podman exec … bash /tmp/xxx.sh` 跑**，别跟引号较劲。§5.11 已经有一条同源的坑。
+one command per line.
+⚠️ Also, `A --> B` contains `>`, **writing it into `bash -c` will be treated as a redirect** (reports
+`bash: line N: B: No such file or directory`)——**write the script to the host's `/tmp` and then
+run it with `podman exec … bash /tmp/xxx.sh`**, don't fight with quotes. §5.11 already has a pitfall from the same source.
 
-**⑤ 三套主题**：菜单里是 **无主题 / 极简 / Adwaita / LaTeX / 打开主题文件夹…**。
-逐套点，每套选中后应当弹一条「文档主题已换成「X」」，而且三套**肉眼可辨**：
-极简＝白纸＋衬线＋方角、Adwaita＝无衬线＋蓝色引用竖条＋圆角、LaTeX＝标题居中。
+**⑤ Three themes**: the menu has **No theme / Minimal / Adwaita / LaTeX / Open theme folder…**.
+Click each one in turn; after each is selected a toast should pop up saying "Document theme changed to "X"", and the three themes should be **visually distinguishable**:
+Minimal = white paper + serif + square corners, Adwaita = sans-serif + blue quote bar + rounded corners, LaTeX = centered title.
 
-⚠️ **本节四个新踩的环境坑**：
+⚠️ **Four new environment pitfalls hit in this section**:
 
-1. **改完前端代码不要指望 HMR。** 本节改了 `editor/diagram-view.ts` 之后，
-   重新 `import` 拿到的仍是**旧行为**，`Ctrl+R` 也刷不动 WebView。
-   **唯一可靠的做法是杀掉实例、按原命令重启二进制**
-   （重启后落在欢迎页 → `Ctrl+N` 新建文档 → 再走一遍流程）。
-2. **`import -window root` 抓不到光标本身。** 想验"光标是不是在闪"时，
-   连拍若干帧再比邻近两帧的像素（本节探到第 4→5 帧的 `mean` 从 `0.954232`
-   变到 `0.961281`，约 12 个全黑像素的差，与"画了一条光标"相符）。
-   ⚠️ **这是启发式、不是证明**——无 WM 的 Xvfb 里没有光标绘制这回事，
-   别把这类读数写成"验过了"。
-3. **窗口要按几何挑，别按名字。** `xdotool search --name` 会返回一堆窗口
-   （§5.3），挑 **宽高 ≥ 560×400** 的那个；本节那次的 id 是 `2097156`。
-4. **`convert` 会打弃用告警**（`use "magick"`）。功能正常，只是噪音，
-   别把它当成出错。
+1. **Don't expect HMR after changing frontend code.** After this section changed `editor/diagram-view.ts`,
+re-running `import` still gave the **old behavior**, and `Ctrl+R` couldn't refresh the WebView either.
+**The only reliable approach is to kill the instance and restart the binary with the original command**
+(after restart it lands on the welcome page → `Ctrl+N` to create a new document → then go through the flow again).
+2. **`import -window root` cannot capture the cursor itself.** When you want to verify "is the cursor blinking",
+take several frames in a row and compare pixels of two adjacent frames (this section found that from frame 4→5, `mean` went from `0.954232`
+to `0.961281`, about a 12 all-black-pixel difference, consistent with "a cursor was drawn").
+⚠️ **This is a heuristic, not a proof**——in Xvfb without a WM there is no such thing as cursor drawing,
+don't write this kind of reading as "verified".
+3. **Pick the window by geometry, not by name.** `xdotool search --name` returns a bunch of windows
+(§5.3); pick the one with **width and height ≥ 560×400**; the id in this section's run was `2097156`.
+4. **`convert` prints a deprecation warning** (`use "magick"`). Functionality is fine, it's just noise,
+don't treat it as an error.
 
-📌 **本节用到的脚本也放在 `/tmp`，不进仓库**（与 §5.20 末尾那条同一条规矩）。
+📌 **The scripts used in this section are also placed in `/tmp`, not committed to the repo** (same rule as the one at the end of §5.20).
 
-### 5.22 验"行内原子后面那颗空格"存成了什么（2026-09-26，**开窗读过字节**）
+### 5.22 Verify what the space after an inline atom is stored as (2026-09-26, **opened the window and read the bytes**)
 
-**要验的是什么**：行内公式（`$x$`）后面紧跟一个空格，**存盘写出去的必须是普通空格
-（`0x20`）**，不是 WebKit 塞进去的 **U+00A0**。做法与边界见 `docs/05` §4.11 ②。
+**What is being verified**: an inline formula (`$x$`) followed immediately by a space——**what is written to disk must be a normal space
+(`0x20`)**, not the **U+00A0** that WebKit inserts. The method and boundaries are in `docs/05` §4.11 ②.
 
-**为什么单列一节**：这一条**没法靠单元测试判**——它要真 WebKit ＋ 真打字。
-`tests/atom-space.test.ts` 那 19 条测的是判据本身，**它全绿的时候这个功能可能一次都没生效**
-（第二版挂 `$remark` 插件就是这样：测试全绿、`tsc` 干净、开窗不报错，**转换器根本没被调用**）。
-唯一判据是**读落盘的那几个字节**。
+**Why a separate section**: this item **cannot be judged by unit tests**——it requires real WebKit + real typing.
+The 19 tests in `tests/atom-space.test.ts` test the criteria themselves; **when they are all green this feature may not have taken effect even once**
+(that's how the second version with the `$remark` plugin was: tests all green, `tsc` clean, no errors when opening the window, **the converter was never called**).
+The only criterion is **reading the bytes written to disk**.
 
-**开窗**：按 §5.1 那四步，⚠️ **那两行环境变量一个都不能省**（`:98`、隔离三个 XDG）：
+**Open the window**: follow the four steps in §5.1, ⚠️ **neither of those two environment variable lines can be omitted** (`:98`, isolate the three XDGs):
 
 ```sh
 DISPLAY=:98 GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 XDG_CONFIG_HOME=/tmp/nota-ax/config XDG_DATA_HOME=/tmp/nota-ax/data GTK_IM_MODULE=gtk-im-context-simple   nohup ./target/debug/nota /tmp/nota-ax/t4.md > /tmp/nota-ax/log.txt 2>&1 &
 ```
 
-⚠️ **省掉 `GDK_BACKEND=x11` / `WEBKIT_DISABLE_COMPOSITING_MODE=1` 的后果是"没有窗口"**：
-进程活着、`WebKitWebProcess` 也在、日志一句错都不报，**就是没有 X 窗口**（`xdotool search` 只找到 root）。
-本次在这上面白等了 1 分多钟才回头照抄 §5.1——**这一节的命令直接抄，别自己简化**。
+⚠️ **The consequence of omitting `GDK_BACKEND=x11` / `WEBKIT_DISABLE_COMPOSITING_MODE=1` is "no window"**:
+the process is alive, `WebKitWebProcess` is there too, the log reports not a single error, **but there is no X window** (`xdotool search` only finds root).
+This time I waited over a minute on this before going back to copy §5.1——**copy the commands in this section directly, don't simplify them yourself**.
 
-**动作**（`xdotool`，挑 ≥560×400 的那个窗口）：
+**Actions** (`xdotool`, pick the window with ≥560×400):
 
 ```text
 点进正文 → Ctrl+A → Delete
@@ -2330,46 +2330,46 @@ DISPLAY=:98 GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 XDG_CONFIG_HOME=/t
 Esc → Ctrl+S
 ```
 
-**判据（`od -c` / `hexdump -C` 读宿主上那份文件）**：
+**Criteria (`od -c` / `hexdump -C` read the file on the host)**:
 
 ```text
 A   $   b   b   $       B   C   D  \n     ← 对：`$` 与 `B` 之间是 0x20
 A   $   b   b   $ 302 240   B   C   D  \n  ← 错：`302 240` 就是 U+00A0（C2 A0）
 ```
 
-⚠️⚠️ **必须同时做一次"摘掉那个包装"的对照**，否则分不清"是包装生效了"还是
-"这次 WebKit 没插 NBSP"。摘法：把 `create.ts` 里 `原子后的空格(...)` 那一层去掉
-（`text: 不转义行首井号(prev.handlers?.text)`），重启实例，**跑同一条动作**。
-2026-09-26 这一对读数是：
+⚠️⚠️ **You must also do a control run with "that wrapper removed"**, otherwise you can't tell whether "the wrapper took effect" or
+"WebKit didn't insert NBSP this time". How to remove it: strip the `原子后的空格(...)` layer in `create.ts`
+(`text: 不转义行首井号(prev.handlers?.text)`), restart the instance, **run the same action**.
+The pair of readings on 2026-09-26 was:
 
 ```text
 装着包装：  A$bb$ BCD        （0x20）
 摘掉包装：  A$bb$\302\240BCD  （C2 A0）
 ```
 
-**顺带读到的一条**：硬换行（`Shift+回车`）后面**WebKit 不插 NBSP**——打
-`X$cc$` ＋ `Shift+回车` ＋ `Y`，落盘是 `X$cc$\` ＋ 换行 ＋ `Y`，一个 `302 240` 都没有。
-所以"行内原子"那张表里的 `break` 那一条**至今没有实测触发过**（它按上游 `toMarkdown`
-的名字写对了，属于防守；真要验它，得先造出一份"硬换行后面真有一颗 NBSP"的文件）。
+**One thing read along the way**: after a hard line break (`Shift+回车`) **WebKit does not insert NBSP**——typing
+`X$cc$` + `Shift+回车` + `Y`, what lands on disk is `X$cc$\` + newline + `Y`, not a single `302 240`.
+So the `break` entry in the "inline atoms" table **has never actually been triggered in a test** (it was written correctly per the upstream `toMarkdown`
+name, it's defensive; to really verify it, you'd first have to create a file with "a real NBSP after a hard line break").
 
-📌 本节脚本放在 `/tmp`（`nota-ax-setup.sh` / `nota-ax-drive.sh`），不进仓库（与 §5.20 / §5.21 同一条规矩）。
+📌 The scripts for this section are in `/tmp` (`nota-ax-setup.sh` / `nota-ax-drive.sh`), not committed to the repo (same rule as §5.20 / §5.21).
 
-### 5.23 验 front matter 存盘（2026-09-26，**开窗读过落盘字节**）
+### 5.23 Verify front matter persistence (2026-09-26, **opened the window and read the bytes on disk**)
 
-**验的是哪一件**：BUG-39 的修法到底成没成——**打开一份带 YAML front matter 的文件、什么都不改、直接
-存盘，开头那一段是否逐字节还在**。这条只能开窗读字节，因为缺陷本身就是"存盘那一刻才发生"的。
+**What is being verified**: whether the BUG-39 fix actually works——**open a file with YAML front matter, change nothing, and directly
+save; is the opening section still there byte for byte**. This can only be done by opening the window and reading bytes, because the defect itself "only happens at the moment of saving".
 
-**夹具**（放在宿主上，容器与宿主共享 `/home/lqy`）：
+**Fixture** (placed on the host, container and host share `/home/lqy`):
 
 ```text
 /home/lqy/nota-slidev-探/with-theme.md      ← `---\ntheme: seriph\n---\n\n# 写了主题的一份\n\n正文一页\n`
 存盘前 md5：09ca065a66f754dc264f6159c355e518
 ```
 
-⚠️ 夹具**故意带三样东西**：① `theme:`（Slidev 插件要读的那一行）；② 围栏后面**一个空行**
-（正文开头那个空行会不会被规范化掉，是第 56 项同族的老账）；③ 中文标题（确认正文照旧渲染）。
+⚠️ The fixture **deliberately includes three things**: ① `theme:` (the line the Slidev plugin needs to read); ② **an empty line** after the fence
+(whether the empty line at the start of the body gets normalized away is an old issue in the same family as item 56); ③ a Chinese title (to confirm the body still renders as before).
 
-**怎么起**（无头 `:98`，**隔离 `XDG_CONFIG_HOME` / `XDG_DATA_HOME`**，不碰用户真实配置）：
+**How to start** (headless `:98`, **isolating `XDG_CONFIG_HOME` / `XDG_DATA_HOME`**, not touching the user's real config):
 
 ```bash
 cd src-tauri && DISPLAY=:98 GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 \
@@ -2378,13 +2378,13 @@ cd src-tauri && DISPLAY=:98 GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 \
   nohup ./target/debug/nota /home/lqy/nota-slidev-探/with-theme.md > /tmp/nota-sl-s2.log 2>&1 &
 ```
 
-⚠️ **驱动与截图一律走容器**（宿主上没有 `xdotool` / `import`）：
+⚠️ **Driving and screenshots all go through the container** (the host doesn't have `xdotool` / `import`):
 
 ```bash
 podman exec -u 1000 -e DISPLAY=:98 tauri-dev bash -lc 'xdotool key --clearmodifiers ctrl+s; import -window <id> /tmp/x.png'
 ```
 
-**动作与判据**（`md5sum` 读宿主上那份文件；⚠️ 每次 `Ctrl+S` 之后都读一次）：
+**Actions and criteria** (`md5sum` reads the file on the host; ⚠️ read it once after every `Ctrl+S`):
 
 ```text
 打开夹具        → 正文顶上画出那条 front matter 说明条，`# 写了主题的一份` 渲染成一级标题
@@ -2394,11 +2394,11 @@ Alt+1 回所见即所得 → Ctrl+S → md5 同上                    ← 三次
 Alt+2 分屏      → 左侧源码看得见 front matter，右侧只读预览**不显示**它
 ```
 
-⚠️ **改之前**同样是这条动作，结果是 `---` ＋ 空行 ＋ **`## theme: seriph`**（收尾围栏被吃、那一行落成
-setext 标题）——`od -c` 一读就看见。**"改之前"这一栏没有单独重跑**：它是追根因时撞出来的读数，
-BUG-39 那一行记着。
+⚠️ **Before the change** the same action gave `---` + empty line + **`## theme: seriph`** (the closing fence was eaten, that line became a
+setext heading)——`od -c` sees it at a glance. **The "before the change" column was not re-run separately**: it's a reading stumbled upon while tracing the root cause,
+recorded in the BUG-39 line.
 
-**顺带做的第二件事（用户的原始报障）**：插件栏 → `Slidev` 页签。判据是那面板上的一行字：
+**The second thing done along the way (the user's original bug report)**: plugin bar → `Slidev` tab. The criterion is a line of text on that panel:
 
 ```text
 改之前： 这份文档没写主题，Slidev 要的默认主题 `@slidev/theme-default` 没装。
@@ -2407,33 +2407,33 @@ BUG-39 那一行记着。
         主题包  找到了 `@slidev/theme-seriph`
 ```
 
-⚠️ **这一行顺带推翻了一句旧话**：`docs/07` §1 那张表里原来写着「`ready` 那一格仍然没在界面上见过」
-——`ready` 的**画面**这次见到了（面板给的是「开始预览」＋ 一张事实表，**没有** `missing` 那两颗按钮）。
-⚠️ **但它只说明"探测"通过**：点「开始预览」才真去起 `npx @slidev/cli`（第一次要下几百 MB），
-**那一步没做**——"真 Slidev 一次都没跑通过"这条欠账原封不动。
+⚠️ **This line also overturns an old statement**: the table in `docs/07` §1 used to say "the `ready` cell has still never been seen in the UI"
+——this time the **screen** of `ready` was seen (the panel gives "Start preview" + a facts table, **without** the two buttons `missing`).
+⚠️ **But it only shows that "detection" passes**: only clicking "Start preview" actually starts `npx @slidev/cli` (the first time it downloads several hundred MB),
+**that step was not done**——the debt "a real Slidev has never run successfully even once" remains untouched.
 
-**顺带读到的一笔小账**（**决定不改**）：状态栏的字数把 front matter 也算进去（显示 `15 词 39 字符 8 行`）。
-口径在 `ui/outline.ts`（见 `docs/05` §8.2），几行元数据多算几个字，不动。
+**A small item read along the way** (**decided not to change**): the status bar word count includes the front matter (shows `15 词 39 字符 8 行`).
+The convention is in `ui/outline.ts` (see `docs/05` §8.2); a few lines of metadata counting a few extra words, leave it.
 
-📌 本节脚本放在 `/tmp`（`nota-sl-launch.sh` / `nota-sl-drive.sh`），**不进仓库**（与 §5.20 / §5.21 / §5.22 同一条规矩）。
-⚠️ 那两份脚本是在**宿主**上跑 `.target/debug/nota` 的（宿主能跑容器里编出来的二进制、X socket 共享），
-但**里面调 `xdotool` / `import` 的那几行必须走 `podman exec`**——宿主没这两个命令，直接跑会看到
-`xdotool: 未找到命令`，而**应用本身照样起来了**（这是个会让人误判"没验成"的坑）。
+📌 The scripts for this section are in `/tmp` (`nota-sl-launch.sh` / `nota-sl-drive.sh`), **not committed to the repo** (same rule as §5.20 / §5.21 / §5.22).
+⚠️ Those two scripts run `.target/debug/nota` on the **host** (the host can run the binary built in the container, X socket is shared),
+but **the lines inside that call `xdotool` / `import` must go through `podman exec`**——the host doesn't have these two commands, running directly will show
+`xdotool: 未找到命令`, while **the app itself still starts up** (this is a pitfall that makes people wrongly conclude "verification failed").
 
-### 5.24 验 git 那一批的九格画面（2026-09-26，**已开窗点过**）
+### 5.24 Verify the nine-screen set for the git batch (2026-09-26, **window opened and clicked through**)
 
-验的是用户点名的三件事——**界面能 `git init`、界面能设 Git 身份、提交树**——加上
-它们带出来的整条链。**九格全部亲眼过了一遍**，而且每一格都用**落盘的东西**判对错，
-不看界面上写了什么。
+What is verified is the three things the user named——**the UI can `git init`, the UI can set Git identity, the commit tree**——plus
+the whole chain they bring along. **All nine screens were gone through with my own eyes**, and each screen was judged right or wrong by **what was written to disk**,
+not by what the UI said.
 
-**夹具**（两份，各管一半）：
+**Fixtures** (two, each covering half):
 
-| 路径 | 是什么 | 用来验 |
+| Path | What it is | Used to verify |
 |---|---|---|
-| `/tmp/nota-git-裸/新文档.md` | **不是** git 仓库的空目录 | 非仓库那一屏、`git init`、`填身份…`、第一次提交 |
-| `/home/lqy/nota-git-树/a.md` | 6 颗提交含**一次 `--no-ff` 合并**、工作区有一处未提交改动、**没配身份** | 提交树的合并连接线、点图线看 diff、选两颗比区间 |
+| `/tmp/nota-git-裸/新文档.md` | an empty directory that is **not** a git repo | the non-repo screen, `git init`, `填身份…`, first commit |
+| `/home/lqy/nota-git-树/a.md` | 6 commits including **one `--no-ff` merge**, one uncommitted change in the working tree, **no identity configured** | the merge connector lines in the commit tree, clicking a graph line to see the diff, selecting two commits to compare a range |
 
-**跑法**（整行照抄，别手拼——`GDK_BACKEND` 漏了会静默开到用户真实桌面上，见 §5.1）：
+**How to run** (copy the whole line, don't hand-assemble——if `GDK_BACKEND` is missing it will silently open on the user's real desktop, see §5.1):
 
 ```sh
 podman exec -u 1000 -d -w "$PWD/src-tauri" \
@@ -2443,73 +2443,73 @@ podman exec -u 1000 -d -w "$PWD/src-tauri" \
   tauri-dev bash -lc './target/debug/nota "/tmp/nota-git-裸/新文档.md" > /tmp/nota-gui.log 2>&1'
 ```
 
-⚠️⚠️ **`XDG_CONFIG_HOME` / `XDG_DATA_HOME` 那一行是必需的，不是讲究**。
-漏掉它，应用读的就是 `/home/lqy/.config/nota/settings.toml`——**那是用户的真配置**
-（`~/.config/nota/plugin-settings/nota.ai.toml` 里还有明文 API 密钥）。
-2026-09-26 我漏过一次：**这次没造成写入**（那份文件的 mtime 停在 14:31，我启动在 17:00 之后；
-`~/.local/share/nota` 下所有时间戳也都 ≤ 13:49），但那是**运气**——判据是
-`stat -c %y` 对上没对上，**不是"看着没事"**。顺手把 stdout 落进文件
-（`> /tmp/nota-gui.log 2>&1`），不然 JS / 宿主的报错全丢。
+⚠️⚠️ **The `XDG_CONFIG_HOME` / `XDG_DATA_HOME` line is required, not a nicety**.
+Omit it and the app reads `/home/lqy/.config/nota/settings.toml`——**that is the user's real config**
+(`~/.config/nota/plugin-settings/nota.ai.toml` even contains a plaintext API key).
+On 2026-09-26 I omitted it once: **this time it caused no writes** (that file's mtime stopped at 14:31, I started after 17:00;
+all timestamps under `~/.local/share/nota` were also ≤ 13:49), but that was **luck**——the criterion is
+whether `stat -c %y` matched, **not "it looked fine"**. Also dump stdout to a file
+(`> /tmp/nota-gui.log 2>&1`), otherwise JS / host errors are all lost.
 
-**九格**（每一格的判据都是"落盘的字节"，不是画面）：
+**Nine screens** (the criterion for each screen is "the bytes on disk", not the picture):
 
-| # | 动作 | 判据 |
+| # | Action | Criterion |
 |---|---|---|
-| 1 | 打开非仓库目录里的文档 | 面板给「这里不是 git 仓库」＋「初始化仓库」「再试一次」两颗 |
-| 2 | 点「初始化仓库」 | `ls -a` 里有 `.git`、`rev-parse --is-inside-work-tree` 是 `true`、分支 `master` |
-| 3 | 点「填身份…」 | 弹出的是**两个字段**的框：`Git 身份`／占位符 `名字，比如：张三`，`邮箱`／占位符 `you@example.com`，提示行 `git 拿它给每次提交署名` |
-| 4 | 填 `Zhang San` / `zhang@example.com` 后点「确定」 | `.git/config` 里长出 `[user] name = Zhang San` / `email = zhang@example.com`；⚠️ `git config --global user.name` **是空的**（只写仓库本地，没碰 `~/.gitconfig`）；面板上那条身份警告消失＋底部 toast「Git 身份已记在这个仓库里」 |
-| 5 | 点「提交…」填 `First note` 后点「确定」 | `git log --format='%h\|%an\|%ae\|%s'` → `561c341\|Zhang San\|zhang@example.com\|First note`（**署名用的就是第 4 格刚写进去的那份**） |
-| 6 | 点「提交树」 | 树上 6 颗提交 ＋ 2 条纯连接线行（`\`、`/`）；**与宿主那条命令的输出逐字一致**（下一段） |
-| 7 | 点某一行的**图线**那颗键 | 摊出「第一次提交 561c341（全部内容都算新加的）」＋整份 `git show` 的 diff ＋「清空选择」 |
-| 8 | 点两行**右边的字** | 两行都高亮、多出一行「已选：1583864、32b98f1」、多出「32b98f1 → 1583864 之间」一段；⚠️ 我故意**先点新的后点旧的**，它自己摆正成了"旧 → 新"（`set_compared` 里那次 `merge-base --is-ancestor`） |
-| 9 | 点「在编辑区看」＋「清空选择」 | 编辑区那一份摊的**与右栏逐字相同**（两处共用 `compared_blocks`）；点「清空选择」之后回到工作区那一份差异 |
+| 1 | Open a document in a non-repo directory | The panel gives "This is not a git repository" + two buttons "Initialize repository" and "Try again" |
+| 2 | Click "Initialize repository" | `ls -a` contains `.git`, `rev-parse --is-inside-work-tree` is `true`, branch `master` |
+| 3 | Click "Fill in identity…" | A **two-field** dialog pops up: `Git 身份` / placeholder `名字，比如：张三`, `邮箱` / placeholder `you@example.com`, hint line `git 拿它给每次提交署名` |
+| 4 | Fill in `Zhang San` / `zhang@example.com` then click "OK" | `.git/config` grows `[user] name = Zhang San` / `email = zhang@example.com`; ⚠️ `git config --global user.name` **is empty** (only written to the repo local, `~/.gitconfig` untouched); the identity warning on the panel disappears + bottom toast "Git identity recorded in this repository" |
+| 5 | Click "Commit…", fill in `First note`, then click "OK" | `git log --format='%h\|%an\|%ae\|%s'` → `561c341\|Zhang San\|zhang@example.com\|First note` (**the signature uses the one just written in screen 4**) |
+| 6 | Click "Commit tree" | 6 commits on the tree + 2 pure connector lines (`\`, `/`); **word-for-word identical to the output of that host command** (next paragraph) |
+| 7 | Click the **graph line** button on a row | Expands "First commit 561c341 (all content counts as newly added)" + the diff of the whole `git show` + "Clear selection" |
+| 8 | Click the **text on the right** of two rows | Both rows highlight, an extra line "Selected: 1583864, 32b98f1" appears, an extra section "Between 32b98f1 → 1583864" appears; ⚠️ I deliberately **clicked the newer one first and the older one second**, and it sorted itself into "old → new" (that `merge-base --is-ancestor` in `set_compared`) |
+| 9 | Click "View in editor" + "Clear selection" | What the editor expands is **word-for-word identical** to the right column (both share `compared_blocks`); after clicking "Clear selection" it returns to the working-tree diff |
 
-⚠️ **第 6 格差点被我判成"图线配错了"**：我手跑的是
-`git log --oneline --graph --all`，那与宿主**不是同一条命令**——宿主跑的是
-`log --graph --date-order --no-color -n <n> <格式串>`（`src-tauri/src/lua/api/git.rs`）。
-`--date-order` 会**换掉行的顺序**（我这次 d9d8ce9 和支线那两颗的先后就反了）。
-比对的正确做法是**照抄宿主那一行**：
+⚠️ **Screen 6 was almost judged by me as "the graph lines are wired wrong"**: what I ran by hand was
+`git log --oneline --graph --all`, which is **not the same command** as the host's——the host runs
+`log --graph --date-order --no-color -n <n> <格式串>` (`src-tauri/src/lua/api/git.rs`).
+`--date-order` **changes the order of the lines** (this time the order of d9d8ce9 and the two branch commits was reversed).
+The correct way to compare is to **copy the host's line**:
 
 ```sh
 git -C /home/lqy/nota-git-树 log --graph --date-order --no-color -n 60 \
     --format="%x1f%h%x1f%p%x1f%d%x1f%s"
 ```
 
-逐字对上之后：**图的形状、`* |` / `| *` 与提交的配对、连接线行，全都正确**。
-⚠️ **教训**：验"渲染对不对"时，**参照物必须与代码里那条命令同一个**，
-否则你会花半天在一个不存在的 bug 上（我为此在提交树上白试了四轮坐标）。
+After matching word for word: **the shape of the graph, the pairing of `* |` / `| *` with commits, and the connector lines are all correct**.
+⚠️ **Lesson**: when verifying "is the rendering correct", **the reference must be the same command as in the code**,
+otherwise you'll spend half a day on a bug that doesn't exist (I wasted four rounds of coordinates on the commit tree over this).
 
-📌 **本节脚本不进仓库**（与 §5.20–5.23 同一条规矩）。夹具也不进仓库，
-但它们**比脚本值钱**：`/home/lqy/nota-git-树` 是"带合并的提交树"唯一的现成样本，
-下次要验树别再自己现搭。
+📌 **The scripts for this section are not committed to the repo** (same rule as §5.20–5.23). The fixtures are not committed either,
+but they **are worth more than the scripts**: `/home/lqy/nota-git-树` is the only ready-made sample of "a commit tree with a merge",
+next time you need to verify the tree, don't build one from scratch again.
 
-**这一轮读到的两处漏字**（**没改**，记在 `docs/07` 的欠账里）：
+**Two missing-text spots read in this round** (**not changed**, recorded in the debt list of `docs/07`):
 
-1. 还没第一次提交时，分支标题显示的是 git 自己那句 **`No commits yet on master`**
-   ——中文界面里的一句英文。根因：`解析状态`（`lua/api/git.rs`）把
-   `git status --porcelain=v1 -b` 那行 `##` 后面的东西**整段原样**当分支名用了。
-   ⚠️ 这句**不是**本地化问题（实测 `LANG=zh_CN.UTF-8` 下 git 也照印英文），
-   而是"**把一句给人看的话当数据**"——它随 git 版本会变。
-   结构化的判据是现成的：`git symbolic-ref --short HEAD`（还没提交也答得出 `master`）
-   与 `git rev-parse --verify -q HEAD`（退出码 1 = 还没有提交）。
-2. 树上那一行里带 git 原始装饰 `HEAD -> master`（同一个根因：`%d` 的原文）。
+1. Before the first commit, the branch title shows git's own line **`No commits yet on master`**
+——an English sentence in a Chinese UI. Root cause: `解析状态` (`lua/api/git.rs`) uses
+everything after `##` on the `git status --porcelain=v1 -b` line **verbatim** as the branch name.
+⚠️ This sentence is **not** a localization issue (tested: under `LANG=zh_CN.UTF-8` git still prints English),
+rather it's "**treating a human-readable sentence as data**"——it changes with git versions.
+A structured criterion is readily available: `git symbolic-ref --short HEAD` (answers `master` even before any commit)
+and `git rev-parse --verify -q HEAD` (exit code 1 = no commits yet).
+2. That line on the tree carries git's raw decoration `HEAD -> master` (same root cause: the raw text of `%d`).
 
-两处都是"英语漏进中文界面"，**与 BUG-38 同一族，但 i18n 那一步收不了它们**：
-2026-09-26 界面铺满文案表之后这两句仍在，因为它俩压根不是"缺一条译文"，
-而是**把 git 的输出当数据**——把 `No commits yet on master` 抄进文案表也没用，
-git 一升级那句就变。⚠️ 处置登记在 `docs/07` §3 末尾，属于插件那条线的活。
+Both spots are "English leaking into the Chinese UI", **same family as BUG-38, but the i18n step can't catch them**:
+on 2026-09-26, after the UI was filled with the copy table, these two sentences were still there, because they are not "a missing translation" at all,
+rather it's **treating git's output as data**——copying `No commits yet on master` into the copy table won't help either,
+the sentence changes as soon as git is upgraded. ⚠️ The handling is registered at the end of `docs/07` §3, and belongs to the plugin line of work.
 
-### 5.25 验标题徽标与「从磁盘重新加载」（2026-09-26，**已开窗点过、量过像素、读过落盘字节**）
+### 5.25 Verify the title badge and "Reload from disk" (2026-09-26, **window opened and clicked through, pixels measured, bytes on disk read**)
 
-验的是两件：① 用户要的**标题装订线里那颗 `H1`…`H6` 徽标**（原话「标题输入后，前面的半透明 “#”
-改成 H 几的这样的小图标吧」）；② BUG-40（重载之后凭空「已修改」）的修法成没成。
+Two things are verified: ① the **`H1`…`H6` badge in the title gutter** that the user asked for (original words "after entering the title, the semi-transparent "#" in front
+Change it to a small icon like "H几" instead"); ② whether the fix for BUG-40 (a phantom "modified" state after reload) actually worked.
 
-**起实例：`/tmp/nota-97-启动.sh`**（**不进仓库**，与 §5.20~5.24 同一条规矩）。它是一条
-`podman exec … tauri-dev bash -lc 'cd <仓库> && ./src-tauri/target/debug/nota <文档>'`，
-隔离 `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` 三个变量全传（§5.24 那条规矩的下一档）。
+**Starting an instance: `/tmp/nota-97-启动.sh`** (**not committed to the repo**, same rule as §5.20–5.24). It is a
+`podman exec … tauri-dev bash -lc 'cd <仓库> && ./src-tauri/target/debug/nota <文档>'`,
+isolating `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` — all three variables passed (the next tier of the §5.24 rule).
 
-⚠️⚠️ **这一节要记的头等大事是"窗口根本不出现"那个坑**，本轮为它花了最久：
+⚠️⚠️ **The headline lesson of this section is the "window never appears" pitfall**, which cost the most time this round:
 
 ```text
 症状   进程活着、WebKit 子进程在、`xdotool search --name "."` 只回一个根窗口
@@ -2520,16 +2520,16 @@ git 一升级那句就变。⚠️ 处置登记在 `docs/07` §3 末尾，属于
        （脚本里用的是 `nota-disable`）。只给 `DISPLAY` 不够。
 ```
 
-⚠️ **这条不只是"看不到窗口"**：不挡的话窗口会出现在用户自己的屏幕上——本仓有多个会话在写、
-用户也可能正在用机器，那是**往别人的桌面丢窗口**。起无头实例一律照上面的三件套给全。
+⚠️ **This is not just "can't see the window"**: without isolation the window appears on the user's own screen — this repo has multiple sessions writing,
+and the user may be using the machine, so that is **dropping windows onto someone else's desktop**. Always pass the full three-piece set above when starting a headless instance.
 
-📌 **另一条环境坑（本脚本第一版起不来）**：脚本里**别用中文变量名**。容器里跑它的那个 shell
-把 `文档=/tmp/…` 这一行当成**要执行的命令**，报「没有那个文件或目录」——现象看着像路径写错，
-其实是变量名不合法。项目代码标识符使用英文，新增或重写的注释使用简洁英语；
-**shell 脚本的变量名和函数名老老实实用 ASCII**。
+📌 **Another environment pitfall (the first version of this script wouldn't start)**: **don't use Chinese variable names** in scripts. The shell in the container that runs it
+treats the `文档=/tmp/…` line as **a command to execute**, reporting "No such file or directory" — the symptom looks like a wrong path,
+but it's actually an invalid variable name. Project code identifiers use English; new or rewritten comments use concise English;
+**shell script variable and function names should stick to ASCII**.
 
-**① 标题徽标**（夹具 `/tmp/nota-目检-夹具/en.md`：`# H-one` / `## H-two` / `### H-three` 三级
-阶梯 ＋ 一张两列表）——点进正文，光标停在哪一级就画哪一级：
+**① Title badge** (fixture `/tmp/nota-目检-夹具/en.md`: `# H-one` / `## H-two` / `### H-three` three-level
+ladder + a two-column table) — click into the body, and whichever level the cursor is on, that level is drawn:
 
 ```text
 点第一行（H-one）   → 装订线里一颗 `H1`   （截图 01b-H1放大.png）
@@ -2537,7 +2537,7 @@ Down ×1（H-two）    → 一颗 `H2`，`H1` 那颗当场消失（截图 02-Dow
 Down ×1（H-three）  → 一颗 `H3`          （截图 03-H3.png）
 ```
 
-⚠️ **判据是像素，不是"看着像"**。三帧各裁同一块装订线（`46×40+155+<y>`）之后
+⚠️ **The criterion is pixels, not "looks like it"**. After cropping the same gutter region (`46×40+155+<y>`) from each of the three frames,
 `magick -fuzz 3% -trim -format "%wx%h"`：
 
 ```text
@@ -2546,13 +2546,13 @@ shot1（H2）→ 19x15+27+7
 shot2（H3）→ 19x15+27+4
 ```
 
-**三档外接盒一模一样 `19×15`**——这正是"标记不跟着块字号跳"那条硬要求（`marks.css` 里
-`font-size: calc(var(--ui-font-size) * 0.85)` 那一大段注释）的判据；只裁文字那 12×10 三帧也全同。
-⚠️ **反证不能省**（§BUG-21 那条教训）：`shot1` 里光标在 `H-two` 上，**同一块位置**（H-one 那一行）
-`-fuzz 3% -trim` 只剩 **1×1**、颜色标准差 **0**——证明"光标一走标记就没了"这件事**真的**发生了，
-而不是那块位置压根没被拍到。
+**the three tiers' outer boxes are identical `19×15`** — this is exactly the criterion for the hard requirement "the marker doesn't jump with the block font size" (the
+big `font-size: calc(var(--ui-font-size) * 0.85)` comment block in `marks.css`); cropping only the text's 12×10 region also gives three identical frames.
+⚠️ **The counter-check can't be skipped** (the lesson from §BUG-21): in `shot1` the cursor is on `H-two`, and at **the same block position** (the H-one line)
+`-fuzz 3% -trim` is only **1×1** with a color standard deviation of **0** — proving that "the marker disappears once the cursor leaves" **really** happened,
+rather than that position never having been captured at all.
 
-**② 重载（BUG-40）**——夹具 `/tmp/nota-目检-夹具/tbl.md`：
+**② Reload (BUG-40)** — fixture `/tmp/nota-目检-夹具/tbl.md`:
 
 ```text
 夹具正文        | a | b |  /  |---|---|  /  | 1 | 2 |         md5 a5361180a6b1c278ae4150855b2851fb
@@ -2564,29 +2564,29 @@ shot2（H3）→ 19x15+27+4
                 `od -c`：`|---|---|` 变成 `| - | - |`，**末尾多一个换行**
 ```
 
-⚠️ **最后那一步是故意做的，别读成"重载把文件改了"**：它证明的是两件事——① **规范化真的存在**
-（所以 `settle` 那条分支确实被走到了，不是"碰巧没差别"这条假绿）；② **"打开再存、字节变了"
-是存量行为**（第 56 项那一族，表格列宽按内容重算 ＋ 尾空行），**与重载无关**。
+⚠️ **That last step is deliberate, don't read it as "reload modified the file"**: it proves two things — ① **normalization really exists**
+(so the `settle` branch really was taken, not a false green from "happened to be no difference"); ② **"open then save, bytes change"
+is pre-existing behavior** (the item-56 family: table column widths recomputed from content + trailing blank line), **unrelated to reload**.
 
-⚠️ **本轮没验到的一格**（BUG-40 修法②）：那个"去抖窗口里判脏读到旧值"是**按代码推的**，
-手工复现不出来——从聚焦正文到把 `File` 菜单点开，墙钟早过了 300 ms 去抖。要真验它得在一帧之内
-完成"打字 ＋ 触发重载"，那是**改工装**的活，不是改应用的。
+⚠️ **One cell not verified this round** (BUG-40 fix ②): the "dirty check reads a stale value inside the debounce window" is **inferred from the code**,
+not reproducible by hand — from focusing the body to opening the `File` menu, wall-clock time is well past the 300 ms debounce. To really verify it you'd have to
+complete "typing + triggering reload" within a single frame, which is **tooling work**, not app work.
 
-📌 **两条与上文验法不同的地方，记一笔免得后人按老脚本找**：本节全部动作都在**容器里**跑
-（`/tmp/nota-97-启动.sh` 起实例、另一条 `podman exec` 送 `xdotool` 与 `import`，
-截图再 `podman cp` 出来），不是 §5.23 那种"宿主直接跑二进制"的写法——两种都行，别混着抄。
-⚠️ 宿主上**没有** `xdotool` / `import`（`xdotool: 未找到命令`），所以驱动那半必须走 `podman exec`。
-⚠️ **这一轮还踩到一次旧坑**：新起的实例一度读了用户**真实**的 `~/.config/nota/settings.toml`
-（症状是界面变英文 ＋ 分屏模式），因为前一次启动漏了隔离变量。**起 GUI 一律带隔离 `XDG_*`。**
-⚠️ 同轮另记一条纪律事故：一次清理用了宽泛的 `pkill -f`，**把自己的 shell 杀了**（exit 144）——
-容器与宿主共享 PID 命名空间，**只按明确 PID 杀**。
+📌 **Two ways this differs from the verification methods above — noting them so nobody follows the old scripts**: all actions in this section run **inside the container**
+(`/tmp/nota-97-启动.sh` starts the instance, another `podman exec` sends `xdotool` and `import`,
+then screenshots are pulled out with `podman cp`), not the §5.23 style of "running the binary directly on the host" — both work, don't mix and copy.
+⚠️ The host does **not** have `xdotool` / `import` (`xdotool: 未找到命令`), so the driver half must go through `podman exec`.
+⚠️ **This round hit an old pitfall again**: a newly started instance once read the user's **real** `~/.config/nota/settings.toml`
+(symptoms: UI turned English + split-screen mode), because the previous launch missed the isolation variables. **Always start the GUI with isolated `XDG_*`.**
+⚠️ Another discipline incident from the same round: one cleanup used a broad `pkill -f` and **killed its own shell** (exit 144) —
+the container and host share the PID namespace, so **kill only by explicit PID**.
 
-### 5.26 给每一档界面风格出一张截图（2026-09-26，**已开窗抓过 16 张**）
+### 5.26 Take one screenshot per UI style tier (2026-09-26, **16 captured with the window open**)
 
-用户要求「每一个主题给我一个截图」。做法是**每档风格起一次实例、抓一张**——
-不是为了好看，是"**风格是拿 CSS 变量乘出来的**"这件事只有把七档并排看才发现得了几处不对。
+The user asked for "a screenshot for every theme". The approach is **start one instance per style tier and capture one shot** —
+not for looks, but because "**styles are multiplied out from CSS variables**" is something you only notice is wrong in a few places by viewing all seven tiers side by side.
 
-**驱动脚本：`/tmp/nota-主题截图.sh`**（同样**不进仓库**）。要点：
+**Driver script: `/tmp/nota-主题截图.sh`** (also **not committed to the repo**). Key points:
 
 ```sh
 # ① 虚拟屏要起在**容器里**——宿主上根本没有 Xvfb（`Xvfb: 未找到命令`）
@@ -2603,58 +2603,58 @@ podman exec -u 1000 tauri-dev convert /tmp/shot.png -crop 1100x760+150+70 +repag
 podman cp tauri-dev:/tmp/crop.png ~/nota-主题-$ID-$MODE.png
 ```
 
-四条硬要求，每一条都对应一次真实教训：
+Four hard requirements, each tied to a real lesson:
 
-| 要求 | 为什么 |
+| Requirement | Why |
 |---|---|
-| **`XDG_CONFIG_HOME` / `XDG_DATA_HOME` 必须隔离** | 容器把 `/home/lqy` 直接挂进去，不隔离就是在**改用户真实的 `settings.toml`**（§5.25 尾段那次事故同一个坑） |
-| **只按 pidfile 里的号杀** | 共用 PID 命名空间；`pkill -x nota` 会把**别的会话**开的实例一起杀掉。让 `sh -c 'echo $$ > pidfile; exec nota'` 记下号，下一轮照号收 |
-| **`toolbar = "always"`** | 默认是 `never`（工具栏平时不显示），不出图就看不出按钮那一族（`--btn-*`）长什么样 |
-| **全程不放声音、不发任何按键** | 只开窗与抓图；用户家里有人在睡觉 |
+| **`XDG_CONFIG_HOME` / `XDG_DATA_HOME` must be isolated** | The container mounts `/home/lqy` directly; without isolation you are **modifying the user's real `settings.toml`** (same pitfall as the incident at the end of §5.25) |
+| **Kill only by the number in the pidfile** | Shared PID namespace; `pkill -x nota` would kill instances opened by **other sessions** too. Have `sh -c 'echo $$ > pidfile; exec nota'` record the number and collect by number next round |
+| **`toolbar = "always"`** | Default is `never` (toolbar normally hidden); without it you can't see what the button family (`--btn-*`) looks like |
+| **No sound, no key presses throughout** | Only open windows and capture; someone at the user's home is sleeping |
 
-⚠️ **窗口位置不能照抄**：`1400x900` 的屏上量到 `(150,70)`，屏更大时窗口跟着居中挪（§5.1）。
-换屏尺寸就先用 `xdotool getwindowgeometry` 量一次再裁。
+⚠️ **Window position can't be copied blindly**: on `1400x900`'s screen it measures `(150,70)`; on a larger screen the window recenters accordingly (§5.1).
+When changing screen size, first measure once with `xdotool getwindowgeometry`, then crop.
 
-⚠️ **`import` 抓的是整张 root**：所以**一个屏只跑一个实例**（本轮用 `:96`，把 `:97`/`:98`/`:99` 留给别的会话）。
+⚠️ **`import` captures the entire root**: so **run only one instance per screen** (this round used `:96`, leaving `:97`/`:98`/`:99` for other sessions).
 
-⚠️⚠️ **这一节真正的价值是"它抓出了一个 CSS 语法错"**：第一次抓图时画面里是
-vite 的报错叠层（`theme.css:31:9: Unknown word`）——`theme.css` 拆四份时在文件头的
-注释中间夹了一个 `*/`，第 31 行之后的注释没有起始符，**整份入口文件不生效**。
-`doc-sync-check.sh` 全绿（它数行数、查登记，**不解析 CSS**），所以**"CSS 拆完要真的开一次窗"**
-是本轮买来的规矩。事后补了一道机器判据：把 `src/styles/**/*.css` 全过一遍 postcss 解析。
+⚠️⚠️ **The real value of this section is that "it caught a CSS syntax error"**: on the first capture the screen showed
+vite's error overlay (`theme.css:31:9: Unknown word`) — when `theme.css` was split into four files, in the file header's
+comment a `*/` was inserted in the middle; comments after line 31 had no opening delimiter, so **the entire entry file had no effect**.
+`doc-sync-check.sh` was all green (it counts lines and checks registration, **it doesn't parse CSS**), so **"after splitting CSS, actually open a window once"**
+is the rule bought this round. A machine check was added afterward: run all of `src/styles/**/*.css` through the postcss parser.
 
-### 5.27 验「主题色」（2026-09-26，**已开窗、量过像素、读过合成的颜色**）
+### 5.27 Verify "theme color" (2026-09-26, **window opened, pixels measured, composited colors read**)
 
-「主题色」那条轴（`appearance.accent`，见 `docs/03` §5.2b）**代码里能测的部分很少**：
-`tests/accent.test.ts` 盖的是纯逻辑（认不认得出、前景色给哪个），它**测不了**
-`applyTheme` 有没有真把变量写上去、也测不了设置页有没有接上。**那两件事只有开窗看。**
-判据不是"看着像"，是**量像素**。
+The "theme color" axis (`appearance.accent`, see `docs/03` §5.2b) has **very little that can be tested in code**:
+`tests/accent.test.ts` covers pure logic (whether it's recognized, which foreground color is given); it **cannot test**
+whether `applyTheme` actually writes the variable, nor whether the settings page is wired up. **Those two things can only be seen by opening a window.**
+The criterion is not "looks like it", but **measuring pixels**.
 
-**驱动脚本：`/tmp/nota-主题色截图.sh`**（不进仓库；同 §5.26 的四条硬要求——隔离 XDG、
-只按 pidfile 杀、不放声音、一个屏一个实例）。配置基线是**跟着风格那一版**改的：
-把 `accent = "…"` 插到 `[appearance]` 表里（下面那条坑就是踩出来的）。
+**Driver script: `/tmp/nota-主题色截图.sh`** (not committed; same four hard requirements as §5.26 — isolate XDG,
+kill only by pidfile, no sound, one instance per screen). The config baseline was changed to **follow the style version**:
+insert `accent = "…"` into the `[appearance]` table (the pitfall below was hit doing this).
 
-#### 三个判据点，逐个说清看什么
+#### Three checkpoints, each explained: what to look at
 
-| # | 看哪儿 | 怎么算"对" |
+| # | Where to look | How to count as "correct" |
 |---|---|---|
-| ① | **菜单栏底下的工具栏**里那个按下去的按钮（`.format-btn[data-on="true"]`） | 它的 `background` / `border` 是 `var(--accent)`、`color` 是 `var(--accent-fg)`（`bars.css:63-64`）——**一个控件同时验两个变量**，是这个特性最省事的判据点 |
-| ② | 状态栏左边那颗「严格」标记（`.status-strict`，`color: var(--accent)`） | 只有 `strict_markdown = true` 时才画。它验的是"强调色真的流到了别处"，不是孤例 |
-| ③ | 设置对话框「外观」页那一格 | 取色框里是不是那个色；「跟随风格」按钮在 `accent === ""` 时是不是**灰的**；认不出的值时旁边有没有**红字** |
+| ① | The pressed button in **the toolbar below the menu bar** (`.format-btn[data-on="true"]`) | Its `background` / `border` is `var(--accent)`, and `color` is `var(--accent-fg)` (`bars.css:63-64`) — **one control verifies two variables at once**, the most convenient checkpoint for this feature |
+| ② | The "Strict" marker on the left of the status bar (`.status-strict`, `color: var(--accent)`) | Drawn only when `strict_markdown = true`. It verifies that "the accent color really flows elsewhere", not an isolated case |
+| ③ | The cell on the "Appearance" page of the settings dialog | Is the color picker showing that color; is the "Follow style" button **grayed out** when `accent === ""`; is there **red text** next to an unrecognized value |
 
-#### 像素怎么量（这一步是决定性的，别省）
+#### How to measure pixels (this step is decisive, don't skip it)
 
 ```sh
 # ① 同一个文档、同一档风格，只改 accent 两个值，抓两张
 compare -metric AE 跟随风格.png 蓝.png null: 2>&1   # → 0
 ```
 
-**`accent = ""` 与 `accent = "#3584e4"` 抓出来的两张图，像素差是 `0`。** 这就是
-"跟随风格"的定义：把内联值摘掉之后，露出来的**正好**是该风格自带的那个出厂色，
-不是"另一个碰巧接近的颜色"。换个方式说——**这一条同时验了 `removeProperty`
-那半条路**（只写不摘的话这里必然不为 0）。
+**The pixel difference between the two images captured by `accent = ""` and `accent = "#3584e4"` is `0`.** This is
+the definition of "follow style": after removing the inline value, what shows through is **exactly** that style's built-in factory color,
+not "another coincidentally close color". Put another way — **this also verifies the `removeProperty`
+half of the path** (if it only wrote and never removed, this would necessarily be non-zero).
 
-再换一个**差得远**的颜色（黄 `#ffd400`）抓一张，然后数色：
+Then capture one with a **far-off** color (yellow `#ffd400`) and count colors:
 
 ```sh
 convert 黄.png -format %c histogram:info: | grep -i 'ffd400'   # → 601 像素
@@ -2662,59 +2662,59 @@ convert 黄.png -format %c histogram:info: | grep -i '3584e4'   # → 0
 convert 跟随风格.png -format %c histogram:info: | grep -i '3584e4'  # → 581 像素
 ```
 
-**`#3584e4` 一个不剩、`#ffd400` 出现 601 处**——强调色是**覆盖**不是**叠加**。
+**`#3584e4` not a single one left, `#ffd400` appears 601 times** — the accent color **overrides**, it doesn't **stack**.
 
-#### 前景色（`--accent-fg`）怎么验——量图标的描边
+#### How to verify the foreground color (`--accent-fg`) — measure the icon's stroke
 
-按钮上那颗图标是**描边图形**，颜色是 `currentColor`，所以它的采样值就是
-`--accent-fg` 和底下填充色**混过**的结果。读出来对比：
+The icon on the button is a **stroked shape** with color `currentColor`, so its sampled value is
+`--accent-fg` **blended** with the fill color underneath. Read out and compare:
 
-| 强调色 | 图标描边采样值 | 说明 |
+| Accent color | Icon stroke sample | Notes |
 |---|---|---|
-| 蓝 `#3584e4` / 跟随风格 | `srgb(229,240,252)` | 白字底，往 `#ffffff` 混 |
-| 黄 `#ffd400` | `srgb(46,43,22)` | 近黑底（`#10131a`），往黑混 |
+| Blue `#3584e4` / follow style | `srgb(229,240,252)` | White text base, blends toward `#ffffff` |
+| Yellow `#ffd400` | `srgb(46,43,22)` | Near-black base (`#10131a`), blends toward black |
 
-**一个亮一个暗，说明白/近黑那条翻档真的发生了**，不是所有颜色都配同一种字色。
+**One bright, one dark, showing the white/near-black flip really happened** — not all colors get the same text color.
 
-#### 三条踩出来的坑
+#### Three pitfalls hit along the way
 
-| 坑 | 症状 | 处置 |
+| Pitfall | Symptom | Handling |
 |---|---|---|
-| ⚠️⚠️ **改了 Rust 设置结构体却只跑了 `cargo test`、没跑 `cargo build`** | **整个窗口一片空白**（一张纯色 `#FAFAFB`），控制台**一个字都不报**。根因：前端是新的（读 `settings.appearance.accent`）、二进制是旧的（不发这个键）→ `parseAccent(undefined)` → `undefined.trim()` TypeError → **React 根本没挂上**。`cargo test` 不会重建 app 二进制 | **加字段之后先 `cargo build`**（28 秒）。这条差点让我去怀疑刚写的 CSS、怀疑另一个会话的改动、怀疑 PostCSS，全查了一圈才想到。**判据要前置**：抓完图先数颜色数（正常一千多种，空白图只有一两种），别等着看图 |
-| ⚠️ **`accent = "…"` 追加到 `settings.toml` 末尾** | 值落在 `[general]` 表里（TOML 里"末尾"属于**最后一个**表头），等于没设；第二次改成"贴着末尾再加一行"又造出**重复键**，整个文件解析失败 | 用 `awk` **先删掉任何已有的 `accent` 行、再插在 `dark_document_theme` 后面**（那行在 `[appearance]` 里）。⚠️ 判据是"起得来 + 取色框里是这个色"，不是"文件里有这行字" |
-| ⚠️ **把警告写在 `SettingRow` 的 `help=` 里** | 目检时那句「（认不出「red」，按跟随风格处理）」**一个字都看不见**——`help` 渲染成 hover 提示，不悬停就没有 | 改成行内的 `<span className="stg-warn">`（`settings.css`）。**用户看得见的警告必须内联**，这条与 §5.9 那批经验同源 |
+| ⚠️⚠️ **Changed the Rust settings struct but only ran `cargo test`, not `cargo build`** | **The whole window is blank** (a solid-color `#FAFAFB`), and the console **reports nothing at all**. Root cause: frontend is new (reads `settings.appearance.accent`), binary is old (doesn't emit this key) → `parseAccent(undefined)` → `undefined.trim()` TypeError → **React never mounted**. `cargo test` doesn't rebuild the app binary | **After adding a field, run `cargo build` first** (28 seconds). This one nearly had me suspecting the CSS I'd just written, another session's changes, and PostCSS — I checked everything before thinking of it. **Put the criterion up front**: after capturing, count colors first (normally over a thousand, a blank image has only one or two), don't wait to look at the image |
+| ⚠️ **Appended `accent = "…"` to the end of `settings.toml`** | The value landed in the `[general]` table (in TOML, "the end" belongs to the **last** table header), i.e. it wasn't set; the second attempt, "add one more line right at the end", created a **duplicate key** and the whole file failed to parse | Use `awk` to **first delete any existing `accent` line, then insert after `dark_document_theme`** (that line is in `[appearance]`). ⚠️ The criterion is "it starts + the color picker shows this color", not "the file contains this line of text" |
+| ⚠️ **Put the warning in `SettingRow`'s `help=`** | During visual inspection the line "(unrecognized 'red', treated as follow style)" **was completely invisible** — `help` renders as a hover tooltip, absent without hovering | Changed to inline `<span className="stg-warn">` (`settings.css`). **Warnings the user can see must be inline**; this shares the same origin as the §5.9 batch of lessons |
 
-#### ★ 顺带验掉的：内联强调色**打不打得过"用户导入的风格"**
+#### ★ Also verified along the way: whether the inline accent color **beats "user-imported styles"**
 
-这一条是**同批真跑过**的（`docs/08` §A 那条"导入的样式只管形状、颜色交给轴"的契约
-不能只写在文档里）：造一份导入档 `~/.config/nota/themes/ui/zz-check.css`
-（品红 `--accent: #c2185b` ＋ 大圆角 `--radius: 16px`），把 `ui_style` 指到 `zz-check`，
-再分两次跑：
+This one was **actually run in the same batch** (the contract in `docs/08` §A that "imported styles only control shape, colors go to the axis"
+can't just live in the docs): create an import file `~/.config/nota/themes/ui/zz-check.css`
+(magenta `--accent: #c2185b` + large corner radius `--radius: 16px`), point `ui_style` at `zz-check`,
+then run it in two passes:
 
-| `accent` 的值 | 画面里 `#C2185B` | `#FFD400` | `#FFF5FB`（导入档的 `--bg`） | 结论 |
+| `accent` value | `#C2185B` on screen | `#FFD400` | `#FFF5FB` (the import file's `--bg`) | Conclusion |
 |---|---|---|---|---|
-| `"red"`（**认不出**） | **397 px** | 0 | 3629 px | 认不出 ⇒ 当"跟随风格" ⇒ 露出**导入档自带**的那个强调色；内置 adwaita 的 `#3584E4` **一处都没有**（0 px），说明整档风格确实换掉了 |
-| `"#ffd400"` | **0** | **421 px** | 3629 px | 内联**打得过导入档**；而底色那 3629 px 一个没动 ⇒ **覆盖的只有强调色** |
+| `"red"` (**unrecognized**) | **397 px** | 0 | 3629 px | Unrecognized ⇒ treated as "follow style" ⇒ the accent color **built into the import file** shows through; built-in adwaita's `#3584E4` appears **nowhere** (0 px), showing the whole style tier really was switched |
+| `"#ffd400"` | **0** | **421 px** | 3629 px | Inline **beats the import file**; and the 3629 px of base color didn't move at all ⇒ **only the accent color was overridden** |
 
-⚠️ 两行合起来才是完整的判据：**第一行证"导入档生效了"**（否则 `#C2185B` 与 `#FFF5FB`
-一个都不该出现），**第二行证"内联赢"**（否则 `#FFD400` 不该出现）。⚠️ 只做第二行会
-分不清"覆盖成功了"和"导入档压根没加载"。留存的两张图在 `~/nota-导入档-跟随风格.png`
-与 `~/nota-导入档-覆盖.png`。
+⚠️ Only both rows together form the complete criterion: **the first row proves "the import file took effect"** (otherwise `#C2185B` and `#FFF5FB`
+shouldn't appear at all), **the second row proves "inline wins"** (otherwise `#FFD400` shouldn't appear). ⚠️ Doing only the second row would
+fail to distinguish "override succeeded" from "the import file never loaded". The two retained images are in `~/nota-导入档-跟随风格.png`
+and `~/nota-导入档-覆盖.png`.
 
-⚠️ **驱动脚本也是"只按 pidfile 杀"的那一套**（同 §5.26 四条硬要求）；
-⚠️ 那个 `zz-check.css` 夹具是**临时的**，验完连同隔离配置一起删掉即可——
-**别把它写进任何文档当路径**（写成路径的话，下一次照做的人会找不到）。
+⚠️ **The driver script is also the "kill only by pidfile" kind** (same four hard requirements as §5.26);
+⚠️ That `zz-check.css` fixture is **temporary**; just delete it along with the isolated config after verification —
+**don't write it into any document as a path** (if written as a path, the next person following it won't find it).
 
-### 5.28 验「强制专注」与它结束后的总结（2026-09-26 **四个判定点全过**；2026-09-27 **补总结框五条**）
+### 5.28 Verify "forced focus" and the summary after it ends (2026-09-26 **all four checkpoints passed**; 2026-09-27 **five summary-box items added**)
 
-强制专注（第 66 项，见 `docs/07` §1）是**核心功能**不是插件（用户原话：「注意啊，这不是插件。这是核心功能」），
-而它的全部内容都在**插件碰不到的地方**：抢焦点、置顶窗、出声。所以 `focus/` 那 23 条用例
-（`docs/07` §2 的 BUG-41 就是这一批）盖住的只是**账本算法**——
-"`always_on_top` 真兑现了吗""红屏真的压在别的程序上面吗""点了按钮窗真的没了"，**只有开窗知道**。
+Forced focus (item 66, see `docs/07` §1) is a **core feature**, not a plugin (user's words: "Note, this is not a plugin. This is a core feature"),
+and all of it lives **where plugins can't reach**: grabbing focus, always-on-top windows, making sound. So the 23 test cases in `focus/`
+(BUG-41 in `docs/07` §2 is this batch) only cover the **ledger algorithm** —
+"was `always_on_top` really honored", "does the red screen really sit on top of other programs", "does the window really disappear after clicking the button" — **only opening a window tells you**.
 
-#### 配置基线：把三个时长压到几秒就能看见
+#### Config baseline: compress the three durations to a few seconds so they're visible
 
-拿**隔离配置**（`XDG_CONFIG_HOME=/tmp/nota-目检-配置`，同 §5.27 那四条硬要求）改 `[focus]`：
+Use the **isolated config** (`XDG_CONFIG_HOME=/tmp/nota-目检-配置`, same four hard requirements as §5.27) to modify `[focus]`:
 
 ```toml
 [focus]
@@ -2727,23 +2727,23 @@ sound = false            # ⚠️ 见下面"没验成的两条"，测试期间�
 introduced = true        # 跳过首次说明弹窗（第一次验它时要设 false）
 ```
 
-⚠️ `drain_per_minute` 是**唯一**能让这件事在半分钟内跑完的旋钮：出厂值 `1.0` 意味着
-走神要**整整一分钟**才扣掉一分钟额度，而"走神 60 秒"在目检里既慢又不好确认。
-⚠️ 这是**改配置**不是改代码，所以这条目检路径**不受默认值影响**。
+⚠️ `drain_per_minute` is the **only** knob that lets this finish within half a minute: the factory value `1.0` means
+a distraction takes **a full minute** to deduct a minute of quota, and "60 seconds distracted" is both slow and hard to confirm in visual inspection.
+⚠️ This is **changing config**, not code, so this visual-inspection path **isn't affected by defaults**.
 
-#### 四个判定点，逐个说清看什么
+#### Four checkpoints, each explained: what to look at
 
-| # | 看哪儿 | 怎么算"对" |
+| # | Where to look | How to count as "correct" |
 |---|---|---|
-| ① | **首次说明弹窗**（`introduced = false` 时） | 菜单「视图 → 强制专注」之后弹出来，讲清要哪三样系统能力（抢焦点 / 置顶窗 / 出声）以及**不读键盘、不截屏、不外传**；两个按钮是 `Cancel` 与 `I Understand — Start`。⚠️ 这一屏是**代价告知**，不是装饰——用户要的功能就是"抢走你此刻的焦点" |
-| ② | **状态栏那一格余额表**（`FocusMeter`） | 专注中在**涨**：`Focus ▓ 1:06` 这种读数，与 `gain_per_minute = 1.0` 对得上。⚠️ 它**只在 `running` 时渲染**，没在跑就该**整格不在**，不是显一个 `0:00` |
-| ③ | **警报窗** | 切走 2 秒（宽限）之后再等，一个**整块红屏 ＋ 大白字 ＋ `I'm Back`** 的窗出现在最上面，标题是 `Back to writing`。⚠️ `xprop -id <win>` 里要有 **`_NET_WM_STATE_FULLSCREEN`**——这是"抢焦点"那条路真的走了系统接口的证据 |
-| ④ | **点 `I'm Back`** | 红屏**一拍（≤1 秒）之内消失**，主窗回来，余额**从 0 重新攒**（`0:02`）。⚠️ **这一条是修完 BUG-41 才过的**：修之前按钮变成「这就回去…」就永远停在那儿 |
+| ① | **First-time explanation dialog** (when `introduced = false`) | Pops up after menu "View → Forced Focus", explaining which three system capabilities it needs (grab focus / always-on-top window / make sound) and that it **doesn't read the keyboard, doesn't screenshot, doesn't send anything out**; the two buttons are `Cancel` and `I Understand — Start`. ⚠️ This screen is a **cost disclosure**, not decoration — the feature the user wants is exactly "take away your focus right now" |
+| ② | **The balance table cell in the status bar** (`FocusMeter`) | Rising during focus: readings like `Focus ▓ 1:06`, matching `gain_per_minute = 1.0`. ⚠️ It **renders only when `running`**; when not running the **whole cell should be absent**, not showing a `0:00` |
+| ③ | **Alert window** | After switching away for 2 seconds (grace period) and waiting more, a window with **a full red screen + large white text + `I'm Back`** appears on top, titled `Back to writing`. ⚠️ `xprop -id <win>` must contain **`_NET_WM_STATE_FULLSCREEN`** — evidence that the "grab focus" path really went through the system API |
+| ④ | **Click `I'm Back`** | The red screen **disappears within a beat (≤1 second)**, the main window returns, and the balance **rebuilds from 0** (`0:02`). ⚠️ **This one only passed after fixing BUG-41**: before the fix the button turned into "Going back now…" and stayed there forever |
 
-#### 抢焦点怎么造：另起一个 GTK 窗（2026-09-27 换的）
+#### How to create focus stealing: start another GTK window (changed 2026-09-27)
 
-真桌面上用户自己切窗口就完了；无头屏上**没有别的程序可切**，得自己造一个。
-⚠️ **原来这一节写的是"再起一个 Nota 实例"，2026-09-27 换成了一个 20 行的 GTK 窗**：
+On a real desktop the user just switches windows; on a headless screen **there's no other program to switch to**, so you have to create one.
+⚠️ **This section originally said "start another Nota instance"; on 2026-09-27 it was changed to a 20-line GTK window**:
 
 ```python
 # /tmp/nota-警报窗-配置/抢焦点窗2.py
@@ -2766,20 +2766,20 @@ xdotool search --name 'StealFocus'          # 拿窗 id
 xdotool windowfocus <那个 id>                # 焦点从 Nota 上被抢走
 ```
 
-⚠️ **为什么不再"再起一个 Nota"**：那会撞上**单实例机制**
-（`src-tauri/src/single_instance.rs`，socket 落在 `data_dir()`）——第二份进程会
-`std::process::exit(0)`，前台跑时表现为**"秒退、退出码 0"**，看着像崩溃；就算用
-隔离 XDG 绕开，它也会把整套插件、文档、语言协商再拉一遍。**为了抢个焦点，代价大得
-离谱**，一个 20 行的 GTK 窗干净得多。
-⚠️ **`GDK_BACKEND=x11` 不能省**：这台机器上装了 Wayland，GTK 默认会去连
-`WAYLAND_DISPLAY`，而我们跑在裸 Xvfb 上——不显式指 x11 的话窗**静默不出现**
-（进程活着、`xdotool search` 找不到、日志里一个字都没有）。
+⚠️ **Why not "start another Nota" anymore**: that runs into the **single-instance mechanism**
+(`src-tauri/src/single_instance.rs`, socket at `data_dir()`) — the second process will
+`std::process::exit(0)`; run in the foreground it manifests as **"exits instantly, exit code 0"**, looking like a crash; even with
+isolated XDG to work around it, it would pull in the whole plugin, docs, and language negotiation set again. **Just to steal focus, the cost is absurdly
+high**; a 20-line GTK window is much cleaner.
+⚠️ **`GDK_BACKEND=x11` can't be omitted**: this machine has Wayland installed, and GTK by default tries to connect to
+`WAYLAND_DISPLAY`, while we run on bare Xvfb — without explicitly specifying x11 the window **silently doesn't appear**
+(process alive, `xdotool search` can't find it, not a word in the logs).
 
-⚠️⚠️ **反过来那一条，2026-09-30 真踩过：目检收工必须把自己起的实例退掉。**
-留着它在跑，`nota.sock` 就还在听——**下次开窗的人（通常是用户本人）启动时会被
-转交给那个看不见的实例，然后自己 `exit(0)`**，前台表现就是上面那句"秒退、退出码 0"。
-用户看到的现象是**"现在开不了窗口"**，而"肇事者"在某个 Xvfb 上活得好好的、
-日志里一个字都没有。查法：
+⚠️⚠️ **The flip side, actually hit on 2026-09-30: when visual inspection wraps up, you must shut down the instances you started.**
+Leave one running and `nota.sock` is still listening — **the next person to open a window (usually the user themselves) gets
+handed off to that invisible instance on startup, and then `exit(0)` themselves**, which in the foreground looks like the "exits instantly, exit code 0" above.
+What the user sees is **"can't open a window now"**, while the "culprit" is alive and well on some Xvfb,
+with not a word in the logs. How to check:
 
 ```sh
 pgrep -af 'target/debug/nota'        # 还有谁在跑
@@ -2787,18 +2787,18 @@ ss -lx | grep nota                   # 谁在听那个 socket
 tr '\0' '\n' < /proc/<PID>/environ | grep -E '^(DISPLAY|GDK_BACKEND)='
 ```
 
-⚠️ 最后那条是**分辨"谁起的"**：`DISPLAY=:93` 这种就是自己目检留下的，`DISPLAY=:0`
-是用户本人那份——**后者一律不许碰**。退的时候按 pid：`kill <PID>`，
-⚠️ **永远不要 `pkill -f`**（模式串会连自己的 shell 一起匹配上，退出码 144）。
-socket 文件本身**不用手动删**：`抢占()` 在转交失败后直接 `remove_file` 再 `bind`，
-残留一个文件是无害的。
+⚠️ The last one is for **telling "who started it"**: `DISPLAY=:93` is one left over from your own visual inspection, `DISPLAY=:0`
+is the user's own — **never touch the latter**. When shutting down, go by pid: `kill <PID>`,
+⚠️ **never `pkill -f`** (the pattern string matches your own shell too, exit code 144).
+The socket file itself **doesn't need manual deletion**: `抢占()`, after a failed handoff, directly `remove_file` then `bind`;
+a leftover file is harmless.
 
-#### ⚠️ 菜单很长，别按坐标点 —— 用键盘定位
+#### ⚠️ The menu is long, don't click by coordinates — navigate by keyboard
 
-⚠️ **本批实测踩到的**：「视图」菜单会长到**超出屏幕**（「强制专注」是**最后一项**，
-打开菜单时它落在视口外、要滚动才看得见），于是"照着上一张截图的坐标点"会
-**点在别的条目上**——而且**不会有任何报错**：菜单关掉、界面什么都没变。本批照坐标
-点了**两次**才反应过来（第一次点空）。
+⚠️ **Actually hit in this batch**: the "View" menu grows **past the screen** ("Forced Focus" is the **last item**,
+and when the menu opens it falls outside the viewport, needing scrolling to see), so "clicking the coordinates from the previous screenshot" will
+**click on a different item** — and **there's no error at all**: the menu closes, nothing on the UI changes. This batch clicked by coordinates
+**twice** before realizing (the first click hit nothing).
 
 ```sh
 xdotool mousemove <菜单栏那一项>; xdotool click 1   # 打开菜单
@@ -2806,78 +2806,78 @@ xdotool key End                                     # 跳到最后一项（= 强
 xdotool key Return                                  # 触发
 ```
 
-⚠️ 判据是**菜单里那一项左侧有没有 ✓**（它是 `checkable: true`）——它比"看屏幕上
-多了什么"可靠得多，本批那两次点空全靠它才认出来。
+⚠️ The criterion is **whether there's a ✓ to the left of that item in the menu** (it's `checkable: true`) — far more reliable than "seeing what
+appeared on screen"; those two missed clicks in this batch were only caught thanks to it.
 
-#### ⚠️ 裸 Xvfb 上量不出来的那条（**如实记，留待真桌面**）
+#### ⚠️ The one that can't be measured on bare Xvfb (**recorded faithfully, left for a real desktop**)
 
-| 现象 | 为什么 | 谁去核 |
+| Symptom | Why | Who verifies |
 |---|---|---|
-| `xprop` 里**只有 `_NET_WM_STATE_FULLSCREEN`，没有 `_NET_WM_STATE_ABOVE`** | ⑨ 置顶是**窗口管理器**的活儿，而裸 Xvfb **没有 WM**，`_NET_WM_STATE` 这些就没人替它兑现 | **用户在自己桌面上核**（代码里 `.always_on_top(true)` 是照 Tauri 的正常写法传的） |
-| 窗出来是 **800×600 在 `0,0`**，不是全屏 | 同上：全屏也要 WM 配合（`1400x900` 的屏上它没铺满） | 同上。⚠️ 但**红屏确实盖在了主窗上面**，所以"看得见"这件事是验过的 |
-| `xdotool getactivewindow` 直接失败：`windowmanager claims not to support _NET_ACTIVE_WINDOW` | 同上（没有 WM 就没有那套协议） | 不需要核——这是**目检工具**的限制，不是产品行为 |
+| `xprop` has **only `_NET_WM_STATE_FULLSCREEN`, no `_NET_WM_STATE_ABOVE`** | ⑨ Always-on-top is the **window manager's** job, and bare Xvfb **has no WM**, so nobody honors `_NET_WM_STATE` | **The user verifies on their own desktop** (in code `.always_on_top(true)` is passed the normal Tauri way) |
+| The window comes out **800×600 at `0,0`**, not fullscreen | Same as above: fullscreen also needs WM cooperation (it doesn't fill `1400x900`'s screen) | Same as above. ⚠️ But **the red screen really does cover the main window**, so "visible" is verified |
+| `xdotool getactivewindow` fails outright: `windowmanager claims not to support _NET_ACTIVE_WINDOW` | Same as above (no WM, no such protocol) | No need to verify — this is a **visual-inspection tool** limitation, not product behavior |
 
-#### 没验成的两条（别把它们写成"验过了"）
+#### Two items not verified (don't write them up as "verified")
 
-- ⚠️ **警报声音：零证据。** 测试期间用户要求不出声（家里有人睡），配置里 `sound = false`；
-  且容器里**连 `aplay` / `canberra-gtk-play` 都没有**，兜底那条 `系统提示音()` 本来就是空的
-  （日志里是 `GStreamer element autoaudiosink not found`）。所以"响不响、像不像警报"
-  **这一段完全没验**——验过的只是"这几行代码在设置开着的时候会被调到"。
-  ⚠️ **主路径是前端合成**（`nota:focus-beep` → `ui/useFocusAlarmSound.ts`），宿主那条只是兜底。
-- ⚠️ **置顶（`always_on_top`）**：见上表，裸 Xvfb 无 WM 无法兑现。
+- ⚠️ **Alert sound: zero evidence.** During testing the user asked for no sound (someone at home is sleeping), and the config has `sound = false`;
+And the container **doesn't even have `aplay` / `canberra-gtk-play`**, and that fallback `系统提示音()` was empty to begin with
+(in the log it's `GStreamer element autoaudiosink not found`). So "whether it sounds, whether it sounds like an alarm"
+**this whole part was never verified**—what was verified is only that "these lines of code get called when the setting is on".
+⚠️ **The main path is frontend synthesis** (`nota:focus-beep` → `ui/useFocusAlarmSound.ts`); the host one is just a fallback.
+- ⚠️ **Always-on-top (`always_on_top`)**: see the table above; bare Xvfb with no WM cannot deliver it.
 
-#### 总结框怎么验（2026-09-27 加，**用户点名**）
+#### How to verify the summary box (added 2026-09-27, **user named it**)
 
-强制专注**结束后**那份报告（`ui/FocusSummaryDialog.tsx`，用户原话「做一下专注模式
-结束后的总结功能就是将这一次专注模式的情况显示出来，并且像心电图那样也支持导出」）。
-流程：① 起一轮 → ② **等 ≥ 5 秒**（`最短总结秒`，比它短**故意不弹**——判据在
-`ui/focus-summary.ts` 文件头） → ③ 再点一次「视图 → 强制专注」（✓ 消失） → ④ 框自己弹出来。
+The report **after** forced focus **ends** (`ui/FocusSummaryDialog.tsx`, the user's exact words "do the focus mode
+summary feature after it ends, i.e. display the situation of this focus session, and also support export like an ECG").
+Procedure: ① start a round → ② **wait ≥ 5 seconds** (`最短总结秒`; shorter than that it **deliberately does not pop up**—the criterion is in
+the `ui/focus-summary.ts` file header) → ③ click "View → Forced Focus" once more (✓ disappears) → ④ the box pops up by itself.
 
-| # | 看哪儿 | 怎么算"对" |
+| # | Where to look | How to count as "correct" |
 |---|---|---|
-| ① | 框本身 | 标题「这一轮专注结束了」；左边**五格**（本轮时长 / 专注 / 离开 / 警报 / 专注占比）；右边一张分享卡预览；底下三颗按钮（保存分享图 / 复制分享图 / 知道了） |
-| ② | 五个读数 | 与配置对得上。⚠️ **本批实测那一轮是 55 秒**（`total_minutes = 3`、`gain_per_minute = 1.0`、窗口全程有焦点）⇒ 专注 `0:55`、离开 `0:00`、警报 `0`、专注占比 `100%` |
-| ③ | 卡片预览 | 大字是**专注时长**（不是总时长）；三格是 `本轮时长` / `专注占比` / `警报次数`；右上时刻是**这一轮结束**那一刻（不是"现在"——所以框开着放十分钟，卡上的时间不会跟着走） |
-| ④ | 「复制分享图」 | 框里出现**「已复制到剪贴板」**。⚠️ **这一条是"导出那一半通了"的判据**：它证明 canvas 光栅化真的跑完并拿到了位图，不只是画了个预览 |
-| ⑤ | 「保存分享图」 | 弹出 **GTK 另存为**窗，默认文件名 `nota-focus-YYYYMMDD-HHMM.png`。⚠️ **默认目录是进程的 cwd**——本批跑在仓库根，所以它默认落在**仓库里**；验收时**别手滑回车**，会往仓库里写图 |
+| ① | The box itself | Title "This focus session has ended"; on the left **five cells** (session duration / focus / away / alarms / focus ratio); on the right a share-card preview; at the bottom three buttons (Save share image / Copy share image / Got it) |
+| ② | The five readings | They match the configuration. ⚠️ **The round actually measured in this batch was 55 seconds** (`total_minutes = 3`, `gain_per_minute = 1.0`, the window had focus throughout) ⇒ focus `0:55`, away `0:00`, alarms `0`, focus ratio `100%` |
+| ③ | Card preview | The big text is the **focus duration** (not total duration); the three cells are `本轮时长` / `专注占比` / `警报次数`; the timestamp at the top right is the moment **this session ended** (not "now"—so if the box stays open for ten minutes, the time on the card does not follow along) |
+| ④ | "Copy share image" | **"Copied to clipboard"** appears in the box. ⚠️ **This is the criterion for "the export half works"**: it proves canvas rasterization really ran to completion and produced a bitmap, not just drew a preview |
+| ⑤ | "Save share image" | A **GTK Save As** dialog pops up, default filename `nota-focus-YYYYMMDD-HHMM.png`. ⚠️ **The default directory is the process's cwd**—this batch ran at the repo root, so it defaults to landing **inside the repo**; during acceptance **don't slip and hit Enter**, or it will write an image into the repo |
 
-⚠️ **本批没验到的一格（如实记）**：那个另存为对话框**没走完**——`xdotool type` 在这台
-机器上打出来的是乱码（键盘映射被输入法那一套装上了，实测输入
-`/tmp/nota-focus-check.png` 出来的是十几个不相干的中文），所以**"真存下去那张 PNG
-长什么样"没有留档**。有证据的是另外两半：**卡片渲染**（`/tmp/nota-总结预览.ts` 用
-`rsvg-convert` 出了中／英、浅／深三张，与框里 `<img>` 走的是同一个 `分享图SVG`）
-与**光栅化 ＋ 剪贴板**（上面第 ④ 条）。要补齐就照本节重跑一遍、用鼠标点着改名。
-⚠️ **修后复验的那一格**：BUG-45（主页不画余额）修完之后要重看一眼——**没打开文档时
-开着专注，状态栏右边该有 `Focus ▓`**。这一格在改动前是空的，是本批目检时撞出来的。
+⚠️ **One cell not verified in this batch (recorded honestly)**: that Save As dialog **was not completed**—`xdotool type` on this
+machine typed out garbled text (the keyboard mapping was taken over by the input-method stack; measured input of
+`/tmp/nota-focus-check.png` produced a dozen unrelated Chinese characters), so **"what the actually saved PNG
+looks like" has no record**. What there is evidence for is the other two halves: **card rendering** (`/tmp/nota-总结预览.ts` used
+`rsvg-convert` to produce three images—Chinese/English, light/dark—going through the same `分享图SVG` as `<img>` in the box)
+and **rasterization + clipboard** (item ④ above). To fill the gap, rerun per this section and rename by clicking with the mouse.
+⚠️ **The cell to re-verify after the fix**: after BUG-45 (home page doesn't draw the balance) is fixed, take another look—**when no document is open
+and focus is on, the right side of the status bar should have `Focus ▓`**. This cell was empty before the change; it was stumbled upon during visual inspection in this batch.
 
-#### 收尾
+#### Wrap-up
 
-⚠️ **只按 pidfile 杀**（同 §5.26/§5.27 三条硬要求）：这个容器**共用宿主 PID 命名空间**，
-`pkill -f nota` 会顺手打死别的会话的实例（`:97` / `:98` / `:99` 上常常还有别人的）；
-**永远不要** `pkill -x nota`，也不要碰 `fcitx5`。
-⚠️ 隔离配置目录 `/tmp/nota-目检-配置` 是**共用约定名**（本文 §5.27 与别处都用它），
-别的会话可能也在用，删之前先看一眼谁在上面跑。
-⚠️ **本次那几张图是临时的**（抓在 `/tmp/目检-图/` 里、看完即删，**没留进 `~`**）——
-留存的两张只有写作统计的 `~/nota-心电图-目检-1.png` / `-2.png`（§5.29）。
-所以上面这些读数是**当时眼看的**，不是可复算的像素差；**要复算请照着本节重跑一遍**。
+⚠️ **Kill only by pidfile** (same three hard requirements as §5.26/§5.27): this container **shares the host PID namespace**,
+`pkill -f nota` will casually kill instances of other sessions (`:97` / `:98` / `:99` often still have other people's);
+**never** `pkill -x nota`, and don't touch `fcitx5` either.
+⚠️ The isolated config directory `/tmp/nota-目检-配置` is a **shared conventional name** (used in §5.27 of this document and elsewhere),
+other sessions may be using it too; before deleting, check who is running on it.
+⚠️ **The images from this run are temporary** (captured in `/tmp/目检-图/`, deleted after viewing, **not kept into `~`**)——
+the only two retained are the writing-statistics `~/nota-心电图-目检-1.png` / `-2.png` (§5.29).
+So the readings above are **what was seen by eye at the time**, not a recomputable pixel diff; **to recompute, rerun per this section**.
 
-### 5.29 验「写作统计」（2026-09-26，**已开窗、两帧对过数**）
+### 5.29 Verify "Writing Statistics" (2026-09-26, **window opened, two frames cross-checked**)
 
-写作统计（第 65 项，见 `docs/07` §1）**是个插件**——用户特意点过名：
-「注意心电图，那是个插件哦」。所以它有一半在**宿主**、一半在**插件**：
+Writing statistics (item 65, see `docs/07` §1) **is a plugin**—the user specifically named it:
+"watch out for the ECG, that's a plugin". So half of it is in the **host**, half in the **plugin**:
 
-| 哪一半 | 落在哪 | 干什么 |
+| Which half | Where it lives | What it does |
 |---|---|---|
-| 插件那半 | `plugins/stats/` | 攒每分钟字数、画 s-t 曲线、排版 |
-| 宿主那半 | `src-tauri/src/heartbeat.rs` | ⚠️ **面板声明了 `live` 就每秒重拉一次内容**——这一条是"实时"的全部机制 |
+| The plugin half | `plugins/stats/` | Accumulates words per minute, draws the s-t curve, lays out |
+| The host half | `src-tauri/src/heartbeat.rs` | ⚠️ **if the panel declares `live`, re-pull the content once per second**—this is the entire mechanism of "real-time" |
 
-⚠️ **验它的难点不在画面，在"有没有数"**：空白文档进去，大红字是 `0`，曲线是平的——
-**看着像坏的，其实是没打字**。所以要先造字，而且要造得**前后不一样**，否则两帧一样也说明不了什么。
+⚠️ **The difficulty of verifying it is not the visuals, but "whether there are numbers"**: enter a blank document, the big red text is `0`, the curve is flat—
+**it looks broken, but actually no typing happened**. So first create text, and make it **different before and after**, otherwise two identical frames prove nothing.
 
-#### 跑法：一个屏、一个实例、隔一段时间抓两帧
+#### How to run: one screen, one instance, capture two frames spaced apart
 
-同 §5.28 的四条硬要求（隔离 XDG / 显式 `DISPLAY=:97` ＋ `GDK_BACKEND=x11` /
-`WAYLAND_DISPLAY=nota-disable` / 只按 pidfile 杀）。然后：
+Same four hard requirements as §5.28 (isolated XDG / explicit `DISPLAY=:97` + `GDK_BACKEND=x11` /
+`WAYLAND_DISPLAY=nota-disable` / kill only by pidfile). Then:
 
 ```sh
 # ① 起实例（打开一份非空文档），把右栏切到「写作统计」页签
@@ -2888,27 +2888,27 @@ DISPLAY=:97 import -window root /tmp/帧1.png
 DISPLAY=:97 import -window root /tmp/帧2.png
 ```
 
-#### 判据：**四个数一起动**才算"实时"
+#### Criterion: only when **all four numbers move together** does it count as "real-time"
 
-两张留存的图在 **`~/nota-心电图-目检-1.png`** 与 **`~/nota-心电图-目检-2.png`**：
+The two retained images are in **`~/nota-心电图-目检-1.png`** and **`~/nota-心电图-目检-2.png`**:
 
-| 读数 | 帧 1 | 帧 2 | 说明 |
+| Reading | Frame 1 | Frame 2 | Note |
 |---|---|---|---|
-| 大红字（字/分钟） | **275** | **342** | 它算的是**滑动窗口**里的速率，所以打了字就该抬起来——⚠️ 光看一帧**证明不了它在动** |
-| 曲线峰数 | **8** | **11** | s-t 图真的在**接着画**，不是一张画好就不动的静态图 |
-| `Watched for` | 21s | 37s | 面板自己的计时在走 ⇒ **宿主每秒重拉那一句真的在跑** |
-| `Whole document` | **116** | **231** | ⚠️ 这一条最要紧：它跟**状态栏那个字数**同一个口径（`docs/04` 状态栏那一行）——数不一致就说明插件自己另算了一套，那种错**不会报错，只会悄悄多一个字或少一个字** |
+| Big red text (words/min) | **275** | **342** | It computes the rate over a **sliding window**, so after typing it should rise—⚠️ looking at a single frame **cannot prove it is moving** |
+| Curve peak count | **8** | **11** | The s-t chart really is **continuing to draw**, not a static image drawn once and frozen |
+| `Watched for` | 21s | 37s | The panel's own timer is running ⇒ **the host's once-per-second re-pull really is running** |
+| `Whole document` | **116** | **231** | ⚠️ This one matters most: it uses the same measure as **the word count in the status bar** (`docs/04` status bar line)—if the numbers disagree, the plugin is computing its own separate count, and that kind of error **doesn't raise an error, it just silently adds or drops a word** |
 
-⚠️ **四个数里只要有一个不动，就说明"实时"那半截断了**，而不是"打字不够"——先去看
-`heartbeat.rs` 那一秒一次的重拉有没有被真的调到（面板 `plugin.toml` 里有没有 `live`）。
-⚠️ **别只看第一帧就下结论**：一帧只能证明"面板画出来了"，**证明不了它是活的**。
+⚠️ **If any one of the four numbers doesn't move, it means the "real-time" half is broken**, not that "not enough typing happened"—first go check
+whether `heartbeat.rs`'s once-per-second re-pull is actually being called (whether `live` appears in the panel's `plugin.toml`).
+⚠️ **Don't conclude from just the first frame**: one frame only proves "the panel drew something", **it cannot prove it is alive**.
 
-### §5.37 `--mcp` 的三条路（2026-09-29，修「不停新建窗口」时量的）
+### §5.37 The three paths of `--mcp` (2026-09-29, measured while fixing "keeps creating new windows")
 
-⚠️ 这三场**不用窗口自动化**——要看的恰恰是"窗有没有**多**出来"。判据是
-**窗口条数** ＋ **退出码** ＋ **代理进程还在不在**。隔离环境同 §5.28；
-⚠️ 跑 `nota --mcp` 那一份要跟宿主**同一套 `XDG_*`**（socket 落在
-`$XDG_RUNTIME_DIR/nota.sock`，两边不一致就等于"没人听"，A 场会假绿）。
+⚠️ These three scenarios **don't use window automation**—what needs checking is precisely "whether an **extra** window appeared". The criteria are
+**window count** + **exit code** + **whether the proxy process is still there**. Isolated environment same as §5.28;
+⚠️ running the `nota --mcp` copy must use the **same `XDG_*` as the host** (the socket lands in
+`$XDG_RUNTIME_DIR/nota.sock`; if the two sides disagree it's as good as "nobody is listening", and scenario A will falsely pass).
 
 ```sh
 # 数窗口（容器里跑；:93 是我自己那台 Xvfb）
@@ -2918,70 +2918,70 @@ for id in $(xdotool search --onlyvisible --name "."); do
 done'
 ```
 
-| 场 | 怎么摆 | 判据（2026-09-29 实测值） |
+| Scenario | How to set up | Criteria (measured values 2026-09-29) |
 |---|---|---|
-| **A 一份 Nota 都没跑** | `./target/debug/nota --mcp < /dev/null` | `stderr` 一句"Nota 没在跑…"、**退出码 2**、**窗口 0 个**。⚠️ 老代码在这一场会**开出一个「未命名 1」的窗口**——那就是 bug 本身 |
-| **B 有 Nota 在跑** | 先起一份，再喂一段真握手（`initialize` ＋ `notifications/initialized` ＋ `tools/list` ＋ `tools/call`） | 回包里有 `serverInfo` 与五个工具、`nota_info` 报出活动文档；**窗口仍是 1 个**；`nota --mcp` 那一份**自己退出**（stdio 关了它就结束） |
-| **C 宿主被 `kill -9`** | 起一份代理（`stdin` 用 fifo 挂着**不关**），再 `kill -9` 那个 Nota | 代理**当场退出**（退出码 0）、窗口 0 个。⚠️ 老写法在这一场**僵住不醒**：实测要等到有人往它 stdin 里写点东西才动 |
+| **A no Nota running at all** | `./target/debug/nota --mcp < /dev/null` | `stderr` says "Nota is not running…", **exit code 2**, **0 windows**. ⚠️ The old code in this scenario would **open an "Untitled 1" window**—that is the bug itself |
+| **B Nota is running** | Start one first, then feed a real handshake (`initialize` + `notifications/initialized` + `tools/list` + `tools/call`) | The reply contains `serverInfo` and five tools, `nota_info` reports the active document; **still 1 window**; the `nota --mcp` copy **exits by itself** (it ends when stdio closes) |
+| **C host killed by `kill -9`** | Start a proxy (`stdin` held open with a fifo, **not closed**), then `kill -9` that Nota | The proxy **exits on the spot** (exit code 0), 0 windows. ⚠️ The old approach in this scenario **hangs and never wakes**: measured, it only moves once someone writes something into its stdin |
 
-⚠️ **C 场的关键是 stdin 不关**：`< /dev/null` 会把老写法也放过（stdin 一 EOF，那个
-`join` 就返回了），于是量不出"代理僵着"这一半。
-⚠️ 三场的账记在 `docs/07` 的 **BUG-55**；口径写在 `docs/02` 的 `mcp/mod.rs` 一节。
+⚠️ **The key to scenario C is that stdin is not closed**: `< /dev/null` would let the old approach pass too (once stdin EOFs, that
+`join` returns), so the "proxy hangs" half cannot be measured.
+⚠️ The accounts of the three scenarios are recorded in **BUG-55** of `docs/07`; the criteria are written in the `mcp/mod.rs` section of `docs/02`.
 
-### 5.45 本批的验法（第 27 / 31 / 32 / 41 / 43 / 50 / 63 项，2026-10-04，⚠️ **没开窗**）
+### 5.45 How this batch was verified (items 27 / 31 / 32 / 41 / 43 / 50 / 63, 2026-10-04, ⚠️ **no window opened**)
 
-本批七条里**没有一条是"观感"类**，所以判据都落在不进窗口就能钉住的地方；
-但要说清楚**哪些是真量出来的、哪些没有**。
+Of the seven items in this batch **not one is a "look and feel" type**, so the criteria all land where they can be pinned down without entering a window;
+but it must be stated clearly **which were actually measured and which were not**.
 
-**① 第 27 项（体积）——量的是构建产物，不是运行时。**
-`npx vite build` 前后各跑一遍，比 `dist/assets/` 里同名 chunk 的大小：
-主包 `index-*.js` **3219.11 → 2441.54 kB**（gzip **1053.50 → 792.52**）；
-新增两个**异步** chunk `all-*.js` **506.87 kB**（refractor 全量表）、
-`mermaid.core-*.js` **265.57 kB**——它们在产物里是独立文件、由动态 `import()`
-拉起，**不挡首屏**。⚠️ `mindmap-definition-*.js`（543.22）与
-`flowchart-elk-definition-*.js`（1451.68）**前后都在**（那是 mermaid 自己的
-按需分包），所以 `(!) Some chunks are larger than 500 kB` 那条警告**依旧会打出**——
-**看到它别当成没做**。
-⚠️ **没验的**：真窗口里点开一个 ```mermaid 块看图（动态 import 那条路只有
-构建产物为证）；真窗口里代码高亮的冷启动表现（`refractor/all` 异步到了以后
-高亮才全——**那个时序窗口写进了 `code-block.ts` 的加载块**，判据：只有
-"冷启动第一帧还没到 ＋ 文档里正好有长尾语言块"时会看到纯文本，编辑即补上）。
+**① Item 27 (size)—what is measured is the build artifact, not runtime.**
+Run `npx vite build` once before and once after, compare the sizes of the same-named chunks in `dist/assets/`:
+main bundle `index-*.js` **3219.11 → 2441.54 kB** (gzip **1053.50 → 792.52**);
+two new **async** chunks `all-*.js` **506.87 kB** (the full refractor table),
+`mermaid.core-*.js` **265.57 kB**—in the artifact they are separate files, pulled in by dynamic `import()`,
+**not blocking first paint**. ⚠️ `mindmap-definition-*.js` (543.22) and
+`flowchart-elk-definition-*.js` (1451.68) **are present both before and after** (that is mermaid's own
+on-demand splitting), so the `(!) Some chunks are larger than 500 kB` warning **will still be printed**—
+**don't take seeing it as "not done"**.
+⚠️ **Not verified**: opening a ```mermaid block in a real window to view the diagram (the dynamic import path has only
+the build artifact as evidence); the cold-start behavior of code highlighting in a real window (highlighting is only complete
+after `refractor/all` async arrives—**that timing window is written into the loading block of `code-block.ts`**, criterion: only
+when "the first cold-start frame hasn't arrived + the document happens to contain a long-tail language block" will plain text be seen, and it fills in on edit).
 
-**② 第 50 项（焦点陷阱 / 页签方向键）——纯逻辑 15 条，DOM 那一半没验。**
-`tests/modal-trap.test.ts` **9 条**（没有格子／焦点在外面／首尾互跳两个方向／
-格子中间放行）＋ `tests/tablist-keys.test.ts` **6 条**（边界／Home·End／绕圈）。
-⚠️ **没验的**（两份测试的文件头都写着）：真浏览器里 Tab 的默认挪动、
-`可聚焦` 的 `offsetParent` 过滤、`focusin` 兜底真的把焦点拉回来了——
-那要真 DOM ＋ 真事件循环，本仓没有 jsdom。**"在无头窗口里按 200 次 Tab
-焦点还在框里"这条本批没跑**（跑法可照 §5.43 的配方补）。
+**② Item 50 (focus trap / tab arrow keys)—15 pure-logic cases, the DOM half not verified.**
+`tests/modal-trap.test.ts` **9 cases** (no cells / focus outside / first-last wrap in both directions /
+pass-through in the middle of cells) + `tests/tablist-keys.test.ts` **6 cases** (boundary / Home·End / wrapping around).
+⚠️ **Not verified** (both test files' headers say so): Tab's default movement in a real browser,
+`可聚焦`'s `offsetParent` filtering, whether `focusin`'s fallback really pulls focus back—
+that needs a real DOM + real event loop, and this repo has no jsdom. **"Press Tab 200 times in a headless window
+and focus is still in the box" was not run in this batch** (the recipe in §5.43 can be followed to fill it in).
 
-**③ 第 63 项（front matter 判据合并）——5 条新用例。**
-`tests/toc.test.ts` 的「二½」组：真 front matter 跳过且行号按整篇算 ／
-`...` 收尾 ／ **BUG-32 现场原文**（两条 `---` 夹散文，标题一个不丢）／
-`---` 没闭合的残缺文件 ／ 闭合且像映射＝与编辑器同一份判定。**全过**。
+**③ Item 63 (front matter criterion merge)—5 new cases.**
+The "two-and-a-half" group of `tests/toc.test.ts`: real front matter skipped and line numbers counted over the whole document /
+`...` closing / **the original text of the BUG-32 scene** (two `---` sandwiching prose, not a single heading lost) /
+`---` an unclosed incomplete file / closed and map-like = same judgment as the editor. **All pass**.
 
-**④ 第 31 / 32 / 41 / 43 项——判据是 `tsc` ＋ 闸，不是测试。**
-31（删死代码）与 32（改注释）编译过即成立；41 的判据是**接线**（`重扫` 那一格
-真的被 `openThemesDir` 成功回调调到——`tsc` 钉住形状，跑通要真窗口点一次
-「打开主题文件夹…」**本批没点**）；43 是纯文案（`i18n-check.sh` 钉住两表对齐）。
+**④ Items 31 / 32 / 41 / 43—the criteria are `tsc` + gates, not tests.**
+31 (delete dead code) and 32 (change comments) hold once they compile; 41's criterion is **wiring** (that `重扫` cell
+really being called by `openThemesDir`'s success callback—`tsc` pins the shape, but running it through needs a real window and one click on
+"Open theme folder…" **not clicked in this batch**); 43 is pure copy (`i18n-check.sh` pins the two tables aligned).
 
-**⑤ 四道闸（本批收工时跑的就是这棵工作树）**：`bash tools/doc-sync-check.sh`、
+**⑤ Four gates (what was run at this batch's wrap-up is this very working tree)**: `bash tools/doc-sync-check.sh`,
 `npx tsc --noEmit`（0）、`bash tools/i18n-check.sh`（OK）、
-`podman exec -u 1000 … cargo test --lib`（**562 / 0**，本批没动 Rust）。
-前端 **38 份 958 条**全过（跑法 §6.3；本批 34 ＋ 4 份单列的**都跑了**——本批 `table-pipe` 24 → 39、`math-delim` 23 → 43）。
+`podman exec -u 1000 … cargo test --lib` (**562 / 0**, this batch didn't touch Rust).
+Frontend **38 files, 958 cases** all pass (how to run §6.3; this batch's 34 + 4 separately listed **were all run**—this batch `table-pipe` 24 → 39, `math-delim` 23 → 43).
 
-> ⚠️ **一句话**：本批能钉住的部分（类型、测试、构建产物、四道闸）**全绿**；
-> 涉及真窗口的三条（41 的点击、50 的 Tab 实按、27 的出图）**如实记着"没跑"**，
-> 不许在别处写成已验。
+> ⚠️ **In one sentence**: the parts this batch could pin down (types, tests, build artifacts, four gates) **are all green**;
+> the three involving a real window (41's click, 50's actual Tab press, 27's diagram rendering) **are honestly recorded as "not run"**,
+> and must not be written elsewhere as verified.
 
-## 6. 测试清单
+## 6. Test checklist
 
 ```sh
 podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev cargo test
 ```
 
-⚠️ **`-u 1000` 不能省**（也建议显式带 `-e HOME=/home/lqy`）。`podman exec` 默认是
-**root、`HOME=/root`**，而以 root 跑一次测试会让下一次以 1000 跑的同一批用例**永久失败**：
+⚠️ **`-u 1000` cannot be omitted** (also recommend explicitly passing `-e HOME=/home/lqy`). `podman exec` defaults to
+**root, `HOME=/root`**, and running the tests once as root will make the next run of the same batch of cases as 1000 **fail permanently**:
 
 ```
 lua::api::settings::tests::写下去的值读得回来
@@ -2995,188 +2995,188 @@ lua::api::tests::没申请_ui_能力就不装_nota_ui
           source: Os { code: 13, kind: PermissionDenied } }
 test result: FAILED. 220 passed; 6 failed
 ```
-⚠️ **是 6 条，不是两条。** 这条笔记最早只记了当时看见的那两条；2026-09-25 又踩一次才发现凡是拿**写死的目录名**当临时目录的用例**全都会红**——`lua/api/settings.rs` 四条、`lua/api/mod.rs` 两条。判据仍是路径，不是数量。
+⚠️ **It's 6 cases, not two.** This note originally recorded only the two seen at the time; on 2026-09-25 it was hit again and only then discovered that any case using a **hardcoded directory name** as a temp directory **will all go red**—`lua/api/settings.rs` four, `lua/api/mod.rs` two. The criterion is still the path, not the count.
 
-根因不在代码：这几条用例的临时目录名是**写死的**（`/tmp/nota-settings-test-<名>`、
-`/tmp/nota-api-test-<名>`），开头那步 `remove_dir_all` + `create_dir_all` 是为了
-"上一次跑剩的"而写的——**但删不掉 root 建的目录**，于是 `create_dir_all` 撞在
-一个还在的 root 目录上。⚠️ **症状和"代码坏了"一模一样**（`PermissionDenied`、
-两条用例、报在 `.unwrap()`），但代码本身没有问题。修法是清掉那几个目录：
+The root cause is not in the code: these cases' temp directory names are **hardcoded** (`/tmp/nota-settings-test-<名>`,
+`/tmp/nota-api-test-<名>`), and the opening `remove_dir_all` + `create_dir_all` step was written for
+"left over from the last run"—**but it cannot delete a directory created by root**, so `create_dir_all` collides with
+a root directory that still exists. ⚠️ **The symptom is exactly the same as "the code is broken"** (`PermissionDenied`,
+two cases, reported at `.unwrap()`), but the code itself has no problem. The fix is to clear those directories:
 
 ```sh
 podman exec -u 0 tauri-dev sh -c \
   'rm -rf /tmp/nota-settings-test-* /tmp/nota-api-test-* /tmp/nota-proc-test-*'
 ```
 
-📌 **一眼分辨**：报错路径里出现 `/tmp/nota-(settings|api|proc)-test-`，就是这条；
-真的代码缺陷不会有这种路径。⚠️ 顺带一句：**跑测试用 `-u 1000` 不只是「别弄脏 /tmp」**，
-它还是「同一批用例明天还能跑」的前提。
+📌 **Tell at a glance**: if `/tmp/nota-(settings|api|proc)-test-` appears in the error path, it's this one;
+a real code defect won't have such a path. ⚠️ By the way: **running tests with `-u 1000` is not just "don't dirty /tmp"**,
+it is also the precondition for "the same batch of cases can still run tomorrow".
 
-**当前 599 条，全过**（2026-10-06 深夜现跑，`cargo test --lib` 报 `599 passed; 0 failed`，
-`grep -r '#\[test\]' src-tauri/src --include=*.rs | wc -l` 也是 599 —— **两半互证**）。
-⚠️ **这一遍是 `tests/find.test.ts`（BUG-67 那笔账）顺带重跑的**——那一批**只动 `.ts` 与文档，
-一条 Rust 用例都没加**；上一版写的 562（2026-09-30 深夜）与现在的 599 差 **37 条**，
-那 37 条来自这中间**别的批次**（本仓并行会话记在 `docs/07` §4 里），
-⚠️ **别读成"这一批加了 Rust 用例"**。
-⚠️ 再往前的账（**562 条**，2026-09-30 深夜现跑，`cargo test --lib` 报 `562 passed; 0 failed`，
-`grep -r '#\[test\]' src-tauri/src --include=*.rs | wc -l` 也是 562 —— **两半互证**）。
-⚠️ **这一遍是 BUG-57 那一批顺带重跑的**（那批**只动 `.ts`**，一条 Rust 用例都没加）：
-上一版写的 560 与现在的 562 差**两条**，那两条**不是本批写的**，是**同时段别的会话**
-（本仓并行会话记在 `docs/07` §4 里）——⚠️ **别读成"BUG-57 那批加了 Rust 用例"**。
-⚠️ **再上一遍是下栏那一批顺带重跑的，那批本身一条 Rust 用例都没加**（`appearance.rs` 只多了
-一个字段与它的默认值）：上一版写的 559 与现在的 560 差**一条**，那一条是 **2026-09-29
-`lua/api/` 拆文件那一批**带进来的（`lua/mod.rs` 的 6 条搬进新的 `lua/tests.rs` 时成了 7 条，
-mtime 09-29 20:36，比那一版的记账晚）。⚠️ 所以这不是"本批涨了"，是**上一版少记了一条**。
-⚠️ 这个数是**只算 Rust 那一半**——前端另有 **1047** 条（四十份）、跑法完全不同，见 §6.3。⚠️ **它一天里涨了
-五次**：317 → 397（09-26 晚，80 条里只有 4 条是「主题色」那批的）→ 428（09-27
-白天，其中 6 条是「英文按词统计」那批）→ **490**（文件移动那批 19 条 ＋ 同时段别的会话 ~43 条）
-→ **492**（同时段别的会话，不是那批加的）→ **501** → **505** → **547**（MCP 登记批）
-→ **557**（同时段别的会话）→ **559**（2026-09-29，本批那两条「`--mcp` 连不上／会话断了」的用例）
-→ **560**（2026-09-30 实测；那 +1 不是当天哪一批写的，见上）→ **562**（2026-09-30 深夜，
-BUG-57 那批顺带现跑；⚠️ 那 +2 **也不是那一批写的**——那批只动 `.ts`）→ **599**（2026-10-06 深夜，
-`tests/find.test.ts` 那批顺带现跑；⚠️ 那 +37 **同样不是那一批写的**——那批只动 `.ts` 与文档）。
-⚠️ **501 里那 9 条是两批**：**5 条是「快捷键」那批的**（`settings/keys.rs` 那五条：
-只存差量的形状、空串与"不在表里"是两件事、`[keys.overrides]` 写的是一层套一层、
-老设置文件没有这一节也能读、改过的键位能存能读）；**另外 4 条是「启动三档」那批的**
-（`settings/files.rs` 的 `老取值_folder_还能读成第三档` ＋ `session.rs` 的三条工作区用例。
-⚠️ 启动三档**不是只加 Rust 用例**——它的主战场是前端的 `useStartup.ts` 与设置页，见 §5.34）。
-⚠️ **最后那 4 条（501 → 505）是同一天晚些时候的「标签页右键 → 在新窗口中打开」那批**，
-**全在 `cli.rs`（12 → 16）**：新窗口选项认得出来（位置不拘）／程序自己的路径不算选项
-（**零号参数不算**）／普通启动不是新窗口（`--new-windowish` 不算，要**整串**相等）／
-新窗口选项不妨碍挑出要打开的文件。⚠️ **带用例的文件数没变**（还是 59 个），
-因为加的是已有文件里的用例。
-⚠️ **最后这 54 条（505 → 559）**里 33 条是 **MCP 那三个文件**（`mcp/mod.rs` 20 ＋ `mcp/tools.rs` 13，`mcp/host.rs` 0——它是 trait 与真实现，判据在别人那儿），5 条是 **`plugin/export.rs`**（导出那个包里有哪几样、默认名从哪儿来），剩下几条是同时段别的会话加的。⚠️ **带用例的文件数 59 → 62**。
-⚠️ 同一个仓库同一目录可能有多个会话在改，这条数一律以现跑为准，别照抄任何一处文档上的数。
+**Currently 599 cases, all pass** (run live late night 2026-10-06, `cargo test --lib` reports `599 passed; 0 failed`,
+`grep -r '#\[test\]' src-tauri/src --include=*.rs | wc -l` is also 599 — **the two halves corroborate each other**).
+⚠️ **This pass was rerun incidentally as part of `tests/find.test.ts` (the BUG-67 account)**—that batch **only touched `.ts` and docs,
+not a single Rust case was added**; the previous version's 562 (late night 2026-09-30) and the current 599 differ by **37 cases**,
+those 37 come from **other batches** in between (parallel sessions in this repo are recorded in `docs/07` §4),
+⚠️ **don't read it as "this batch added Rust cases"**.
+⚠️ The account before that (**562 cases**, run live late night 2026-09-30, `cargo test --lib` reports `562 passed; 0 failed`,
+`grep -r '#\[test\]' src-tauri/src --include=*.rs | wc -l` is also 562 — **the two halves corroborate each other**).
+⚠️ **This pass was rerun incidentally as part of the BUG-57 batch** (that batch **only touched `.ts`**, not a single Rust case was added):
+the previous version's 560 and the current 562 differ by **two cases**, those two **were not written by this batch**, they are from **other sessions in the same period**
+(parallel sessions in this repo are recorded in `docs/07` §4)—⚠️ **don't read it as "the BUG-57 batch added Rust cases"**.
+⚠️ **The pass before that was rerun incidentally as part of the batch in the column below, which itself added not a single Rust case** (`appearance.rs` only gained
+one field and its default value): the previous version's 559 and the current 560 differ by **one case**, that one was brought in by **the 2026-09-29
+`lua/api/` file-splitting batch** (`lua/mod.rs`'s 6 cases became 7 when moved into the new `lua/tests.rs`,
+mtime 09-29 20:36, later than that version's accounting). ⚠️ So this is not "this batch grew", it's **the previous version under-recorded one case**.
+⚠️ This number **counts only the Rust half**—the frontend has another **1047** cases (forty files), run completely differently, see §6.3. ⚠️ **It grew
+five times in one day**: 317 → 397 (evening 09-26, of the 80 only 4 are from the "theme color" batch) → 428 (09-27
+daytime, of which 6 are from the "English counted by word" batch) → **490** (file-move batch 19 + ~43 from other sessions in the same period)
+→ **492** (other sessions in the same period, not added by that batch) → **501** → **505** → **547** (MCP registration batch)
+→ **557** (other sessions in the same period) → **559** (2026-09-29, this batch's two cases "`--mcp` can't connect / session dropped")
+→ **560** (measured 2026-09-30; that +1 was not written by any batch that day, see above) → **562** (late night 2026-09-30,
+run live incidentally as part of the BUG-57 batch; ⚠️ that +2 **was also not written by that batch**—that batch only touched `.ts`) → **599** (late night 2026-10-06,
+run live incidentally as part of the `tests/find.test.ts` batch; ⚠️ that +37 **likewise was not written by that batch**—that batch only touched `.ts` and docs).
+⚠️ **The 9 cases in 501 are from two batches**: **5 are from the "shortcuts" batch** (the five `settings/keys.rs` cases:
+the shape of storing only the diff, empty string and "not in the table" being two different things, `[keys.overrides]` writing one layer nested in another,
+an old settings file without this section still being readable, modified keybindings being savable and readable); **the other 4 are from the "three startup modes" batch**
+(`settings/files.rs`'s `老取值_folder_还能读成第三档` + `session.rs`'s three workspace cases.
+⚠️ The three startup modes **did not only add Rust cases**—its main battleground is the frontend's `useStartup.ts` and the settings page, see §5.34).
+⚠️ **The last 4 cases (501 → 505) are from the same day's later "tab right-click → open in new window" batch**,
+**all in `cli.rs` (12 → 16)**: the new-window option is recognizable (position doesn't matter) / the program's own path doesn't count as an option
+(**argv[0] doesn't count**) / a normal launch is not a new window (`--new-windowish` doesn't count, the **whole string** must be equal) /
+the new-window option doesn't prevent picking out the file to open. ⚠️ **The number of files with cases didn't change** (still 59),
+because the cases added are in existing files.
+⚠️ Of **the last 54 cases (505 → 559)**, 33 are the **three MCP files** (`mcp/mod.rs` 20 + `mcp/tools.rs` 13, `mcp/host.rs` 0—it's the trait and the real implementation, the criteria are elsewhere), 5 are **`plugin/export.rs`** (what items are in the export package, where the default name comes from), the rest were added by other sessions in the same period. ⚠️ **The number of files with cases went 59 → 62**.
+⚠️ The same repo and same directory may have multiple sessions modifying it; this number is always subject to the live run, don't copy the number from any document.
 
-📌 **逐文件明细在 `docs/02-modules.md` 的「测试现状」表里**（那张表的数比这里慢——
-它是另一个会话在**别的时刻**排的，**以现跑为准**）。
-本文只记**总数 + 增量来源**；两份对不上时，**以现跑的两个数为准**。
+📌 **The per-file details are in the "Test Status" table in `docs/02-modules.md`** (the numbers in that table lag behind the ones here—
+it was compiled by another session at a **different time**, **the current run is authoritative**).
+This document only records the **total + source of increments**; when the two disagree, **the two numbers from the current run are authoritative**.
 
-**最近一笔增量是 +29（上传图片那批，2026-09-26 第二批）**：
+**The most recent increment is +29 (the batch of uploaded images, the second batch on 2026-09-26)**:
 
-| 来源 | 条 |
+| Source | Count |
 |---|---|
-| `upload/tests.rs`（新文件：算式 / 请求头 / 多部件体 / 从响应取地址 / 前件 / 0600 权限 / 不预设服务商） | +28 |
+| `upload/tests.rs` (new files: expressions / request headers / multipart bodies / extracting addresses from responses / preconditions / 0600 permissions / no preset provider) | +28 |
 | `image/tests.rs` 25 → 26 | +1 |
 
-⚠️ **同一批的另外 1 条不在这儿**：同一天早些时候拆「两个兜底」那批让 `lang.rs` 7 → 8
-（新用例 `两个兜底不是同一个值`，⚠️ **2026-09-26 下午改名成 `两个兜底是两个概念_今天恰好同值`**），
-**当时漏记在这份增量表里**，现在补上——所以 278 → 308 是这两批合起来的结果（+29 ＋ 1）。
-⚠️ **改名那次顺带要说清的一件事：那条用例不能顺手删掉。** 它原来是
-`assert_ne!(应用兜底, 插件兜底)`，加上去就是为了钉住"两个兜底**没被合并成一个常量**"；
-同一天下午 `应用兜底` 按它自己注释里写下的条件翻回 `en`（与 `插件兜底` 同值），
-`assert_ne!` 当场变红。**红的原因是值变了，不是那个概念不用管了**，所以改成
-`assert_eq!` 两个值各钉一条：`插件兜底` 钉死 `en`（用户点名要的，不能改），
-`应用兜底` 钉住"今天是 `en`"并写明**它凭什么可以再改**。
-📌 2026-09-28 补：前端语言那天翻了（**英语是原文、中文是翻译包**）之后，
-`应用兜底` 的那个前提条件（"英语表覆盖齐了"）**不用看了**——英语界面由构造保证完整。
+⚠️ **The other 1 item in the same batch is not here**: earlier the same day, the batch that split "the two fallbacks" took `lang.rs` from 7 → 8
+(new test case `两个兜底不是同一个值`, ⚠️ **renamed to `两个兜底是两个概念_今天恰好同值` on the afternoon of 2026-09-26**),
+**it was missed in this increment table at the time**, and is now added—so 278 → 308 is the combined result of these two batches (+29 + 1).
+⚠️ **One thing that must be made clear along with the rename: that test case cannot simply be deleted.** It was originally
+`assert_ne!(应用兜底, 插件兜底)`, and it was added precisely to pin down that "the two fallbacks **were not merged into a single constant**";
+on the afternoon of the same day, `应用兜底` flipped back to `en` according to the condition written in its own comment (the same value as `插件兜底`),
+and `assert_ne!` turned red on the spot. **The reason it was red is that the value changed, not that the concept no longer matters**, so it was changed to
+`assert_eq!`, pinning each of the two values with one case: `插件兜底` pins `en` (explicitly requested by the user, cannot be changed),
+`应用兜底` pins "today it is `en`" and states **on what grounds it may be changed again**.
+📌 Added 2026-09-28: after the frontend language was flipped that day (**English is the source text, Chinese is the translation pack**),
+the precondition of `应用兜底` ("the English table is fully covered") **no longer needs to be checked**—the English UI is guaranteed complete by construction.
 
-⚠️ **这一批的用例与 `image` 那批同一个道理，但多了一条**：`upload` 那一块算错了同样
-"不会崩、只会写出用户没要的字节"，而且它**会真的把字节发出去**（不可逆）。所以除了
-纯函数那些，还有一条 `不预设任何服务商` 钉着"这一支里不许出现 smms / picgo / imgur
-那种名字"，和一条 `设置文件是_0600` 钉权限。⚠️ 真发请求的那几条**没有引任何 HTTP
-测试依赖**：它们用 `std::net::TcpListener` 手写一个假图床（读请求、抄一行回来）。
-⚠️ `net.rs` 里的错误文案有一条硬规矩——**只带地址与服务端的回话，绝不拼请求头**
-（拼了就会把用户的令牌印在提示条、日志、以及他贴给别人看的截图里）。
+⚠️ **The test cases in this batch follow the same reasoning as the `image` batch, but with one more point**: the `upload` block, when it computes wrong, likewise
+"won't crash, it will only write bytes the user didn't ask for", and it **will actually send the bytes out** (irreversible). So besides
+the pure-function ones, there is also a `不预设任何服务商` pinning that "in this branch, names like smms / picgo / imgur
+must not appear", and a `设置文件是_0600` pinning permissions. ⚠️ The ones that actually send requests **do not pull in any HTTP
+test dependency**: they use `std::net::TcpListener` to hand-write a fake image host (read the request, copy one line back).
+⚠️ There is one hard rule for the error messages in `net.rs`—**carry only the address and the server's reply, never concatenate request headers**
+(concatenating them would print the user's token in the notification bar, the logs, and the screenshots he shows to others).
 
-**再往前一笔增量是 +31（插图那批，2026-09-26）**：
+**The increment before that is +31 (the illustration batch, 2026-09-26)**:
 
-| 来源 | 条 |
+| Source | Count |
 |---|---|
-| `image/tests.rs`（新文件，`image.rs` 拆出来的那半边） | +25 |
-| `commands/image.rs`（新文件，命令层：三种来源形状、剪贴板必落盘、字段名写死英文） | +4 |
-| `settings/image.rs` 2 → 4（五档插入动作的写法、老设置的 `none` / `copy-to-assets` 仍然认得） | +2 |
+| `image/tests.rs` (new file, the half split out of `image.rs`) | +25 |
+| `commands/image.rs` (new file, command layer: three source shapes, clipboard must be persisted to disk, field names hard-coded in English) | +4 |
+| `settings/image.rs` 2 → 4 (the writing of the five-tier insert actions, the old settings `none` / `copy-to-assets` are still recognized) | +2 |
 
-⚠️ **这一批的用例密度是有意的**：`image.rs` 那一块全是**算得出来、但算错了不会报错**的东西
-（一条地址写成 `assets/x.png` 还是 `./assets/x.png`、名字撞了加 `-1`、同内容的文件复不复用、
-`%20` 会不会被转成 `%2520`）。**它们不会让应用崩，只会写出用户没要的字节**——
-那种错在界面上看不出，只能靠用例钉。⚠️ 也正因为这样，**这些用例全是纯函数的**：
-网络那一支是**注进去的**（`落地(&计划, …, &取网络)`），所以整个 `image` 模块
-**没有一条用例会真的联网**。
+⚠️ **The test-case density in this batch is intentional**: the `image.rs` block is all things that are **computable, but whose miscalculation raises no error**
+(whether an address is written as `assets/x.png` or `./assets/x.png`, whether a name collision appends `-1`, whether files with the same content are reused,
+whether `%20` gets converted to `%2520`). **They won't crash the app, they will only write bytes the user didn't ask for**—
+that kind of error is invisible in the UI and can only be pinned by test cases. ⚠️ And precisely because of this, **these test cases are all pure-function**:
+the network branch is **injected** (`落地(&计划, …, &取网络)`), so the entire `image` module
+**has not a single test case that actually goes online**.
 
-**再往前一笔增量是 +3**（同日稍后，`plugin/package.rs` 11 → 14）：
+**The increment before that is +3** (later the same day, `plugin/package.rs` 11 → 14):
 
-| 来源 | 条 |
+| Source | Count |
 |---|---|
-| 日期那一栏：`天数换成公历日期`（纪元零点 / 负数 / 世纪闰 / 普通年四个点）、`今天长得像个日期`（只钉形状——钉具体哪一天的话明天就红）、`记下的钥匙带日期` | +3 |
+| The date column: `天数换成公历日期` (four points: epoch zero / negative numbers / century leap / ordinary year), `今天长得像个日期` (pins only the shape—pinning a specific day would turn red tomorrow), `记下的钥匙带日期` | +3 |
 
-⚠️ 这三条是从「验装卸那一条链」里长出来的（见 §5.16 ⑤①）。**日期换算那条值得自己写用例**：`div_euclid` / `rem_euclid` 在负数上的行为是这段算术最容易栽的地方，而它只在 1970 年以前才露馅——那种日期我们永远不会真去算，所以只能靠用例钉。
+⚠️ These three grew out of "the chain that verifies install/uninstall" (see §5.16 ⑤①). **The date conversion one is worth writing test cases for on its own**: the behavior of `div_euclid` / `rem_euclid` on negative numbers is where this arithmetic is most likely to fail, and it only shows up before 1970—we will never actually compute such dates, so it can only be pinned by test cases.
 
-**再往前的增量是 +24（插件装卸/签名那一批）**：
+**The increment before that is +24 (the plugin install/uninstall/signature batch)**:
 
-| 来源 | 条 |
+| Source | Count |
 |---|---|
-| `plugin/package.rs`：解包 / 摘要 / 验签 / 上限 / 信任库。**这些用例此前从未编译过**（见下） | +11 |
-| `plugin/installed.rs`：账本读写、两档默认值、指纹 | +8 |
-| `plugin/install.rs`：`把包写进` / `搬进落点`（含回滚） | +4 |
+| `plugin/package.rs`: unpacking / digest / signature verification / limits / trust store. **These test cases had never been compiled before** (see below) | +11 |
+| `plugin/installed.rs`: ledger read/write, two tiers of defaults, fingerprint | +8 |
+| `plugin/install.rs`: `把包写进` / `搬进落点` (including rollback) | +4 |
 | `plugin/manifest.rs`：5 → 6 | +1 |
 
-⚠️ **"grep 数与 cargo 数相等"这条判据今天恢复了，但它 2026-09-25 白天假过一次**：
-`plugin/package.rs` 与 `plugin/installed.rs` 当时写好了却**没有在 `plugin/mod.rs`
-里声明 `mod`**，于是
-`grep -r '#\[test\]' src-tauri/src --include=*.rs | wc -l` 数得到而
-`cargo test` 跑不到，两个数差 18。那一批补上 `mod package; mod installed; mod install;`
-之后差额归零（那天两个数都是 226）。⚠️ **2026-09-26 复跑：两个数都是 308**——
-⚠️ 下面这一段记的是那天**前一批**（i18n ＋ Slidev 拆插件）对两个数做的事，
-**插图那批的 +31 记在上面**；两批合起来才是 247 → 278。那一批做的是：
-**减** `slidev.rs` 9 ＋ `slidev_probe.rs` 10（那两个文件整个删了）、
-**加** `devserver.rs` 12 ＋ `lua/api/unified_diff.rs` 10 ＋ `lang.rs` 7 ＋
-`lua/api/i18n.rs` 6 ＋ `lua/api/devserver.rs` 3，另加 `paths.rs` 与
-`settings/general.rs` 各一条（逐文件表在 `docs/02` 的「测试现状」）。
-📌 **以后再出现差额，先去看 `plugin/mod.rs` 的 `mod` 声明齐不齐**——那正是当初的病灶。
-📌 一句话：**"写了但不跑"的用例比没有用例更坏**，它会让人以为那一块是被测过的。
+⚠️ **The criterion "grep count equals cargo count" was restored today, but it was false once during the day on 2026-09-25**:
+`plugin/package.rs` and `plugin/installed.rs` were written at the time but **were not declared `mod`
+in `plugin/mod.rs`**, so
+`grep -r '#\[test\]' src-tauri/src --include=*.rs | wc -l` could count them while
+`cargo test` could not run them, and the two numbers differed by 18. After that batch added `mod package; mod installed; mod install;`
+the difference went to zero (both numbers were 226 that day). ⚠️ **Re-run on 2026-09-26: both numbers are 308**—
+⚠️ The paragraph below records what the **previous batch** that day (i18n + splitting Slidev into a plugin) did to the two numbers,
+**the +31 of the illustration batch is recorded above**; only the two batches combined make 247 → 278. That batch did:
+**subtract** `slidev.rs` 9 + `slidev_probe.rs` 10 (those two files were deleted entirely),
+**add** `devserver.rs` 12 + `lua/api/unified_diff.rs` 10 + `lang.rs` 7 +
+`lua/api/i18n.rs` 6 + `lua/api/devserver.rs` 3, plus one each for `paths.rs` and
+`settings/general.rs` (the per-file table is in the "Test Status" of `docs/02`).
+📌 **If a discrepancy appears again in the future, first check whether the `mod` declarations in `plugin/mod.rs` are complete**—that was exactly the original root cause.
+📌 In one sentence: **"written but not run" test cases are worse than no test cases**, because they make people think that area has been tested.
 
-**再往前的增量**（留着是为了记住"同一个数要抄几处"这个病）：
+**The increment before that** (kept to remember the disease of "the same number must be copied in several places"):
 
 - **168 → 199**：`pandoc::tests` 18 ＋ `commands::pandoc::tests` 4 ＋ `pandoc_format::tests` 1
-  ＋ `proc::tests` 9（从 `slidev.rs` 拆出来时带走的，那边 10 → 9）
-  —— ⚠️ 这段差额的账当时**没有算平**（记的 199 与逐项相加差 8 条），
-  **别拿它当依据**：以逐文件表为准。
-- **157 → 168**：把每个文件的 `#[test]` 数与 `cargo test --lib -- --list` 逐个对过，
-  五处对不上——`settings/appearance.rs` 3 → **5**、`settings/mod.rs` 8 → **10**、
-  `commands/workspace.rs` 3 → **4**，外加 `cli.rs`（**4**）与 `error.rs`（**2**）**整行没登记**。
-- 更早：**设置模块按界面上的页拆成八个文件**后那一族从 5 条长到 **32** 条；
-  **AI 改动块**带来 `lua::api::diff::tests` 13 条（见 §5.13）；
-  **插件落地**带来 31 条（`lua::api::ui::tests` 6 → 18、新增 `lua::api::http::tests` 9、
-  新增 `lua::api::settings::tests` 7、`lua::tests` 4 → 5、新增 `paths::tests` 2）；
-  再往前是 **physics 默认值** 1 条、`slidev_probe` 10 条、导出/打印 5 条、严格模式 3 条。
++ `proc::tests` 9 (carried over when split out of `slidev.rs`, which went 10 → 9 there)
+— ⚠️ The accounting of this difference **was not balanced at the time** (the recorded 199 differs by 8 items from the sum of the individual items),
+**do not use it as a basis**: the per-file table is authoritative.
+- **157 → 168**: compared the `#[test]` count of each file against `cargo test --lib -- --list` one by one,
+five places did not match—`settings/appearance.rs` 3 → **5**, `settings/mod.rs` 8 → **10**,
+`commands/workspace.rs` 3 → **4**, plus `cli.rs` (**4**) and `error.rs` (**2**) whose **entire rows were unregistered**.
+- Earlier: after **the settings module was split into eight files by UI page**, that family grew from 5 items to **32** items;
+**the AI change block** brought `lua::api::diff::tests` 13 items (see §5.13);
+**plugin landing** brought 31 items (`lua::api::ui::tests` 6 → 18, new `lua::api::http::tests` 9,
+new `lua::api::settings::tests` 7, `lua::tests` 4 → 5, new `paths::tests` 2);
+before that were **physics defaults** 1 item, `slidev_probe` 10 items, export/print 5 items, strict mode 3 items.
 
-另有**两个 test target 是 0 条**：
-`src/main.rs`（只是个壳）与 Doc-tests（`nota_lib` 没有文档测试）。
-`tests/` 目录下**没有一个 Rust 集成测试**（`tests/fixtures/` 仍然是空的），
-所以下面这 599 条**全部是单元测试**。
-⚠️ **2026-09-26 起前端有可运行的测试了**：`tests/` 下 **四十份、共 1047 条**（📌 **2026-10-04 深夜现数**，一份一份跑出来的；逐份见 §6.3）＋ `tests/fake-dom.ts`
-（只够跑逻辑的假 DOM）。它**不在这 599 条里**（那是 `cargo test` 的数），也不是
-"前端有测试框架了"——`package.json` 里**仍然没有**测试框架、也没有测试脚本，
-跑法是 `npx esbuild` ＋ `node` 两条命令（**§6.3**）。
+There are also **two test targets with 0 items**:
+`src/main.rs` (just a shell) and Doc-tests (`nota_lib` has no doc tests).
+Under the `tests/` directory there is **not a single Rust integration test** (`tests/fixtures/` is still empty),
+so the 599 items below are **all unit tests**.
+⚠️ **Since 2026-09-26 the frontend has runnable tests**: under `tests/` **forty files, 1047 items in total** (📌 **counted live late at night on 2026-10-04**, run one file at a time; see §6.3 for each file) + `tests/fake-dom.ts`
+(a fake DOM just sufficient to run the logic). It is **not among these 599** (that is the count for `cargo test`), nor is it
+"the frontend has a test framework now"—`package.json` **still has no** test framework and no test scripts,
+the way to run it is the two commands `npx esbuild` + `node` (**§6.3**).
 
-> ⚠️ 记数只在本文记（Rust 690 ／ 前端 1744）。别处提到测试数一律写"见 `docs/06`"。
-> 核实：`podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev cargo test --lib`。
+> ⚠️ Counts are recorded only in this document (Rust 690 / frontend 1744). Wherever else test counts are mentioned, always write "see `docs/06`".
+> Verification: `podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev cargo test --lib`.
 
-### 6.1 逐条
+### 6.1 Item by item
 
-**`settings::tests`（10）—— 四条外观轴怎么落盘，加 physics 的默认值，加"七页不许漏"，加坏文件的备份**
+**`settings::tests` (10) — how the four appearance axes are persisted, plus the physics defaults, plus "none of the seven pages may be missed", plus backup of corrupt files**
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `默认设置能往返序列化` | `Settings` 存了再读要一模一样。同时钉住 `content_width` 的默认值是 **760** |
-| `文件不存在时回默认而不是报错` | 首次启动没有 `settings.toml` 是正常状态。⚠️ 与"文件存在但解析不了要报错"是**两回事**——后者静默回默认会让人以为设置被吞了 |
-| `设置文件不存在时给默认值且不留备份` | 上面那条的**下半句**：文件不存在时**不许**留下 `settings.toml.bak`——什么都没读到，没什么可备份 |
-| `读不懂的设置会先留一份备份` | ⚠️ **BUG-23 的回归锁**：解析失败时原文件要先拷成 `settings.toml.bak`（**逐字节一致**），并且错误文案里要说清副本在哪。不留的话，用户第一次动设置就把它整份覆盖掉——"我的设置自己变回默认了，还回不去" |
-| `枚举落盘用_kebab_风格` | **存法即接口**：存的是 `ui_style = "macos"`，不是 `"Macos"`。改 `serde` 属性会打破所有已存的设置文件 |
-| ~~`编辑模式也走_kebab_而且默认是所见即所得`~~ | ⚠️ **2026-10-07 已删**（模式改成会话内状态、`view_mode` 从 `Settings` 退休，见 `docs/03` §5.2 末段）。它盯的那两件事没有了：落盘名不再是接口；默认值只剩前端一处。⚠️ 但**"老设置文件里残留的 `view_mode` 必须被忽略"这件事照旧有人盯**——下面那条 `老设置文件里没有那七张表时全是默认值` 的样例里故意留着 `view_mode = "split"` |
-| `physics_默认是关的且能往返` | ⚠️ 钉的是**默认关**这一个事实（它会重定义 `\div` `\Re` `\Im`，见 `docs/10` §11.1）。默认值写错两边的症状都是静默的：开着的默认会让"没开过这个开关的用户"遇到公式变形，而**宏表本身在前端**，后端一条断言都拦不住它 |
-| `七页设置能整份往返` | **每一项**都改成非默认的值再往返。⚠️ 只改一个字段的测试会漏掉"某张表压根没被序列化"这种错——七张表里漏掉一张，症状是那一页的设置每次重启都回默认 |
-| `标量写在表前面否则_toml_会拒收` | ⚠️⚠️ **结构体字段顺序的守门员**。TOML 要求"标量在前、表在后"；七张表哪天被挪到 `ui_style` 前面，`save()` 会在**写盘那一刻**报 `values must be emitted before tables`，而 `load()` 照样能读——那是一个只在保存路径上炸的缺陷。让它在这里炸 |
-| `老设置文件里没有那七张表时全是默认值` | ⚠️⚠️ **整个拆分里最重要的一条**：用户在 `~/.config/nota/settings.toml` 里存的是 2026-09-24 之前的形状（只有那十个顶层键），新版本读它时那十条必须**原样认出来**、七张新表取默认——而不是"解析失败 → 回默认 → 用户的偏好没了" |
+| `默认设置能往返序列化` | `Settings` must be identical after save and reload. Also pins that the default value of `content_width` is **760** |
+| `文件不存在时回默认而不是报错` | On first launch, having no `settings.toml` is a normal state. ⚠️ This is **a different matter** from "the file exists but cannot be parsed, so an error must be raised"—the latter silently falling back to defaults would make people think their settings were swallowed |
+| `设置文件不存在时给默认值且不留备份` | The **second half** of the previous item: when the file does not exist, `settings.toml.bak` must **not** be left behind—nothing was read, so there is nothing to back up |
+| `读不懂的设置会先留一份备份` | ⚠️ **Regression lock for BUG-23**: on parse failure, the original file must first be copied to `settings.toml.bak` (**byte-for-byte identical**), and the error message must state where the copy is. Without it, the user's first settings change overwrites the whole thing—"my settings reverted to defaults by themselves, and I can't get them back" |
+| `枚举落盘用_kebab_风格` | **The storage format is the interface**: what is stored is `ui_style = "macos"`, not `"Macos"`. Changing the `serde` attribute will break all already-stored settings files |
+| ~~`编辑模式也走_kebab_而且默认是所见即所得`~~ | ⚠️ **Deleted on 2026-10-07** (the mode became session state, and `view_mode` retired from `Settings`; see the last paragraph of §5.2 in `docs/03`). The two things it watched no longer exist: the persisted name is no longer an interface; the default value now exists in only one place on the frontend. ⚠️ But **"the `view_mode` left over in old settings files must be ignored" is still watched by someone**—the sample for `老设置文件里没有那七张表时全是默认值` below deliberately keeps `view_mode = "split"` |
+| `physics_默认是关的且能往返` | ⚠️ What is pinned is the single fact of **default off** (it redefines `\div` `\Re` `\Im`; see §11.1 of `docs/10`). Getting the default wrong is silent on both sides: an on-by-default would make "users who never touched this switch" encounter formula deformation, and **the macro table itself is on the frontend**, so not a single backend assertion can stop it |
+| `七页设置能整份往返` | Change **every item** to a non-default value and then round-trip. ⚠️ A test that changes only one field will miss errors like "some table was never serialized at all"—if one of the seven tables is missed, the symptom is that that page's settings revert to defaults on every restart |
+| `标量写在表前面否则_toml_会拒收` | ⚠️⚠️ **The gatekeeper for struct field order**. TOML requires "scalars first, tables after"; if one day the seven tables are moved before `ui_style`, `save()` will raise `values must be emitted before tables` **at the moment of writing to disk**, while `load()` can still read it—that is a defect that only blows up on the save path. Let it blow up here |
+| `老设置文件里没有那七张表时全是默认值` | ⚠️⚠️ **The most important item in the whole split**: what the user stored in `~/.config/nota/settings.toml` is the shape from before 2026-09-24 (only those ten top-level keys); when the new version reads it, those ten must be **recognized as-is**, with the seven new tables taking defaults—rather than "parse failure → fall back to defaults → the user's preferences are gone" |
 
-**`settings/` 那七个页文件（22）—— 拆开之后各页自己的落盘规矩**
+**The seven page files of `settings/` (22) — each page's own persistence rules after the split**
 
-⚠️ 这张表**只给用例名，逐条解说尚未补**。用例名本身写得足够具体，要动某一块时按名字读源码即可。
+⚠️ This table **gives only case names; item-by-item explanations have not yet been added**. The case names themselves are specific enough; when you need to touch a certain block, just read the source by name.
 
-| 文件 | 条 | 用例 |
+| File | Count | Cases |
 |---|---|---|
-| `settings/appearance.rs` | **9** | `缩放默认一百而不是零` · `字号只有一份而这个布尔只是算不算数` · `工具栏默认不显示是故意的`（⚠️ 默认是 `ToolbarMode::Never`，与直觉相反——理由写在那个枚举上） · `工具栏三档在设置文件里是这三个词`（`always` / `hover` / `never`） · `老设置文件里的那个布尔被忽略而不是报错`（老的 `show_toolbar = true` 不报错、也不猜） · **`主题色默认跟随风格`** · **`主题色原样存取不改写`** · **`主题色写着一个认不出来的值也不许把设置读死`** · **`老设置文件里没有主题色那一格也能读`**（2026-09-26 「主题色」那一批加的 4 条。⚠️ 四条钉的都是「读得回来 / 读不死」，它们**测不了**这个颜色有没有被画到界面上——那件事只有开窗，见 §5.27） |
+| `settings/appearance.rs` | **9** | `缩放默认一百而不是零` · `字号只有一份而这个布尔只是算不算数` · `工具栏默认不显示是故意的` (⚠️ the default is `ToolbarMode::Never`, counterintuitive—the reason is written on that enum) · `工具栏三档在设置文件里是这三个词` (`always` / `hover` / `never`) · `老设置文件里的那个布尔被忽略而不是报错` (the old `show_toolbar = true` does not error and does not guess) · **`主题色默认跟随风格`** · **`主题色原样存取不改写`** · **`主题色写着一个认不出来的值也不许把设置读死`** · **`老设置文件里没有主题色那一格也能读`** (the 4 added in the 2026-09-26 "theme color" batch. ⚠️ All four pin "can be read back / does not crash on read"; they **cannot test** whether this color is actually drawn on the UI—that requires opening a window, see §5.27) |
 | `settings/editor.rs` | 3 | `两个缩进不是同一个东西` · `默认换行符是_lf_且落盘是_kebab` · `缺项的_editor_表能补出默认` |
 | `settings/export.rs` | 2 | `空串就是自动` · `没有_pandoc_这一项` |
 | `settings/files.rs` | 3 | `枚举落盘是_kebab_而且符号类取值不用裸符号` · `默认值符合预期` · `老设置文件里没有_files_表时能补出默认` |
@@ -3184,457 +3184,457 @@ BUG-57 那批顺带现跑；⚠️ 那 +2 **也不是那一批写的**——那�
 | `settings/image.rs` | 4 | `插图默认不动磁盘` · `五个插入动作的写法是老设置也认得的那一套` · `老设置文件里没有的项补默认` · `图片设置里不许出现上传与密钥` |
 | `settings/markdown.rs` | 5 | `符号类取值落盘用名字而不是裸符号` · `智能标点默认是输入时转换并且能三档往返` · `两个缩进值得分开且默认不同` · `默认值逐项符合预期` · `缺项的_markdown_表能补出默认` |
 
-⚠️ 其中三条是**边界表的代码锚点**（`没有_pandoc_这一项` · `图片设置里不许出现上传与密钥` ·
-`通用里没有遥测也没有服务器`）：它们盯的是"这件事 Nota 不做"那句话。⚠️ **删掉用例等于把那条
-边界交回给注释**——§11.2 那张表里每一条不做的事，都该有这样一个地方钉着。
+⚠️ Three of them are **code anchors for the boundary table** (`没有_pandoc_这一项` · `图片设置里不许出现上传与密钥` ·
+`通用里没有遥测也没有服务器`): they pin the sentence "Nota does not do this". ⚠️ **Deleting a case is equivalent to handing that
+boundary back to the comments**—every "does not do" item in the §11.2 table should have a place like this pinning it.
 
-⚠️ **但那三句话各自的含义要跟着口径走**（2026-09-25 改过一条）：`没有_pandoc_这一项` 现在
-盯的是**不存路径**（存下来的会过期，每次现探），**不是**"不许提 Pandoc 这个词"——七种格式
-2026-09-25 起真的借系统里那个 pandoc 转，`docs/10` §11.2 那条「不做 Pandoc」是**窄的**
-（内嵌 / 下载 / 替用户装不做）。用例自己的注释里写着这条。
+⚠️ **But the meaning of each of those three sentences must follow the current stance** (one was changed on 2026-09-25): `没有_pandoc_这一项` now
+pins **not storing the path** (a stored path would go stale, so it is probed fresh each time), **not** "the word Pandoc must not be mentioned"—since 2026-09-25 the seven formats
+really do convert via the system's pandoc, and the "no Pandoc" item in §11.2 of `docs/10` is **narrow**
+(no bundling / no downloading / no installing on the user's behalf). This is written in the case's own comments.
 
-**`plugin::manifest::tests`（5）—— 清单的校验规则**
+**`plugin::manifest::tests` (5) — manifest validation rules**
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `好清单能解析出能力` | 正常路径；同时钉住 `entry` 的**默认值**是 `main.lua` |
-| `通道名里的点要换成连字符` | `channel_id("nota.git") == "nota-git"`，`"a_b-c"` 原样不动（**别把 `_` 也换掉**），且归一结果一定只含 `[A-Za-z0-9_-]`。这是 BUG-3 的回归锁 |
-| `api_版本不符要拒载` | `api = 99` 必须给出 `PluginApiMismatch { wanted: 99, have: 1 }`。⚠️ **精确匹配不是 `>=`**，理由见 `docs/11` |
-| `entry_不许逃出插件目录` | `entry = "../../evil.lua"` 要拒。清单是插件自带的，这是**门口**那道 |
-| `不认识的能力要报错而不是静默忽略` | `capabilities = ["fs.everything"]` 要报错且错误里**带上那个名字**。静默忽略会变成"作者以为申请到了、实际没有" |
+| `好清单能解析出能力` | Normal path; also pins that the **default value** of `entry` is `main.lua` |
+| `通道名里的点要换成连字符` | `channel_id("nota.git") == "nota-git"`, `"a_b-c"` left untouched (**do not replace `_` as well**), and the normalized result must contain only `[A-Za-z0-9_-]`. This is the regression lock for BUG-3 |
+| `api_版本不符要拒载` | `api = 99` must yield `PluginApiMismatch { wanted: 99, have: 1 }`. ⚠️ **Exact matching is not `>=`**; the reason is in `docs/11` |
+| `entry_不许逃出插件目录` | `entry = "../../evil.lua"` must be rejected. The manifest ships with the plugin; this is the **front door** check |
+| `不认识的能力要报错而不是静默忽略` | `capabilities = ["fs.everything"]` must raise an error, and the error must **include that name**. Silently ignoring it turns into "the author thinks they requested it, but actually they did not" |
 
-**`lua::api::tests`（4）—— `nota.ui` 这张表装不装（BUG-8 的回归锁）**
+**`lua::api::tests` (4) — whether the `nota.ui` table gets installed (regression lock for BUG-8)**
 
-⚠️ 这四条是**为一处真缺陷**加的。`build()` 要真的 `AppHandle`，构造不出来，
-所以按 `AGENTS.md` §4 的口径把判据剥成了纯函数 `装_ui吗()`，再钉住它。
+⚠️ These four were added **for one real defect**. `build()` needs a real `AppHandle`, which cannot be constructed,
+so per the stance in §4 of `AGENTS.md`, the criterion was extracted into a pure function `装_ui吗()`, and that is what is pinned.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `每一条_ui_能力都能单独装出_nota_ui` | **BUG-8 的回归锁**：遍历 `UI能力`，每条单独申请都要能装出 `nota.ui`。曾经判据漏了 `ui.menu`，只申请它的插件拿到 `nil`，`register_menu` 直接 `attempt to index a nil value` |
-| `没申请_ui_能力就不装_nota_ui` | 反向：没申请任何 `ui.*` 就是 `nil`——"按能力装表、不装空壳"这条不能松 |
-| `ui_能力清单要和_ui_rs_对得上` | ⚠️ **两处判据是相乘的**：`ui.rs` 里每个函数判一次"表里有没有它"，`api/mod.rs` 里判一次"表本身在不在"。这条用 `include_str!("ui.rs")` 数 `ui.rs` 里 `manifest.has(Capability::Ui…)` 的处数，与 `UI能力` 数组的长度比对——**谁加第四个 `ui.*` 判据就会红**，红的信息会指出该往哪儿补 |
-| `能力的_serde_名字与_parse_说同一套话` | `#[serde(rename)]` 与 `Capability::parse()` 是**各写各的**两套名字，任一处改了另一处没改，插件清单就会"写得进、读不出"。这条把三条 `ui.*` 能力逐个往返一遍 |
+| `每一条_ui_能力都能单独装出_nota_ui` | **Regression lock for BUG-8**: iterate over `UI能力`; requesting each one individually must be able to install `nota.ui`. The criterion once missed `ui.menu`, so a plugin requesting only it got `nil`, and `register_menu` directly `attempt to index a nil value` |
+| `没申请_ui_能力就不装_nota_ui` | The reverse: requesting no `ui.*` at all means `nil`—"install tables by capability, do not install empty shells" must not be relaxed |
+| `ui_能力清单要和_ui_rs_对得上` | ⚠️ **The two criteria multiply**: in `ui.rs` each function checks once "is it in the table", and in `api/mod.rs` it checks once "is the table itself present". This test uses `include_str!("ui.rs")` to count the occurrences of `manifest.has(Capability::Ui…)` in `ui.rs` and compares against the length of the `UI能力` array—**whoever adds a fourth `ui.*` criterion will go red**, and the red message will point out where to add it |
+| `能力的_serde_名字与_parse_说同一套话` | `#[serde(rename)]` and `Capability::parse()` are **two separately written** sets of names; if one is changed and the other is not, the plugin manifest will "write in fine, read out nothing". This test round-trips each of the three `ui.*` capabilities |
 
-**`lua::tests`（5）—— 沙箱里到底有什么（BUG-10 的回归锁）+ 内置插件编不编得过**
+**`lua::tests` (5) — what exactly is in the sandbox (regression lock for BUG-10) + whether the built-in plugins compile**
 
-⚠️ 前四条是**为一处真缺陷**加的，而且是本轮**最严重**的一条：第一道闸曾经是假的。
-所以这里既有"结果"的用例，也有"输入"的用例，还有一条**专门记录 mlua 事实**的用例。
-第五条是插件落地那一轮补的，钉的是**Nota 自己的产物**，见下。
+⚠️ The first four were added **for one real defect**, and it is the **most severe** one of this round: the first gate used to be fake.
+So here there are cases for the "result", cases for the "input", and one case that **specifically records an mlua fact**.
+The fifth was added in the plugin-landing round; it pins **Nota's own artifacts**, see below.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `沙箱里不该有的全局一个都不能有` | **BUG-10 的回归锁**：遍历 `必须为空的全局`（`io`/`os`/`package`/`require`/`dofile`/`loadfile`/`debug`），每个都必须是 `nil`。**谁把 `硬化的_lua()` 换回 `Lua::new()`，这条立刻红** |
-| `mlua_的_default_safe_含_io_和_os` | ⚠️ **这条是"事实记录"，不是"要求"**：断言的是 `Lua::new()` 里 `io`/`os`/`package`/`require` **确实存在**、只有 `debug` 不在。哪天 mlua 收紧了默认值它会红——**红了别急着删**，那说明本文件顶上那段的前提没了，要重新判一次 `硬化的_lua()` 该怎么写 |
-| `白名单里不许有_io_os_package_debug` | 钉**输入**：`插件标准库()` 不含那四个，但含 `coroutine`/`table`/`string`/`math`（后者是防止哪天被一并删掉）。结果错可能是白名单开宽了，也可能是 base 库连带进来的——**两处都可能出错，所以两边都钉** |
-| `插件跑不了_os_execute` | **端到端那一下**：在硬化过的 `Lua` 里跑 `os.execute("touch …")` 必须报"`os` 是 `nil`"，且**事后确认文件没被建出来**。只断言 `is_nil()` 也够，但这条更接近插件作者的真实动作，失败时的报错也更好懂 |
-| `内置插件都能被_lua_编译` | ⚠️ **钉的是"Nota 自己的产物"**：`plugins/` 里的 Lua **只有应用启动那一刻才会被编译**，单元测试从来没碰过它们。所以那里写错一个字母，代价是"用户一开应用发现插件没了"，而提交前看不到任何红。⚠️ 同时把一条 Lua 的语言事实变成断言：**标识符不能写中文**（`local 键 = 1` 是**语法错**，不是"能跑但取不到"；注释和字符串里的中文不受影响）。这条就是替 Lua 把这句话说清楚——它自己报的是 `'<name>' expected near '<\233>'`，看到那句很难想到"这里用了中文变量名" |
+| `沙箱里不该有的全局一个都不能有` | **Regression lock for BUG-10**: iterate over `必须为空的全局` (`io`/`os`/`package`/`require`/`dofile`/`loadfile`/`debug`); each must be `nil`. **Whoever switches `硬化的_lua()` back to `Lua::new()` makes this go red immediately** |
+| `mlua_的_default_safe_含_io_和_os` | ⚠️ **This is a "fact record", not a "requirement"**: it asserts that `io`/`os`/`package`/`require` **really do exist** in `Lua::new()`, and only `debug` does not. If one day mlua tightens its defaults it will go red—**do not rush to delete it when it goes red**; that means the premise in the section at the top of this document is gone, and `硬化的_lua()` must be re-judged |
+| `白名单里不许有_io_os_package_debug` | Pins the **input**: `插件标准库()` does not contain those four, but does contain `coroutine`/`table`/`string`/`math` (the latter to prevent them from being deleted along with the others some day). A wrong result could be the whitelist being too broad, or the base library dragging them in—**both places can go wrong, so both are pinned** |
+| `插件跑不了_os_execute` | **The end-to-end bit**: running `os.execute("touch …")` inside the hardened `Lua` must report "`os` is `nil`", and **afterwards confirm the file was not created**. Asserting only `is_nil()` would suffice, but this is closer to what a plugin author actually does, and the error is easier to understand when it fails |
+| `内置插件都能被_lua_编译` | ⚠️ **Pins "Nota's own artifacts"**: the Lua in `plugins/` **is compiled only at the moment the app starts**; unit tests have never touched them. So a single wrong letter there costs "the user opens the app and finds the plugin gone", with nothing red visible before commit. ⚠️ It also turns a Lua language fact into an assertion: **identifiers cannot be written in Chinese** (`local 键 = 1` is a **syntax error**, not "runs but cannot be fetched"; Chinese in comments and strings is unaffected). This case spells that out on Lua's behalf—what Lua itself reports is `'<name>' expected near '<\233>'`, and seeing that it is hard to think "a Chinese variable name was used here" |
 
-> 📌 **为什么值得为一条 bug 加四条用例**（前四条是 BUG-10 的，第五条是插件那一轮另加的）：
-> 这个洞的形态是"**信任了一个库的安全标签**"，
-> 而这类错误**不会被编译器、也不会被别的用例抓到**——`Lua::new()` 编得过、跑得通、
-> 插件行为看起来正常。唯一的防线就是有人明确写下"`io` 必须不存在"并让它可执行。
-> `mlua_的_default_safe_含_io_和_os` 那条看起来尤其反常（它在断言一个**坏的**事实），
-> 但它的价值正在于此：**把"库的 safe 不等于安全"这件事变成一条会红的断言。**
+> 📌 **Why it is worth adding four cases for one bug** (the first four are for BUG-10; the fifth was added separately in the plugin round):
+> The shape of this hole is "**trusted a library's safety label**",
+> and this kind of error **is caught neither by the compiler nor by other cases**—`Lua::new()` compiles, runs,
+> and the plugin behavior looks normal. The only line of defense is someone explicitly writing down "`io` must not exist" and making it executable.
+> The `mlua_的_default_safe_含_io_和_os` item looks especially perverse (it asserts a **bad** fact),
+> but that is exactly its value: **turning "a library's safe does not mean safe" into an assertion that goes red.**
 >
-> 📌 **`内置插件都能被_lua_编译` 属于同一类**：`plugins/` 是两个
-> 真的 Lua 文件，而它们的生命周期里**没有编译期**——检查只发生在应用启动那一刻。
-> 所以这条用例是给它们补一个"编译期"。
+> 📌 **`内置插件都能被_lua_编译` belongs to the same category**: `plugins/` are two
+> real Lua files, and in their lifecycle **there is no compile phase**—checking happens only at the moment the app starts.
+> So this case gives them a "compile phase".
 
-**`lua::api::fs::tests`（5）—— 工作区围栏（本仓最早的那道安全边界）**
+**`lua::api::fs::tests` (5) — workspace fence (the earliest security boundary in this repo)**
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `普通相对路径能过` | 基本路径解析 |
-| `点开头的清除掉但不越界` | `./子目录/./a.md` 规范化成 `子目录/a.md` |
-| `绝对路径直接拒` | `/etc/passwd` 一律拒——允许了就等于允许写 `/etc` |
-| `用点点爬出去要拒` | ⚠️ **围栏的正题**：拒的是"写一个**还不存在**的文件"，那条路走不了 `canonicalize`。同时钉住"在里面绕一圈是合法的"（`子目录/../里面.md` 要过）——**围栏误伤的代价是插件在合法路径上失败** |
-| `符号链接指向外面要拒` | 建一个指向工作区外的软链再试。造不出软链（平台不支持）就跳过 |
+| `普通相对路径能过` | Basic path resolution |
+| `点开头的清除掉但不越界` | `./子目录/./a.md` normalizes to `子目录/a.md` |
+| `绝对路径直接拒` | `/etc/passwd` is always rejected—allowing it would be equivalent to allowing writes to `/etc` |
+| `用点点爬出去要拒` | ⚠️ **The main point of the fence**: what is rejected is "writing a file that **does not yet exist**", a path that cannot go through `canonicalize`. It also pins that "looping around inside is legal" (`子目录/../里面.md` must pass)—**the cost of a fence false positive is a plugin failing on a legitimate path** |
+| `符号链接指向外面要拒` | Create a symlink pointing outside the workspace and try again. If a symlink cannot be created (platform does not support it), skip this.
 
-**`lua::api::git::tests`（6）—— 两条围栏 + 工作目录裁决**
+**`lua::api::git::tests` (6) — Two fences + working directory adjudication**
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `重定向目标目录的参数要拒` | `-C` 要拒。只锁 cwd 不够，`git -C /elsewhere` 一句话就绕过去了 |
-| `等号写法的重定向同样要拒` | `--git-dir=/x` / `--work-tree=/x` 也要拒（`split_once('=')` 那半） |
-| `普通参数不该被围栏误伤` | `git status --porcelain=v1` 不能被拦。⚠️ 这里 `git` 自己失败没关系，**这条只确认围栏没拦** |
-| `开了工作区就用工作区` | 工作区优先于文档所在目录 |
-| `没工作区就退到文档所在目录` | 退路 |
-| `两个都没有是环境不具备不是插件坏` | ⚠️ **BUG-2 的现场**。这条以前是抛错的，而 git 插件的 `on_load()` 结尾要刷一次状态——于是"用户还没打开文件夹"被显示成"这个插件加载失败"。它必须是**函数值**（`Err` 的字符串），由调用方折成一张 `code != 0` 的结果表 |
+| `重定向目标目录的参数要拒` | `-C` must be rejected. Locking only the cwd is not enough; `git -C /elsewhere` bypasses it in one sentence |
+| `等号写法的重定向同样要拒` | `--git-dir=/x` / `--work-tree=/x` must also be rejected (the `split_once('=')` half) |
+| `普通参数不该被围栏误伤` | `git status --porcelain=v1` must not be blocked. ⚠️ It does not matter if `git` itself fails here; **this one only confirms the fence did not block it** |
+| `开了工作区就用工作区` | The workspace takes precedence over the document's directory |
+| `没工作区就退到文档所在目录` | Fallback |
+| `两个都没有是环境不具备不是插件坏` | ⚠️ **The scene of BUG-2**. This used to throw, and the git plugin's `on_load()` ending flushes status once — so "the user has not opened a folder yet" was displayed as "this plugin failed to load". It must be a **function value** (the string `Err`), folded by the caller into a result table of `code != 0` |
 
-**`lua::api::ui::tests`（18）—— 面板/菜单项的往返 + 面板内容的往返（BUG-13 的回归锁）**
+**`lua::api::ui::tests` (18) — Round-trip of panel/menu items + round-trip of panel content (regression lock for BUG-13)**
 
-前六条是**为一处真缺陷**加的：病灶是**写的一侧和读的一侧各写各的**
-（`register_panel` 往 registry 里写，`plugin::读面板` 读出来），
-所以这几条**故意让两头都参与**——只测一头永远测不出来。
+The first six were added **for one real defect**: the root cause is that **the write side and the read side each do their own thing**
+(`register_panel` writes into the registry, `plugin::读面板` reads it out),
+so these deliberately **involve both ends** — testing only one end can never catch it.
 
-后十二条是**面板内容**（`render`）那一半的同一回事：`register_panel` 把
-`render` 存进 registry，`面板内容()` 现调它、剥成 JSON 再交给前端。
-⚠️ 这几条也**故意让两头都参与**：只测一头测不出"存进去时把 `render` 弄丢了"。
+The latter twelve are the same story for the **panel content** (`render`) half: `register_panel` stores
+`render` into the registry, and `面板内容()` calls it on the spot, strips it to JSON, and hands it to the frontend.
+⚠️ These also **deliberately involve both ends**: testing only one end cannot catch "`render` was lost when storing it".
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `通知层级归一化` | `warn`/`warning` → `warn`，`error`/`success` 原样，**认不出的一律 `info`**。⚠️ 插件的笔误不该变成一次报错——那会让人为一个无关紧要的通知层级去读栈 |
-| `注册的面板读得回来` | **BUG-13 的回归锁**：注册一个面板要能原样读回，且 `location` 不写时**默认到右侧插件栏**（`sidebar` 这个值来自插件栏还挂在左栏的时期） |
-| `面板不写_title_就拿_id_顶上` | `title` 是可选的，但读回来不能是空串——拿 `id` 顶上 |
-| `面板重名要报错` | 同一个 id 注册两次要报「重复注册面板」，⚠️ 而且**不能留下不完整的注册**（报错之后读回来还是一个） |
-| `没声明过就读回空表` | 没申请能力的插件，registry 里压根没这个键——**读回空表，不是报错**。报错会让"装了但不带面板的插件"看起来像坏了 |
-| `注册的菜单项读得回来` | 同一条路走菜单项：`menu` 不写默认挂在 `plugins` 下；同时钉住 `accelerator` 和 `prompt` **不写就是没有**（不是空壳） |
-| `菜单项的_prompt_读得回来` | 「提交…」要的就是这个：点了先弹框问提交信息，答完才跑命令。⚠️ 走真的 Lua 源码（`lua.load(...)`）而**不是**手搭 `mlua::Table`——插件作者写的是源码，两条路之间差着 Lua 自己的表构造。同时钉住 `secret` 默认 `false`、`hint` 不写给空串（不是 panic） |
-| `没有_arg_的_prompt_当没写` | 没有 `arg` 的 `prompt`（用户填的值没地方放）**当没写**：值送不出去，弹框也没有意义。⚠️ 与"用户按了取消"是两回事，前端那边见 `docs/04` §2.6d |
-| `面板渲染出来的内容读得回来` | **内容那一半的回归锁**：`heading`/`list`/`buttons` 三种节点原样读回，`badge`、`command` 这些字段一个不少 |
-| `每次读都重新跑一遍_render` | ⚠️ **这条钉的是"内容每次都是现跑的"**：连读三次要拿到「第 1 次」「第 2 次」「第 3 次」。面板内容不是快照——git 的改动列表每次都得现问 git。做成"注册时跑一次存起来"的话，界面上会一直显示应用刚启动那一刻的改动，而且**看着像是对的** |
-| `渲染抛错时报的是插件自己的错` | `render` 里 `error("磁盘满了")` → **一句人话**，不是一个裸的 Lua 栈：错误里要同时有插件自己那句话和「渲染失败」这个定位 |
-| `没有_render_的面板如实说没有` | 注册了面板但没写 `render` → 报「没有提供 `render`」，不是给一张空内容 |
-| `没有的面板要报出来而不是给空` | id 压根没声明过 → 报「没有声明面板」。⚠️ 与上一条是**两种病**，报的话也不能一样，否则插件作者分不清是"忘了写 render"还是"面板名写错了" |
-| `render_不是函数当场就报` | `render` 写成了表 → **注册时就报**，不拖到用户打开面板。拖到那时候，报错的地方（前端一个渲染失败）离病因（插件里把 `render` 写成了表）已经很远了 |
-| `超长文本截断且不劈开汉字` | 按**字符**截到 `面板文本上限`，且一个汉字不该被劈成半个；截断处留一个 `…` 当记号 |
-| `过不了_json_的值变成_null` | 函数、userdata 这些过不了 JSON 的值**替换成 `null` 而不是变成假字符串**（`"[function]"` 那种）；同一个表里别的字段不受影响。⚠️ 键名只能是 ASCII——Lua 的标识符不含汉字，`回调 = …` 是**语法错**不是"能跑但取不到" |
-| `自引用的表不会打穿栈` | 自引用的表走到 `面板层数上限` 就停，最后是 `null`——不是栈溢出。⚠️ 这不是防恶意输入，是防调用方的疏忽 |
-| `一层的项数有上限` | 一个数组超过 `面板节点上限` 就截。**这同样不是防恶意输入，是防调用方的疏忽**：一个插件把整个目录树铺进面板，前端会卡死 |
+| `通知层级归一化` | `warn`/`warning` → `warn`, `error`/`success` as-is, **anything unrecognized is always `info`**. ⚠️ A plugin's typo should not turn into an error — that would make people read a stack trace over an inconsequential notification level |
+| `注册的面板读得回来` | **Regression lock for BUG-13**: registering a panel must read back as-is, and when `location` is not written it **defaults to the right-side plugin bar** (the `sidebar` value comes from the era when the plugin bar still hung on the left column) |
+| `面板不写_title_就拿_id_顶上` | `title` is optional, but reading it back must not be an empty string — fall back to `id` |
+| `面板重名要报错` | Registering the same id twice must report "duplicate panel registration", ⚠️ and **must not leave an incomplete registration** (after the error, reading back still yields one) |
+| `没声明过就读回空表` | For a plugin that has not requested the capability, the key does not exist in the registry at all — **read back an empty table, not an error**. An error would make "a plugin that is installed but has no panel" look broken |
+| `注册的菜单项读得回来` | The same path for menu items: when `menu` is not written it defaults under `plugins`; also pin down that `accelerator` and `prompt` **are absent when not written** (not empty shells) |
+| `菜单项的_prompt_读得回来` | This is exactly what "Commit…" wants: clicking it first pops up a dialog asking for the commit message, and only after answering does it run the command. ⚠️ Go through real Lua source (`lua.load(...)`) and **not** hand-built `mlua::Table` — plugin authors write source, and the two paths differ by Lua's own table construction. Also pin down that `secret` defaults to `false`, and `hint` when not written is an empty string (not a panic) |
+| `没有_arg_的_prompt_当没写` | A `prompt` without `arg` (the user-entered value has nowhere to go) **is treated as not written**: the value cannot be sent out, and the dialog is meaningless. ⚠️ This is different from "the user pressed cancel"; see `docs/04` §2.6d on the frontend side |
+| `面板渲染出来的内容读得回来` | **Regression lock for the content half**: the three node types `heading`/`list`/`buttons` read back as-is, with fields like `badge` and `command` all present |
+| `每次读都重新跑一遍_render` | ⚠️ **This pins down that "content is freshly run every time"**: reading three times in a row must yield "1st time", "2nd time", "3rd time". Panel content is not a snapshot — git's change list must ask git every time. If it were made to "run once at registration and store it", the UI would forever show the changes from the moment the app started, and **it would look correct** |
+| `渲染抛错时报的是插件自己的错` | `error("磁盘满了")` in `render` → **one plain-language sentence**, not a bare Lua stack: the error must contain both the plugin's own sentence and the "render failed" location |
+| `没有_render_的面板如实说没有` | A panel registered but with no `render` written → report "no `render` provided", not an empty content |
+| `没有的面板要报出来而不是给空` | The id was never declared at all → report "no panel declared". ⚠️ This is a **different disease** from the previous one, and the messages must differ too, otherwise the plugin author cannot tell whether they "forgot to write render" or "misspelled the panel name" |
+| `render_不是函数当场就报` | `render` written as a table → **report at registration time**, do not defer until the user opens the panel. Deferring puts the error location (a frontend render failure) far from the cause (`render` written as a table in the plugin) |
+| `超长文本截断且不劈开汉字` | Truncate to `面板文本上限` by **character**, and a CJK character must not be split in half; leave a `…` at the truncation point as a marker |
+| `过不了_json_的值变成_null` | Values that cannot pass through JSON, such as functions and userdata, **are replaced with `null` rather than turned into fake strings** (the `"[function]"` kind); other fields in the same table are unaffected. ⚠️ Key names must be ASCII only — Lua identifiers do not contain CJK characters, and `回调 = …` is a **syntax error**, not "runs but cannot be fetched" |
+| `自引用的表不会打穿栈` | A self-referencing table stops at `面板层数上限`, ending as `null` — not a stack overflow. ⚠️ This is not to defend against malicious input, but against caller negligence |
+| `一层的项数有上限` | An array exceeding `面板节点上限` is truncated. **This too is not to defend against malicious input, but against caller negligence**: a plugin that lays an entire directory tree into a panel will freeze the frontend |
 
-**`lua::api::http::tests`（9）—— 只有插件能发请求，那围栏就得在这里**
+**`lua::api::http::tests` (9) — Only plugins can send requests, so the fence must be here**
 
-⚠️ 这九条里**前四条是安全用例**，不是格式用例。`nota.http` 是本仓第二个
-真正的安全边界（第一个是 `lua::api::fs`），而它的形状特别容易写反：
-"看着像回环、实为外网"。
+⚠️ Of these nine, **the first four are security cases**, not format cases. `nota.http` is the second
+real security boundary in this repo (the first is `lua::api::fs`), and its shape is especially easy to get backwards:
+"looks like loopback, actually external network".
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `只放行_https_和回环的_http` | ⚠️ **这条是这一整个模块里最该在的一条**：明文 http 会把插件的 API key 和文档内容一起发在裸链路上，唯一的例外是本机回环（给 Ollama / LM Studio 这类跑在自己机器上的服务留的口子，流量根本不出这台机器）。放行 `https://…`、`http://127.0.0.1`、`http://localhost`、`http://[::1]`；挡掉外网 `http://`、局域网 `192.168.x`、`0.0.0.0`、`ftp://`、`file://`、以及**没写协议头的** |
-| `取主机要能拆出端口和_userinfo` | `example.com:8443` → `example.com`，`user:pw@example.com` → `example.com`，`[::1]:8080` → `::1`，主机名小写化。⚠️ 其中一条是安全用例：`127.0.0.1@evil.com` 的主机是 **`evil.com`**，不是 `127.0.0.1`——判反了就是一个"看着像回环、实为外网"的口子 |
-| `主机名骗不过回环判定` | `127.0.0.1.evil.com`、`localhost.evil.com`、`notlocalhost` 都不是本机。⚠️ 判据是**整个主机名等于**，不是"包含" |
-| `方法只有那六个` | `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD` 在里面，`CONNECT`/`TRACE` 不在 |
-| `超时截到上限` | 不写 → 默认 30 s；写 5 s → 5 s；写 600 s → **截到 `最长超时`（180 s）而不是报错**（插件写个大数，意思是"可能很慢"）；写 0 → 报错（0 是没意义的超时） |
-| `两种写法都归一化` | `get("url")` 与 `get{url=…}` 归一到同一张表；方法是**就地写进那张表**的（所以插件手里那份也变了）；⚠️ 插件自己写的 `method` **不被覆盖**；认不出的类型（给了个整数）要报错，不能静默按 `GET` 发出去 |
-| `认得插件自己写的_content_type` | 插件自己写了 `content-type` 就得认出来——不然表体那一下会补出**第二个** content-type 头（`Request::builder().header()` 是**追加**不是替换），而这正是本模块实测踩到的那个 bug。大小写不同也算同一个头（HTTP 头名不区分大小写） |
-| `响应是_json就拆好放进去` | 响应体是 JSON 就一并拆好放 `json` 键里——AI 插件读 `choices[1].message.content` 靠它。⚠️ 这条同时钉住**下标从 1 起**：写成 0 起的话数组第一个元素会静默丢掉，而插件那边看到的是"模型没给出回答" |
-| `不是_json就没有_json这个键` | HTML 错误页、空体这种 → **没有 `json` 这个键**，`code` 和 `text` 照旧。这是"别把解析失败当错误"那条注释的落点——4xx/5xx 的响应体要能到插件手里 |
+| `只放行_https_和回环的_http` | ⚠️ **This is the one that most belongs in this entire module**: plaintext http would send the plugin's API key and document content together over a bare link; the only exception is local loopback (a hole left for services like Ollama / LM Studio running on one's own machine, where traffic never leaves the machine). Allow `https://…`, `http://127.0.0.1`, `http://localhost`, `http://[::1]`; block external `http://`, LAN `192.168.x`, `0.0.0.0`, `ftp://`, `file://`, and **those without a scheme header** |
+| `取主机要能拆出端口和_userinfo` | `example.com:8443` → `example.com`, `user:pw@example.com` → `example.com`, `[::1]:8080` → `::1`, hostname lowercased. ⚠️ One of these is a security case: the host of `127.0.0.1@evil.com` is **`evil.com`**, not `127.0.0.1` — judging it backwards opens a "looks like loopback, actually external network" hole |
+| `主机名骗不过回环判定` | `127.0.0.1.evil.com`, `localhost.evil.com`, `notlocalhost` are not local. ⚠️ The criterion is **the entire hostname equals**, not "contains" |
+| `方法只有那六个` | `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD` are in it, `CONNECT`/`TRACE` are not |
+| `超时截到上限` | Not written → default 30 s; written 5 s → 5 s; written 600 s → **clamped to `最长超时` (180 s) rather than an error** (a plugin writing a large number means "may be slow"); written 0 → error (0 is a meaningless timeout) |
+| `两种写法都归一化` | `get("url")` and `get{url=…}` normalize to the same table; the method is **written into that table in place** (so the plugin's own copy changes too); ⚠️ the plugin's own `method` **is not overwritten**; an unrecognized type (an integer was given) must error, not silently be sent as `GET` |
+| `认得插件自己写的_content_type` | If the plugin wrote its own `content-type`, it must be recognized — otherwise the body step adds a **second** content-type header (`Request::builder().header()` **appends** rather than replaces), and this is exactly the bug actually hit in this module. Different casing counts as the same header (HTTP header names are case-insensitive) |
+| `响应是_json就拆好放进去` | If the response body is JSON, parse it and put it in the `json` key — AI plugins rely on it to read `choices[1].message.content`. ⚠️ This also pins down **1-based indexing**: with 0-based indexing the first array element would be silently dropped, and the plugin would see "the model gave no answer" |
+| `不是_json就没有_json这个键` | HTML error pages, empty bodies, etc. → **no `json` key**, `code` and `text` as before. This is where the "don't treat parse failure as an error" comment lands — 4xx/5xx response bodies must reach the plugin |
 
-**`lua::api::settings::tests`（7）—— 插件自己的那份设置怎么落盘**
+**`lua::api::settings::tests` (7) — How a plugin's own settings get persisted to disk**
 
-⚠️ 这些用例走的是**真的文件**，不 mock。这一格的全部价值就是"关掉应用再打开还在"，
-而内存里的表当然会通过所有内存里的用例。
+⚠️ These cases use **real files**, no mocks. The entire value of this section is "still there after closing and reopening the app",
+and an in-memory table would of course pass all in-memory cases.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `写下去的值读得回来` | 基本来回：字符串、整数写下去要从盘上原样读回 |
-| `文件头那段注释不影响读` | 文件头是 Nota 自己塞的一段注释——**它不能影响读回来**。这句话看着理所当然，但它就是"往 TOML 里塞了一段自己写的东西"的那条边界 |
-| `设置文件是_0600` | ⚠️ 文件里会有明文密钥，权限必须是 `0600`，**覆盖写之后还是 `0600`**。⚠️ `#[cfg(unix)]`，Windows 上不跑 |
-| `坏文件当空的用而不是报错` | 手改坏的设置该表现为「回到默认值」，**不该让插件加载失败**。⚠️ 与"文件不存在"是同一档处理，但和 `settings/mod.rs` 里"文件存在却解析不了要报错"是**两回事**——见本文 §6.1 第一条 |
-| `键里不许有点和怪字符` | 键只收 ASCII 词、不含点。⚠️ 因为 TOML 里 `a.b = 1` **等价于** `a = { b = 1 }`——键里带点会写进去读不回来。空键、非 ASCII 键（`模型`）都要报错 |
-| `只收三种标量` | `nil` = 删掉这个键；`bool`/`integer`/`number`/`string` 收；表要报错且错误里带上「只支持」。⚠️ 复合值收下的话，插件那边的设置文件会长成它自己都不认识的样子 |
-| `手改出来的复合值读回来是文本不是_nil` | 用户手改出来的数组/表：**读回来不能变成 `nil`**。变成 `nil` 的后果是插件以为"这个键没设过"，于是写回默认值把用户写的东西盖掉——**一次静默的数据丢失，而且看起来像是插件自身出了问题** |
+| `写下去的值读得回来` | Basic round-trip: strings and integers written must read back as-is from disk |
+| `文件头那段注释不影响读` | The file header is a comment Nota inserts itself — **it must not affect reading back**. This sounds obvious, but it is exactly the boundary of "inserting something of one's own into the TOML" |
+| `设置文件是_0600` | ⚠️ The file will contain plaintext secrets, so permissions must be `0600`, **and still `0600` after overwriting**. ⚠️ `#[cfg(unix)]`, does not run on Windows |
+| `坏文件当空的用而不是报错` | A hand-corrupted setting should manifest as "fall back to defaults", **not make the plugin fail to load**. ⚠️ This is handled the same as "file does not exist", but is **a different matter** from "file exists but cannot be parsed, must error" in `settings/mod.rs` — see §6.1 item 1 of this document |
+| `键里不许有点和怪字符` | Keys accept only ASCII words and contain no dots. ⚠️ Because in TOML `a.b = 1` **is equivalent to** `a = { b = 1 }` — a key with a dot will be written but cannot be read back. Empty keys and non-ASCII keys (`模型`) must both error |
+| `只收三种标量` | `nil` = delete this key; `bool`/`integer`/`number`/`string` are accepted; tables must error with "only supports" in the message. ⚠️ If composite values were accepted, the plugin's settings file would grow into something it does not even recognize itself |
+| `手改出来的复合值读回来是文本不是_nil` | Arrays/tables hand-edited by the user: **reading back must not become `nil`**. The consequence of becoming `nil` is that the plugin thinks "this key was never set", so it writes back the default and overwrites what the user wrote — **a silent data loss that looks like the plugin itself went wrong** |
 
-**`lua::api::diff::tests`（13）—— AI 改动块：这是唯一会改坏用户文档的地方**
+**`lua::api::diff::tests` (13) — AI change blocks: the only place that can corrupt user documents**
 
-⚠️ **为什么这些值得用 Rust 单测钉**（而不是写在插件里）：改动块的解析与应用会
-**直接重写用户的文档**，而它是"逐字找到那几行"才动手的——错一步就是"文档被改坏、
-用户按了 Ctrl+Z 才发现"。写成 Lua 的话得先造一个宿主环境才能测；写成 Rust 纯函数，
-一条 `#[test]` 就够。搬家的理由见 `docs/13` §12.2。
+⚠️ **Why these are worth pinning with Rust unit tests** (rather than writing them in the plugin): parsing and applying change blocks
+**directly rewrites the user's document**, and it acts only after "finding those lines verbatim" — one wrong step means "the document got corrupted,
+and the user only finds out after pressing Ctrl+Z". Written in Lua, one would first have to build a host environment to test it; written as pure Rust functions,
+a single `#[test]` suffices. See `docs/13` §12.2 for the reason for the move.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `一段普通文本加末尾一块改动` | 基本形状：正文与改动块拆开，`-`/`+` 各归各位 |
-| `对不上就整体放弃并说清原因` | ⚠️ **最要紧的一条**：`-` 行在文档里找不到时**返回 `Err` 而不是改一半**。这条是"失败＝什么都没做"那条约定的回归锁 |
-| `不连续的行不算数` | 要删的那几行必须在文档里**连续**。不连续就当没找到——**不许"跳着找"**，那会把不相干的两段拼在一起 |
-| `只有加号就追加到文末` | 纯追加（续写那类预设靠它）。⚠️ 只有 `+` 行时**没有定位依据**，所以行为只能定成"缀到末尾" |
-| `两块改动按顺序各改各的` | 多个围栏＝多处改动，逐个应用 |
-| `顺序写反了也还能用` | 模型把两块改动的顺序写反时**照旧能应用**（按位置找，不按顺序依赖） |
-| `坏行只数出来不当改动` | 既不是 `-` 也不是 `+` 的行：**数出来给用户看**，但**不当成改动**（面板上那句"有 N 行…忽略掉了"就是它） |
-| `没有围栏就是普通文本` | 回答里没有改动块时 `hunks` 是**空表不是 `nil`**——调用方不用分情况 |
-| `少写收尾围栏也认` | 模型忘写收尾围栏是常事，认下来 |
-| `空改动块当没写` | 空的围栏块不算一处改动（否则会出现一块"什么都没改"的待应用改动，用户点它没有任何效果） |
-| `crlf_文档也能改且不改风格` | ⚠️ CRLF 的文档改完**还是 CRLF**。不改风格是因为：换个行尾符会让整篇文件的 diff 全红，用户下一眼看到的是"整个文件都改了" |
-| `纯删除和删末尾行` | `-` 行没有对应 `+` 行＝删除；删到文件末尾这种边界 |
-| `删空行` | 空行也是"一整行"，照样要能逐字匹配上 |
+| `一段普通文本加末尾一块改动` | Basic shape: body and change blocks are separated, `-`/`+` each go to their place |
+| `对不上就整体放弃并说清原因` | ⚠️ **The most important one**: when the `-` lines cannot be found in the document, **return `Err` rather than applying half**. This is the regression lock for the "failure = did nothing" convention |
+| `不连续的行不算数` | The lines to delete must be **contiguous** in the document. If not contiguous, treat as not found — **no "skipping around to find"**, which would splice two unrelated passages together |
+| `只有加号就追加到文末` | Pure append (relied on by continuation-type presets). ⚠️ With only `+` lines there is **no anchor**, so the behavior can only be defined as "append to the end" |
+| `两块改动按顺序各改各的` | Multiple fences = multiple changes, applied one by one |
+| `顺序写反了也还能用` | When the model writes the two change blocks in reversed order, they **still apply** (found by position, no order dependency) |
+| `坏行只数出来不当改动` | Lines that are neither `-` nor `+`: **count them and show the user**, but **do not treat them as changes** (this is the "N lines… ignored" line on the panel) |
+| `没有围栏就是普通文本` | When the answer has no change blocks, `hunks` is an **empty table, not `nil`** — the caller need not branch |
+| `少写收尾围栏也认` | The model often forgets the closing fence; accept it |
+| `空改动块当没写` | An empty fenced block does not count as a change (otherwise a "nothing changed" pending change would appear, and clicking it would have no effect for the user) |
+| `crlf_文档也能改且不改风格` | ⚠️ A CRLF document **remains CRLF** after editing. The style is not changed because: switching the line ending would turn the entire file's diff red, and the next thing the user sees is "the whole file was changed" |
+| `纯删除和删末尾行` | A `-` line with no corresponding `+` line = deletion; the boundary case of deleting through to the end of the file |
+| `删空行` | A blank line is also "a whole line" and must still match character for character |
 
-**`paths::tests`（2）—— 插件 id 怎么变成文件名（安全用例）**
+**`paths::tests` (2) — How a plugin id becomes a filename (security cases)**
 
-⚠️ 这两条是**安全用例，不是格式用例**：`plugin_settings_file` 的入参来自插件清单，
-而清单是**插件自己带的文件**。它一旦不设防，`nota.settings.set` 就是一个任意路径写入。
+⚠️ These two are **security cases, not format cases**: the input to `plugin_settings_file` comes from the plugin manifest,
+and the manifest is **a file that the plugin itself ships**. Once it is left unguarded, `nota.settings.set` becomes an arbitrary-path write.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `插件id里的路径分隔符出不了文件名` | 九个恶意 id（`nota/../../etc/passwd`、`../../x`、`a\b`、`\0`、`..`、`...`、空串…）归一之后**不含分隔符**、**不是空名**、**不是纯点的名字**。⚠️ 判据只能钉这三条**结果**，钉不了"里面含不含 `..`"——因为 `nota/../../etc/passwd` 会被归一成 `nota_.._.._etc_passwd`，它**含** `..` 但那两个点已经只是普通字符了。会出事的形状只有"含分隔符"和"整名都是点"这两种 |
-| `正常的插件id原样保留` | `nota.ai`、`nota_git-2` 一个字符都不该变——变了会让老用户的设置文件找不到 |
+| `插件id里的路径分隔符出不了文件名` | After normalization, nine malicious ids (`nota/../../etc/passwd`, `../../x`, `a\b`, `\0`, `..`, `...`, empty string…) **contain no separator**, **are not an empty name**, and **are not a name made purely of dots**. ⚠️ The criterion can only pin these three **outcomes**; it cannot pin "whether it contains `..`" — because `nota/../../etc/passwd` is normalized to `nota_.._.._etc_passwd`, which **contains** `..` but those two dots are now just ordinary characters. The only shapes that cause trouble are "contains a separator" and "the whole name is dots" |
+| `正常的插件id原样保留` | `nota.ai` and `nota_git-2` must not change by a single character — a change would make existing users' settings files unfindable |
 
-**`document::tests`（15）—— 标题推导 + 文档表的三条口径**
+**`document::tests` (15) — Title derivation + the three rules of the document table**
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `标题优先取_front_matter` | front matter 里的 `title` 压过正文一级标题 |
-| `没有_front_matter_时取第一个标题` | 任意级别（`##` 也算）的第一个标题；**结尾的 `##` 要剥掉** |
-| `代码块里的井号不算标题` | 围栏代码块里的 `# 注释` 不能被当成标题 |
-| `井号后没空格严格模式不算标题` | ⚠️ 严格模式（`strict = true`）下 `#标签` **不是**标题。它是 2026-09-24 改的那条（原名 `井号后没空格不是标题`，那时只有一种口径）：**同一段文本在两种模式下的结论必须不同**，这条钉住严格那一半（回退到「未命名 7」） |
-| `井号后有空格两种模式都算标题` | ⚠️ **两种口径的交点**：`# 标签` 在宽松和严格下**都是**标题。谁把宽松的正则放宽到「井号后面可有可无空白都算标题」、或者把严格的判据挪进宽松，这条就红 |
-| `切换严格模式会重算标题` | **BUG 类的锁**：`set_strict_markdown()` 之后文档表里那份推导标题要**跟着变**（标签页标题是后端按当前口径算的）。⚠️ 它盯着「漏了重算」这种错——界面上的症状是「设置里改了、标签页还是旧标题」，不报错 |
-| `建仓时就把标题口径定下来` | ⚠️ **2026-09-24 那个真缺陷的回归锁**：`DocumentStore::new(STRICT)` 建出来的仓里 `#标签` 不算标题，`new(LAX)` 建出来的算。它钉的是**构造函数那个参数真的落到 `derive_title` 上**——之前开机时设置到不了文档仓（会传它的构造函数没人调用），正是从这里漏过去的 |
-| `取不到就回退到文件名或未命名` | 文件名（不含 `.md`）→ 都没有就 `未命名 {id}` 两档 |
-| `同步相同内容不动_revision` | ⚠️ **内容没变就不涨 `revision`**。前端是去抖 300ms 推的，每次都涨会让"有没有变"这件事失去意义 |
-| `同一路径只打开一份` | 重复 `open` 同一路径要返回**同一个 id**，不许开两个标签 |
-| `存盘后_dirty_归零且另外存能改路径` | 存盘三件事一起钉：`dirty` 归零、内容真的落盘、"另存"要改掉 `path` |
-| `没路径又没另存要报错` | 新建的未命名文档直接 `save(None)` 必须报错，不能自行猜一个路径 |
-| `未命名序号不会被打字抹掉` | **BUG-9 的回归锁**：新建两份未命名文档，序号是 0 和 1；在第一份里打字（触到 `sync` 的重算标题那条路）之后，**序号仍然是 0**。⚠️ 它钉的是"序号在建文档那一刻就定死了"——如果谁改成"每次重算标题时问一下计数器"，第一份的名字会在用户打出第一个字之后自己变掉，这条就红 |
-| `装载时的规范化不算用户改动` | **BUG-12 的回归锁**：`settle` 之后 `dirty` 必须是 `false`、`revision` 不涨。⚠️ 这条第一版**红过**：第一版的 `settle` 在 `text == doc.text` 时早退，而真实流程里编辑器那次规范化**已经先走 `sync` 把文本推上来了**，于是走到 `settle` 时两者已经相等、早退、脏标记没清掉。**早退那行不能加回去** |
-| `未命名文档空的不脏` | 新建的文档一个字都没有时 `dirty` 就是 `false`。⚠️ 与上面那条合起来才是完整的口径：**`dirty` 是"和上次认领的干净文本比出来的"，不是"发生过 sync"** |
+| `标题优先取_front_matter` | `title` in the front matter overrides the body's level-one heading |
+| `没有_front_matter_时取第一个标题` | The first heading of any level (`##` counts too); **trailing `##` must be stripped** |
+| `代码块里的井号不算标题` | `# 注释` inside a fenced code block must not be treated as a heading |
+| `井号后没空格严格模式不算标题` | ⚠️ Under strict mode (`strict = true`), `#标签` is **not** a heading. This is the one changed on 2026-09-24 (originally named `井号后没空格不是标题`, when there was only one rule): **the same text must yield different conclusions under the two modes**, and this pins the strict half (falls back to "Untitled 7") |
+| `井号后有空格两种模式都算标题` | ⚠️ **The intersection of the two rules**: `# 标签` is a heading under **both** lenient and strict. If anyone loosens the lenient regex to "a hash followed by optional whitespace counts as a heading", or moves the strict criterion into lenient, this goes red |
+| `切换严格模式会重算标题` | **A BUG-class lock**: after `set_strict_markdown()`, the derived title in the document table must **change accordingly** (the tab title is computed by the backend under the current rule). ⚠️ It watches for the "forgot to recompute" error — the on-screen symptom is "changed it in settings, but the tab still shows the old title", with no error reported |
+| `建仓时就把标题口径定下来` | ⚠️ **The regression lock for the real defect of 2026-09-24**: in a repo created by `DocumentStore::new(STRICT)`, `#标签` is not a heading, while in one created by `new(LAX)` it is. It pins that **the constructor parameter really lands on `derive_title`** — previously, at startup the setting never reached the document repo (the constructor that would pass it was never called), and this is exactly where it leaked through |
+| `取不到就回退到文件名或未命名` | Filename (without `.md`) → if none, then `未命名 {id}`, two tiers |
+| `同步相同内容不动_revision` | ⚠️ **If the content hasn't changed, do not bump `revision`**. The frontend pushes with a 300ms debounce; bumping every time would make "did it change" meaningless |
+| `同一路径只打开一份` | Repeatedly calling `open` on the same path must return **the same id**; two tabs must not be opened |
+| `存盘后_dirty_归零且另外存能改路径` | Saving pins three things together: `dirty` resets to zero, the content really lands on disk, and "Save As" must change `path` |
+| `没路径又没另存要报错` | Calling `save(None)` directly on a newly created untitled document must error out; it must not guess a path on its own |
+| `未命名序号不会被打字抹掉` | **The regression lock for BUG-9**: create two untitled documents, with sequence numbers 0 and 1; after typing in the first one (which hits the `sync` title-recompute path), **the sequence number is still 0**. ⚠️ It pins that "the sequence number is fixed the moment the document is created" — if anyone changes it to "ask the counter every time the title is recomputed", the first document's name would change by itself after the user types the first character, and this goes red |
+| `装载时的规范化不算用户改动` | **The regression lock for BUG-12**: after `settle`, `dirty` must be `false` and `revision` must not increase. ⚠️ The first version of this **went red**: the first version's `settle` returned early at `text == doc.text`, but in the real flow the editor's normalization **had already gone through `sync` and pushed the text up**, so by the time it reached `settle` the two were already equal, it returned early, and the dirty flag was never cleared. **The early-return line must not be added back** |
+| `未命名文档空的不脏` | When a newly created document has not a single character, `dirty` is `false`. ⚠️ Only together with the item above is the rule complete: **`dirty` is "compared against the last claimed clean text", not "a sync happened"** |
 
-**`commands::workspace::tests`（4）—— 文件树的形状**
+**`commands::workspace::tests` (4) — The shape of the file tree**
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `认领的_markdown_后缀` | `.md` / `.MD`（**大小写要认**）/ `.markdown` 算，`.rs` / `.pd` 不算。⚠️ 这份后缀表要与 `docs/03` 一致；**`App.tsx` 打开对话框的过滤器曾经少一个 `.mdx`**（backlog 第 28 项，2026-09-22 已修——两处都补上了） |
-| `文件树只列_markdown_并且目录在前` | 排序口径：目录在前、按名字（**不区分大小写**）、跳过点开头（`.git`）与非 md（`b.png`） |
-| `depth_为_1_时不给子节点` | `depth=1` 时 `children` 是 `None`（**不是空数组**）；`depth=2` 才递归一层 |
-| `目录读不动时报错而不是给空数组` | ⚠️ **BUG-24 的回归锁**：读不动的目录必须返回 `Err`，而且错误是那句能给人看的文案（`读文件失败`）。**吞成空数组就是 BUG-24**——界面上看起来是"这个文件夹是空的"。用例挑的是**不存在的目录**而不是改权限：权限位拦不住 root，那样这条会时灵时不灵 |
+| `认领的_markdown_后缀` | `.md` / `.MD` (**case must be respected**) / `.markdown` count; `.rs` / `.pd` do not. ⚠️ This suffix table must match `docs/03`; **`App.tsx`'s open-dialog filter was once missing a `.mdx`** (backlog item 28, fixed 2026-09-22 — both places were patched) |
+| `文件树只列_markdown_并且目录在前` | Sort rule: directories first, by name (**case-insensitive**), skipping dot-prefixed (`.git`) and non-md (`b.png`) |
+| `depth_为_1_时不给子节点` | At `depth=1`, `children` is `None` (**not an empty array**); only `depth=2` recurses one level |
+| `目录读不动时报错而不是给空数组` | ⚠️ **The regression lock for BUG-24**: an unreadable directory must return `Err`, and the error must be that human-readable message (`读文件失败`). **Swallowing it into an empty array is BUG-24** — on screen it looks like "this folder is empty". The case picks **a nonexistent directory** rather than changing permissions: permission bits don't stop root, so that would make this flaky |
 
-**`commands::export::tests`（5）—— 导出的落盘口径**
+**`commands::export::tests` (5) — The rules for where exports land on disk**
 
-⚠️ 这一组**不碰 HTML**（HTML 由前端生成，见 `docs/05` §4.5）——它管的是
-**落点**和**透明**这两件事。
+⚠️ This group **does not touch HTML** (HTML is generated by the frontend, see `docs/05` §4.5) — it governs
+the two things: **the landing location** and **transparency**.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `打印落点跟着文档目录走` | 有文档路径 → 落**文档自己那个目录**下的 `.nota-print.html`。⚠️ 这样定是有原因的：正文里 `![](./img.png)` 是相对路径，换个目录图片就全丢 |
-| `没有文档路径就落到系统临时目录` | 未保存的新文档没有"自己的目录"，只能落临时目录（文件名前缀 `nota-print-`） |
-| `标题里的分隔符会被换掉而不是拼出子目录` | `/` `\` `:` 等全换成 `-`：不换的话 `title = "a/b"` 会在用户目录里**凭空造出子目录** |
-| `标题洗成空串或只剩横杠时不留下无信息也不留下隐藏文件` | ⚠️ 这条修出过一个真 bug：`清文件名("/")` 得到的是 `-` 而不是空串，于是造出一个**名字带点、又没有任何信息**的文件。判据是"空串**或者**全是横杠"都算没信息 → 用「未命名」 |
-| `写出去的字节与给进来的一模一样` | `nota_export_write` 是**只透明**的接口：不补 `\n`、不改编码、不加 BOM。⚠️ 与严格模式那条口径同源（用户 2026-09-23：「如果关闭，存盘不要自动修复」） |
+| `打印落点跟着文档目录走` | Has a document path → lands as `.nota-print.html` in **the document's own directory**. ⚠️ This is deliberate: in the body, `![](./img.png)` is a relative path, and switching directories would lose all the images |
+| `没有文档路径就落到系统临时目录` | An unsaved new document has no "own directory", so it can only land in the temp directory (filename prefix `nota-print-`) |
+| `标题里的分隔符会被换掉而不是拼出子目录` | `/`, `\`, `:`, etc. are all replaced with `-`: otherwise `title = "a/b"` would **conjure subdirectories out of thin air** in the user's directory |
+| `标题洗成空串或只剩横杠时不留下无信息也不留下隐藏文件` | ⚠️ This one once fixed a real bug: `清文件名("/")` yielded `-` instead of an empty string, thus creating a file **with a dot in its name and no information at all**. The criterion is that "empty string **or** all hyphens" both count as no information → use "Untitled" |
+| `写出去的字节与给进来的一模一样` | `nota_export_write` is a **transparency-only** interface: it does not add `\n`, does not change the encoding, and does not add a BOM. ⚠️ Same origin as the strict-mode rule (user, 2026-09-23: "if it's off, saving must not auto-fix") |
 
-**`cli::tests`（4）—— `nota 笔记.md` 里那个路径怎么挑出来**
+**`cli::tests` (4) — How to pick out that path in `nota 笔记.md`**
 
-⚠️ 这一组是**纯函数**的判据（`首个要打开的文件`）：**不判存在性、也不读文件**——
-挑出来的能不能读，是打开文档那条路的事。⚠️ 只认**第一个**非选项参数。
+⚠️ This group is the criterion for a **pure function** (`首个要打开的文件`): **it does not check existence and does not read files** —
+whether what is picked out can be read is the business of the open-document path. ⚠️ Only the **first** non-option argument is recognized.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `只有程序自己时没有要打开的文件` | 只有 `argv[0]`、或者压根没有参数 → `None`（双击图标启动就是这种） |
-| `第一个非选项参数就是要打开的文件` | 第一个不带头（`-` / `--`）的参数就是它 |
-| `选项被跳过而它后面那个路径仍然算数` | ⚠️ **见到选项不能放弃**：`nota --verbose -x a.md` 里的 `a.md` 照样算数；而只给选项（`nota --verbose`）仍然是 `None` |
-| `不判存在性也不读文件` | ⚠️ 路径**不存在也照样挑出来**（`/绝对不存在/的/文件.md` → `Some`）——存在性不在这一层判；空串不算路径 |
+| `只有程序自己时没有要打开的文件` | Only `argv[0]`, or no arguments at all → `None` (this is what happens when launching by double-clicking the icon) |
+| `第一个非选项参数就是要打开的文件` | The first argument without a leading dash (`-` / `--`) is it |
+| `选项被跳过而它后面那个路径仍然算数` | ⚠️ **Seeing an option must not make it give up**: `a.md` in `nota --verbose -x a.md` still counts; and giving only options (`nota --verbose`) is still `None` |
+| `不判存在性也不读文件` | ⚠️ A path that **does not exist is still picked out** (`/绝对不存在/的/文件.md` → `Some`) — existence is not judged at this layer; an empty string does not count as a path |
 
-**`error::tests`（2）—— `NotaError` 落到用户眼前的那句话**
+**`error::tests` (2) — The sentence that `NotaError` puts in front of the user**
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `io_错误翻成中文` | 四个 `ErrorKind` 各翻成一句中文（`路径不存在` / `没有权限` / `内容不是合法的 UTF-8 文本` / `那是一个文件夹，不是文件`）。⚠️ 钉的不是"翻译得漂亮"，是**用户看到的那句话是中文**——**BUG-25** 的症状正是"(中文路径) 失败：stream did not contain valid UTF-8" |
-| `没见过的_io_错误保留原文` | 没见过的 `kind` **原样留着**：那句英文是排查线索，一律换成"读文件失败"就等于把它丢了。反过来这一条也钉住：翻过之后**不许再露出英文原文**，而路径必须在文案里 |
+| `io_错误翻成中文` | Each of the four `ErrorKind` is translated into one Chinese sentence (`路径不存在` / `没有权限` / `内容不是合法的 UTF-8 文本` / `那是一个文件夹，不是文件`). ⚠️ What is pinned is not "a pretty translation" but that **the sentence the user sees is in Chinese** — the symptom of **BUG-25** is exactly "(Chinese path) failed: stream did not contain valid UTF-8" |
+| `没见过的_io_错误保留原文` | An unseen `kind` is **kept as-is**: that English sentence is a troubleshooting clue, and replacing it all with "failed to read file" would be throwing it away. Conversely this also pins: after translation, **the original English must not be exposed again**, and the path must be in the message |
 
-**`native_menu::tests`（6）—— 原生菜单兜底那份键位表**
+**`native_menu::tests` (6) — The keybinding table for the native menu fallback**
 
-⚠️ 这一组盯的是**全仓唯一一处"抄表"**：`to_native_accel` 把 `commands.ts` 里的
-`Ctrl+…` 写法翻成 muda 认的 `CmdOrCtrl+…`。翻错了**不报错**，只是那一条按下去没反应——
-而"按下去没反应"正是这个仓库最难发现的一种失效，所以这里测得很细。
+⚠️ This group watches **the only "transcribed table" in the whole repo**: `to_native_accel` translates the
+`Ctrl+…` notation in `commands.ts` into the `CmdOrCtrl+…` that muda recognizes. A wrong translation **does not error**; that item simply does nothing when pressed —
+and "does nothing when pressed" is exactly the hardest-to-find kind of failure in this repo, so it is tested in detail here.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `全部键位都转得出来` | 逐条核对那张**手抄**的 50 条表。⚠️ 箭头那两条是例外：`commands.ts` 写的是字形 `↑`/`↓`，**muda 不认字形**，得翻成 `Up`/`Down` |
-| `手抄的表和_commands_ts_一样多` | 只挡"键位涨了、表没跟"这一种漂移。⚠️ **它挡不住"两处一起忘"**——2026-09-23 加三种编辑模式时条数 48→50，而测试当时还是绿的（表里那 48 条自洽、断言也只是常量比常量）。真要同步，回去 `grep -c "accel:" src/ui/commands.ts` |
-| `ctrl_转成_cmdorctrl_而不是真的_control` | ⚠️ 直接照抄 `"Ctrl+S"` 给 macOS，菜单上画 ⌘S 而实际绑到**真的 Control 键**。断言必须**整个相等**——曾经写的 `!contains("Ctrl+")` 对一个**正确**的实现也报错（`CmdOrCtrl+S` 里本来就含这个子串），只会误导人 |
-| `拿不准的一律不放行` | 认不出来就给 `None`（这条没有快捷键），**不是**猜出来的字符串；多字节键名（`Ctrl+€`）不许 panic |
-| `灰掉的项不带快捷键` | ⚠️ **这是功能性的，不是风格偏好**：macOS 上禁用的菜单项照样吃自己的键位，灰着的 ⌘C 会把复制粘贴弄坏 |
-| `分隔线不看别的字段` | `sep: true` 的项不吃 `label`；且 `enabled` 的**默认值必须是 `true`**——否则整份菜单全是灰的 |
+| `全部键位都转得出来` | Checks that **hand-copied** 50-entry table item by item. ⚠️ The two arrow entries are exceptions: `commands.ts` writes the glyphs `↑`/`↓`, and **muda does not recognize glyphs**, so they must be translated to `Up`/`Down` |
+| `手抄的表和_commands_ts_一样多` | Only guards against the one kind of drift: "the keybindings grew but the table didn't follow". ⚠️ **It cannot catch "both forgotten together"** — when three edit modes were added on 2026-09-23, the count went 48→50 while the test was still green (the 48 entries in the table were self-consistent, and the assertion was just constant-vs-constant). To really sync, go back to `grep -c "accel:" src/ui/commands.ts` |
+| `ctrl_转成_cmdorctrl_而不是真的_control` | ⚠️ Copying `"Ctrl+S"` verbatim for macOS would draw ⌘S on the menu while actually binding to **the real Control key**. The assertion must be **fully equal** — a previously written `!contains("Ctrl+")` also errored on a **correct** implementation (`CmdOrCtrl+S` already contains that substring), which only misleads people |
+| `拿不准的一律不放行` | If it can't be recognized, give `None` (this one has no shortcut), **not** a guessed string; multi-byte key names (`Ctrl+€`) must not panic |
+| `灰掉的项不带快捷键` | ⚠️ **This is functional, not a style preference**: on macOS, disabled menu items still consume their own keybindings, and a greyed-out ⌘C would break copy-paste |
+| `分隔线不看别的字段` | Items with `sep: true` do not consume `label`; and `enabled`'s **default value must be `true`** — otherwise the whole menu is greyed out |
 
-**`themes::tests`（6）—— 文档主题的发现、围栏与"不许碰外壳"**
+**`themes::tests` (6) — Document theme discovery, fencing, and "must not touch the shell"**
 
-⚠️ 这一组 2026-09-23 换过一次（上一版是为外部编辑器主题兼容写的，那版作废）。
-**最重要的一条是 `内置主题不碰界面变量`**，它不是普通的用例，是**一条设计约束的机器判据**。
+⚠️ This group was swapped once on 2026-09-23 (the previous version was written for external-editor theme compatibility and is void).
+**The most important one is `内置主题不碰界面变量`**; it is not an ordinary case but **a machine criterion for a design constraint**.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `内置主题的_id_与文件名一一对应` | `BUILTIN` 表里的 `id` 真能在 `src/styles/themes/` 下找到同名文件（⚠️ 名字写错、或者 CSS 文件被改名，这条先红） |
-| ⚠️⚠️ `内置主题不碰界面变量` | 逐份扫内置 CSS，**不许出现** `--ui-font-size` / `--font-ui` / `--sidebar-width` / `--dock-width` / `--toolbar-height` / `--statusbar-height` / `--zen-peek` / `--shadow` / `--nota-bridge`。**它就是「文档主题碰不到外壳」这条线的机器判据**——没有它，哪天有人在主题里加一条界面变量，谁都不会发现 |
-| `内置主题都带自己的一套代码高亮` | 每份都要有 `--code-*`。⚠️ 代码块底色是主题挑的，缺了会"深底配深字" |
-| `拒绝形状不对的_id` | `check_id()` 挡住 `../x`、`a/b`、空串、超长、中文——**这是文档主题唯一的围栏**，路径是拿它拼的 |
-| `取一份不存在的主题要报错而不是给空串` | ⚠️ 静默降级成"没样式的裸 HTML"是这里最坏的结果，用户根本不知道是自己把文件删了 |
-| `目录不存在时清单只剩内置的` | ⚠️ **"用户目录空的"不是错**——没装过任何主题的机器就是这种情况，返回的还是那六条 |
+| `内置主题的_id_与文件名一一对应` | The `id` in the `BUILTIN` table can really be found as a same-named file under `src/styles/themes/` (⚠️ if the name is misspelled, or the CSS file is renamed, this goes red first) |
+| ⚠️⚠️ `内置主题不碰界面变量` | Scans each built-in CSS one by one; `--ui-font-size` / `--font-ui` / `--sidebar-width` / `--dock-width` / `--toolbar-height` / `--statusbar-height` / `--zen-peek` / `--shadow` / `--nota-bridge` **must not appear**. **It is the machine criterion for the line "document themes cannot touch the shell"** — without it, if someone adds a UI variable to a theme someday, nobody would notice |
+| `内置主题都带自己的一套代码高亮` | Each one must have `--code-*`. ⚠️ The code-block background is chosen by the theme; missing it means "dark background with dark text" |
+| `拒绝形状不对的_id` | `check_id()` blocks `../x`, `a/b`, empty strings, overlong strings, and Chinese — **this is the only fence for document themes**, and the path is built from it |
+| `取一份不存在的主题要报错而不是给空串` | ⚠️ Silently degrading to "bare HTML with no styling" is the worst outcome here; the user has no idea they deleted the file themselves |
+| `目录不存在时清单只剩内置的` | ⚠️ **"The user directory is empty" is not an error** — a machine that has never installed any theme is exactly this case, and it still returns those six entries |
 
-**`proc::tests`（9）—— 起外部进程那三件小事**
+**`proc::tests` (9) — The three small matters of launching external processes**
 
-⚠️ 这一组是 2026-09-25 从 `slidev.rs` 的用例表里**分出来**的（连同 `proc.rs` 这个文件）：
-原来那张表里的 `杀的是进程组而不是那个壳` 现在住在这里，名字也改成了 `给的是整个进程组`。
-除最后一条外全是**真起进程**（`printf` / `sleep` 当夹具），没有 mock——这一层的全部风险
-就在"真程序在真系统上怎么反应"。
+⚠️ This group was **split out** on 2026-09-25 from the test case table in `slidev.rs` (along with the file `proc.rs`):
+`杀的是进程组而不是那个壳` from the original table now lives here, and its name has been changed to `给的是整个进程组`.
+Except for the last one, all of them **actually launch processes** (with `printf` / `sleep` as fixtures), with no mocks—the entire risk of this layer
+lies in "how a real program reacts on a real system."
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `拆命令按空白分词` | ⚠️ **只按空白分词、不认引号**，而且**探测与真正起进程共用这一个拆法**——两边不同，面板就会替一条根本跑不起来的命令打包票。空命令返回 `None`（不是"跑一个空程序"） |
-| `给的是整个进程组` | ⚠️ 进程链是三层（`sh` → `npm exec` → `node`），只杀 child 会留下 node 继续占着端口。`kill -TERM -<pid>` 那个**负号**是关键 |
-| `环境变量优先于默认值` | 调试旋钮（`NOTA_*_CMD`）优先，其次默认值。⚠️ 只验"没设时给默认值"那半——环境变量是进程级的，另一半由各调用方自己覆盖 |
-| `跑到程序自己的输出` | `Done { ok, stdout, stderr }` 那一档的基本形状 |
-| `找不到程序是单独一档` | 「PATH 里没有它」必须与「跑了但失败」分开：前者该引用户去装，后者该把程序自己的输出端出来 |
-| `退出码非零时把输出留下来` | 失败时**用户要看的是那个程序自己说的话**，不是一句"失败了" |
-| `挂住的命令会超时而不是一直等` | 超时后**杀整个进程组**（不然界面上那个面板一直转）。⚠️ `Child::wait` 没有时限，所以 `RunOpts` 里超时是必填 |
-| `标准输入喂得进去` | 正文从标准输入走（pandoc 那条路靠它），且喂完要**显式关掉**——"读完 stdin 才开工"的程序要看到 EOF |
-| `文件正被别人写着时等一下再起` | ⚠️ **本批新加的那条**：自己拿着可写 fd 不放、另一条线程过一会儿放掉，把"`ETXTBSY` 是暂时的"做成确定状态。短路掉重试那行，它就如实报 `Text file busy (os error 26)`（见 §3.9） |
+| `拆命令按空白分词` | ⚠️ **Splits only on whitespace, does not recognize quotes**, and **probing and actually launching the process share this one splitting method**—if the two sides differ, the panel will vouch for a command that cannot run at all. An empty command returns `None` (not "run an empty program") |
+| `给的是整个进程组` | ⚠️ The process chain is three levels deep (`sh` → `npm exec` → `node`); killing only the child leaves node still occupying the port. The **minus sign** in `kill -TERM -<pid>` is the key |
+| `环境变量优先于默认值` | The debug knob (`NOTA_*_CMD`) takes priority, then the default value. ⚠️ Only verifies the half "gives the default when unset"—environment variables are process-level, and the other half is overridden by each caller itself |
+| `跑到程序自己的输出` | The basic shape of the `Done { ok, stdout, stderr }` tier |
+| `找不到程序是单独一档` | "It's not in PATH" must be kept separate from "it ran but failed": the former should guide the user to install it, the latter should surface the program's own output |
+| `退出码非零时把输出留下来` | On failure, **what the user needs to see is what that program itself said**, not a line saying "it failed" |
+| `挂住的命令会超时而不是一直等` | After a timeout, **kill the entire process group** (otherwise that panel in the UI keeps spinning). ⚠️ `Child::wait` has no time limit, so in `RunOpts` the timeout is mandatory |
+| `标准输入喂得进去` | The body goes through standard input (the pandoc path relies on this), and after feeding it must be **explicitly closed**—programs that "start work only after reading stdin to the end" need to see EOF |
+| `文件正被别人写着时等一下再起` | ⚠️ **The one newly added in this batch**: hold a writable fd yourself without releasing it, and have another thread release it after a while, making "`ETXTBSY` is temporary" a deterministic state. Short-circuit the retry line, and it truthfully reports `Text file busy (os error 26)` (see §3.9) |
 
-**`devserver::tests`（12）—— 开发服务器的机制（挑端口 / 写入口 / 探活 / 收摊）**
+**`devserver::tests` (12) — The mechanics of the dev server (pick a port / write the entry / probe liveness / tear down)**
 
-⚠️ 这一组**不碰真 Slidev**（第一次要下几百 MB），也**不起 GUI**：
-测的都是"在本地就能做完的那几件"。端到端那条链（起进程 → 探活 → **交给插件面板里的
-`frame`** → 同步 → 收摊）见 §5.7 用替身验。
-📌 2026-09-25：`slidev.rs`（10 条）与 `slidev_probe.rs`（10 条）**合成这一个文件**，
-「拆命令行 / 杀进程组 / 带超时跑一次」那一族搬去了 `proc::tests`（上一张表，9 条），
-所以这一组是 **12 条**——⚠️ **不是把旧的两张表（10 ＋ 10）拼起来**：
-合并时按"宿主这边现在还剩哪几件事"重数过，其中探测那一族的判据大半已经搬进插件了。
-⚠️ 探测那一族（有/没有 `node_modules/@slidev/theme-*`、`--version` 认没认出来）
-现在只留了最核心的一条 `标记目录要往上找`——**判据本身搬进了插件**
-（`plugins/slidev/main.lua` 的 `describe_probe`），宿主返回的 `Probe`
-**一句人话都没有**，所以"哪句话该说点什么"不在这里测了。
+⚠️ This group **does not touch real Slidev** (the first time it would download hundreds of MB), and **does not launch a GUI**:
+it tests only "the few things that can be done locally." The end-to-end chain (launch process → probe liveness → **hand off to
+`frame`** in the plugin panel → sync → tear down) is verified with a stand-in in §5.7.
+📌 2026-09-25: `slidev.rs` (10 cases) and `slidev_probe.rs` (10 cases) were **merged into this one file**,
+and the family "split the command line / kill the process group / run once with a timeout" moved to `proc::tests` (the previous table, 9 cases),
+so this group is **12 cases**—⚠️ **not** the old two tables (10 + 10) stitched together:
+at merge time it was recounted by "how many things are actually left on the host side," and most of the criteria in the probing family have already moved into the plugin.
+⚠️ The probing family (has/hasn't `node_modules/@slidev/theme-*`, whether `--version` is recognized)
+now keeps only the most core one, `标记目录要往上找`—**the criteria themselves moved into the plugin**
+(`describe_probe` of `plugins/slidev/main.lua`); the `Probe` returned by the host
+**contains not a single human-readable sentence**, so "which sentence should say what" is no longer tested here.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `挑出来的端口两套栈都能绑` | `pick_port()` 拿到的口子 v4/v6 上都得是空的。⚠️ Slidev 只绑 `[::1]`，而别的工具可能只占 v4——只试一套就会挑中一个用不了的口。<br>⚠️ **它带重试（连试 10 个端口），不是冗余**：这条会和机器上**别的东西**抢端口。2026-09-24 实测——`--test-threads=1` 连跑 6 次全绿，4 线程时约 **3/4 会红**（红的总是 v4 那句 `AddrInUse`），清掉当时还在跑的 `nota` + `vite` + `Xvfb` 之后，6 次全量并行跑又全绿。**机制没查清**：当时 `ss -ltnp` 只报出**测试自己刚绑上的那个 `[::1]`**，而同一容器里用 Python 验过 `[::1]:P` 与 `127.0.0.1:P` 互不影响（两种绑定顺序都成功），所以"看得见的那个占用者把它挡住了"讲不通——剩下的解释是**看不见的 TIME_WAIT**（`ss -ltnp` 只列监听者，一个还占着本地端口的 TIME_WAIT 连接照样能让 `bind` 报 `EADDRINUSE`），但没验到。<br>⚠️ **所以这条测试能钉的只有"某一次两套栈都能绑上"**：真要红，得连试 10 个端口都失败，那时 panic 里会带上每一个端口的 v6/v4 错误 |
-| `入口写在项目根里` | 入口落在**文档自己的目录**（外部工具拿入口的父目录当项目根，`![](./img.png)` 才解析得对），名字按清单里的模板（`.nota-slidev-7.md`），内容**逐字**是刚写进去的那份 |
-| `项目根写不进去时退回数据目录` | 未存盘 / 只读目录 → 退到数据目录（`paths::data_dir()`）。⚠️ **不报错**，这是"新建的空文档也能预览"的全部依据 |
-| `没声明入口文件时不写文件` | 清单里没有 `entry`（`spec(None)`）→ **一个文件都不许写**，返回 `None`。⚠️ 这条不是凑数：`entry` 是**可选项**，没有它就不该凭空造文件 |
-| `入口名字跟着文档走_不会互相覆盖` | 名字里带文档 id：两份文档先后开预览不会互相盖掉；且**点开头**（文件管理器默认不显示） |
-| `启动命令的环境变量旋钮优先` | 那个变量在本测试进程里不存在 → 退回清单里那条（`npx @slidev/cli`）。⚠️ 变量名由**插件报**（`cmd_env`），不是宿主写死的 |
-| `日志环只留最后几行` | 报错要能整段端给人看，但**不能无限涨**：环里只留最后 `LOG_TAIL`（30）行，且**留的是末尾那一段**（不是开头那一段） |
-| `标记目录要往上找` | ⚠️ 这一条是从旧 `slidev_probe` 那边留下来的**唯一**判据：文档放在项目的**子目录**里（最常见的放法）也要认得出 `node_modules/@slidev/theme-*`。⚠️ Node 解析 `node_modules` 就是一层层往上找的。⚠️ 前缀要**逐字**匹配：`xx-theme-` 不算 |
-| `没在跑的时候问什么都是空的` | 空状态四件事都不报错：`status` 给 `None`、`log_tail` 给空串、`stop` 是空操作 |
-| `文档变了只刷盯着它的那一场` | 正文变了要**整份重写**入口（⚠️ 追加会让外部工具每改一次正文就多出一份幻灯片），而且**只重写盯着这份文档的那一场**——别的文档变了，一个字都不许动。⚠️ 收摊时入口文件要删掉 |
-| `命令不存在时报的是人话` | 命令不存在 → `Missing`，而且 `detail` 里**要点名那句命令**，不是丢一个 `Os { code: 2 }`。⚠️ **"要点名"这条是宿主的**：具体怎么说成人话归插件 |
-| `收摊之后进程真没了` | 杀的是**整个进程组**（`kill_tree`）：验完要确实核对进程没了 |
+| `挑出来的端口两套栈都能绑` | The port obtained by `pick_port()` must be free on both v4/v6. ⚠️ Slidev binds only `[::1]`, while other tools may occupy only v4—trying just one stack will pick a port that doesn't work. <br>⚠️ **It has retries (tries 10 ports in a row), which is not redundant**: this test competes for ports with **other things** on the machine. Measured on 2026-09-24—`--test-threads=1` ran 6 times in a row all green; with 4 threads about **3/4 turn red** (the red one is always the v4 line `AddrInUse`); after clearing the then-still-running `nota` + `vite` + `Xvfb`, 6 full parallel runs were all green again. **The mechanism was not figured out**: at the time `ss -ltnp` reported only **the `[::1]` that the test itself had just bound**, and in the same container Python was used to verify that `[::1]:P` and `127.0.0.1:P` do not affect each other (both binding orders succeeded), so "the visible occupier blocked it" doesn't hold up—the remaining explanation is **invisible TIME_WAIT** (`ss -ltnp` lists only listeners; a TIME_WAIT connection still holding a local port can likewise make `bind` report `EADDRINUSE`), but this was not verified. <br>⚠️ **So what this test can pin down is only "on some one occasion both stacks can bind"**: to actually go red, all 10 port attempts must fail, and then the panic will carry the v6/v4 error for every port |
+| `入口写在项目根里` | The entry lands in **the document's own directory** (external tools take the entry's parent directory as the project root, so that `![](./img.png)` resolves correctly), the name follows the template in the manifest (`.nota-slidev-7.md`), and the content is **verbatim** the copy just written |
+| `项目根写不进去时退回数据目录` | Unsaved / read-only directory → fall back to the data directory (`paths::data_dir()`). ⚠️ **No error is reported**; this is the entire basis for "a newly created empty document can also be previewed" |
+| `没声明入口文件时不写文件` | No `entry` in the manifest (`spec(None)`) → **not a single file may be written**, returns `None`. ⚠️ This is not filler: `entry` is **optional**, and without it no file should be conjured out of thin air |
+| `入口名字跟着文档走_不会互相覆盖` | The name carries the document id: two documents previewed one after another won't overwrite each other; and it **starts with a dot** (hidden by default in file managers) |
+| `启动命令的环境变量旋钮优先` | That variable does not exist in this test process → fall back to the one in the manifest (`npx @slidev/cli`). ⚠️ The variable name is **reported by the plugin** (`cmd_env`), not hard-coded by the host |
+| `日志环只留最后几行` | Errors must be presentable to a person in full, but **must not grow without bound**: the ring keeps only the last `LOG_TAIL` (30) lines, and **keeps the tail segment** (not the head segment) |
+| `标记目录要往上找` | ⚠️ This is the **only** criterion left over from the old `slidev_probe`: a document placed in a **subdirectory** of the project (the most common placement) must still be recognized as `node_modules/@slidev/theme-*`. ⚠️ Node resolves `node_modules` by walking up level by level. ⚠️ The prefix must match **verbatim**: `xx-theme-` does not count |
+| `没在跑的时候问什么都是空的` | None of the four empty-state operations reports an error: `status` gives `None`, `log_tail` gives an empty string, `stop` is a no-op |
+| `文档变了只刷盯着它的那一场` | When the body changes, the entry must be **rewritten in full** (⚠️ appending would give the external tool an extra set of slides every time the body is edited), and **only the session watching this document** is rewritten—if another document changes, not a single character may be touched. ⚠️ On teardown the entry file must be deleted |
+| `命令不存在时报的是人话` | Command does not exist → `Missing`, and `detail` must **name that command**, not drop a `Os { code: 2 }`. ⚠️ **"Must name it" is the host's requirement**: how exactly to phrase it in human language is up to the plugin |
+| `收摊之后进程真没了` | What is killed is **the entire process group** (`kill_tree`): after verification, actually confirm the process is gone |
 
-**`lang::tests`（8）—— 「这台机器现在该用哪种语言」**
+**`lang::tests` (8) — "Which language should this machine use right now"**
 
-⚠️ 这一族是**纯函数**，一个进程都不起。⚠️ `lang.rs` 是**唯一权威**
-（`支持的语言` / `语言名` / `插件兜底` / `应用兜底` / `自动 = "auto"` 都在这儿）：
-前端 `src/i18n/index.ts` 与 Lua 那两份都从它取口径——**改这里要同批看那两处**。
-⚠️ **两个兜底是两个概念**（2026-09-26 拆开）：`插件兜底` 是对插件作者的要求、
-`应用兜底` 是应用自己的落点。两个值今天都是 `en`，**但那是巧合、不是同一个常量**——
-下面那两行表把这件事钉住。
+⚠️ This family is **pure functions**, not a single process is launched. ⚠️ `lang.rs` is the **sole authority**
+(`支持的语言` / `语言名` / `插件兜底` / `应用兜底` / `自动 = "auto"` are all here):
+both the frontend `src/i18n/index.ts` and the two Lua copies take their standard from it—**changing this requires reviewing those two places in the same batch**.
+⚠️ **The two fallbacks are two concepts** (split apart on 2026-09-26): `插件兜底` is a requirement on plugin authors,
+`应用兜底` is the application's own landing point. Both values are `en` today, **but that is a coincidence, not the same constant**—
+the two table rows below pin this down.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `归一化` | `zh_CN.UTF-8` → **`zh-CN`**。⚠️ 环境变量里全是下划线和编码后缀，**直接拿字符串比永远匹配不上**——所以这条必须钉住 |
-| `语言名和语言表一一对应` | `支持的语言`（顺序 = 选择器的顺序）与 `语言名`（**自称**，endonym）**不许有一方多出来**。⚠️ 漏一个的症状是那一项在下拉里没有名字 |
-| `两个兜底都必须在支持的语言里` | **两个**兜底常量都必须真的在表里（原名 `兜底语言必须在支持的语言里`；拆成两个常量之后，名字里也写明了"两个"）。⚠️ 兜底指向一个不存在的语言 = 用户看到一片空 |
-| `两个兜底是两个概念_今天恰好同值` | ⚠️ **这条的名字 2026-09-26 下午改过（原名 `两个兜底不是同一个值`），而且不能整条删掉。** 它钉的是"两个兜底**没被合并成一个常量**"：`插件兜底` 钉死 `en`（对插件作者的要求，用户点名要的，不能改），`应用兜底` 钉住"今天是 `en`"并写明**它凭什么可以再改**——2026-09-26 那天跟着前端那张英文表的覆盖面走（表当天铺满整个界面，所以它从 `zh-CN` 翻回 `en`）；📌 2026-09-28 原文翻成英语之后，**那层依赖没有了**（英语界面由构造保证完整）。⚠️ 原来靠 `assert_ne!` 钉，两者同值之后 `assert_ne!` 当场变红；**红的是值，不是那个概念**——看到它红别去删用例，先读 `lang.rs` 里那两段文档注释 |
-| `匹配_精确在前_前缀兜底` | 先精确（`zh-CN`）；不中才**只往粗了走**（`zh-CN` 能匹配 `zh`，**反过来不行**）。⚠️ 方向写反了会把 `zh` 的插件文案给 `zh-TW` 的用户 |
-| `有效语言_自动跟系统但不认识的落到应用兜底` | 设定是 `auto` 时看系统；系统那个不认识 → 落 `应用兜底`（**不是**落第一项）。⚠️ 名字里那个"应用"指的是 `应用兜底` 那个常量，**不是"应用语言"** |
-| `有效语言_手动选的认不出就落到应用兜底` | 手选的 tag 不在表里也照样落 `应用兜底`——不报错、不给空 |
-| `读语言文件_只收平的字符串` | `lang/<tag>.toml` 里**只收平铺的字符串键值**：嵌套表 / 数组 / 数字要拒。⚠️ 语言包是"一张平表"，不是通用 TOML |
+| `归一化` | `zh_CN.UTF-8` → **`zh-CN`**. ⚠️ Environment variables are full of underscores and encoding suffixes, **a direct string comparison will never match**—so this must be pinned down |
+| `语言名和语言表一一对应` | `支持的语言` (order = the selector's order) and `语言名` (**self-designation**, endonym) **must not have extra entries on either side**. ⚠️ The symptom of missing one is that the item has no name in the dropdown |
+| `两个兜底都必须在支持的语言里` | **Both** fallback constants must actually be in the table (original name `兜底语言必须在支持的语言里`; after splitting into two constants, the name also states "both"). ⚠️ A fallback pointing to a nonexistent language = the user sees a blank |
+| `两个兜底是两个概念_今天恰好同值` | ⚠️ **This one's name was changed on the afternoon of 2026-09-26 (original name `两个兜底不是同一个值`), and it must not be deleted wholesale.** It pins down that "the two fallbacks **were not merged into one constant**": `插件兜底` pins `en` (a requirement on plugin authors, explicitly requested by users, cannot be changed), `应用兜底` pins "today it is `en`" and states **why it may change again**—on 2026-09-26 it followed the coverage of the frontend's English table (that day the table covered the entire UI, so it flipped from `zh-CN` back to `en`); 📌 after the original text was translated into English on 2026-09-28, **that dependency is gone** (the English UI is complete by construction). ⚠️ It used to be pinned by `assert_ne!`; once the two had the same value, `assert_ne!` turned red on the spot; **what is red is the value, not the concept**—if you see it red, don't delete the test case; first read the two documentation comments in `lang.rs` |
+| `匹配_精确在前_前缀兜底` | Exact first (`zh-CN`); only if that misses, **go coarser only** (`zh-CN` can match `zh`, **not the other way around**). ⚠️ Getting the direction backwards would give `zh`'s plugin copy to `zh-TW`'s users |
+| `有效语言_自动跟系统但不认识的落到应用兜底` | When the setting is `auto`, consult the system; if the system's is unrecognized → fall to `应用兜底` (**not** to the first item). ⚠️ The "app" in the name refers to the constant `应用兜底`, **not "application language"** |
+| `有效语言_手动选的认不出就落到应用兜底` | A manually selected tag not in the table still falls to `应用兜底`—no error, no blank |
+| `读语言文件_只收平的字符串` | `lang/<tag>.toml` **accepts only flat string key-value pairs**: nested tables / arrays / numbers must be rejected. ⚠️ A language pack is "one flat table," not general-purpose TOML |
 
-⚠️ **"清单里的 `langs` 必须含 `en`"这条不在这一族**——它在
-`plugin/manifest.rs::from_meta` 里（拒载时给的理由写着「英语是必须有的兜底」），
-⚠️ **而且目前没有一条用例钉着它**（`manifest.rs` 的**六**条里没有这一条——2026-09-26 现数）。要动那段逻辑，
-先补一条。
+⚠️ **"The `langs` in the manifest must include `en`" is not in this family**—it is in
+`plugin/manifest.rs::from_meta` (the reason given on rejection says "English is a mandatory fallback"),
+⚠️ **and currently no test case pins it down** (it is not among the **six** of `manifest.rs`—counted on 2026-09-26). To touch that logic,
+add a test case first.
 
-**`lua::api::i18n::tests`（6）—— `nota.i18n` 那四条口径**
+**`lua::api::i18n::tests` (6) — The four criteria of `nota.i18n`**
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `不声明langs就不协商也不提示` | 清单里没写 `langs` → 这一家**不参与协商**，面板上也不出那句「此插件不支持您的语言」 |
-| `命中的语言用那一份_没命中就用英语并说一句` | 应用语言在 `langs` 里 → 用 `lang/<tag>.toml`；不在 → 用英语，并让 `ok = false`（那句提示的**唯一**依据） |
-| `缺文件只退回原文_不把话说过头` | ⚠️ **`ok` 只看清单里有没有这门语言**：声明了 `zh-CN` 而 `lang/zh-CN.toml` 不在，**不算不支持**——那一份退化成"全是原文"，`ok` 照样是 `true` |
-| `表里没有那条键时text给nil` | ⚠️ **缺键给 `nil`**，不是给键名、也不是给空串：插件的写法是 `nota.i18n.text(s) or s`，所以"表里少一条"只是那一条退回原文，不会整块不显示 |
-| `没声明langs时lang是nil而app_lang还在` | `nota.i18n.lang` 是 `nil`（这一家不参与），而 `app_lang` **永远有值**——两个字段问的不是同一件事 |
-| `文件名按规范写法找` | 找的是**规范化之后**的 tag（`zh-CN`），不是系统原样给的那个（`zh_CN.UTF-8`）。⚠️ 与 `lang::归一化` 是同一条口径的两端 |
+| `不声明langs就不协商也不提示` | `langs` not written in the manifest → this plugin **does not participate in negotiation**, and the panel does not show the line "This plugin does not support your language" |
+| `命中的语言用那一份_没命中就用英语并说一句` | App language is in `langs` → use `lang/<tag>.toml`; not in it → use English, and set `ok = false` (the **sole** basis for that notice) |
+| `缺文件只退回原文_不把话说过头` | ⚠️ **`ok` only checks whether the manifest has this language**: declaring `zh-CN` while `lang/zh-CN.toml` is absent **does not count as unsupported**—that copy degrades to "all original text," and `ok` is still `true` |
+| `表里没有那条键时text给nil` | ⚠️ **A missing key gives `nil`**, not the key name and not an empty string: the plugin is written as `nota.i18n.text(s) or s`, so "one entry missing from the table" only makes that one entry fall back to the original text, and the whole block won't fail to display |
+| `没声明langs时lang是nil而app_lang还在` | `nota.i18n.lang` is `nil` (this plugin does not participate), while `app_lang` **always has a value**—the two fields are not asking about the same thing |
+| `文件名按规范写法找` | It looks for the **normalized** tag (`zh-CN`), not the one the system gives as-is (`zh_CN.UTF-8`). ⚠️ This and `lang::归一化` are the two ends of the same criterion |
 
-**`lua::api::unified_diff::tests`（10）—— 「把一段 unified diff 读成两种行」**
+**`lua::api::unified_diff::tests` (10) — "Read a unified diff into two kinds of lines"**
 
-⚠️ 订正一处想当然：这一族**不是**"从两份文本算 diff"，而是**解析**一段已经存在的
-unified diff（git 的输出）。所以它的用例大半是在对付**格式本身的怪癖**，
-不是算法。行怎么画（红底删除线 / 绿底下划线）在 `styles/diff.css`，两处共用
-（见 `docs/04` §2.3b）。
+⚠️ Correcting an assumption: this family is **not** "compute a diff from two texts," but **parse** an already-existing
+unified diff (git's output). So most of its test cases deal with **the quirks of the format itself**,
+not the algorithm. How lines are drawn (red background strikethrough / green background underline) is in `styles/diff.css`, shared by both places
+(see `docs/04` §2.3b).
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `两个文件各归各的` | 一段里有多块 `diff --git` 时要分开，别把两份文件的改动混成一坨 |
-| `被删掉的一行长得像文件头也不能认成文件头` | ⚠️ 最要命的一条：正文里一行**恰好长得像** `--- a/x` / `+++ b/x` 时不许当成分隔。判据是"在 hunk 里就还是正文" |
-| `删掉的文件用旧路径` | 整个文件被删时 `+++ /dev/null`，路径要退回**旧**的那个，否则界面上显示 `/dev/null` |
-| `纯改名用新名字` | 只改名、没有内容改动 |
-| `路径后面那个制表符要掐掉` | git 在路径后面会补一个制表符，掐不干净就会带进界面 |
-| `末尾没换行那行不算改动` | `\ No newline at end of file` 那个标记不是一行内容 |
-| `二进制和只有模式变化都算认出来了只是没行可画` | ⚠️ **认出来了 ≠ 有行可画**：二进制补丁与"只有权限位变了"都该被识别成"这里有一处改动"，只是行列表是空的——**不能当成"没改动"** |
-| `git_的二进制补丁体不当正文` | `GIT binary patch` 后面那一大段 base64 不许当正文画出来 |
-| `不是_diff_的文本给空表` | 一段普通文本 → 空表（**不是报错**） |
-| `没有名字的那块不画` | 拿不到路径的块不硬画一个空标题 |
+| `两个文件各归各的` | When a segment contains multiple `diff --git` blocks, they must be separated; don't mash the changes of two files into one lump |
+| `被删掉的一行长得像文件头也不能认成文件头` | ⚠️ The most critical one: when a line in the body **happens to look exactly like** `--- a/x` / `+++ b/x`, it must not be treated as a separator. The criterion is "if it's inside a hunk, it's still body text" |
+| `删掉的文件用旧路径` | When the entire file is deleted, `+++ /dev/null`, the path must fall back to the **old** one, otherwise the UI shows `/dev/null` |
+| `纯改名用新名字` | Rename only, no content change |
+| `路径后面那个制表符要掐掉` | git appends a tab character after the path; if not trimmed cleanly it leaks into the UI |
+| `末尾没换行那行不算改动` | The `\ No newline at end of file` marker is not a line of content |
+| `二进制和只有模式变化都算认出来了只是没行可画` | ⚠️ **Recognized ≠ there are lines to draw**: binary patches and "only permission bits changed" should both be recognized as "there is a change here", it's just that the line list is empty—**must not be treated as "no change"** |
+| `git_的二进制补丁体不当正文` | The large base64 block after `GIT binary patch` must not be drawn as body text |
+| `不是_diff_的文本给空表` | A piece of ordinary text → empty table (**not an error**) |
+| `没有名字的那块不画` | Blocks whose path cannot be obtained do not get a forced empty title |
 
-**`image::tests`（25）＋ `commands::image::tests`（4）—— 插图那条链：地址怎么写、文件往哪放**
+**`image::tests` (25) + `commands::image::tests` (4) — the image insertion chain: how addresses are written, where files go**
 
-⚠️ 这两块合起来是**全仓第三大的用例族**（25 ＋ 4），值得说清它们**为什么这么多**：
-`image.rs` 管的全是「算得出来、算错了也**不报错**」的东西——一条地址写成
-`assets/x.png` 还是 `./assets/x.png`、名字撞了加不加 `-1`、同内容的文件复不复用、
-`%20` 会不会被转成 `%2520`。这些错**不会让应用崩，只会写出用户没要的字节**，
-在界面上看不出，只能靠用例钉。
+⚠️ Together these two blocks form the **third-largest test case family in the whole repo** (25 + 4); it's worth explaining **why there are so many**:
+What `image.rs` governs is all the things that are "computable, and getting them wrong **doesn't raise an error**"—whether an address is written as
+`assets/x.png` or `./assets/x.png`, whether a `-1` is appended when names collide, whether files with identical content are reused,
+whether `%20` gets converted to `%2520`. These mistakes **don't crash the app, they just write bytes the user didn't ask for**,
+invisible in the UI, and can only be pinned down by test cases.
 
-📌 **整个模块没有一条用例会真的联网**：网络那一支是**注进去的**
-（`落地(&计划, …, &取网络)` 那个参数），所以 `image/plan.rs` 里"下载"那一支也能离线测。
+📌 **Not a single test case in the entire module actually goes online**: the network branch is **injected**
+(the `落地(&计划, …, &取网络)` parameter), so the "download" branch in `image/plan.rs` can also be tested offline.
 
-| 测试 | 钉住什么 |
+| Test | What it pins down |
 |---|---|
-| `网络地址只认_http_和_https` | 只看前缀（大小写不敏感）；`data:` / `file:` / `C:\…` / 相对路径**一律算本地** |
-| `转义不碰中文但会收拾空格` | 空格转成 `%20`，中文**不转**（转了地址就没法看了） |
-| `已经编码过的地址不会再被转一遍` | ⚠️ 这条最值钱：`%20` 再转一次就成了 `%2520`（地址从此打不开） |
-| `网络地址里的问号井号是定界符不能转` | `?` `#` 在**网络**地址里是查询串与锚点、在**本地**路径里是普通字符——同一个字符两种待遇 |
-| `相对路径会往上退` | 从文档目录出发算到目标的那条 `../` 路径 |
-| `相对路径算不了就给空` | ⚠️ 算不出来（不同盘符等）时**给空**，不硬编一条错的 |
-| `点点斜杠只加在没点开头的前面` | `assets/x.png` → `./assets/x.png`；`../x.png` **不加** |
-| `五个动作各自的落点` | `.` / `assets/` / `<文档名>.assets/` / 用户那条，逐个对路径 |
-| `没存盘的文档做不了复制动作` | ⚠️ **报错，不猜目录**：猜出来的目录（当前工作目录 / 主目录）会在用户下次存盘时变成一个谁也想不到的地方多出一堆图片 |
-| `指定路径空着就报错不猜` | 同上，空串不悄悄退回别的目录 |
-| `指定路径相对时按文档目录算` | ⚠️ 不按**进程的工作目录**算——那是应用的目录，跟用户看着的那个文件夹没关系 |
-| `同内容不重复写` | ⚠️ 同内容 = 就是它，复用已有的那份，**别在用户的文件夹里堆一堆一模一样的图** |
-| `名字里的路径与怪字符会被剔掉` | URL 末段里混进 `../`、控制字符、`:` `*` `?` 这类时**剔除而不报错**（"报错让用户改个 URL"毫无意义） |
-| `从地址猜名字取末段或摘要` | 末段当名字；认不出后缀的（`/img/12345`）用内容摘要补一个 `.png` |
-| `默认设置下什么都不动` | 动作是「无特殊操作」＋ 规则不适用时**一个字节都不写盘** |
-| `优先相对路径只朝一个方向动` | ⚠️ 只有用户给的是**绝对**路径才换算；本来就是相对的**原样保留**——反过来会把用户手打的 `./img/x.png` 改成绝对路径 |
-| `复制到_assets_的计划` | 计划本身就长对了（`算计划` 是纯函数，能直接断言） |
-| `开关关掉就不动手` | `apply_to_local` / `apply_to_remote` 关掉时那条规则不生效 |
-| `剪贴板必须落盘` | ⚠️ 剪贴板**没有"原处"**，所以动作是「无特殊操作」时退回「复制到 ./assets」——**全仓唯一一处"设置说的和做的不一样"**，界面上要专门说一句 |
-| `剪贴板的后缀认不出就退回_png` | 认不出的后缀一律当 `png`（那是个封闭集合） |
-| `复制之后写的是相对路径` | ⚠️ **自己弄到磁盘上的那份总是相对路径**，不看 `prefer_relative`——写成绝对等于白复制 |
-| `加点点斜杠与转义在复制那一支也生效` | 三个语法偏好对"复制出来的那一份"同样管用 |
-| `下载走的是注进来的那个取网络` | ⚠️ 下载那一支是**注进去的**，所以整个模块**没有一条用例会真的联网** |
-| `剪贴板落的盘与同内容复用` | 同一张图粘两次：一条地址、一份文件 |
-| `不落盘时一个字节都不写` | 端到端那一路的"不动"档 |
-| `commands/image.rs`：`地址要真的是网络地址` | ⚠️ 命令层**再挡一次**：`kind: "url"` 但里面不是 http(s) 的，当错误处理 |
-| `commands/image.rs`：`空路径不是路径` | 空串路径报错，不落到"相对文档目录的空串"上 |
-| `commands/image.rs`：`剪贴板的字节要解得开且不是空的` | base64 解不开 / 解出来是空 → 报错（**不是**写一个 0 字节的文件） |
-| `commands/image.rs`：`动作名字与设置里写出去的那一套一致` | ⚠️ 回前端的 `action` 字符串必须与 `settings/image.rs` 落盘用的那套 kebab-case 一模一样——不然界面按 `action` 认的那一句就永远不会出现 |
-| `settings/image.rs`：`插图默认不动磁盘` | ⚠️ 默认必须是 `none`：默认值错了的症状是"用户没选过复制，文件夹里却多出一个 assets 目录" |
-| `settings/image.rs`：`五个插入动作的写法是老设置也认得的那一套` | ⚠️ 2026-09-26 之前的设置文件里只可能出现 `none` / `copy-to-assets`，**加选项不该让它们读不出来**（读不出来 = 整份设置退回默认 + 启动一条提示条） |
-| `settings/image.rs`：`图片设置里不许出现上传与密钥` | ⚠️ **2026-09-26 第二批改名并改了口径**：原来叫 `没有上传服务这一项`（那时上传确实没做），现在是**上传做了、但设置故意放在另一个文件里**（`~/.config/nota/image-upload.toml`，0600，装着令牌）——所以它挡的是「**把带令牌的那一组搬进 0644 的 `settings.toml`**」。⚠️ 与 `docs/10` §11.2 第二类那行是同一件事的两面，改一处要连另一处一起改 |
+| `网络地址只认_http_和_https` | Only looks at the prefix (case-insensitive); `data:` / `file:` / `C:\…` / relative paths **are all treated as local** |
+| `转义不碰中文但会收拾空格` | Spaces are converted to `%20`, Chinese characters **are not converted** (converting them would make the address unreadable) |
+| `已经编码过的地址不会再被转一遍` | ⚠️ This one is the most valuable: converting `%20` once more turns it into `%2520` (the address becomes unopenable from then on) |
+| `网络地址里的问号井号是定界符不能转` | `?` `#` are query string and anchor in **network** addresses, but ordinary characters in **local** paths—the same character gets two different treatments |
+| `相对路径会往上退` | The `../` path computed from the document directory to the target |
+| `相对路径算不了就给空` | ⚠️ When it can't be computed (different drive letters, etc.), **return empty**, don't hard-code a wrong one |
+| `点点斜杠只加在没点开头的前面` | `assets/x.png` → `./assets/x.png`; `../x.png` **is not appended** |
+| `五个动作各自的落点` | `.` / `assets/` / `<文档名>.assets/` / the user's one, checking the path one by one |
+| `没存盘的文档做不了复制动作` | ⚠️ **Raise an error, don't guess a directory**: a guessed directory (current working directory / home directory) would, the next time the user saves, turn into a pile of images appearing in some place nobody would expect |
+| `指定路径空着就报错不猜` | Same as above; an empty string does not silently fall back to some other directory |
+| `指定路径相对时按文档目录算` | ⚠️ Do not compute based on the **process's working directory**—that's the app's directory, unrelated to the folder the user is looking at |
+| `同内容不重复写` | ⚠️ Same content = it's the same one, reuse the existing copy, **don't pile up a bunch of identical images in the user's folder** |
+| `名字里的路径与怪字符会被剔掉` | When `../`, control characters, `:` `*` `?` and the like get mixed into the last segment of the URL, **strip them out without raising an error** ("raising an error to make the user change a URL" is meaningless) |
+| `从地址猜名字取末段或摘要` | Use the last segment as the name; for unrecognizable extensions (`/img/12345`), append a `.png` derived from the content digest |
+| `默认设置下什么都不动` | When the action is "no special operation" + the rule doesn't apply, **not a single byte is written to disk** |
+| `优先相对路径只朝一个方向动` | ⚠️ Only convert when what the user gave is an **absolute** path; if it's already relative, **keep it as-is**—doing the opposite would turn the user's hand-typed `./img/x.png` into an absolute path |
+| `复制到_assets_的计划` | The plan itself is already correct (`算计划` is a pure function, can be asserted directly) |
+| `开关关掉就不动手` | When `apply_to_local` / `apply_to_remote` are turned off, that rule does not take effect |
+| `剪贴板必须落盘` | ⚠️ The clipboard **has no "original location"**, so when the action is "no special operation" it falls back to "copy to ./assets"—**the only place in the whole repo where "the setting says one thing and it does another"**; the UI must specifically mention this |
+| `剪贴板的后缀认不出就退回_png` | Any unrecognized extension is treated as `png` (that's a closed set) |
+| `复制之后写的是相对路径` | ⚠️ **The copy it makes onto disk itself is always a relative path**, regardless of `prefer_relative`—writing it as absolute is as good as not copying at all |
+| `加点点斜杠与转义在复制那一支也生效` | The three syntax preferences apply equally to "the copied copy" |
+| `下载走的是注进来的那个取网络` | ⚠️ The download branch is **injected**, so the entire module **has not a single test case that actually goes online** |
+| `剪贴板落的盘与同内容复用` | Pasting the same image twice: one address, one file |
+| `不落盘时一个字节都不写` | The "do nothing" tier of the end-to-end path |
+| `commands/image.rs`: `地址要真的是网络地址` | ⚠️ The command layer **blocks it once more**: `kind: "url"` but the content inside isn't http(s), treat as an error |
+| `commands/image.rs`: `空路径不是路径` | An empty-string path raises an error, does not fall through to "empty string relative to the document directory" |
+| `commands/image.rs`: `剪贴板的字节要解得开且不是空的` | base64 can't be decoded / decodes to empty → raise an error (**not** write a 0-byte file) |
+| `commands/image.rs`: `动作名字与设置里写出去的那一套一致` | ⚠️ The `action` string returned to the frontend must be exactly the same kebab-case set used by `settings/image.rs` when writing to disk—otherwise the sentence the UI recognizes by `action` will never appear |
+| `settings/image.rs`: `插图默认不动磁盘` | ⚠️ The default must be `none`: the symptom of a wrong default is "the user never chose copy, yet an assets directory appears in the folder" |
+| `settings/image.rs`: `五个插入动作的写法是老设置也认得的那一套` | ⚠️ Settings files from before 2026-09-26 can only contain `none` / `copy-to-assets`; **adding options must not make them unreadable** (unreadable = the entire settings fall back to defaults + a notification bar at startup) |
+| `settings/image.rs`: `图片设置里不许出现上传与密钥` | ⚠️ **Renamed and reworded in the second batch on 2026-09-26**: it used to be called `没有上传服务这一项` (upload really wasn't done back then); now **upload is done, but the settings are deliberately placed in a different file** (`~/.config/nota/image-upload.toml`, 0600, holding the token)—so what it blocks is "**moving the group that carries the token into the 0644 `settings.toml`**". ⚠️ This is two sides of the same thing as the second-category line in `docs/10` §11.2; changing one requires changing the other |
 
-### 6.2 这些测试**没**覆盖什么
+### 6.2 What these tests do **not** cover
 
-⚠️ "全过"不等于"哪都没问题"。**十条**已知的空白：
+⚠️ "All passing" does not mean "nothing is wrong anywhere". **Ten** known gaps:
 
-| 空白 | 为什么 |
+| Gap | Why |
 |---|---|
-| **`HostContext` 相关的一切** | 它要一个**真的 `AppHandle`**，构造不出来。所以 `nota.document.*` / `nota.ui.*` 发事件那几条路**没有单元测试**——这正是 `AGENTS.md` §4 那条"**别把安全边界写在 `HostContext` 里面**"的由来：写了就没法测 |
-| **`HostContext` 之外的插件加载流程** | `PluginHost::discover` / `LuaPlugin::load` 都要 `HostContext`。所以"插件真能被加载"只能在 §5 开窗（或至少起 Xvfb）验 |
-| **前端** | ⚠️ **2026-09-26 起这一格收窄了，但没有消失**：`tests/math-view.test.ts` 那 38 条盖住的是**纯逻辑**（源码在哪、写回哪、NodeView 收到事件后做什么），**React 组件、编辑器生命周期、CSS 一条都没盖住**——那三样仍然只靠 `tsc --noEmit` + §5 抓图 **+ §5.6 那个试验台**。⚠️ 试验台那几场里，**`#math`（physics 宏表逐条真渲染）与 `#sidebar` / `#sidebar-empty`（折叠、那颗 ×、空态那颗按钮）是唯一能"问"出结论的地方**——它们证明的是"表推得对、DOM 长对"，**证明不了**在真 Tauri 窗口里按下去真响 |
-| **文档主题的限域逻辑** | `styles/doc-theme.ts::scopeDocThemeCss()`（把选择器收到 `.editor-pane` 之下、`:root`/`html`/`body` 改写成锚点、`@media` 下钻）**一条测试都没有**，而它是「文档主题碰不到外壳」这条线的全部实现。原因是前端没有测试运行器。**今天的判据是间接的**：Rust 那侧 `内置主题不碰界面变量` 只保证**内置那三套的 CSS 里没写界面变量**；"限域算法本身对不对"仍然只能靠人看版式（换主题后看外壳有没有变、编辑区有没有生效） |
-| **"关掉一个真窗口"这个动作** | ⚠️ **在容器里验不了**：裸 Xvfb + 没有窗口管理器的环境里，关**任何**窗口都会让应用撞上 `BadDrawable` 直接 `abort`（**关主窗口也一样**，A/B 验过），`Destroyed` 回调根本没机会跑。详见 §5.7 第二个坑。⚠️ 2026-09-25 起"预览窗"那个案例**整个没有了**（预览不再开第二窗口），所以这一条今天泛指"将来任何真窗口的关闭路径" |
-| **插件面板那整条链（含 `frame`）** | ⚠️ `HostContext` 那条空白的**推论**：`register_panel` / `nota.ui.review` / `nota.devserver.*` 全都要 `AppHandle`，所以「面板能不能真摊到编辑区」「`frame` 那块 iframe 真加载了没有」「语言对不上那一句画在哪儿」**一条单测都没有**。`PanelBody` / `panel-nodes.ts` / `ReviewPane.tsx` 是前端，而前端没有测试运行器（见上）。今天能证明的只有"宿主返回的 JSON 是合法的、有上限的"这一半 |
-| **`挑出来的端口两套栈都能绑` 里那条重试** | ⚠️ 它是 2026-09-24 为了**止住并行跑时的偶发红**加的：那次现象是 v4 绑不上、`ss` 又只看得见测试自己的 v6，**真机制没查清**（猜测是看不见的 TIME_WAIT）。重试让这条测试不再对"机器上别的东西"负责，代价是**它也可能盖住 `pick_port` 真坏掉的那一次**——兜底只剩 panic 里"连试 10 个端口全失败"这句。真要看它，得在**没别的应用在跑**的机器上单线程跑（`--test-threads=1`） |
-| **「真装了一份 Slidev」那一格** | ⚠️ **本仓最老的欠账**（`docs/07` 第 44 项）：不管探测还是预览，所有证据要么来自 `tools/stub-slidev.py`、要么来自"没装"那一档。`ready` 那一格**从没在真装过的机器上点过**——本机没有真 Slidev，而装它要几百 MB（`npx @slidev/cli` 一次 53.0.0 的下载）。所以"装了之后能不能开预览"这件事，仍然只有替身作证 |
-| **"在真窗口里按下去真响"** | §5.6 那个试验台把快捷键的**表**验到条条不差，但它验不了 Tauri 窗口里 `keydown` 真被送达、也验不了 macOS 原生菜单真挂上去了。这两件事**目前一件都没验过**（原生菜单那份代码在 Linux 上连执行都没执行过） |
-| **插图那三条入口里的「粘贴」与「拖入」** | ⚠️ 2026-09-26 新加的一格。`ui/useImageInsert.ts` 那两条路**在无头环境里根本喂不进去**：合成输入造不出真的剪贴板图片（`clipboardData.items` 里得有 `image/*` 的 file），Xvfb 上也发不出 XDND 拖放。所以"它们到底能不能用"今天**一个字都没有证据**——`image.rs` 那 26 条钉的是**算式**（给定什么输入、该写出哪条地址、该不该落盘），不是"粘贴事件收得到"。⚠️ 对话框那一条路（`ImageDialog`）**理论上能点**（它就是个普通框），但**那批也没开窗点过**——如实记在 `docs/07` 第 62 项 |
+| **Everything related to `HostContext`** | It requires a **real `AppHandle`**, which can't be constructed. So the paths where `nota.document.*` / `nota.ui.*` emit events **have no unit tests**—this is exactly the origin of the line in `AGENTS.md` §4: "**don't write the security boundary inside `HostContext`**": if you write it there, it can't be tested |
+| **Plugin loading flow other than `HostContext`** | `PluginHost::discover` / `LuaPlugin::load` both require `HostContext`. So "a plugin can really be loaded" can only be verified by opening a window in §5 (or at least starting Xvfb) |
+| **Frontend** | ⚠️ **As of 2026-09-26 this cell has narrowed, but has not disappeared**: the 38 cases in `tests/math-view.test.ts` cover **pure logic** (where the source is, where to write back, what the NodeView does after receiving an event), **not a single React component, editor lifecycle, or CSS is covered**—those three still rely only on `tsc --noEmit` + §5 screenshots **+ the test bench in §5.6**. ⚠️ Among the test bench sessions, **`#math` (rendering each entry of the physics macro table for real) and `#sidebar` / `#sidebar-empty` (folding, that ×, the button in the empty state) are the only places where conclusions can be "asked out"**—what they prove is "the table is derived correctly, the DOM is built correctly", they **cannot prove** that pressing it in a real Tauri window actually responds |
+| **The scoping logic of document themes** | `styles/doc-theme.ts::scopeDocThemeCss()` (scoping selectors under `.editor-pane`, rewriting `:root`/`html`/`body` into anchors, `@media` drilling down) **has not a single test**, yet it is the entire implementation of the line "document themes cannot touch the shell". The reason is that the frontend has no test runner. **Today's criterion is indirect**: on the Rust side, `内置主题不碰界面变量` only guarantees that **the CSS of the three built-in themes doesn't write UI variables**; "whether the scoping algorithm itself is correct" still can only be checked by a human looking at the layout (after switching themes, check whether the shell changed and whether the edit area took effect) |
+| **The action of "closing a real window"** | ⚠️ **Cannot be verified in a container**: in a bare Xvfb + no window manager environment, closing **any** window makes the app hit `BadDrawable` and directly `abort` (**closing the main window is the same**, verified A/B), and the `Destroyed` callback never gets a chance to run. See the second pitfall in §5.7 for details. ⚠️ As of 2026-09-25 the "preview window" case **no longer exists at all** (preview no longer opens a second window), so this item today refers generically to "the close path of any future real window" |
+| **The entire plugin panel chain (including `frame`)** | ⚠️ The **corollary** of the `HostContext` gap: `register_panel` / `nota.ui.review` / `nota.devserver.*` all require `AppHandle`, so "whether the panel can really spread into the edit area", "whether the iframe in `frame` actually loaded", "where the sentence about language mismatch is drawn" **have not a single unit test**. `PanelBody` / `panel-nodes.ts` / `ReviewPane.tsx` are frontend, and the frontend has no test runner (see above). What can be proven today is only half: "the JSON returned by the host is valid and has an upper bound" |
+| **That retry in `挑出来的端口两套栈都能绑`** | ⚠️ It was added on 2026-09-24 to **stop occasional reds when running in parallel**: the symptom then was that v4 couldn't bind, and `ss` could only see the test's own v6, **the real mechanism was never figured out** (guessed to be an invisible TIME_WAIT). The retry makes this test no longer responsible for "other things on the machine", at the cost that **it may also mask the one time `pick_port` really breaks**—the only fallback left is the panic message "tried 10 ports in a row, all failed". To really check it, run it single-threaded on a machine **with no other apps running** (`--test-threads=1`) |
+| **The "actually installed a real Slidev" cell** | ⚠️ **The oldest debt in this repo** (`docs/07` item 44): whether detection or preview, all evidence comes either from `tools/stub-slidev.py` or from the "not installed" tier. The `ready` cell **has never been clicked on a machine with a real installation**—this machine has no real Slidev, and installing it takes hundreds of MB (`npx @slidev/cli` once downloaded 53.0.0). So "can preview be opened after installing" still has only a stand-in as witness |
+| **"Pressing it in a real window actually responds"** | The test bench in §5.6 verifies the shortcut **table** down to every entry, but it cannot verify that `keydown` is actually delivered in a Tauri window, nor that the macOS native menu is actually attached. **Neither of these two things has been verified so far** (the native menu code hasn't even been executed once on Linux) |
+| **"Paste" and "drag-in" among the three image insertion entry points** | ⚠️ A cell newly added on 2026-09-26. The two paths in `ui/useImageInsert.ts` **simply cannot be fed in a headless environment**: synthetic input cannot produce a real clipboard image (`clipboardData.items` must contain a `image/*` file), and XDND drag-and-drop cannot be sent on Xvfb either. So "whether they actually work" today **has not a single word of evidence**—the 26 cases in `image.rs` pin down the **formula** (given what input, which address should be written, whether to write to disk), not "the paste event can be received". ⚠️ The dialog path (`ImageDialog`) **can theoretically be clicked** (it's just an ordinary box), but **that batch has also never been clicked with a window open**—recorded truthfully in `docs/07` item 62 |
 
 ---
 
-### 6.3 前端的测试怎么跑（2026-09-26 起，**不装任何包**）
+### 6.3 How to run the frontend tests (as of 2026-09-26, **without installing any packages**)
 
-⚠️ **本仓没有 vitest / jsdom，也不为这件事装包**——所以前端的测试是"用现成的
-`esbuild` ＋ `node` 手工跑"的几份普通 TS 文件：
+⚠️ **This repo has no vitest / jsdom, and won't install packages for this**—so the frontend tests are "run by hand using the existing
+`esbuild` + `node`", a few ordinary TS files:
 
 ```sh
 npm test
 # 等价于 bash tools/test-frontend.sh
 ```
 
-2026-10-17 起测试名册**自动扫** `tests/*.test.ts`，不再维护手抄 `for` 名单；
-📌 2026-10-31 新增长尾代码语言表测试 `tests/refractor-runtime.test.ts`（5 条）：它直接钉住“导入运行层不加载 `refractor/all`、主动请求后扩展到 400 个名字”。完整名册由脚本自动发现；分享图重做后本次实跑为 **115 套 / 至少 1792 条**（`share-card` 从旧版式的 46 条改为 18 条结构与裁切几何判据）。
-📌 2026-11-22 新增 `command-palette` (4 assertions) and `review-inline`
+As of 2026-10-17 the test roster **automatically scans** `tests/*.test.ts`, no longer maintaining a hand-copied `for` list;
+📌 2026-10-31 added the long-tail code language table test `tests/refractor-runtime.test.ts` (5 cases): it directly pins down "the import runtime layer does not load `refractor/all`, and expands to 400 names after an active request". The full roster is auto-discovered by the script; after the share-image rework, this run was **115 suites / at least 1792 cases** (`share-card` changed from 46 cases in the old layout to 18 structural and crop-geometry criteria).
+📌 2026-11-22 added `command-palette` (4 assertions) and `review-inline`
 (6 assertions). The first covers menu-derived search and disabled-command
 navigation; the second covers Unicode-safe inline review diff and its fallback.
 The release workflow runs the release checks before packaging; `verify.yml` keeps
 the routine no-native-dependency checks used on ordinary pushes.
-下面保留早期逐名列表作为历史跑法。
+The early name-by-name list is kept below as the historical way of running.
 
 ```sh
 cd /home/lqy/项目/30_计算机/30-01_一些AI编程项目/Nota
@@ -3645,15 +3645,15 @@ for n in math-view math-wiring math-commands math-suggest mark-hint math-input m
 done       # 全过退出码 0；有不过的列出名字并退 1
 ```
 
-⚠️ **循环里那个名字列表是穷举的**（少了谁就悄没声地不跑谁）：2026-09-27 补进了
-`chart-ticks` 与 `instant-render`——这两份此前**建好了却没人跑、也没进任何文档**
-（见本节末那条 📌）。**同一天又补进了 `doc-typography`**：它也是这个毛病
-（`tests/` 下有、`for` 里没有、本节那张条数表里也没有，见下面那条 📌）。
-加 `tests/*.test.ts` 时**顺手把它加进这个 `for`**。
+⚠️ **The name list in the loop is exhaustive** (if someone is missing, they silently don't run): on 2026-09-27 we added
+`chart-ticks` and `instant-render`—these two had previously **been created but never run, and never entered any documentation**
+(see the 📌 at the end of this section). **On the same day `doc-typography` was also added**: it had the same problem
+(present under `tests/`, absent from `for`, and also absent from the case-count table in this section; see the 📌 below).
+When adding `tests/*.test.ts`, **add it to this `for` while you're at it**.
 
-⚠️ **`tests/` 不在 `tsc` 的 `include` 里**（`tsconfig.json` 只有 `["src", "vite.config.ts"]`），
-而 `esbuild` 只剥类型、**不做检查**——所以**测试文件里的类型错，日常那三道闸一道都照不到**。
-新写一份时单独核一遍：
+⚠️ **`tests/` is not in `tsc`'s `include`** (`tsconfig.json` only has `["src", "vite.config.ts"]`),
+while `esbuild` only strips types and **performs no checks**—so **type errors in test files are not caught by any of the three daily gates**.
+When writing a new one, verify it separately:
 
 ```sh
 npx tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext \
@@ -3661,91 +3661,91 @@ npx tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext \
   --noUncheckedIndexedAccess tests/<那一份>.test.ts
 ```
 
-⚠️ 三条注意：① `Cannot find module "@/…"` 是**假警**——命令行给不了 `paths` 映射
-（`tsconfig.json` 里那条 `@/*`），要核带 `@/…` 的测试得临时写一份 tsconfig；
-② **现存几份本来就带着类型错**（例如 `heading-on-enter.test.ts` 那句 `d.type`：
-`prosemirror-view` 的类型声明里 `Decoration.type` 是私有的，运行时才挂得上），
-所以它**不是闸**、也别拿它去当闸（一放上去就是一片红）；③ 它值当的地方是**新写的文件**：
-2026-10-06 `find.test.ts` 当场被它抓到两处（`props.decorations` 的 `this: Plugin`、
-返回类型是基类 `DecorationSource` 而没有 `.find()`）。
-⚠️ **2026-10-04（右键菜单那批）补进一份**（`context-menu` **27 → 30**，`docs/04` §2.1d）：
-它是**当批写、当批进名册**那一类（不是"漏了没进"）；拿 `ls tests/*.test.ts` 对过一遍，
-一个不差。⚠️ 它**需要** `--alias:@=./src`、**不需要**任何 loader。⚠️ **它刻意不 import
-`ui/ContextMenu.tsx`**——那个文件一路引到 `ui/Icon.tsx` 的 `import.meta.glob`，
-在 node 里跑不起来；所以它的组④是**读那份源码的文本**对着 switch 逐条查。
-⚠️ 同批还有一节与之配套的**目检记录**（§5.54）——**当批就开窗实拍过了**（`:98` Xvfb ＋ 隔离
-`XDG_*`），四个不确定点逐条量完，顺带抓出并修掉**六个缺陷**（其中一条会毁文档：焦点没还原时
-`selectAll` 选中的是**整篇正文**）。⚠️ **这一份测试也同批从 27 条长到 30 条**——多出来的那一组
-钉的正是目检抓到的第一个缺陷（**输入框那一档套了菜单栏的灰名单**，于是"有实现的全选被画成灰的"）。
-⚠️ 所以上面那句"目检配方"的口径变了：**§5.54 现在是"量过什么、还欠什么"的账本**，不是待办清单。
-⚠️ **2026-10-04（第五轮：写作统计面板改成运动手表那套版式）补进一份**（`panel-cards`
-**37**，`kind = "cards"` 那个新块的形状收窄）：当批写、当批进名册；这一次拿
-`ls tests/*.test.ts` 对出来的结果是**五十一份**（其中四份不在上面那个 `for` 里，各有各的开关，
-见本节末）。⚠️ 它**不需要** `--alias:@=./src`（它 import 的 `ui/panel-nodes.ts` 里那些 `@/…`，
-esbuild 按 `tsconfig.json` 的 `paths` 自己解），也不要任何 loader。
-⚠️ **2026-10-04 深夜再补进一份**（`caret-snapshot` **10**，`docs/07` 第 14 项新建的
-选区上报那一份）：当批写、当批进名册；这一次拿 `ls tests/*.test.ts` 对出来的结果是
-**四十七份**（其中四份不在上面那个 `for` 里，各有各的开关，见本节末）。⚠️ 它**不需要**
-`--alias:@=./src`（它 import 的是 `@milkdown/kit/prose/*` 与 `@milkdown/kit/transformer`，
-都是真包名、不走 `@/…`），也不要任何 loader。⚠️ **它是本仓第二份把真 `@milkdown/kit`
-打进 bundle 的**（第一份是 `video-view`，产物 830kb、慢一点是正常的）——但它**不建 DOM**、
-**不建 `Editor`**，用的是「真 `Schema` ＋ 真 `ParserState`/`SerializerState` ＋ 真 `EditorState`」，
-所以还是能在纯 node 里跑。第三组那份量测（`docs/05` §5.2b）**必须**跑在这条路上，
-换成手搓 schema 就量不出真序列化器的行为。
-⚠️ **2026-10-04 晚补进三份**（`math-currency` **23** ／ `list-indent` **16** ／ `syntax-escape` **13**）：
-前两份是第 54 项 `$` 判据 ＋ 第 47 项列表缩进那一批、第三份是第 56 项那一族收尾时加的
-**序列化第七层**（`[TOC]` / `[!NOTE]` 不再被加上反斜杠）：当批写、当批进名册（不是"漏了没进"那一类）；这一次拿
-`ls tests/*.test.ts` 对出来的结果是**四十五份**（其中四份不在上面那个 `for` 里，各有各的开关，
-见本节末）。⚠️ 两份**都不需要** `--alias:@=./src`、也不要任何 loader。
-⚠️ **2026-10-04 又补进一份**（`bar-close` **13**，第 49 项「四栏那颗就地 ×」那批新建的
-"长相一致 ＋ 汇到同一个 setter ＋ 视图菜单里那一族挨着"三组）：当批写、当批进名册
-（不是"漏了没进"那一类）；这一次拿 `ls tests/*.test.ts` 对出来的结果是**四十三份**
-（其中四份不在上面那个 `for` 里，各有各的开关，见本节末）。⚠️ 它**不需要** `--alias:@=./src`、
-也不要任何 loader——⚠️ **本批现场核过一次**：拿本节那条命令跑它 13 条全绿（它 import 了
-`@/ui/commands`，而 esbuild 按 `tsconfig.json` 的 `paths` 自己解 `@/…`）。
-⚠️ **2026-10-04 下午补进一份**（`key-conflicts` **21**，BUG-58 那批新建的"名单 ↔ CodeMirror 那张表"
-对账测试）：当批写、当批进名册（不是"漏了没进"那一类）；这一次拿 `ls tests/*.test.ts` 对出来的
-结果是**四十一份**（其中四份不在上面那个 `for` 里，各有各的开关，见本节末）。⚠️ 它**不需要**
-`--alias:@=./src`（与 `for` 里那三十几份一样，esbuild 自己按 `tsconfig.json` 的 `paths` 解 `@/…`）
-——本批现场核过一遍。
-⚠️ **2026-10-04 深夜补进两份**（`math-commands` **35** ／ `math-suggest` **27**，用户第三条要求
-「加 LaTeX 命令补全」的两层纯逻辑测试）：当批写、当批进名册；这一次拿 `ls tests/*.test.ts`
-对出来的结果是**四十份**（其中四份不在上面那个 `for` 里，各有各的开关，见本节末）。
-⚠️ **2026-10-04 补进两份**（`modal-trap` 9 ／ `tablist-keys` 6，第 50 项那两个新钩子的纯逻辑测试）：当批写、当批进名册（不是"漏了没进"那一类）；这一次拿 `ls tests/*.test.ts` 对出来的结果是**三十八份**（其中四份不在上面那个 `for` 里，各有各的开关，见本节末）。
-⚠️ **2026-09-27 深夜又补进四份**（`slash` 49 ／ `doc-typography` 11 ／ `empty-doc-save` 8 ／ `table-input` 39）：其中**前两份此前正文里写着「已经补进 `for`」，代码块里其实没有**——这一次是拿 `ls tests/*.test.ts` 逐个对出来的（那一版是二十四份，一个不差）。⚠️ 同一条命令 2026-09-27 又对了一遍，多出 `table-pipe` 一份（二十五份）——**并且把那三条重名的尾巴（`slash` / `doc-typography` / `empty-doc-save` 各多写了一遍）清掉了**：重复写不报错、只是白跑一遍，而它正是"这一串是手抄的"的指纹。
-⚠️ **2026-09-28 又补进六份**（`auto-pair` 28 ／ `lang-guess` 31 ／ `paste-clean` 25 ／
-`url-link` 29 ／ `file-kind` 14 ／ `tree-options` 9）：**这六份是"建好了却从没进过
-名册"那一类里最大的一笔**——它们连 `docs/09` §2 都没登记（`docs/07` §4 记过两笔：
-2026-09-27 那两份、2026-09-28 的前四份），而 ⑤ 那个闸**只扫 `src-tauri/src` 与
-`src`、根本不看 `tests/`**，所以它们**没有任何一道闸看着**。这一次是拿
-`ls tests/*.test.ts` 与这个 `for` 逐个对出来的（对完是**三十一份**，一个不差）。
-⚠️ **2026-09-28 稍后又补进一份**（`video-view` **12**）：它是新写的、当批就进了名册
-（不是"漏了没进"那一类），所以这一次拿 `ls tests/*.test.ts` 对出来的结果是**三十二份**。
-⚠️ 这一份**只要 `--alias:@=./src`**（它 import 了 `@/editor/video-view`，而那个模块
-又拉进了 `@milkdown/kit/preset/commonmark`——这是本仓测试里**唯一**一份会把整个 preset
-打进 bundle 的，产物 800 多 kb，跑起来慢一点是正常的，不是卡住了）。
-⚠️ 同批做的一件事：把 `docs/09` §2 已有、而 `tools/doc-sync-check.sh` 的 `PAIRS`
-**没抄过去**的 43 行一次补齐（后端 8 ／ 前端 20 ／ 测试 15）——那张表自称是
-`docs/09` §2 的机读副本，实际长期只是手抄的片段，后果是 ② 那条检查**静默漏过
-一整片文件**。⚠️ 补的时候**一条新映射都没编**，全部照抄 `docs/09` §2 已有的字面行
-（猜映射的症状是"改 A 文件却提示 B 文档过期"，比漏报更坏——它会教人忽略 WARN）。
-⚠️ **仍然没进 `PAIRS` 的还有约五十个源文件**（`src-tauri/src/diff.rs`、
-`src/ui/useSession.ts` 那一批）：它们在 `AGENTS.md` §2 里登记着、⑤ 过，但 ② 管不到
-——补齐它们要先在 `docs/09` §2 里定映射，登记在 `docs/07` §4。
-⚠️ 这六份**都不用额外开关**（`--alias:@=./src` 也不必：esbuild 按 `tsconfig.json`
-的 `paths` 自己解 `@/…`）。
+⚠️ Three cautions: ① `Cannot find module "@/…"` is a **false alarm**—the command line cannot provide the `paths` mapping
+(that `@/*` in `tsconfig.json`); to verify tests with `@/…`, you must temporarily write a tsconfig;
+② **several existing ones already carry type errors** (for example, the `d.type` line in `heading-on-enter.test.ts`:
+in `prosemirror-view`'s type declaration, `Decoration.type` is private and only gets attached at runtime),
+so it is **not a gate**, and do not use it as one (put it in place and you get a wall of red); ③ where it is worthwhile is **newly written files**:
+on 2026-10-06 `find.test.ts` caught two spots on the spot (`props.decorations`'s `this: Plugin`,
+and a return type that was the base class `DecorationSource` without `.find()`).
+⚠️ **2026-10-04 (the right-click menu batch) one more was added** (`context-menu` **27 → 30**, `docs/04` §2.1d):
+it belongs to the "written in the same batch, entered into the roster in the same batch" category (not "missed and never entered"); checked with `ls tests/*.test.ts`,
+not a single one off. ⚠️ It **requires** `--alias:@=./src` and **does not require** any loader. ⚠️ **It deliberately does not import
+`ui/ContextMenu.tsx`**—that file pulls all the way to `ui/Icon.tsx`'s `import.meta.glob`,
+which cannot run in node; so its group ④ **reads the text of that source file** and checks it item by item against the switch.
+⚠️ In the same batch there is also a matching **visual inspection record** (§5.54)—**it was opened and photographed live in the same batch** (`:98` Xvfb + isolated
+`XDG_*`), all four uncertain points were measured one by one, and along the way **six defects** were caught and fixed (one of them would ruin documents: when focus is not restored,
+what `selectAll` selects is **the entire body text**). ⚠️ **This test also grew from 27 to 30 items in the same batch**—the extra group
+pins exactly the first defect caught by visual inspection (**the input box tier was given the menu bar's graylist**, so "Select All, which has an implementation, was drawn gray").
+⚠️ So the scope of the "visual inspection recipe" above has changed: **§5.54 is now a ledger of "what has been measured and what is still owed"**, not a to-do list.
+⚠️ **2026-10-04 (round five: the writing statistics panel was changed to the sports-watch layout) one more was added** (`panel-cards`
+**37**, the shape of that new block in `kind = "cards"` was narrowed): written in the same batch, entered into the roster in the same batch; this time checking with
+`ls tests/*.test.ts` gave **fifty-one** (four of them are not in the `for` above, each with its own switch,
+see the end of this section). ⚠️ It **does not require** `--alias:@=./src` (the `@/…` in the `ui/panel-nodes.ts` it imports,
+esbuild resolves by itself according to `tsconfig.json`'s `paths`), and it needs no loader either.
+⚠️ **Late at night on 2026-10-04 one more was added** (`caret-snapshot` **10**, the newly created item 14 in `docs/07`,
+the selection reporting one): written in the same batch, entered into the roster in the same batch; this time checking with `ls tests/*.test.ts` gave
+**forty-seven** (four of them are not in the `for` above, each with its own switch, see the end of this section). ⚠️ It **does not require**
+`--alias:@=./src` (what it imports are `@milkdown/kit/prose/*` and `@milkdown/kit/transformer`,
+both real package names, not going through `@/…`), and it needs no loader either. ⚠️ **It is the second one in this repo to bundle the real `@milkdown/kit`
+into the bundle** (the first is `video-view`, output 830kb, being a bit slow is normal)—but it **does not create a DOM**
+and **does not create `Editor`**; it uses "real `Schema` + real `ParserState`/`SerializerState` + real `EditorState`",
+so it can still run in pure node. The measurement in the third group (`docs/05` §5.2b) **must** run on this path;
+if you switch to a hand-rolled schema, you cannot measure the behavior of the real serializer.
+⚠️ **On the evening of 2026-10-04 three more were added** (`math-currency` **23** / `list-indent` **16** / `syntax-escape` **13**):
+the first two are the batch for item 54's `$` criterion + item 47's list indentation, and the third was added when wrapping up the item 56 family,
+**serialization layer seven** (`[TOC]` / `[!NOTE]` are no longer prefixed with a backslash): written in the same batch, entered into the roster in the same batch (not the "missed and never entered" category); this time checking with
+`ls tests/*.test.ts` gave **forty-five** (four of them are not in the `for` above, each with its own switch,
+see the end of this section). ⚠️ Both **do not require** `--alias:@=./src`, and need no loader either.
+⚠️ **On 2026-10-04 one more was added** (`bar-close` **13**, the newly created batch for item 49 "the in-place × on the four-column one",
+the three groups "consistent appearance + converge to the same setter + that family sits next to each other in the View menu"): written in the same batch, entered into the roster in the same batch
+(not the "missed and never entered" category); this time checking with `ls tests/*.test.ts` gave **forty-three**
+(four of them are not in the `for` above, each with its own switch, see the end of this section). ⚠️ It **does not require** `--alias:@=./src`,
+and needs no loader either—⚠️ **verified live once in this batch**: running its 13 items with the command in this section was all green (it imports
+`@/ui/commands`, and esbuild resolves `@/…` by itself according to `tsconfig.json`'s `paths`).
+⚠️ **On the afternoon of 2026-10-04 one more was added** (`key-conflicts` **21**, the newly created "list ↔ CodeMirror table"
+reconciliation test from the BUG-58 batch): written in the same batch, entered into the roster in the same batch (not the "missed and never entered" category); this time checking with `ls tests/*.test.ts` gave
+**forty-one** (four of them are not in the `for` above, each with its own switch, see the end of this section). ⚠️ It **does not require**
+`--alias:@=./src` (like the thirty-odd ones in `for`, esbuild resolves `@/…` by itself according to `tsconfig.json`'s `paths`)
+—verified live once in this batch.
+⚠️ **Late at night on 2026-10-04 two more were added** (`math-commands` **35** / `math-suggest` **27**, the two layers of pure-logic tests for the user's third requirement
+"add LaTeX command completion"): written in the same batch, entered into the roster in the same batch; this time checking with `ls tests/*.test.ts`
+gave **forty** (four of them are not in the `for` above, each with its own switch, see the end of this section).
+⚠️ **On 2026-10-04 two more were added** (`modal-trap` 9 / `tablist-keys` 6, pure-logic tests for the two new hooks in item 50): written in the same batch, entered into the roster in the same batch (not the "missed and never entered" category); this time checking with `ls tests/*.test.ts` gave **thirty-eight** (four of them are not in the `for` above, each with its own switch, see the end of this section).
+⚠️ **Late at night on 2026-09-27 four more were added** (`slash` 49 / `doc-typography` 11 / `empty-doc-save` 8 / `table-input` 39): among them, **the first two previously had "already added to `for`" written in the body text, but were actually not in the code block**—this time they were checked one by one with `ls tests/*.test.ts` (that version was twenty-four, not a single one off). ⚠️ The same command was checked again on 2026-09-27, and one more `table-pipe` turned up (twenty-five)—**and the three duplicate tails (`slash` / `doc-typography` / `empty-doc-save` each written an extra time) were cleaned up**: duplicates do not error, they just run once for nothing, and that is exactly the fingerprint of "this string was hand-copied".
+⚠️ **On 2026-09-28 six more were added** (`auto-pair` 28 / `lang-guess` 31 / `paste-clean` 25 /
+`url-link` 29 / `file-kind` 14 / `tree-options` 9): **these six are the largest single batch in the "built but never entered
+the roster" category**—they were not even registered in `docs/09` §2 (`docs/07` §4 recorded two entries:
+the two from 2026-09-27, and the first four from 2026-09-28), and gate ⑤ **only scans `src-tauri/src` and
+`src`, and does not look at `tests/` at all**, so **no gate was watching them**. This time they were checked one by one with
+`ls tests/*.test.ts` and this `for` (after checking, it was **thirty-one**, not a single one off).
+⚠️ **A little later on 2026-09-28 one more was added** (`video-view` **12**): it was newly written and entered the roster in the same batch
+(not the "missed and never entered" category), so this time checking with `ls tests/*.test.ts` gave **thirty-two**.
+⚠️ This one **only needs `--alias:@=./src`** (it imports `@/editor/video-view`, and that module
+in turn pulls in `@milkdown/kit/preset/commonmark`—this is the **only** test in this repo that bundles the entire preset
+into the bundle, output over 800 kb; being a bit slow to run is normal, not a hang).
+⚠️ One thing done in the same batch: the 43 lines that already existed in `docs/09` §2 but were
+**not copied over** in `tools/doc-sync-check.sh`'s `PAIRS` were filled in all at once (backend 8 / frontend 20 / tests 15)—that table claims to be
+a machine-readable copy of `docs/09` §2, but in practice it had long been only hand-copied fragments, and the consequence was that check ② **silently missed
+an entire swath of files**. ⚠️ When filling in, **not a single new mapping was invented**; everything was copied verbatim from the existing literal lines in `docs/09` §2
+(the symptom of guessing mappings is "you change file A but it says document B is out of date", which is worse than a miss—it teaches people to ignore WARN).
+⚠️ **There are still about fifty source files not yet in `PAIRS`** (`src-tauri/src/diff.rs`,
+the `src/ui/useSession.ts` batch): they are registered in `AGENTS.md` §2 and pass ⑤, but ② cannot reach them
+—to fill them in, you must first define the mappings in `docs/09` §2, and register them in `docs/07` §4.
+⚠️ These six **all need no extra switches** (nor `--alias:@=./src`: esbuild follows `tsconfig.json`
+`paths` resolves it itself `@/…`).
 
-⚠️ **不在上面那个循环里的有四份**，各有各的原因：
+⚠️ **There are four that are not in the loop above**, each for its own reason:
 
-- **`share-card`**：要**多两个开关**（`ui/nota-mark.ts` 走 Vite 的 `?raw` 去读
-  `src-tauri/icons/nota.svg`，还 import 了 `@/…` 别名）：
-- **`heatmap`**：要 `--alias:@=./src`（它 import 的模块里有 `@/…`），但**不需要**
-  `--loader:.svg=text`（不碰那枚 SVG）。
-- **`focus-summary`**：同 `heatmap`，也只要 `--alias:@=./src`（2026-09-27 加；它
-  import 了 `ui/useForceFocus.ts` 的 `说时长`，那个模块里带 `@/…`）。
-- **`keymap`**：同 `heatmap`，也只要 `--alias:@=./src`（2026-09-27 加，与设置里
-  「快捷键」那一页同批；它 import 的是 `ui/accel.ts` 与 `ui/commands.ts`，
-  两个都从 `@/…` 进）。
+- **`share-card`**: needs **two extra switches** (`ui/nota-mark.ts` goes through Vite's `?raw` to read
+`src-tauri/icons/nota.svg`, and also imports the `@/…` alias):
+- **`heatmap`**: needs `--alias:@=./src` (the module it imports contains `@/…`), but **does not need**
+`--loader:.svg=text` (it does not touch that SVG).
+- **`focus-summary`**: same as `heatmap`, also only needs `--alias:@=./src` (added 2026-09-27; it
+imports `ui/useForceFocus.ts`'s `说时长`, and that module carries `@/…`).
+- **`keymap`**: same as `heatmap`, also only needs `--alias:@=./src` (added 2026-09-27, in the same batch as the
+"Shortcuts" page in settings; it imports `ui/accel.ts` and `ui/commands.ts`,
+both of which come in through `@/…`).
 
 ```sh
 npx esbuild tests/share-card.test.ts --bundle --platform=node --format=esm \
@@ -3765,76 +3765,76 @@ npx esbuild tests/keymap.test.ts --bundle --platform=node --format=esm \
   --outfile=/tmp/nota-测试/keymap.mjs && node /tmp/nota-测试/keymap.mjs
 ```
 
-⚠️ 少任何一个开关的报错都**不像**"开关没给"：漏 `--loader:.svg=text` 是
-`Unexpected "<"`（esbuild 拿默认的 js loader 去解析 SVG）；漏 `--alias:@=./src`
-是 `Could not resolve "…"`。⚠️ **只有 `share-card` 那一份两样都要**（它是唯一
-一份 import 了带 `?raw` 的模块的）：另外三份**只要 `--alias:@=./src`**。
-⚠️ 本节早先写过"**全仓只有这一份测试需要它们**"——那句话**2026-09-27 起过期了**，
-现在是**四份**（`heatmap` / `focus-summary` / `keymap` 各要其中一样）。这句话留着
-是因为它当初对应的判断（"`?raw` 只有一处"）本身没错，**错的只是"只有一份测试
-会碰到别名"**。
+⚠️ The error from missing any one switch does **not** look like "a switch was not provided": missing `--loader:.svg=text` gives
+`Unexpected "<"` (esbuild uses the default js loader to parse the SVG); missing `--alias:@=./src`
+gives `Could not resolve "…"`. ⚠️ **Only the `share-card` one needs both** (it is the only
+one that imports a module carrying `?raw`): the other three **only need `--alias:@=./src`**.
+⚠️ Earlier in this section it said "**only this one test in the whole repo needs them**" — that sentence **expired as of 2026-09-27**,
+and now it is **four** (`heatmap` / `focus-summary` / `keymap` each need one of them). The sentence is kept
+because the judgment it originally corresponded to ("`?raw` exists in only one place") was itself not wrong; **what was wrong was only "only one test
+will encounter the alias"**.
 
-**六十份、共 1529 条**（📌 **2026-10-10（插件栏记忆 / pandoc 主题 / 鸣谢那批）现数**：
-**60 份一份一份跑完**（`files` 那个复算脚本：`ls tests/*.test.ts | wc -l` ＝ 60，`for` 里多加一份，`share-card` 要 `--loader:.svg=text`、`heatmap` / `focus-summary` / `keymap` 要 `--alias:@=./src`），**全部 exit=0 / 0 失败**。
-⚠️ 本批只加了一份：`panel-dock-state` **44 条**（插件栏那三份凭据的记忆 ＋ 「这一页该画什么」那个纯函数；⚠️ 它的第 ⑤ 组**读 `src/ui/PluginDock.tsx` 的源码文本**对账——本仓没有 jsdom，组件那一层只能这么钉，先例是 `context-menu` / `bar-close`）。⚠️ **总数 1485 → 1529，份数 59 → 60**。
-⚠️ 复算脚步见下面那条 📌 第 ⑤ 条的脚本（本轮用的就是它，逐份打印条数与 exit 码）。
-**五十九份、共 1485 条**（📌 **2026-10-07 当天最晚那一批（「链接」那个框）现数**：
-**59 份一份一份跑完**（`for` 里 55 份 ＋ 单列那 4 份各自的开关），**全部 exit=0 / 0 失败**。
-本批只有一笔：新加 `link-edit` **34 条**（链接那一族的纯判据——`链接落点` 的三条规则
-（名称空 → 用地址顶上 ／ 地址空与危险协议 → 落纯文字）／`源文链接区间` 的两端都算与
-「嵌套/含空格/跨行的一律不认」／PM 层那三个区间（代码块给 `null`、**同地址的两个节点
-合成一条**、行内原子占一格）／`建链接事务` 与 `摘链接事务` **真派一遍看那棵树**）。
-⚠️ **总数 1451 → 1485，份数 58 → 59**；其余 58 份的读数与上一版逐份相同——但这一遍
-**全部真跑过**（不是"沿用上一版读数"）。
-⚠️ **解析收尾行的写法要认五种，不止两种**：`通过 N 条` / `通过 N，` / `N 过 / M 败` /
-`过 N，败 M` / `N 条通过`——本仓的文档只提过前两种**语序**，本批按那个口径写统计脚本时
-**55 份里有 18 份解析不出、被静默当成"0 条"**（总数一度算成 965）。教训与 `docs/07` §4
-那条同族：**统计脚本先拿"每份都打印出条数"自检一遍**，别拿总数去反推。
+**Sixty files, 1529 cases in total** (📌 **counted live on 2026-10-10 (the plugin-bar memory / pandoc theme / acknowledgments batch)**:
+**all 60 files run one by one** (the `files` recount script: `ls tests/*.test.ts | wc -l` = 60, one extra added in `for`, `share-card` needs `--loader:.svg=text`, `heatmap` / `focus-summary` / `keymap` need `--alias:@=./src`), **all exit=0 / 0 failures**.
+⚠️ This batch added only one file: `panel-dock-state` **44 cases** (the memory of the three plugin-bar credentials + the pure function "what should this page draw"; ⚠️ its group ⑤ **reads the source text of `src/ui/PluginDock.tsx`** for reconciliation — this repo has no jsdom, so the component layer can only be pinned this way; precedents are `context-menu` / `bar-close`). ⚠️ **Total 1485 → 1529, file count 59 → 60**.
+⚠️ For the recount steps see the script under 📌 item ⑤ below (that is exactly what was used this round; it prints the case count and exit code for each file).
+**Fifty-nine files, 1485 cases in total** (📌 **counted live on 2026-10-07, the latest batch that day (the "Link" box)**:
+**all 59 files run one by one** (55 in `for` + the respective switches for the 4 listed separately), **all exit=0 / 0 failures**.
+This batch has only one entry: newly added `link-edit` **34 cases** (the pure criteria for the link family — `链接落点`'s three rules
+(name empty → fall back to the address / address empty or dangerous protocol → render as plain text) / `源文链接区间`'s both ends count and
+"nested / containing spaces / spanning lines are all rejected" / the three intervals at the PM layer (code blocks give `null`, **two nodes with the same address
+merge into one**, inline atoms occupy one cell) / `建链接事务` and `摘链接事务` **actually dispatch once and inspect that tree**).
+⚠️ **Total 1451 → 1485, file count 58 → 59**; the readings of the other 58 files are identical file by file to the previous version — but this pass
+**everything was actually run** (not "carried over from the previous version").
+⚠️ **The parse summary line must recognize five forms, not just two**: `通过 N 条` / `通过 N，` / `N 过 / M 败` /
+`过 N，败 M` / `N 条通过` — the docs in this repo only mentioned the first two **word orders**; when this batch wrote the statistics script according to that convention,
+**18 of the 55 files could not be parsed and were silently treated as "0 cases"** (the total was once computed as 965). The lesson is the same family as `docs/07` §4:
+**first self-check the statistics script with "every file prints its case count"**, do not back-infer from the total.
 
-**五十八份、共 1451 条**（📌 **2026-10-07（「选择」那批 ＋ 代码块整行剪贴）现数**：
-**58 份一份一份跑完**（`for` 里 54 份 ＋ 单列那 4 份各自的开关），**全部 exit=0 / 0 失败**。
-本批的账**四处**：① 新加 `select` **25 条**（选词/选句那几组纯判据：光标贴词尾、
-贴句号、小数点、换行不选进去、代码块给 `null`——⚠️ **中文那几条只钉"包含关系"**，
-因为分词结果**是环境给的**）；② 新加 `move-block` **20 条**（`算移动` 的计划——
-列表项那一格 ／ 表格里给 `null` ／ 到边给 `null` ／ **两块不等高**时插点跟着邻块走）；
-③ `key-conflicts` **21 → 19**（`故意不摘` 那份名单撤了、那两条挪进了 `撞车键位`，
-名单少了两个成员——**键位只能有一个主人**）；④ `code-block-editing` **21 → 31**
-（补上整行剪贴那十组：空选区按整行 ／ **末尾那一行删的是它前面那个换行** ／
-有选区时交回默认 ／ 多光标的判据）。⚠️ **总数 1398 → 1451，份数 56 → 58**；
-⚠️ 这一遍也顺手补了一处**名册漏记**：`code-block-editing` 从进名册起就没出现在下面
-那张逐份表里（`for` 里有它，表里没有）。
+**Fifty-eight files, 1451 cases in total** (📌 **counted live on 2026-10-07 (the "Selection" batch + whole-line code-block cut/paste)**:
+**all 58 files run one by one** (54 in `for` + the respective switches for the 4 listed separately), **all exit=0 / 0 failures**.
+This batch's accounts are in **four places**: ① newly added `select` **25 cases** (the pure criteria for word/sentence selection: cursor at word end,
+at a period, decimal point, newline not selected, code blocks give `null` — ⚠️ **the Chinese ones only pin "containment"**,
+because the segmentation result **is provided by the environment**); ② newly added `move-block` **20 cases** (`算移动`'s plan —
+the list-item cell / in tables give `null` / at the edge give `null` / when **two blocks are not equal height** the insertion point follows the neighboring block);
+③ `key-conflicts` **21 → 19** (the `故意不摘` list was withdrawn, those two entries moved into `撞车键位`,
+the list lost two members — **a key binding can have only one owner**); ④ `code-block-editing` **21 → 31**
+(added the ten groups for whole-line cut/paste: empty selection means whole line / **deleting the last line deletes the newline before it** /
+with a selection, hand back to default / multi-cursor criteria). ⚠️ **Total 1398 → 1451, file count 56 → 58**;
+⚠️ This pass also fixed one **roster omission**: `code-block-editing`, ever since it entered the roster, had never appeared in the
+per-file table below (it is in `for`, but not in the table).
 
-**五十六份、共 1398 条**（📌 **2026-10-07 现数**：56 份一份一份跑完，**全部 exit=0**；本批的账见下面那条 📌——`math-view` 拆成 `math-view` 31 ＋ `math-wiring` 20，`find` 42 → 48。⚠️ 上一版：**五十五份、共 1392 条**（📌 **2026-10-06 深夜（BUG-67 的账）当场把 55 份全跑了一遍**（`for` 里 51 份 ＋ 单列那 4 份各自的开关），**全部 0 失败**；那一版**新加一份** `find` **42 条**（查找与替换的纯逻辑与偏移：`在文本里找匹配` 的字面量 ／ 大小写 ／ 整词（⚠️ 汉字算词字符，用的是 `\p{L}` 不是 `\w`）／ 正则与**零宽**（`^`、`a*` 一律丢，且不许卡死）＋ **`算匹配` 的文档偏移**——⚠️ **这一组就是 BUG-67 的判据**：判据一律写成 `doc.textBetween(命中.start, 命中.end)` **必须正好是用户查的那串字**（不写成"命中数等于几"：那个 off-by-one 只动"压在哪个格子上"，命中数照样对）；再往下是插件状态机（就近命中 ／ 环形走位 ／ 文档变了重算与下标夹回 ／ 清除）／ 装饰的区间与"当前"类 ／ 替换当前与全部替换（**从后往前换**那条 `reverse`）。⚠️ **对照组**：把 `算匹配` 改回 `pos + 1 + m.start` 重跑，**42 条里 16 条当场红**（含「区间必须是 `4-5`」与「`textBetween` 读出来正好是那颗字」）——所以这一份真能抓住那个 bug，不是"绿着好看"）。上一版是下面那一行「五十四份、共 1350 条」。
+**Fifty-six files, 1398 cases in total** (📌 **counted live on 2026-10-07**: all 56 files run one by one, **all exit=0**; this batch's accounts are in the 📌 below — `math-view` split into `math-view` 31 + `math-wiring` 20, `find` 42 → 48. ⚠️ Previous version: **fifty-five files, 1392 cases in total** (📌 **late night 2026-10-06 (the BUG-67 account) all 55 files were run on the spot** (51 in `for` + the respective switches for the 4 listed separately), **all 0 failures**; that version **newly added one file** `find` **42 cases** (the pure logic and offsets of find and replace: `在文本里找匹配`'s literals / case sensitivity / whole word (⚠️ Chinese characters count as word characters, using `\p{L}` not `\w`) / regex and **zero-width** (`^`, `a*` are always dropped, and must not hang) + **`算匹配`'s document offsets** — ⚠️ **this group is exactly the BUG-67 criterion**: the criterion is always written as `doc.textBetween(命中.start, 命中.end)` **must be exactly the string the user searched for** (not written as "the hit count equals N": that off-by-one only moves "which cell it lands on", the hit count is still correct); further down is the plugin state machine (nearest hit / cyclic movement / recompute and clamp the index when the document changes / clear) / decoration intervals and the "current" class / replace current and replace all (**replace from back to front**, that `reverse`). ⚠️ **Control group**: change `算匹配` back to `pos + 1 + m.start` and rerun, **16 of the 42 cases go red on the spot** (including "the interval must be `4-5`" and "`textBetween` reads out exactly that character") — so this file really can catch that bug, it is not "green for looks"). The previous version is the line below "fifty-four files, 1350 cases in total".
 
-**五十四份、共 1350 条**（📌 **2026-10-06（第 101 项「代码块换成 CodeMirror 编辑」那批）当场把 54 份全跑了一遍**（`for` 一遍 ＋ 单列那 4 份各自的开关），**全部 0 失败**；本批**新加一份** `code-block-editing` **21 条**（`算最小改动` 的字符边界——emoji 不许被切成半个 ／ `分色` 的区间拼回去要逐字等于原文 ／ `回车续行` 的三档落点与"空括号展开"；⚠️ 它当场抓到一个真坑：`"([{".indexOf("")` 回的是 `0`，于是"光标停在一行纯空白后面"那一格会被当成"上一行以 `(` 结尾"、凭空多进一级）；⚠️ **总数 1329 → 1350，份数 53 → 54**。⚠️ 这一遍是拿 `tests/*.test.ts` 逐个 bundle ＋ node 跑出来的，`share-card` 那一份加了 `--loader:.svg=text`）：
+**Fifty-four files, 1350 cases in total** (📌 **2026-10-06 (the batch for item 101 "replace code blocks with CodeMirror editing") all 54 files were run on the spot** (one pass of `for` + the respective switches for the 4 listed separately), **all 0 failures**; this batch **newly added one file** `code-block-editing` **21 cases** (`算最小改动`'s character boundaries — emoji must not be cut in half / `分色`'s intervals must reassemble to be character-for-character equal to the original / `回车续行`'s three landing levels and "empty bracket expansion"; ⚠️ it caught a real pitfall on the spot: `"([{".indexOf("")` returns `0`, so the cell "cursor sits after a line of pure whitespace" would be treated as "the previous line ends with `(`", gaining an extra level out of nowhere); ⚠️ **total 1329 → 1350, file count 53 → 54**. ⚠️ This pass was produced by bundling each one with `tests/*.test.ts` + node; the `share-card` file added `--loader:.svg=text`):
 
-**五十三份、共 1329 条**（📌 **2026-10-06（第 94 项「提示机制」那批）**新加 `hints` **10 条**；⚠️ 其余 52 份**没有逐份重跑**，读数沿用上一版。上一版：**五十二份、共 1319 条**（📌 **2026-10-04（右键菜单那批的**开窗口检**）只重跑了动过的那一份**：`context-menu` **27 → 30**（0 失败）——新增的「组五：这一档拿哪份灰名单」三条钉的正是目检抓出来的缺陷（**输入框那一档不该套菜单栏的 `disabledCommands`**，否则 `edit.select` 那条"有实现、点得动"的条目会被画成灰的，键盘 `End` 还会落到它的前一条上）；⚠️ **其余 51 份这一遍没有逐份重跑**，读数沿用上一版（**别把这一遍当成"整份名册又重跑过"**，本仓有过这个教训）；⚠️ **总数 1316 → 1319，份数 52 不变**；实拍账见 §5.54）：
+**Fifty-three files, 1329 cases in total** (📌 **2026-10-06 (the batch for item 94 "hint mechanism")** newly added `hints` **10 cases**; ⚠️ the other 52 files **were not rerun one by one**, readings carried over from the previous version. Previous version: **fifty-two files, 1319 cases in total** (📌 **2026-10-04 (the window-opening inspection of the context-menu batch) only reran the one file that changed**: `context-menu` **27 → 30** (0 failures) — the newly added "Group 5: which gray list this tier uses" three cases pin exactly the defect caught by visual inspection (**the input-box tier should not apply the menu bar's `disabledCommands`**, otherwise the `edit.select` entry "has an implementation, is clickable" would be drawn gray, and keyboard `End` would land on the entry before it); ⚠️ **the other 51 files were not rerun one by one this pass**, readings carried over from the previous version (**do not treat this pass as "the whole roster was rerun again"**, this repo has had that lesson); ⚠️ **total 1316 → 1319, file count 52 unchanged**; for the live-run account see §5.54):
 
-**五十二份、共 1316 条**（📌 **2026-10-04（右键菜单那一批）当场把 52 份全跑了一遍**（`for` 里 48 份 ＋ 单列 4 份），**全部 0 失败**；本批**只新加一份** `context-menu` **27 条**（右键菜单那批的纯逻辑对账——四档分类 ／ **id 对账**（表里每一条 id 都查得到）／ **处理器对账**（点得动的每一条都有实现）／ 输入框那一档的实现住在哪 ／ 行内换格 ／ 整行灰 ／ `给行` 的形状；⚠️ 它**读两份源码文本**，不开窗、不建 DOM）；⚠️ **总数 1289 → 1316，份数 51 → 52**；其余 51 份的读数**是这一遍逐份跑出来的**、与上一版相同）：
+**Fifty-two files, 1316 cases in total** (📌 **2026-10-04 (the context-menu batch) all 52 files were run on the spot** (48 in `for` + 4 listed separately), **all 0 failures**; this batch **newly added only one file** `context-menu` **27 cases** (the pure-logic reconciliation of the context-menu batch — four-tier classification / **id reconciliation** (every id in the table can be found) / **handler reconciliation** (every clickable entry has an implementation) / where the input-box tier's implementation lives / inline cell switching / whole-line gray / `给行`'s shape; ⚠️ it **reads two source texts**, opens no window, builds no DOM); ⚠️ **total 1289 → 1316, file count 51 → 52**; the readings of the other 51 files **were produced by running each one this pass**, and are the same as the previous version):
 
-**五十一份、共 1289 条**（📌 **2026-10-04（第五轮：写作统计面板改成运动手表那套版式）当场把 51 份全跑了一遍**（`for` 里 47 份 ＋ 单列 4 份），**全部 0 失败**；本批**新加一份** `panel-cards` **37 条**（`kind = "cards"` 的形状收窄：五个图标名与兜底 ／ `文本()` 把数写成字、表与 `null` 才丢成空串 ／ `points` 只留有限数字且留**最后** 200 个 ／ `total` 的 `null` 与"三个空串"是**两件事**）；⚠️ **总数 1252 → 1289，份数 50 → 51**；其余 50 份的读数**是这一遍逐份跑出来的**、与上一版相同）：
+**Fifty-one files, 1289 cases in total** (📌 **2026-10-04 (round five: the writing-stats panel changed to the sports-watch layout) all 51 files were run on the spot** (47 in `for` + 4 listed separately), **all 0 failures**; this batch **newly added one file** `panel-cards` **37 cases** (`kind = "cards"`'s shape narrowed: five icon names and the fallback / `文本()` writes numbers as words, only tables and `null` are dropped to empty strings / `points` keeps only finite numbers and keeps the **last** 200 / `total`'s `null` and "three empty strings" are **two different things**); ⚠️ **total 1252 → 1289, file count 50 → 51**; the readings of the other 50 files **were produced by running each one this pass**, and are the same as the previous version):
 
-**五十份、共 1252 条**（📌 **2026-10-04（第 64 项 front matter 可编辑 ＋ 第 45 项外观那两格）当场把 50 份全跑了一遍**（`for` 里 46 份 ＋ 单列 4 份），**全部 0 失败**；本批**新加三份**：`front-matter` **32 条**（⭐ 它当场抓到一个老 off-by-one：文件正好停在闭栏那一行时 `前置块行数` 多数一行——`docs/07` 第 64 项）、`focus-dim` **15 条**（专注压暗那条轴的**五个名字**分居五个文件／三种语言，读源码对账）、`window-title` **8 条**（`窗口标题` 那个纯函数 ＋ `应用名` 与 `tauri.conf.json` 的 `title` 逐字相同）；⚠️ **总数 1197 → 1252，份数 47 → 50**；其余 47 份的读数**与下面那一遍逐份相同**（📌 **2026-10-04 深夜（第 14 项「选区上报」那一批）当场把 47 份全跑了一遍**（`for` 里 43 份 ＋ 单列 4 份），**全部 0 失败**；本批**只新加一份** `caret-snapshot` **10 条**（选区上报 —— 读快照 ／ 插件只报变了的 ／ **⚠️ 第三组是那张量测表**：按 markdown 偏移拼接**重建不出**光标处插入，四组真值逐条钉住）；⚠️ **总数 1187 → 1197，份数 46 → 47**；其余 46 份的读数**与下面那一遍逐份相同**（📌 **2026-10-04 晚（序列化第七层 `syntax-escape`）当场把 46 份全跑了一遍**（`for` 里 42 份 ＋ 单列 4 份），**全部 0 失败**；本批**新加一份**：`syntax-escape` **13 条**（行首 `[TOC]` / `[!NOTE]` 不被加反斜杠——分三组：该放回来的 ／ 名字不在册的一律照旧 ／ 判据的立足点「有配对定义时它根本是链接」；⚠️ **它同时把 `table-pipe` / `math-delim` / `atom-space` 三份重跑过一遍**，那条链加了一层）；⚠️ **总数 1174 → 1187，份数 45 → 46**；其余 45 份的读数**与下面那一遍逐份相同**（`for` 一遍把 41 份全跑了，0 失败）；📌 **2026-10-04 晚（第 54 项 `$` 判据 ＋ 第 47 项列表缩进那一批）当场把 45 份全跑了一遍**（`for` 里 41 份 ＋ 单列 4 份），**全部 0 失败**；本批**新加两份**：`math-currency` **23 条**（`$` 当钱不算公式——真值表 ／ 门槛 ／ Pandoc 那两条 ／ 与 `$ \LaTeX $` 不冲突 ／ "摘掉我们这一层就复现出病"的对照 ／ `create.ts` 里挂载顺序，⚠️ **它读源码文本**，不开窗）、`list-indent` **16 条**（列表缩进的五组量测——子列表那一档本来就严 ／ 缩进不是树里的量 ／ 序列化三档 3-4-5 格 ／ 逐字节往返 ／ `create.ts` 里 `strict` 没接进这条路）；⚠️ **总数 1135 → 1174，份数 43 → 45**；其余 43 份的读数**与下面那一遍逐份相同**（`for` 一遍把 41 份全跑了，0 失败）；📌 **2026-10-04（第 49 项「四栏那颗就地 ×」那一批）当场把 43 份全跑了一遍**（`for` 里 39 份 ＋ 单列 4 份），**全部 0 失败**；本批**只新加一份** `bar-close` **13 条**（四栏那颗 × 的口径——长相一致 ／ 汇到同一个 setter ／ 视图菜单里那一族挨着；⚠️ 它读**源码文本与 `MENUS` 结构**，不开窗）；⚠️ **总数 1122 → 1135，份数 42 → 43**；其余 42 份的读数**与下面那几遍逐份相同**（`for` 一遍把 39 份全跑了，0 失败）；📌 **2026-10-04（第 55 项 ②③「表格里的 `Tab`／`Shift+Tab`」那一批）当场把 42 份全跑了一遍**（`for` 里 38 份 ＋ 单列 4 份），**全部 0 失败**；本批**只新加一份** `table-tab` **58 条**（表格里的 `Tab` / `Shift+Tab`：四道闸 ／ 四种现场 ／ 加行那一段的坐标与节点类型 ／ 三种输入形状的认键——⚠️ **它同时是"单测全绿、真窗口却是坏的"那个故事的出处**，真窗口那半见 §5.48）；⚠️ **总数 1064 → 1122，份数 41 → 42**；其余 41 份的读数**与下面那几遍逐份相同**（`for` 一遍把 38 份全跑了）；📌 **2026-10-04 下午（「撤回第五格 ＋ BUG-58」那一批）当场把 41 份全跑了一遍**（`for` 里 37 份 ＋ 单列 4 份），**全部 0 失败**；本批动了 2 份、新加 1 份：`math-delim` **51 → 47**（第五格那三组撤掉，第九组改成"贴空格的 `$…$` 照旧是公式"）、`math-input` **28**（守卫二那几条改成"只剩一道守卫"，条数没变）、新增 `key-conflicts` **21**（名单 ↔ CodeMirror 那两张表对账，BUG-58）；⚠️ **总数 1047 → 1064，份数 40 → 41**；其余 38 份的读数与下面那几遍逐份相同——⚠️ **"其余 38 份沿用旧读数"这件事本批是逐份跑出来的，不是照抄**：`for` 那一遍把 37 份全跑了（0 失败）；📌 **2026-10-04 深夜（「照 Typora 改公式那三件事」那一批）当场把 40 份全跑了一遍**（`for` 里 36 份 ＋ 单列 4 份），**全部 0 失败**；本批动了 5 份、新加 2 份：`math-view` **41 → 51**（第八组：命令补全弹窗的接线）、`math-delim` **43 → 51**（第五格 `收严公式`，第九组）、`math-input` **19 → 28**（守卫二 ＋ 第四组「块公式回车才建」）、新增 `math-commands` **35**、`math-suggest` **27**；⚠️ **总数 958 → 1047，份数 38 → 40**；其余 35 份的读数与上一遍逐份相同；📌 **2026-10-04 晚（「还是会自动插入斜杠」第二报那一批）又当场把 38 份全跑了一遍**：`table-pipe` **24 → 39**、`math-delim` **23 → 43**，其余三十六份与下面那两遍的读数逐份相同；📌 **2026-10-04 这一批当场把 38 份全跑了一遍**（`for` 里 34 份 ＋ 单列 4 份），全部 0 失败；本批动了 3 份：`toc` **22 → 27**（front matter 判据合并的「二½」组 5 条）、新增 `modal-trap` **9**、`tablist-keys` **6**——其余 35 份沿用 2026-09-30 晚那一遍的数，**只有这三份是现跑的**；📌 **2026-09-30 晚当场一份一份跑出来的**；⚠️ 上一版是同一批早先那份「三十四份、855 条」，那一版把新增的 `status-metric` **10** 条算进去了，另有一笔**补账**：`heading-on-enter` 在名册里写着 **16**，现跑是 **19**——那一批 📌 自己写的是 19 条、表格里却停在 16，**两处对不上，以现跑的为准**；见本节末那几条 📌。⚠️ **2026-09-30 深夜里只有 `auto-pair` 那一份又跑了一遍**（BUG-54 二次结清，**50 → 57**），其余三十四份沿用上面那一次的数——**这一份要单独看，别当成"整份名册又重跑过"**；⚠️ **同一天再晚一些又只有 `source-mark` 这一份跑过**（BUG-57 新建，**28 条**），其余三十五份**照旧沿用上面那一次的数**——**这一份也要单独看**）：
-📌 **2026-10-17 现跑**：`auto-pair` 从 **57** 增到 **63**（闭括号智能跳过、
-自配对的 `_` / `~` / 反引号 / `=` 真实 schema 链路）；新增
-`heading-toggle.test.ts` **5 条**（同层标题再按一次退回正文）与
-`font-bundle.test.ts` **7 条**（外置 CDE 主题包的 TTF 源文件、WOFF2 运行时容器、CSS、许可与安装包隔离对账）
-＋ `cde-menu-fidelity.test.ts` **11 条**（Motif pulldown 的 0px 内边距、20px 行高、
-15px accelerator pad、向上弹的状态栏菜单、F10/方向键菜单栏导航、指针离开解除 armed、
-子菜单 Esc 只收一层、关于窗 16px 点阵网格、代码块按钮切换，以及启动揭幕不再等待整套字体）
-＋ `image-source.test.ts` **6 条**（本地图片路径解析）。
-＋ `settings-export.test.ts` **5 条**（设置包 ZIP、程序/插件分开选择、敏感项、
-符号链接边界与 IPC 接线）。
-随后按自动生成名册复跑，当前全量前端是 **74 份 / 至少 1639 条，全部 exit=0**。
-📌 **2026-10-23 现跑**：前端全集 **84 份 / 至少 1699 条，全部 exit=0**。
-本轮 `smart-punctuation` **36 → 43**、`table-tab` **58 → 67**（并入普通回车），
-并新增 `selection-marks.test.ts` **7 条**。TypeScript 与国际化检查同批通过；
-本轮按要求没有构建安装包，也没有开窗逐键复验。
-下面那行仍是早期快照，历史读数不改。
+**Fifty files, 1252 cases in total** (📌 **2026-10-04 (item 64 editable front matter + item 45 the two appearance cells) all 50 files were run on the spot** (46 in `for` + 4 listed separately), **all 0 failures**; this batch **newly added three files**: `front-matter` **32 cases** (⭐ it caught an old off-by-one on the spot: when the file ends exactly on the closing-fence line, `前置块行数` counts one line too many — `docs/07` item 64), `focus-dim` **15 cases** (the **five names** of the focus-dimming axis live in five files / three languages, reconciled by reading source), `window-title` **8 cases** (`窗口标题`'s pure function + `应用名` and `tauri.conf.json`'s `title` are character-for-character identical); ⚠️ **total 1197 → 1252, file count 47 → 50**; the readings of the other 47 files **are identical file by file to the pass below** (📌 **late night 2026-10-04 (the batch for item 14 "selection reporting") all 47 files were run on the spot** (43 in `for` + 4 listed separately), **all 0 failures**; this batch **newly added only one file** `caret-snapshot` **10 cases** (selection reporting — read the snapshot / the plugin reports only what changed / **⚠️ the third group is that measurement table**: reconstructing by markdown offsets **cannot** reproduce insertion at the cursor, the four groups of ground truth are pinned case by case); ⚠️ **total 1187 → 1197, file count 46 → 47**; the readings of the other 46 files **are identical file by file to the pass below** (📌 **evening 2026-10-04 (serialization layer seven `syntax-escape`) all 46 files were run on the spot** (42 in `for` + 4 listed separately), **all 0 failures**; this batch **newly added one file**: `syntax-escape` **13 cases** (line-start `[TOC]` / `[!NOTE]` are not backslash-escaped — in three groups: those that should be put back / names not in the registry stay as-is / the criterion's footing "when there is a paired definition it is simply a link"; ⚠️ **it also reran all three files `table-pipe` / `math-delim` / `atom-space`**, that chain gained a layer); ⚠️ **total 1174 → 1187, file count 45 → 46**; the readings of the other 45 files **are identical file by file to the pass below** (one pass of `for` ran all 41 files, 0 failures); 📌 **evening 2026-10-04 (item 54 `$` criteria + item 47 list indentation batch) all 45 files were run on the spot** (41 in `for` + 4 listed separately), **all 0 failures**; this batch **newly added two files**: `math-currency` **23 cases** (`$` as currency is not a formula — truth table / threshold / the two Pandoc cases / does not conflict with `$ \LaTeX $` / the control "remove our layer and the disease reproduces" / mount order in `create.ts`, ⚠️ **it reads source text**, opens no window), `list-indent` **16 cases** (five groups of measurements for list indentation — the sub-list tier is strict to begin with / indentation is not a quantity in the tree / serialization three tiers 3-4-5 cells / byte-for-byte round trip / `create.ts`'s `strict` is not wired into this path); ⚠️ **total 1135 → 1174, file count 43 → 45**; the readings of the other 43 files **are identical file by file to the pass below** (one pass of `for` ran all 41 files, 0 failures); 📌 **2026-10-04 (the batch for item 49 "the inline × on the four columns") all 43 files were run on the spot** (39 in `for` + 4 listed separately), **all 0 failures**; this batch **newly added only one file** `bar-close` **13 cases** (the convention for the × on the four columns — consistent appearance / converge on the same setter / that family sits next to each other in the View menu; ⚠️ it reads **source text and `MENUS` structure**, opens no window); ⚠️ **total 1122 → 1135, file count 42 → 43**; the readings of the other 42 files **are identical file by file to the passes below** (one pass of `for` ran all 39 files, 0 failures); 📌 **2026-10-04 (the batch for item 55 ②③ "`Tab` / `Shift+Tab` in tables") all 42 files were run on the spot** (38 in `for` + 4 listed separately), **all 0 failures**; this batch **newly added only one file** `table-tab` **58 cases** (`Tab` / `Shift+Tab` in tables: four gates / four kinds of scenes / the coordinates and node types of the add-row segment / key recognition for three input shapes — ⚠️ **it is also the source of the story "unit tests all green, but the real window is broken"**, for the real-window half see §5.48); ⚠️ **total 1064 → 1122, file count 41 → 42**; the readings of the other 41 files **are identical file by file to the passes below** (one pass of `for` ran all 38 files); 📌 **afternoon 2026-10-04 (the batch "withdraw the fifth cell + BUG-58") all 41 files were run on the spot** (37 in `for` + 4 listed separately), **all 0 failures**; this batch touched 2 files and newly added 1: `math-delim` **51 → 47** (the three groups of the fifth cell withdrawn, group nine changed to "`$…$` adjacent to a space is still a formula"), `math-input` **28** (the guard-two cases changed to "only one guard left", case count unchanged), newly added `key-conflicts` **21** (reconciliation of the two tables registry ↔ CodeMirror, BUG-58); ⚠️ **total 1047 → 1064, file count 40 → 41**; the readings of the other 38 files are identical file by file to the passes below — ⚠️ **"the other 38 files carry over old readings" was produced by running each one this batch, not copied**: the `for` pass ran all 37 files (0 failures); 📌 **late night 2026-10-04 (the batch "the three things changed to match Typora's formula handling") all 40 files were run on the spot** (36 in `for` + 4 listed separately), **all 0 failures**; this batch touched 5 files and newly added 2: `math-view` **41 → 51** (group eight: wiring of the command-completion popup), `math-delim` **43 → 51** (fifth cell `收严公式`, group nine), `math-input` **19 → 28** (guard two + group four "block formula is created only on Enter"), newly added `math-commands` **35**, `math-suggest` **27**; ⚠️ **total 958 → 1047, file count 38 → 40**; the readings of the other 35 files are identical file by file to the previous pass; 📌 **evening 2026-10-04 (the batch for the second report of "it still auto-inserts a slash") all 38 files were run on the spot again**: `table-pipe` **24 → 39**, `math-delim` **23 → 43**, the other thirty-six files have readings identical file by file to the two passes below; 📌 **the 2026-10-04 batch ran all 38 files on the spot** (34 in `for` + 4 listed separately), all 0 failures; this batch touched 3 files: `toc` **22 → 27** (the 5 cases of the "two-and-a-half" group from merging front-matter criteria), newly added `modal-trap` **9**, `tablist-keys` **6** — the other 35 files carry over the numbers from the late-2026-09-30 pass, **only these three were run live**; 📌 **late 2026-09-30, run live one file at a time**; ⚠️ the previous version is the earlier "thirty-four files, 855 cases" from the same batch; that version counted the newly added `status-metric` **10** cases, and there is one **correction entry**: `heading-on-enter` is written as **16** in the roster, but a live run gives **19** — that batch's 📌 itself says 19 cases, yet the table stops at 16, **the two disagree, and the live run prevails**; see the 📌 entries at the end of this section. ⚠️ **Late night 2026-09-30, only the `auto-pair` file was run again** (BUG-54 settled a second time, **50 → 57**), the other thirty-four files carry over the numbers from the pass above — **look at this file separately, do not treat it as "the whole roster was rerun again"**; ⚠️ **later the same day, again only the `source-mark` file was run** (BUG-57 newly created, **28 cases**), the other thirty-five files **still carry over the numbers from the pass above** — **look at this file separately too**):
+📌 **run live on 2026-10-17**: `auto-pair` grew from **57** to **63** (smart skipping of closing brackets,
+self-pairing `_` / `~` / backtick / `=` real schema chain); newly added
+`heading-toggle.test.ts` **5 cases** (pressing again on a heading at the same level reverts to body text) and
+`font-bundle.test.ts` **7 cases** (reconciliation of the external CDE theme package's TTF source files, WOFF2 runtime container, CSS, license and installer isolation)
++ `cde-menu-fidelity.test.ts` **11 cases** (Motif pulldown's 0px padding, 20px line height,
+15px accelerator pad, status-bar menu popping upward, F10/arrow-key menu-bar navigation, pointer leaving disarms armed,
+submenu Esc closes only one level, About window 16px dot grid, code-block button toggle, and startup reveal no longer waiting for the whole font set)
++ `image-source.test.ts` **6 cases** (local image path resolution).
++ `settings-export.test.ts` **5 cases** (settings package ZIP, separate selection of program/plugins, sensitive items,
+symlink boundaries and IPC wiring).
+Then reran according to the auto-generated roster; the current full frontend is **74 files / at least 1639 cases, all exit=0**.
+📌 **run live on 2026-10-23**: full frontend set **84 files / at least 1699 cases, all exit=0**.
+This round `smart-punctuation` **36 → 43**, `table-tab` **58 → 67** (merged into plain Enter),
+and newly added `selection-marks.test.ts` **7 cases**. TypeScript and internationalization checks passed in the same batch;
+this round, as required, no installer package was built, and no window was opened for key-by-key re-verification.
+The line below is still an early snapshot; historical readings are not changed.
 
-📌 **2026-10-25 现跑**：前端全集 **98 份 / 至少 1769 条，全部 exit=0**。
-本轮新增 HTML 安全渲染、当前列对齐、模式切换滚动恢复、文档主题明暗选择与日志
-生命周期判据；TypeScript、`cargo check --lib`、国际化、文档同步和生产构建同批通过。
+📌 **run live on 2026-10-25**: full frontend set **98 files / at least 1769 cases, all exit=0**.
+This round newly added criteria for safe HTML rendering, current-column alignment, scroll restoration on mode switch, document theme light/dark selection, and log
+lifecycle; TypeScript, `cargo check --lib`, internationalization, doc sync and the production build passed in the same batch.
 
 `keymap` **54** · `auto-pair` **57** · `share-card` **46** ·
 `math-view` **48** · `math-inline-measure` **4** · `math-wiring` **20** · `math-delim` **47** · `find` **48** · `table-input` **39** · `inline-marks` **37** ·
@@ -3853,326 +3853,326 @@ npx esbuild tests/keymap.test.ts --bundle --platform=node --format=esm \
 `table-tab` **58** · `bar-close` **13** · `caret-snapshot` **10** · `panel-cards` **37** ·
 `code-block-editing` **41** · `select` **25** · `move-block` **20** ·
 `link-edit` **34** ·
-`context-menu` **30**（⚠️ 2026-10-04 开窗口检那天从 **27** 长到 30，见本节顶上新加的那一条 📌）。
-⚠️ `key-conflicts` **21 → 19**、`code-block-editing` **21 → 31**、`select` / `move-block` 是本批新增
-（📌 **2026-10-07**，见本节顶上那一条；⚠️ `code-block-editing` 此前**在 `for` 里、却漏在这张表里**，本批补上）。
-📌 **2026-11-04**：`code-block-editing` 实测 **41 条**，覆盖源码绝对首尾四向退出、
-首块/末块自动创建空段落、CodeMirror 加载前 textarea 的块内方向移动，以及普通代码、
-数学围栏、Mermaid 和 `$$` 公式块。定向浏览器场景同时验证块内中间位置不会退出。
-⚠️ `link-edit` **34** 是本批新增（📌 **2026-10-07 当天更晚那一批「链接」那个框**，见本节顶上
-那一条；⚠️ 跑法与 `for` 里那几十份相同——**不需要** `--alias:@=./src`、也不要任何 loader）。
-📌 **2026-10-07 现数：五十六份、共 1398 条**（一份一份跑，56 份 **exit=0**；`for` 里那份数是
-**五十二份**——`math-wiring` 刚加进去，它两条开关都不要）。**本批的账只有两处**：
-① `tests/math-view.test.ts` 那一份 **1024 行**的测试**按职责切成两半**
-（第 89 项拆 `editor/math-view.ts` 时顺带拆的；⚠️ 触因是**行数**——1024 越了 1000 那条硬线，
-而它此前**一直被 ① 闸漏掉**：那时的 `find` 扫不到 `tests/`，同批把扫描面修了，它才露出来）：
-`math-view` 收 **31 条**（「公式节点自己」那五组：真插件规格 / 取源码与写回 / 用户报的
-那串 `$$␣` / 真插件的两条线 / NodeView 的逻辑）、新文件 `math-wiring` 收 **20 条**
-（「公式之外围」那三组：`插公式块` 命令 / 序列化不给行首井号加反斜杠 / 命令补全弹窗的接线），
-两份共用的地基抽成 `tests/math-fixture.ts`。⚠️ **两半加起来 51，与拆之前一条不差**
-（20 ＋ 31 ＝ 51），拆完两条路各自单独跑（⚠️ 不是为了提速：两份都还是 0.1 秒上下）。
-② `find` 42 → **48**（同批给 `正则写坏了` 那个新出口补的 6 条，
-见 `docs/07` 第 95 项）。⚠️ 现数时又抓到一处**旧数写错**：`docs/02` 那张表里
-`math-delim` 写着 **51**、现数是 **47**（不是本批动的），这一版按现数重排。
-⚠️ 上一版是五十五份、1392 条（📌 **2026-10-06 深夜**现数）。
-📌 **2026-10-04 下午起 `for` 里有 37 份**（历次 31 → 32 → 34 → 36 → **37**，这个数每次加文件都会变）；
-⚠️ **同一天稍后（第 55 项 ②③ 那一批）又加进 `table-tab` ⇒ 38 份**（它不要 `--alias`
-也不要 loader，走最普通那条路）；
-⚠️ **同一天再晚一些（第 49 项那一批）又加进 `bar-close` ⇒ 那次是 39 份**（同上，两条都不要）；
-⚠️ **2026-10-04 晚（第 54 项 ＋ 第 47 项那一批）又加进 `math-currency` 与 `list-indent` ⇒ 那次是 41 份**
-（同上，两条都不要）；⚠️ **同一天再晚一些（序列化第七层那一批）又加进 `syntax-escape` ⇒ 现数是 42 份**（同上，两条都不要）；
-⚠️ **同一天深夜（第 14 项那一批）又加进 `caret-snapshot` ⇒ 那次是 43 份**（同上，两条都不要）；
-⚠️ **2026-10-04（第 64 项 ＋ 第 45 项那一批）又加进 `front-matter` / `focus-dim` / `window-title` ⇒ 那次是 46 份**（同上，两条都不要）；
-⚠️ **2026-10-04（第五轮：写作统计面板那一批）又加进 `panel-cards` ⇒ 那次是 47 份**（同上，两条都不要）；
-⚠️ **2026-10-04（右键菜单那一批）又加进 `context-menu` ⇒ 现数是 48 份**（⚠️ 它**要** `--alias:@=./src`、不要 loader，
-走的是 `for` 里那三十几份同样的路）；⚠️ **本批把 48 份逐个跑了一遍，0 失败**——上面那个"五十二份、共 1316 条"
-就是这一遍的数；
-⚠️ **2026-10-06 深夜（BUG-67 那批）又加进 `find` ⇒ 现数是 51 份**（它**不要** `--alias:@=./src`、也不要
-loader，走最普通那条路；⚠️ 与 `math-view` / `video-view` 一样会把 `@milkdown/kit` 打进 bundle，产物 760kb 是正常的）。
-⚠️ 这一次是拿 `ls tests/*.test.ts` 与这个 `for` **逐个比**出来的（`comm` 对一遍）：除那四份单列的以外**一个不差**——
-对完 `for` 里 51 份、`tests/` 下 55 份。⚠️ 同一条命令也确认了**没有重名的尾巴**（那串是手抄的，重复写不报错、
-只是白跑一遍，正是"手抄"的指纹）。
-下面这一段是**更早那一遍**的落点，留着当历史。
-⚠️ **"0 失败"这一遍是那一次跑的三十五份全部成立**（**当时** `for` 里那 31 份 ＋ 四份单列的
-`share-card` 46 / `heatmap` 20 / `focus-summary` 34 / `keymap` 54）。⚠️ **加进 `source-mark`
-之后 `for` 里有 32 份**（它不需要 `--alias` 也不需要 loader，走最普通那条路），
-但那 **32 份一起跑**这一遍**本批没跑**——本批只单独跑了 `source-mark`（**28 条 0 失败**），
-理由与 `auto-pair` 那一次相同：**只动了一个文件就不重跑整份名册**。⚠️ **上一版那两笔红
-这一遍没有出现**：那时 `heatmap` 19/20、`share-card` 45/46 各挂一条，理由是"容器里那个
-Node 的 ICU 把 `8月` 格式化成 `Aug`"（这两份测的是"月份标签跟着界面语言走"）。
-这一遍是**在宿主上跑的**（`npx` / `node` 都是宿主的），宿主的 locale 是中文，于是那两条
-自然过了。⚠️ **所以"全绿"这句话只在宿主上成立**——进容器跑仍可能挂那两条，
-而**那不是回归**（`docs/02` 早记着这一笔）。
-⚠️ **上面那串是 2026-09-30 晚的数**；紧跟的这几段是**历史账**，末尾那个 793 是
-2026-09-28 那一批的落点，**不是**现在的 868——留着是因为它记着每一份是怎么进来的。
-2026-09-28 那一批：**657 → 793**，多出来的那 148 条
-＝ 这一批新进名册的六份
-（28+31+25+29+14+9=136）＋ 新写的 `video-view` **12** 条。
-⚠️ 这三十二份的条数**是当场一份一份跑出来的**（全 `0 失败`），不是照抄上一版的数：
-2026-09-27 这一遍 `share-card` 35→46、`accent` 14→18、`chart-ticks` 11→12、
-`math-input` 16→19（`$$` 那三组新用例），另加新的两份 `math-delim` 23、
-`inline-marks` 21（高亮/上标/下标/下划线，**现已 37**，见本节末那条 📌）与 `html-block` 14（块级裸 HTML ＋ 注释），
-`heatmap` 20 是那一批建好之后**头一次**进这份清单；2026-09-27 的下一批又加了
-`smart-punctuation` 32（智能标点）与 `auto-correct` 20（自动更正）；再下一批加了
-`emoji` 32（短代码表 ＋ 补全面板）；再下一批加了 `footnote` 30（脚注的编号分配 ＋ 插入事务 ＋ 往返）；
-再下一批加了 `toc` 22（目录的锚点算法 ＋ 生成 ＋ 事务）；再下一批加了 `slash` 49
-（斜杠菜单：表的账 ＋ 筛项 ＋ 认查询 ＋ 采用 ＋ 插件那四条键）；**这一批加了
-`focus-summary` 34**（强制专注结束后的总结：记一笔 ／ 抽稀 ／ 总结与专注率 ／
-两个时刻 ／ 横刻度 ／ 造分享卡——⚠️ 它**不在上面那个 `for` 里**，跑法见本节前面对
-那四份的单列），那 **34** 是当场跑出来的；**2026-09-27 深夜这一批又加了 `table-input` 39**（BUG-51：手打表格那几行在这边算不算表格行 ＋ NBSP 回归 ＋ 那道「匹配盖住整段」的闸，见 §5.36），并把 `smart-punctuation` 从 **32** 补到 **36**（横线骨架那道守卫的 4 条）——**总数 590 → 633**；**再下一批加了 `table-pipe` 24**（行首那颗多余的 `\|`，见本节末那条 📌），**总数 633 → 657**；
-**2026-09-28 这一批又加了六份**（`auto-pair` 28 ／ `lang-guess` 31 ／ `paste-clean` 25 ／ `url-link` 29 ／
-`file-kind` 14 ／ `tree-options` 9）——**总数 657 → 793**，六份的条数同样是当场跑出来的（**同一天稍后 793 → 805**，加的是新写的 `video-view` 12 条）
-（⚠️ 六份的条数 **2026-09-28 当场跑出来是 `0 失败`**；但要说清一件事：**照本节
-这份文档跑，这六份此前一次都不会被跑到**——它们不在上面那个 `for` 里、不在本节这张
-表里、也不在 `docs/09` §2 里，而 ⑤ 那个闸不扫 `tests/`，所以**文档上没有任何一条
-命令会执行它们**。它们此前跑没跑过、跑绿过没有，**没有记录可查**——这一批是头一次
-把它们写进一个跑得出来的地方）。**同一天稍后又加了 `video-view` 12**——那一份是新写的、
-当批就进了名册（不是"漏了没进"那一类），12 条同样是当场跑出来的。
-📌 **2026-09-30 深夜再加一份 `source-mark` 28 条**（BUG-57「选中已经加粗的文字再按 `Ctrl+B`
-会再加两颗星」那一批，875 → **903**，份数 35 → **36**；⚠️ 本批**只写这一份、只跑这一份**，
-其余 35 份的条数一个没动，理由与上面 `auto-pair` 那一次相同）。
-**2026-10-04 晚这一批**（「还是会自动插入斜杠」第二报：BUG-52 判据重写 ＋ 新 BUG-59 `不转义美元`）：`table-pipe` 24 → **39**、`math-delim` 23 → **43**（各自新增的组见本节末那条 📌 与 `docs/02`），**总数 903 → 958**，份数不变（38 份）——⚠️ 这一遍是**把 `for` 里 34 份 ＋ 单列 4 份一份一份现跑出来的**（全 `0 失败`），其余三十六份的读数与上一遍逐份相同。
-**① 这一份测的是「选中的那一段文字本身带不带这一对定界符」，不是快捷键**：
-`editor/source-mark.ts` 里那个 `试摘定界符` 是**纯字符串函数**（不 import CodeMirror、
-不碰 view），输入是「整篇文本 ＋ from/to ＋ 一对定界符」，输出三路——
-`null`＝**没带**（调用方照旧包一层）、`{结果:"不动"}`＝**认出来了但一颗字都不动**、
-`{结果:"摘", 改动, 选区}`＝**摘掉**。三组 28 条：① 八族（`**`／`*`／`~~`／`` ` ``／`==`／`^`／`~`／
-`<u>`）各拨一遍；② 嵌套/歧义一律「不动」（`***甲***`、`~~甲~~` 里套下标、`**粗体**` 里选中
-`*粗体*`）；③ 边界（空选区 ／ 只有半边 ／ 跨行 ／ **拨两下回到原样**）。
-**② 为什么把判断抽成单独一个文件**：`editor/source.ts` 当时 **976 行**、离 1000 硬线只剩 24 行，
-`wrapSelection` 那种「就地改 view」的写法**测不了**（本仓没有 jsdom），而这条判据的难点
-全在**边界**上（`***甲***` 该不该摘、拖选与双击选词是两种几何形态），
-抽出来才有一条一条钉住的余地。见 `docs/09` §4 那条缝。
-**③ 它证明不了什么**（文件头明写着）：没有 jsdom、没有真按键链，所以
-「`Ctrl+B` 真的走到 `切换行内标记`」这一节是**读 `source.ts` 的源码文本对账**（数
-`切换行内标记(view,` 出现几次、链接那一行还在不在 `wrapSelection` 上），
-**不是真按了一遍**；⚠️ **开窗目检本批没做**（见 `docs/07` BUG-57 那条）。
-**④ 加这一份改的还是那五处**（本节 `for` 与上面那张条数表、`AGENTS.md` §2、
-`docs/09` §2 与 `PAIRS`、`docs/02`）。
+`context-menu` **30** (⚠️ on the 2026-10-04 window-opening inspection day it grew from **27** to 30, see the newly added 📌 at the top of this section).
+⚠️ `key-conflicts` **21 → 19**, `code-block-editing` **21 → 31**, `select` / `move-block` are newly added in this batch
+(📌 **2026-10-07**, see the entry at the top of this section; ⚠️ `code-block-editing` was previously **in `for` but missing from this table**, now added in this batch).
+📌 **2026-11-04**: `code-block-editing` measured **41 entries**, covering the source's absolute start/end four-direction exit,
+automatic creation of empty paragraphs for the first/last block, in-block directional movement of the textarea before CodeMirror loads, as well as ordinary code,
+math fences, Mermaid, and `$$` formula blocks. The targeted browser scenario also verifies that mid-block positions do not exit.
+⚠️ `link-edit` **34** is newly added in this batch (📌 **the "links" box from the later batch on **2026-10-07**, see the top of this section
+for that entry; ⚠️ the run method is the same as the dozens in `for`—**no** `--alias:@=./src` is needed, nor any loader).
+📌 **2026-10-07 current count: fifty-six files, 1398 entries total** (run one by one, 56 files **exit=0**; the count in `for` is
+**fifty-two files**—`math-wiring` was just added, and it needs neither of its two switches). **This batch's ledger has only two places**:
+① the **1024-line** test in `tests/math-view.test.ts` was **split in half by responsibility**
+(split incidentally when item 89 was split into `editor/math-view.ts`; ⚠️ the trigger was **line count**—1024 crossed the hard line of 1000,
+and it had previously **been missed by gate ① all along**: at that time `find` could not scan `tests/`, and only after the scan surface was fixed in the same batch did it surface):
+`math-view` holds **31 entries** (the five groups under "the formula node itself": real plugin spec / fetching source and writing back / the string `$$␣` reported by the user
+/ the two lines of the real plugin / NodeView logic), and the new file `math-wiring` holds **20 entries**
+(the three groups under "outside the formula": `插公式块` command / serialization not adding a backslash before a leading hash / wiring of the command completion popup),
+and the shared foundation of the two files was extracted into `tests/math-fixture.ts`. ⚠️ **the two halves add up to 51, not one entry different from before the split**
+(20 + 31 = 51), and after the split the two paths are each run separately (⚠️ not for speed: both are still around 0.1 seconds).
+② `find` 42 → **48** (the 6 entries added in the same batch for the new exit of `正则写坏了`,
+see item 95 of `docs/07`). ⚠️ during the current count another **old number was found to be wrong**: in the table of `docs/02`
+`math-delim` says **51**, while the current count is **47** (not changed in this batch), and this version is rearranged according to the current count.
+⚠️ the previous version was fifty-five files, 1392 entries (📌 current count on **late night 2026-10-06**).
+📌 **from the afternoon of 2026-10-04 there are 37 files in `for`** (successive counts 31 → 32 → 34 → 36 → **37**, this number changes every time a file is added);
+⚠️ **later the same day (the batch of item 55 ②③) `table-tab` was added ⇒ 38 files** (it does not need `--alias`
+nor a loader, and takes the most ordinary path);
+⚠️ **even later the same day (the batch of item 49) `bar-close` was added ⇒ that time it was 39 files** (same as above, neither of the two is needed);
+⚠️ **on the evening of 2026-10-04 (the batch of item 54 + item 47) `math-currency` and `list-indent` were added ⇒ that time it was 41 files**
+(same as above, neither of the two is needed); ⚠️ **even later the same day (the serialization seventh-layer batch) `syntax-escape` was added ⇒ the current count is 42 files** (same as above, neither of the two is needed);
+⚠️ **late at night the same day (the batch of item 14) `caret-snapshot` was added ⇒ that time it was 43 files** (same as above, neither of the two is needed);
+⚠️ **2026-10-04 (the batch of item 64 + item 45) `front-matter` / `focus-dim` / `window-title` were added ⇒ that time it was 46 files** (same as above, neither of the two is needed);
+⚠️ **2026-10-04 (fifth round: the writing statistics panel batch) `panel-cards` was added ⇒ that time it was 47 files** (same as above, neither of the two is needed);
+⚠️ **2026-10-04 (the context menu batch) `context-menu` was added ⇒ the current count is 48 files** (⚠️ it **does** need `--alias:@=./src`, but not a loader,
+and takes the same path as the thirty-odd files in `for`); ⚠️ **this batch ran all 48 files one by one, 0 failures**—the "fifty-two files, 1316 entries total" above
+is the count from this run;
+⚠️ **late night 2026-10-06 (the BUG-67 batch) `find` was added ⇒ the current count is 51 files** (it **does not** need `--alias:@=./src`, nor a
+loader, and takes the most ordinary path; ⚠️ like `math-view` / `video-view`, it will bundle `@milkdown/kit`, and a 760kb artifact is normal).
+⚠️ this time it was obtained by **comparing one by one** `ls tests/*.test.ts` with this `for` (checking against `comm`): apart from those four listed separately, **not one is off**—
+after checking, 51 files under `for` and 55 files under `tests/`. ⚠️ the same command also confirmed **there are no duplicate-name tails** (that string was hand-copied; duplicate writes do not error,
+they just run once for nothing, which is exactly the fingerprint of "hand-copied").
+The following passage is the landing point of **an earlier run**, kept as history.
+⚠️ **The "0 failures" run means all thirty-five files in that run passed** (**at the time**, the 31 files in `for` plus the four listed separately
+`share-card` 46 / `heatmap` 20 / `focus-summary` 34 / `keymap` 54). ⚠️ **After adding `source-mark`
+there are 32 files in `for`** (it does not need `--alias` and does not need a loader; it takes the most ordinary path),
+but **running those 32 files together** was **not run in this batch**—this batch only ran `source-mark` separately (**28 cases, 0 failures**),
+for the same reason as the `auto-pair` run: **only one file was changed, so the full roster was not rerun**. ⚠️ **The two red entries from the previous version
+did not appear in this run**: at that time `heatmap` 19/20 and `share-card` 45/46 each had one failure, because "the
+Node ICU in the container formats `8月` as `Aug`" (those two files test "the month label follows the UI language").
+This run was **executed on the host** (`npx` / `node` are both host-side), and the host locale is Chinese, so those two
+passed naturally. ⚠️ **Therefore the statement "all green" holds only on the host**—running inside the container may still fail those two,
+and **that is not a regression** (`docs/02` recorded this point long ago).
+⚠️ **The numbers above are from the evening of 2026-09-30**; the following paragraphs are **historical records**, and the 793 at the end is
+the landing point of the 2026-09-28 batch, **not** the current 868—it is kept because it records how each file was added.
+The 2026-09-28 batch: **657 → 793**, and the extra 148 cases
+= the six files newly added to the roster in this batch
+(28+31+25+29+14+9=136) + the newly written `video-view` **12** cases.
+⚠️ The case counts of these thirty-two files **were obtained by running each file on the spot** (all `0 失败`), not copied from the previous version:
+in the 2026-09-27 run, `share-card` 35→46, `accent` 14→18, `chart-ticks` 11→12,
+`math-input` 16→19 (the three new test groups in `$$`), plus the new two files `math-delim` 23,
+`inline-marks` 21 (highlight/superscript/subscript/underline, **now 37**, see the 📌 at the end of this section) and `html-block` 14 (block-level raw HTML + comments),
+`heatmap` 20 entered this list **for the first time** after that batch was created; the next batch on 2026-09-27 added
+`smart-punctuation` 32 (smart punctuation) and `auto-correct` 20 (autocorrect); the next batch added
+`emoji` 32 (shortcode table + completion panel); the next batch added `footnote` 30 (footnote numbering + insertion transaction + round trip);
+the next batch added `toc` 22 (table-of-contents anchor algorithm + generation + transaction); the next batch added `slash` 49
+(slash menu: table accounting + item filtering + query recognition + adoption + the plugin's four keys); **this batch added
+`focus-summary` 34** (summary after forced focus ends: record an entry / thin out / summary and focus rate /
+two timestamps / horizontal scale / build share card—⚠️ it is **not in the `for` above**; for how to run it, see the separate listing of
+those four files earlier in this section), and that **34** was obtained by running on the spot; **the late-night 2026-09-27 batch added `table-input` 39** (BUG-51: whether those hand-typed table rows count as table rows on this side + NBSP regression + the "match covers the whole paragraph" gate, see §5.36), and increased `smart-punctuation` from **32** to **36** (the 4 cases of the horizontal-line skeleton guard)—**total 590 → 633**; **the next batch added `table-pipe` 24** (the extra `\|` at the start of the line, see the 📌 at the end of this section), **total 633 → 657**;
+**the 2026-09-28 batch added six more files** (`auto-pair` 28 / `lang-guess` 31 / `paste-clean` 25 / `url-link` 29 /
+`file-kind` 14 / `tree-options` 9)—**total 657 → 793**, and the case counts of the six files were likewise obtained by running on the spot (**later the same day 793 → 805**, adding the newly written `video-view` 12 cases)
+(⚠️ the case counts of the six files **were obtained by running on the spot on 2026-09-28 as `0 失败`**; but one thing must be made clear: **following this section's
+document, these six files would never have been run before**—they are not in the `for` above, not in this section's
+table, and not in `docs/09` §2, and gate ⑤ does not scan `tests/`, so **no command in the document
+would execute them**. Whether they had been run before, or had ever passed, **there is no record to check**—this batch is the first time
+they were written into a place that can be run). **Later the same day, `video-view` 12 was added**—that file was newly written
+and entered the roster in the same batch (not the "missed and never added" kind), and the 12 cases were likewise obtained by running on the spot.
+📌 **Late at night on 2026-09-30, one more file `source-mark` with 28 cases was added** (the BUG-57 batch "selecting already bold text and pressing `Ctrl+B`
+adds two more asterisks", 875 → **903**, file count 35 → **36**; ⚠️ this batch **only writes this one file and only runs this one file**,
+and the case counts of the other 35 files are unchanged, for the same reason as the `auto-pair` run above).
+**Evening batch of 2026-10-04** (second report on "it still auto-inserts slashes": BUG-52 criteria rewritten + new BUG-59 `不转义美元`): `table-pipe` 24 → **39**, `math-delim` 23 → **43** (the newly added groups for each are the 📌 at the end of this section and `docs/02`), **total 903 → 958**, file count unchanged (38 files) — ⚠️ this pass was **run file by file, live, for the 34 files in `for` plus the 4 standalone files** (all `0 失败`); the readings for the other thirty-six files are identical, file by file, to the previous pass.
+**① What this file tests is "whether the selected text itself carries this pair of delimiters", not the shortcut**:
+The `试摘定界符` in `editor/source-mark.ts` is a **pure string function** (it does not import CodeMirror,
+does not touch the view); its input is "the whole document text + from/to + a pair of delimiters", and it outputs one of three results —
+`null` = **not present** (the caller wraps it as before), `{结果:"不动"}` = **recognized but not a single character is changed**,
+`{结果:"摘", 改动, 选区}` = **strip it off**. Three groups, 28 cases: ① each of the eight families (`**` / `*` / `~~` / `` ` ``／`==`／`^`／`~` /
+`<u>`) is toggled once; ② nesting/ambiguity is always "leave it alone" (`***甲***`, a subscript nested inside `~~甲~~`, a selection inside
+`*粗体*`); ③ boundaries (empty selection / only one half / spanning lines / **toggling twice returns to the original**).
+**② Why the check was extracted into a separate file**: at the time `editor/source.ts` was **976 lines**, only 24 lines short of the hard limit of 1000,
+and the `wrapSelection` style of "modifying the view in place" **cannot be tested** (this repo has no jsdom), while the difficulty of this check
+lies entirely in the **boundaries** (whether `***甲***` should be stripped, drag-selection and double-click word selection being two different geometric forms),
+so only by extracting it is there room to pin them down one by one. See the seam in `docs/09` §4.
+**③ What it cannot prove** (stated plainly in the file header): there is no jsdom and no real key chain, so
+the section "`Ctrl+B` really reaches `切换行内标记`" is a **reconciliation by reading the source text of `source.ts`** (counting
+how many times `切换行内标记(view,` appears, whether the link line is still on `wrapSelection`),
+**not an actual key press**; ⚠️ **the open-window visual inspection was not done for this batch** (see the BUG-57 entry in `docs/07`).
+**④ Adding this file still changes the same five places** (`for` in this section and the case-count table above, `AGENTS.md` §2,
+`docs/09` §2 and `PAIRS`, `docs/02`).
 
-📌 **2026-09-30 又加一份 `heading-on-enter` 16 条**（第 90 项「输入时先不放大」，
-820 → **836**，份数 32 → **33**）——这一份是**新写的、当批就进了名册**，
-`for` 循环、上面这张表、`docs/02`、`AGENTS.md` §2、`docs/09` §2 与 `PAIRS` 六处**同批都改了**
-（"加一份要改五处"那条规矩的第六处是 `PAIRS`，见本节前面那段）。
+📌 **2026-09-30: one more file added, `heading-on-enter`, 16 cases** (item 90, "do not zoom in first while typing",
+820 → **836**, file count 32 → **33**) — this file was **newly written and entered the roster in the same batch**,
+and six places — the `for` loop, the table above, `docs/02`, `AGENTS.md` §2, `docs/09` §2 and `PAIRS` — **were all changed in the same batch**
+(the sixth place of the "adding a file requires changing five places" rule is `PAIRS`, see the paragraph earlier in this section).
 
-📌 **2026-09-30 同一天又加一份 `sidebar-resize` 12 条**（下栏照 Typora 重做那一批，
-836 → **855**，份数 33 → **34**；⚠️ 里面还含一笔**补账**：`auto-pair` **43 → 50**，
-那是 2026-09-29 BUG-54 那一批加的 7 条、当时只动了那一个文件**没重跑名册**，
-所以这个数在文档里一直停在 43 上。这一遍是**一份一份现跑出来的**，
-`ls tests/*.test.ts` 对下来是 34 份、一个不差）。
-**① 这一份测的不是拖动、是"夹宽度"与"三个 240 同值"**：`夹侧栏宽` 那七条（区间内原样／
-两个边界算合法／太窄夹到最小／太宽夹到最大／小数取整／`NaN` 退回默认／夹两次幂等），
-以及第一组那四条**读源码对账**的——用户拖出来的宽度这条链上有**三个"240"**
-（`theme/base.css` 的 `--sidebar-width`、`SidebarResizer.tsx` 的 `侧栏宽默认`、
-`appearance.rs` 的 `Default`），分居三个文件三种语言，**谁改一个另外两处都不会吭声**，
-症状是"出厂宽度在冷启动之后跳一下"。
-**② 为什么 `NaN` 那条是承重的**：`Math.min/max` 遇到 `NaN` **安静地返回 `NaN`**，
-而 `NaN` 写进 CSS 变量等于那一格失效 → 侧栏退回 CSS 里那个 240，
-**看着像"拖动没生效"，不像报错**——这正是本仓最讨厌的那种"看着好好的"。
-**③ 拖动本身**（指针捕获、实时写变量、松手落盘、`col-resize` 光标）**这一份一条都没验**：
-要真 React ＋ 真指针事件，本仓没有 jsdom。跑法与目检清单在 §5.40。
+📌 **2026-09-30, the same day, one more file added, `sidebar-resize`, 12 cases** (the batch redoing the bottom bar after Typora,
+836 → **855**, file count 33 → **34**; ⚠️ it also includes a **catch-up correction**: `auto-pair` **43 → 50**,
+those being the 7 cases added in the 2026-09-29 BUG-54 batch, when only that one file was touched and **the roster was not re-run**,
+so this number had been stuck at 43 in the documents. This pass was **run file by file, live**,
+and checking against `ls tests/*.test.ts` gives 34 files, not one missing).
+**① What this file tests is not dragging, but "clamping the width" and "three 240s with the same value"**: the seven cases in `夹侧栏宽` (unchanged within range /
+both boundaries count as valid / too narrow clamps to minimum / too wide clamps to maximum / decimals rounded / `NaN` falls back to default / clamping twice is idempotent),
+plus the four cases in the first group that **reconcile by reading source code** — along the chain of the width the user drags out there are **three "240"s**
+(`--sidebar-width` in `theme/base.css`, `侧栏宽默认` in `SidebarResizer.tsx`,
+`Default` in `appearance.rs`), living in three files and three languages, and **if anyone changes one, the other two will not complain**,
+the symptom being "the factory width jumps once after a cold start".
+**② Why the `NaN` case is load-bearing**: `Math.min/max`, on encountering `NaN`, **quietly returns `NaN`**,
+and `NaN` written into the CSS variable means that cell is invalidated → the sidebar falls back to the 240 in the CSS,
+**looking like "the drag had no effect", not like an error** — exactly the kind of "looks fine" that this repo hates most.
+**③ Dragging itself** (pointer capture, writing the variable in real time, persisting on release, the `col-resize` cursor) **is not verified by a single case in this file**:
+that requires real React + real pointer events, and this repo has no jsdom. The run method and visual inspection checklist are in §5.40.
 
-📌 **2026-09-30 晚又加一份 `status-metric` 10 条**（「底栏照 Typora 再改一次」那一批，
-855 → **868**，份数 34 → **35**；⚠️ 里面还含一笔**补账**：`heading-on-enter` 名册里写着 16、
-现跑是 19，见上面那条 📌 与本节末尾那段）。
-**① 这一份测的是"一条轴上的四个名字"，不是那个菜单本身**：`Words`/`Characters`/`Lines`/`Minutes`
-这四个值分居**四个文件、两种语言**（Rust 枚举 / `#[serde(rename_all)]` 序列化出来的字面量 /
-`src/bridge/types-settings.ts` 的 TS 联合类型 / `ui/StatusBar.tsx` 里 `菜单次序` 的排列 ＋
-`ui/useStatusBar.ts` 里读回来那个 `?? "words"`），**它们之间没有任何编译期或运行期的联系**。
-三组：① 四处名字同集合 ＋ `rename_all` ＋ 结构体级 `#[serde(default)]` ＋ 字段名前后端逐字相同；
-② Rust 的 `#[default]` 与接线里那个兜底**同值**（不一致的症状是"启动那一瞬间先显示另一个数、
-随后自己跳一下"，不报错、只在慢机器上看得见）；③ `菜单次序` 覆盖全部四项、不重复、
-**四个 i18n 键在代码里以字面量出现**、那一格与菜单共用 `四个[metric]`。
-**② 第三组那条"字面量"检查拦的是一种已经发生过的坏法**：把四个键收进一张表再用
-`t(表[m], 数)`，`tools/i18n-check.sh`（它扫的是字符串字面量）就再也看不见它们，
-中文表里那四行被判成废键、**整个闸门 FAIL**。实测踩过一次，所以这条断言留着。
-**③ 它读的是源码文件（`readFileSync`），不是 import**——与 `sidebar-resize.test.ts` 同一套，
-所以**必须在仓库根目录跑**（`cwd` 一换就读不到，那条会显示成"失败"）。⚠️ 读的是
-`ui/useStatusBar.ts` 而**不是** `App.tsx`：那一格 2026-09-30 晚从 App 搬走了
-（1003 行越了 1000 硬线），**再搬家时这份测试要跟着改**——它报红不是误报。
-**④ 它证明不了什么**（文件头明写着）：悬停那两颗真的会出现（要真指针）、点一下菜单真的
-改了显示（要真 React）、菜单长得跟参考图4 一样（宽度/间距/往上弹都在 CSS 里）。
-**⑤ 加这一份改的还是那五处**（本节 `for` 与条数表、`AGENTS.md` §2、`docs/09` §2 与
-`PAIRS`、`docs/02`），⚠️ 本批**另加了第六处**：`tools/doc-sync-check.sh` 的 `PAIRS` 里
-那两枚新图标（`nota-spellcheck-symbolic` / `nota-unfold-more-symbolic`）各占一行。
+📌 **2026-09-30 evening: one more file added, `status-metric`, 10 cases** (the batch "redo the bottom bar after Typora once more",
+855 → **868**, file count 34 → **35**; ⚠️ it also includes a **catch-up correction**: the `heading-on-enter` roster says 16,
+but a live run gives 19, see the 📌 above and the paragraph at the end of this section).
+**① What this file tests is "the four names on one axis", not the menu itself**: `Words`/`Characters`/`Lines`/`Minutes`
+these four values live in **four files and two languages** (the Rust enum / the literal serialized by `#[serde(rename_all)]` /
+the TS union type in `src/bridge/types-settings.ts` / the arrangement of `菜单次序` in `ui/StatusBar.tsx` plus
+the `?? "words"` read back in `ui/useStatusBar.ts`), and **there is no compile-time or run-time link between them whatsoever**.
+Three groups: ① the four places have the same set of names + `rename_all` + struct-level `#[serde(default)]` + field names identical character for character between frontend and backend;
+② Rust's `#[default]` and the fallback in the wiring have **the same value** (the symptom of a mismatch is "at the moment of startup it first shows another number,
+then jumps by itself", no error, visible only on slow machines); ③ `菜单次序` covers all four items, without duplicates,
+**the four i18n keys appear as literals in the code**, and that cell shares `四个[metric]` with the menu.
+**② The "literal" check in the third group guards against a failure mode that has already happened**: collecting the four keys into a table and then using
+`t(表[m], 数)`, `tools/i18n-check.sh` (which scans string literals) can no longer see them,
+the four lines in the Chinese table are judged as dead keys, and **the whole gate FAILs**. This was actually hit once in practice, so this assertion stays.
+**③ It reads source files (`readFileSync`), not imports** — the same setup as `sidebar-resize.test.ts`,
+so **it must be run from the repository root** (change `cwd` and it can no longer read them, and that case will show as "failed"). ⚠️ It reads
+`ui/useStatusBar.ts` and **not** `App.tsx`: that cell was moved out of App on the evening of 2026-09-30
+(1003 lines crossed the hard limit of 1000), **and this test must be changed along with any future move** — its going red is not a false alarm.
+**④ What it cannot prove** (stated plainly in the file header): that the two hover buttons really appear (requires a real pointer), that clicking the menu really
+changes the display (requires real React), that the menu looks the same as reference image 4 (width/spacing/pop-up direction are all in the CSS).
+**⑤ Adding this file still changes the same five places** (`for` in this section and the case-count table, `AGENTS.md` §2, `docs/09` §2 and
+`PAIRS`, `docs/02`), ⚠️ this batch **added a sixth place**: in `PAIRS` of `tools/doc-sync-check.sh`
+those two new icons (`nota-spellcheck-symbolic` / `nota-unfold-more-symbolic`) each occupy one line.
 
-📌 **2026-09-28（「智能符号补全」那一批，`auto-pair` 36 → 43，总数 813 → 820）**：用户原话「自动补全 `*`、`[` 这种在设置中搞一个选项，**智能符号补全**。**默认为开**」。三件事同批：① `[` **从「不收」改成「收」**（进 `配对表`，另加一张只有它的 `可升级表`——`[|]` 再敲一颗 ⇒ `[[|]]`，没有它 `[[页面]]` 打不出来）；② **一个开关管整条插件**（`Settings.editor.smart_symbols`，界面「智能符号补全」，**默认开**；关掉 = `配对处理()` 返回 `[]` = 这条插件不装），它**取代了 `match_brackets` / `match_markdown` 那两条死开关**（存了值从来没有代码读过）；③ 设置页那两组并成一组一格。⚠️ 这一批**只动 `auto-pair.ts` 这一份测试**（36 → 43：第七组 5 条 `[` ＋ 第十组 2 条开关），其余 31 份条数一个没变，总数 813 → **820**；`docs/09` §2 / `docs/10` / `docs/05` §4.20c / `docs/03` §5.6d / `docs/04` §3.5 / `AGENTS.md` §2 同批跟着改了。
+📌 **2026-09-28 (the "smart symbol completion" batch, `auto-pair` 36 → 43, total 813 → 820)**: the user's exact words: "auto-complete `*`, `[` and the like — add an option in settings, **smart symbol completion**. **On by default**". Three things in the same batch: ① `[` **changed from "not accepting" to "accepting"** (enters `配对表`, plus an additional `可升级表` containing only it — type `[|]` once more ⇒ `[[|]]`; without it `[[页面]]` cannot be typed); ② **one switch controls the whole plugin** (`Settings.editor.smart_symbols`, UI label "smart symbol completion", **on by default**; off = `配对处理()` returns `[]` = the plugin is not installed), which **replaces the two dead switches `match_brackets` / `match_markdown`** (values were stored but no code ever read them); ③ the two groups on the settings page are merged into one group with one cell. ⚠️ This batch **only touched the one test file `auto-pair.ts`** (36 → 43: 5 cases in the seventh group `[` + 2 switch cases in the tenth group); the case counts of the other 31 files are unchanged, total 813 → **820**; `docs/09` §2 / `docs/10` / `docs/05` §4.20c / `docs/03` §5.6d / `docs/04` §3.5 / `AGENTS.md` §2 were changed along with it in the same batch.
 
-📌 **2026-09-28（`*` 自配对那一批，`auto-pair` 28 → 36，总数 805 → 813）**：用户那天报了两件事，
-后半句是「写一个算法判断比如输入一个 `*` 自动补全另一个」。做法是在 `editor/auto-pair.ts` 里
-**单开一张 `自配对表`**（里面只有 `*`）＋ 一条 `要补标记()` 判据（补一对 / 升级 / 跳过），
-**没有并进 `配对表`**（并进去会让 `要跳过` / `要删成对` / `要跳` 三条同时匹配到它）。
-⚠️ 这一批**只动了 `auto-pair.ts`**，别的条数一个没变；32 份的**总数**因此从 805 走到 **813**，
-`docs/09` §2 / `docs/10` / `docs/05` §4.20b 同批跟着改了。
+📌 **2026-09-28 (the `*` self-pairing batch, `auto-pair` 28 → 36, total 805 → 813)**: the user reported two things that day,
+the second half being "write an algorithm to determine, for example, when one `*` is entered, automatically complete the other". The approach was to, in `editor/auto-pair.ts`,
+**open a separate `自配对表`** (containing only `*`) + one `要补标记()` criterion (complete a pair / upgrade / skip),
+**without merging it into `配对表`** (merging it in would make `要跳过` / `要删成对` / `要跳` all match it at the same time).
+⚠️ This batch **only touched `auto-pair.ts`**; no other case count changed; the **total** across 32 files therefore went from 805 to **813**,
+and `docs/09` §2 / `docs/10` / `docs/05` §4.20b were changed along with it in the same batch.
 
-📌 **2026-09-27（设置里的「快捷键」那一批，新建 `keymap.test.ts` 54 条，512→566）**：
-这一批加**两样**东西——一份新测试 `keymap`（可写回的键位文本 ＋ 覆盖表怎么叠到
-菜单上），以及把 **`doc-typography` 那一份补进名册**。补的理由与 `chart-ticks` /
-`instant-render` 一模一样：`tests/` 目录下有它、`for` 里没有、本节那张条数表里
-也没有——**它从来就没被跑过、也没被数过**，而 ⑤ 那个闸**不扫根目录的 `tests/`**，
-所以一点提示都没有。补进来之后上一版的"二十份 501 条"对不上差 **11** 条，
-正是它。⚠️ 所以现在这个数（22 份 566 条）与上一版之间那 **+65** 里，
-**11 条不是新写的**，是补数。
+📌 **2026-09-27 (the "shortcuts" batch in settings, new `keymap.test.ts` with 54 cases, 512→566)**:
+this batch added **two** things — a new test `keymap` (writable keybinding text + how the override table stacks onto
+the menu), and adding **the `doc-typography` file to the roster**. The reason for adding it is exactly the same as for `chart-ticks` /
+`instant-render`: it is present under the `tests/` directory, absent from `for`, and also absent from the case-count table in this section —
+**it had never been run and never been counted**, and the gate in ⑤ **does not scan `tests/` in the root directory**,
+so there was not the slightest hint. After adding it, the previous version's "twenty files, 501 cases" was off by **11** cases,
+which was exactly it. ⚠️ So of the **+65** between the current number (22 files, 566 cases) and the previous version,
+**The 11 entries are not newly written**; they are backfill.
 
-📌 **2026-09-27 晚（空文档存盘那一条，新建 `empty-doc-save.test.ts` 8 条，566→574）**：
-这一份是**给一条判据配的测试**，不是给新功能配的——"空文档存盘要 0 字节"（用户当晚
-拍板）从前**没有任何自动化的东西看着**，而它恰好有**两种形状**（见 §5.31 ④），
-其中一种一直在往用户文件里写 7 个字节。⚠️ 它进的是**主循环**（不需要 `--alias`
-也不需要 `--loader:.svg=text`：它只 import `@milkdown/*` 与 `../src/editor/empty-paragraph`）。
-⚠️ **写这份测试时踩了一个坑，记在这儿省得下次再踩**：`preset-commonmark` 的
-`paragraphSchema` 是 `$nodeSchema` 那个**元组**（`.node(ctx)()` 才跑得起来），
-而 **`docSchema` 不是**——它是 `$node` 的产物，**它自己就是插件函数**
-（`docSchema.ctx(...)` 当场 `is not a function`）。见 `tests/empty-doc-save.test.ts` 里
-`跑元组插件` / `跑裸插件` 两个小助手。
+📌 **Evening of 2026-09-27 (the empty-document save entry; 8 new `empty-doc-save.test.ts` entries, 566→574)**:
+This one is **a test written for a single criterion**, not for a new feature — "saving an empty document must produce 0 bytes" (the user decided
+that night) previously **had nothing automated watching it**, and it happens to have **two shapes** (see §5.31 ④),
+one of which had been writing 7 bytes into the user's file all along. ⚠️ It goes into the **main loop** (it does not need `--alias`
+and does not need `--loader:.svg=text`: it only imports `@milkdown/*` and `../src/editor/empty-paragraph`).
+⚠️ **I hit a pitfall while writing this test; recording it here so I don't hit it again next time**: `preset-commonmark`'s
+`paragraphSchema` is the **tuple** `$nodeSchema` (only `.node(ctx)()` can run it),
+whereas **`docSchema` is not** — it is the product of `$node`, **it is itself a plugin function**
+(`docSchema.ctx(...)` does `is not a function` on the spot). See the two small helpers
+`跑元组插件` / `跑裸插件` in `tests/empty-doc-save.test.ts`.
 
-📌 **2026-09-27 夜（BUG-48 那一条，`inline-marks` 21→37，574→590；同批修掉一条
-"测试工装与产品链路不一致"的假绿）**：
-这 **+16** 条全加在 `tests/inline-marks.test.ts` 一份里，分三处：**第五组**（手工建的
-叠加文档，测"打字"那条路）8 条——那张矩阵里的嵌套组合 ＋ **半重叠**（高亮 `[0,2)` ＋
-上标 `[1,3)`，中间那个字两层都有；这是一种 markdown 表达不了的形状，三组都是
-"序列化器自己拆成相邻两组，且拆完稳定"）＋ 一条**如实钉住已知边界**的用例
-（内容本身就是定界符时不往返）；**第二组** 2 条（配对守卫：行内节点不算边界 ＋
-上游的 `strong` 也不算）；**第三组** 3 条（孤立波浪号不被转义、`~下~` 不被改写成
-`~~下~~`）＋ 第四组那张矩阵的几条补全。
-⚠️⚠️ **这一批最值得记的不是那 16 条断言，是它们起初为什么绿**：那份测试的
-`unified()` 链**从来没 `.use(remarkGfm)`**，而产品链有（`create.ts` 的 `.use(gfm)`）——
-于是三条"`~下~` 不许被改写成 `~~下~~`"的断言**测的根本不是产品那条路**，一直绿。
-补上 `.use(remarkGfm, GFM选项)` 之后当场变红。⚠️ **判据：工装里 `.use(remarkGfm, …)`
-喂的必须是产品那个导出常量 `GFM选项`**（`create.ts` 的 `.config()` 里
-`ctx.update(remarkGFMPlugin.options.key, …)` 喂的是同一个）——两边各写一份字面量的话，
-改了一边另一边不会跟着变，这份测试又成了自说自话。⚠️ 同族的前一例是 `html-block.ts`
-那批（工装少一句 `.use()`，见 `docs/05` §4.14 ④），**症状一样：全绿，而产品是坏的**。
-⚠️ 顺手记一条**反例**：`docs/05` §4.14 里那句"`tests/inline-marks.test.ts` **21** 条
-一直全绿"是**历史陈述**（BUG-46 那次绕过了 `.use()`），**不用跟着改成 37**——
-它说的是当时那个数。
+📌 **Night of 2026-09-27 (the BUG-48 entry; `inline-marks` 21→37, 574→590; the same batch also fixed a
+false green of "test harness and product pipeline are inconsistent")**:
+All **+16** entries were added in the single file `tests/inline-marks.test.ts`, in three places: **group five** (manually built
+overlay documents, testing the "typing" path) 8 entries — the nested combinations in that matrix plus **half-overlap** (highlight `[0,2)` +
+superscript `[1,3)`, with the character in between covered by both layers; this is a shape markdown cannot express, and all three groups are
+"the serializer splits it into two adjacent groups by itself, and the split is stable") plus one case that **faithfully pins down a known boundary**
+(when the content itself is a delimiter, it does not round-trip); **group two** 2 entries (pairing guard: inline nodes do not count as boundaries +
+the upstream `strong` does not count either); **group three** 3 entries (a lone tilde is not escaped, `~下~` is not rewritten into
+`~~下~~`) plus a few completions of the matrix in group four.
+⚠️⚠️ **The most noteworthy thing about this batch is not those 16 assertions, but why they were green at first**: that test's
+`unified()` chain **never had `.use(remarkGfm)`**, whereas the product chain does (`create.ts`'s `.use(gfm)`) —
+so the three assertions "`~下~` must not be rewritten into `~~下~~`" **were not testing the product path at all**, and stayed green.
+After adding `.use(remarkGfm, GFM选项)` they turned red on the spot. ⚠️ **Criterion: in the harness, what `.use(remarkGfm, …)`
+feeds in must be the product's exported constant `GFM选项`** (in `create.ts`'s `.config()`
+`ctx.update(remarkGFMPlugin.options.key, …)` feeds the same one) — if each side writes its own literal,
+changing one side will not change the other, and this test becomes self-referential again. ⚠️ The previous example of the same family is the `html-block.ts`
+batch (the harness was missing one line `.use()`, see `docs/05` §4.14 ④), **same symptom: all green, while the product is broken**.
+⚠️ Also recording a **counterexample**: the sentence in `docs/05` §4.14 saying "`tests/inline-marks.test.ts`'s **21** entries
+stayed all green" is a **historical statement** (BUG-46 bypassed `.use()` that time), **it does not need to be changed to 37 along with it** —
+it refers to the number at that time.
 
-⚠️ **加了新的一份要跟着改四处**：本节这个数、`AGENTS.md` §2 的 `tests/` 那一行、
-`docs/09` §2 的 `tests/*` 登记行、`docs/02`（⑤ 那个闸**不扫根目录的 `tests/`**，
-所以漏了不会有任何提示）。⚠️ **还有第五处，闸门管不着**：上面那个 `for` 里的名字。
-⚠️ 那份"没被跑过也没被数过"的名单**今天已经出现三次**（`chart-ticks` /
-`instant-render` / `doc-typography`），三次都是**加文件的人忘了这第五处**。
-加完一份测试，最省事的自查是 `ls tests/*.test.ts` 与 `for` 里那串名字**对着数一遍**。
+⚠️ **Adding a new file requires changing four places**: this section's number, the `tests/` line in `AGENTS.md` §2,
+the `tests/*` registration line in `docs/09` §2, `docs/02` (the gate in ⑤ **does not scan `tests/` in the root directory**,
+so a miss gives no warning at all). ⚠️ **There is also a fifth place, which the gate cannot cover**: the names in `for` above.
+⚠️ That list of "never run and never counted" **has already appeared three times today** (`chart-ticks` /
+`instant-render` / `doc-typography`), and all three times it was **the person adding the file forgetting this fifth place**.
+After adding a test file, the easiest self-check is to **count the names in `ls tests/*.test.ts` against those in `for`**.
 
-⚠️ **宿主上就能跑**（`npx` 与 `node` 都有），不需要容器、不需要开窗。
-⚠️ **它跑得很快、也不写任何文件**（除了那个 `/tmp` 下的产物）。
+⚠️ **It can run on the host** (both `npx` and `node` have it); no container, no window needed.
+⚠️ **It runs fast and writes no files** (except the artifact under `/tmp`).
 
-**为什么这么写**（设计在 `tests/math-view.test.ts` 的文件头，别改：那几条是从依赖里查出来的
-约定）：不建 Editor、不碰真 DOM——用一颗真 `Ctx` 把**真插件自己那份节点规格**取出来，
-再用它建一颗**真的 ProseMirror `Schema`**。于是"源码在内容里还是在属性里""存盘时
-`toMarkdown` 读哪一个"这两条**全是真代码在答**（真 `toMarkdown.runner`），而不是我在测试里
-另写一份假设。NodeView 那一层喂 `tests/fake-dom.ts`，那个假 DOM **不实现布局与 CSS**。
+**Why it is written this way** (the design is in the file header of `tests/math-view.test.ts`; do not change it: those points are conventions
+found from the dependencies): no Editor is created, the real DOM is not touched — a real `Ctx` is used to extract **the real plugin's own node spec**,
+and then that is used to build a **real ProseMirror `Schema`**. Thus "whether the source is in the content or in the attributes" and "which one
+`toMarkdown` reads when saving" are **both answered by real code** (real `toMarkdown.runner`), rather than by an assumption I
+wrote separately in the test. The NodeView layer is fed `tests/fake-dom.ts`; that fake DOM **does not implement layout or CSS**.
 
-⚠️ **别把它当成"以后前端都能这么测"**：能被这么测的只有**不碰 DOM 布局的纯逻辑**。
-React 组件、编辑器生命周期、以及"半透明看起来对不对"这一类，仍然只能开窗看（§5）。
-⚠️ **加前端测试时要跟着改的三处**：这份文件（§6 的这个数）、`AGENTS.md` §2 的
-`tests/` 那一行、`docs/09` §2（`tests/*` 的登记行，⑤ 不扫根目录的 `tests/`，
-所以漏了不报错——**要人记着**）。
-📌 **2026-09-26 照这三处走过一遍**（第六组「插公式块」4 条进来那次）：
-本文这两处、`AGENTS.md` §2、`docs/09` §2 两行（`math-view.ts` 与 `tests/math-view.test.ts`），
-外加 `docs/02` 两处。**三处一处都不许漏**——漏了不会有任何提示。
-📌 **同一天第二次（第七组「宽松标题」5 条，28→32→38）**：同一条路又走了一遍，
-⚠️ 顺手记下这次多出来的一处——`docs/05` §2.1c 附近写着 `宽松标题显示` 的挂法，
-**插件从 `$prose` 结果变成了带参工厂**（`宽松标题显示(!!readOnly)`），那儿也要跟。
-📌 **同一天第三次（`#你好` 不变大 ＋ 行内 `$$…$$` ＋ 行内标记提示 ＋ 真图标 ＋ 原子后那颗空格，38→41 并多出四份）**：
-`math-view` 涨到 **41**，另外四份是新建的（`mark-hint` 18 / `math-input` 16 / `lang-icons` 14 /
-`atom-space` 12）。⚠️ 这一批里两份测试各钉住一条**曾经悄悄错掉的**事：`mark-hint` 那份对的是
-"斜体 mark 的 id 是 `emphasis` 不是 `em`"（错了的症状是"提示不出现、不报错"），
-`atom-space` 那份对的是"全仓 U+00A0 只许来自 `\u00a0` 这个转义"（别的写法会让一个不可见字符
-悄悄混进源码）。⚠️ **同批 `math-view.test.ts` 的第七组换了内容**：原来钉的是 `宽松标题显示`
-（把 `#你好` 按 `h1` 排版的那个装饰），那个插件 2026-09-26 被删掉了，于是那一格
-换成**同一个文件里剩下那一半**——`不转义行首井号`（它此前一条用例都没有）。
-⚠️ 那一组递进去的是**假的**原文处理器，所以钉的是**本函数的判据**，不是"上游行为没变"。
-📌 **同一天第四次（原子后那颗空格：测试从 12 条改到 19 条，101→108）**：
-这一个改动**代码先后换了三版**，前两版都被开窗实测否掉（拦在编辑器里 ⇒ 那颗空格会在
-紧跟着的下一次编辑里丢掉；挂 `$remark` 插件 ⇒ **转换器一次都没被调用**，静默空操作），
-第三版包的是 `handlers.text`。⚠️ **测试跟着换了两次形状**：第一版测的是 `handleTextInput`／
-`handleKeyDown` 两个 ProseMirror 钩子（12 条），现在是纯函数判据 ＋ 包装那层找前一个兄弟（19 条）。
-⚠️ **这三版的教训**：第二版那个 `$remark` 插件**测试全绿、`tsc` 干净、开窗不报错**，
-唯独**没有被调用**——所以这一条的判据只能是**开窗打字 ＋ 读落盘字节**，跑法见 §5.22。
-⚠️ 顺手把本节顶上那句 `§6 那 308 条` 改成 **317**（同一批的 Rust 计数已经涨到 317 了）。
-📌 **同一天第五次（「主题色」那一批新建 `accent.test.ts`，14 条，108→122）**：
-走的是同一条路（本节两处 ＋ `AGENTS.md` §2 ＋ `docs/09` §2 ＋ `docs/02` 两处）。
-⚠️ **这一份有个别处没有的形状**：它 `readFileSync` 去读 `src/styles/theme/color.css`，
-把**出厂那 15 对强调色的前景色**断言成 `accentFg()` 算出来的那个——也就是
-**测试和一份 CSS 数据文件绑着**。这不是洁癖，是那次真逮住了东西：第一版 `accentFg`
-用的是"挑对比度大的那个"（看着最合理），跑起来跟出厂配色表 **15 对里 7 对** 打架。
-⚠️ 于是它的失效方式是**"改了风格批次就红"**，不是"改了这个模块才红"——见到它红
-先去看 `color.css` 那 15 对，别急着改测试。⚠️ 它的**盲区**写在文件头：
-**测不了 `applyTheme` 有没有真把变量写上去、也测不了设置页有没有接上**，
-那两件事只有开窗看（§5.27）。⚠️ **顺带记一条环境坑**：这次 `cargo test --lib` 报
-**4 failed**，全是 `/tmp/nota-settings-test-*` 的 `PermissionDenied`——上一次有人
-**用 `-u 0` 跑测试**，在 `/tmp` 里留下四个属主 524288、权限 0700 的目录，
-之后 `-u 1000` 的跑法全写不进去。清掉即好。**这类失败看起来完全像回归。**
-📌 **2026-09-27（写作统计分享图那一批，新建 `share-card.test.ts` 34 条，122→156）**：
-同一条路（本节两处 ＋ `AGENTS.md` §2 的 `tests/` 行 ＋ `docs/09` §2 ＋ `docs/02`）。
-⚠️ **这一份的形状又与别的不一样**：它是**唯一**一份需要
-`--loader:.svg=text` ＋ `--alias:@=./src` 的（上面单列了跑法），因为它 import 的
-`ui/share-card.ts` 会一路 import 到 `ui/nota-mark.ts`，而那里有一句
-`import 源 from "../../src-tauri/icons/nota.svg?raw"`。⚠️ 两条踩过的坑记在这儿：
-**① `--alias:@=./src` 的值是相对路径，必须从仓库根跑**（从别处跑会报
-`Could not resolve`）；**② `--loader:.svg=text` 不能省**，省了的报错是
-`Unexpected "<"`——看着像文件写坏了，其实只是 esbuild 拿 js loader 去解析了 SVG。
-⚠️ 这一份里几条"刻意钉住的怪口径"记在 `docs/09` §2 那行（0 个点 / 恰好 1 个点 /
-四处 `text-anchor="end"` / `" Q "` 只数 `fill="none"` 那一条），改 `share-card.ts`
-之前先看那一行，别把钉住的当噪声删掉。
-⚠️ 它**盖不住"真存下去那张 PNG 长什么样"**——那只能开窗看（§5.32）。
-📌 **同一天第二批（`chart-ticks.test.ts` 11 条 ＋ `instant-render.test.ts` 17 条，156→185）**：
-⚠️ 那两个数都是**当时那一刻**的（`chart-ticks` 后来涨到 **12 条**、合集到当天收尾是 **247 条**，
-以本条下面第三批那一行为准；现数见 `docs/02` §测试那张逐文件表）：
-⚠️ 这两份是**建成之后一直没人登记、也没人跑**的（`chart-ticks` 是我这一批新建的，
-`instant-render` 是 2026-09-26 另一批留下的）。症状很轻——**不跑也不会有人发现**：
-`docs/06` 那个 `for` 里没有它们、`AGENTS.md` §2 的 `tests/` 行没有它们、
-`docs/09` §2 没有登记行、`tools/doc-sync-check.sh` 的 PAIRS 里也没有它们，
-于是三道闸**全是绿的**。✅ 这一批补齐了这四处，并把那个 `for` 改成穷举的那 8 份。
-⚠️ **`chart-ticks` 那两份新用例钉的是一条真错过的**：`格式化数(109.5)` 曾经写成
-`"11"`（去尾零的正则把**整数末尾的零**也吃了），后果是**刻度上的数差十倍**而图看着
-一点没变——发现它靠的不是测试，是开窗看纵轴刻度时盯着那个数不对（§5.32）。
-📌 **同一天第三批（`math-delim.test.ts` 新建 23 条，并把 `heatmap` 补进登记，185→247）**：
-测的是**行内公式"用几个 `$`"**（用户 2026-09-27 拍了「保留」，机制在
-`editor/math-delim.ts`，那条 ⚠️⚠️ 在 `docs/05` §4.6c）。⚠️ **这一批最值钱的不是那 23 条
-本身，而是它逮住了两处"测试自己在骗自己"**：
-**①** `math-input.test.ts` 里那个假 `addNode` 只收前三个参数，把第四个（`{data:{dollars}}`）
-**扔掉了**——测试看着"跑了真 `runner`"，其实那一步的信息根本没出来，于是"`$$` 保留"
-那条**一直失败**、看着像产品没改；补上第四个参数才对。
-**②** 那个文件原来拿的是**上游**那份 `math_inline` 规格建 schema（`createAndFill` 对
-陌生的属性名是**静默忽略**的），所以就算不补第 ① 条也**不会报错**——两处叠起来，
-"新属性根本没被搬"这件事在测试里是完全看不出来的。
-⚠️ 于是这一批把那份 schema 换成了**本仓那份**（`ctx.get(行内公式规格.key)(ctx)`），
-并新加了一类的判据：**把那两个插件真的跑起来**（顶层 `await`），再拿 `nodesCtx` 里的
-名单逐项对比——因为"就地替换还是挪到末尾"这件事（`extendSchema` 的两份实现不一样）
-**不跑起来是看不见的**，而那正是 `math-delim.ts` 里那段注释的全部理由。
-📌 **同一天第四批（`focus-summary.test.ts` 新建 34 条，247→281；全仓二十份 501 条）**：
-测的是**强制专注结束后的总结**（用户 2026-09-27 点名「做一下专注模式结束后的总结
-功能就是将这一次专注模式的情况显示出来，并且像心电图那样也支持导出」，机制在
-`ui/focus-summary.ts`）。⚠️ **这一份的形状又是新的**：它**不在上面那个 `for` 里**，
-但**也不与 `share-card` 同组**——它只要 `--alias:@=./src` 一样，**不需要**
-`--loader:.svg=text`（它 import 的 `ui/useForceFocus.ts` 不碰那枚 SVG 的 `?raw`）。
-于是这一批把本节顶上那句"不在循环里的有两份"改成**三份**，并把那句
-"全仓只有这一份测试需要它们"标注为**过期**（见本节那一段）。
-⚠️ **它钉的三件事都是"写错了也不报错"的**：① **同一秒就地更新而不是追加**
-（每秒那一路上有两个来源——计时线程的广播 ＋ 命令的即时回执——撞在同一秒是常态，
-追加会让曲线的横轴比真实时间密，而"多密"正是这条曲线要传达的东西）；② **抽稀取
-余额大的那个**（平均一下就把"扣空／攒满"两个尖角磨圆了）；③ **专注率的分母是
-「专注 ＋ 离开」**（把警报冻住那段算进分母，等于因为"警报响了"而拉低专注率，
-而警报恰恰是他**回来过**的证据）。⚠️ 另有两组钉的是**文案口径**而不是算数：
-卡片第三格是「**警报次数**」不是「警报」（`small` 是个裸字符串、**表达不了单复数**，
-英文那边会印出 `Alarm 1 times`——真印出来过，见 §5.28 那一批），以及三格的抬头
-**都是四字**（并列的三格，长短不一看着像没对齐）。
+⚠️ **Do not take this as "all frontend code can be tested this way from now on"**: only **pure logic that does not touch DOM layout** can be tested this way.
+React components, the editor lifecycle, and things like "does the translucency look right" still can only be checked by opening a window (§5).
+⚠️ **Three places to change along with when adding frontend tests**: this file (this section's number in §6), the
+`tests/` line in `AGENTS.md` §2, `docs/09` §2 (the registration line for `tests/*`; ⑤ does not scan `tests/` in the root directory,
+so a miss reports no error — **a human has to remember**).
+📌 **Walked through these three places once on 2026-09-26** (the time group six "insert formula block" 4 entries came in):
+the two places in this document, `AGENTS.md` §2, the two lines in `docs/09` §2 (`math-view.ts` and `tests/math-view.test.ts`),
+plus two places in `docs/02`. **None of the three places may be missed** — a miss gives no warning at all.
+📌 **Second time the same day (group seven "loose heading" 5 entries, 28→32→38)**: walked the same path again,
+⚠️ also noting the one extra place that came up this time — near `docs/05` §2.1c it says how `宽松标题显示` is attached,
+**the plugin changed from a `$prose` result into a parameterized factory** (`宽松标题显示(!!readOnly)`), and that place must be updated too.
+📌 **Third time the same day (`#你好` does not grow + inline `$$…$$` + inline mark hint + real icon + the space after an atom, 38→41 and four more files)**:
+`math-view` rose to **41**, and the other four are newly created (`mark-hint` 18 / `math-input` 16 / `lang-icons` 14 /
+`atom-space` 12). ⚠️ In this batch, two tests each pin down something that **had once gone quietly wrong**: `mark-hint`'s test is about
+"the id of the italic mark is `emphasis`, not `em`" (the symptom of getting it wrong is "the hint does not appear and no error is reported"),
+and `atom-space`'s test is about "repo-wide, U+00A0 may only come from the escape `\u00a0`" (other spellings would let an invisible character
+slip quietly into the source). ⚠️ **In the same batch, group seven of `math-view.test.ts` changed content**: it originally pinned `宽松标题显示`
+(the decoration that lays out `#你好` according to `h1`); that plugin was deleted on 2026-09-26, so that slot
+was replaced with **the remaining half in the same file** — `不转义行首井号` (which previously had not a single test case).
+⚠️ That group passes in a **fake** source handler, so what it pins is **this function's criterion**, not "upstream behavior has not changed".
+📌 **Fourth time the same day (the space after an atom: the test went from 12 entries to 19, 101→108)**:
+this one change **went through three versions of the code**, and the first two were rejected by real window testing (intercepting in the editor ⇒ that space would be
+lost in the very next edit; attaching the `$remark` plugin ⇒ **the converter was never called once**, a silent no-op),
+and the third version wraps `handlers.text`. ⚠️ **The test changed shape twice along with it**: the first version tested the two ProseMirror hooks
+`handleTextInput` / `handleKeyDown` (12 entries); now it is a pure-function criterion plus the wrapper layer finding the previous sibling (19 entries).
+⚠️ **The lesson from these three versions**: the second version's `$remark` plugin had **all tests green, `tsc` clean, no error when opening a window**,
+and yet **was never called** — so the criterion for this one can only be **typing in a real window + reading the bytes on disk**; for how to run it see §5.22.
+⚠️ Also changed the `§6 那 308 条` at the top of this section to **317** (the Rust count in the same batch has already risen to 317).
+📌 **Fifth time the same day (the "theme colors" batch, newly created `accent.test.ts`, 14 entries, 108→122)**:
+it went through the same path (the two places in this section + `AGENTS.md` §2 + `docs/09` §2 + two places in `docs/02`).
+⚠️ **This file has a shape no other file has**: it does `readFileSync` to read `src/styles/theme/color.css`,
+asserting that **the factory's 15 pairs of accent foreground colors** equal what `accentFg()` computes — that is,
+**the test is tied to a CSS data file**. This is not fussiness; it actually caught something that time: the first version of `accentFg`
+used "pick the one with higher contrast" (which looks most reasonable), and when run it clashed with the factory color table on **7 of the 15 pairs**.
+⚠️ So its failure mode is **"turns red when the style batch is changed"**, not "turns red when this module is changed" — when you see it red,
+first look at those 15 pairs in `color.css`; do not rush to change the test. ⚠️ Its **blind spots** are written in the file header:
+**it cannot test whether `applyTheme` actually writes the variables, nor whether the settings page is wired up**;
+those two things can only be checked by opening a window (§5.27). ⚠️ **Also recording an environment pitfall**: this time `cargo test --lib` reported
+**4 failed**, all of them `PermissionDenied` of `/tmp/nota-settings-test-*` — the last time someone
+**ran tests with `-u 0`**, they left four directories in `/tmp` with owner 524288 and permissions 0700,
+after which all `-u 1000` run methods could not write into them. Clearing them fixes it. **This kind of failure looks exactly like a regression.**
+📌 **2026-09-27 (the writing-statistics share image batch, newly created `share-card.test.ts` 34 entries, 122→156)**:
+same path (the two places in this section + the `tests/` line in `AGENTS.md` §2 + `docs/09` §2 + `docs/02`).
+⚠️ **This file's shape is again different from the others**: it is the **only** file that needs
+`--loader:.svg=text` + `--alias:@=./src` (the run method is listed separately above), because the `ui/share-card.ts` it imports
+imports all the way to `ui/nota-mark.ts`, and there is a line there
+`import 源 from "../../src-tauri/icons/nota.svg?raw"`. ⚠️ Two pitfalls already hit are recorded here:
+**① `--alias:@=./src`'s value is a relative path, so it must be run from the repository root** (running from elsewhere reports
+`Could not resolve`); **② `--loader:.svg=text` cannot be omitted**; if omitted, the error is
+`Unexpected "<"` — it looks like the file is corrupted, but actually esbuild just used the js loader to parse the SVG.
+⚠️ Several "deliberately pinned odd conventions" in this file are recorded in the `docs/09` §2 line (0 points / exactly 1 point /
+four places `text-anchor="end"` / `" Q "` only counts the `fill="none"` one); before changing `share-card.ts`,
+look at that line first; do not delete the pinned ones as noise.
+⚠️ It **cannot cover "what the actually saved PNG looks like"** — that can only be checked by opening a window (§5.32).
+📌 **Second batch the same day (`chart-ticks.test.ts` 11 entries + `instant-render.test.ts` 17 entries, 156→185)**:
+⚠️ Both numbers are **as of that moment** (`chart-ticks` later rose to **12 entries**, and the collection at the end of the day was **247 entries**;
+the line for the third batch below this entry is authoritative; for current counts see the per-file table in `docs/02` §tests):
+⚠️ These two files were **never registered and never run after being created** (`chart-ticks` was newly created in this batch,
+`instant-render` was left by another batch on 2026-09-26). The symptom is very mild — **no one would notice even if they were not run**:
+they are not in `docs/06`'s `for`, not in the `tests/` line of `AGENTS.md` §2,
+not in `docs/09` §2's registration line, and not in `tools/doc-sync-check.sh`'s PAIRS,
+so all three gates **were green**. ✅ This batch filled in these four places and changed that `for` to the exhaustive 8 files.
+⚠️ **The two new cases in `chart-ticks` pin down something that was really missed**: `格式化数(109.5)` was once written as
+`"11"` (the regex for trimming trailing zeros also ate **the trailing zeros of integers**), and the consequence was that **the numbers on the scale were off by ten times** while the chart looked
+exactly the same — it was found not by tests, but by staring at the number on the vertical axis when opening a window and noticing it was wrong (§5.32).
+📌 **Third batch the same day (`math-delim.test.ts` newly created 23 entries, and `heatmap` added to the registration, 185→247)**:
+it tests **how many `$` an inline formula "uses"** (the user decided "keep" on 2026-09-27; the mechanism is in
+`editor/math-delim.ts`, and that ⚠️⚠️ is in `docs/05` §4.6c). ⚠️ **The most valuable thing about this batch is not those 23 entries
+themselves, but that it caught two places where "the test was fooling itself"**:
+**①** the fake `addNode` in `math-input.test.ts` only accepted the first three parameters and **threw away** the fourth (`{data:{dollars}}`)
+— the test looked like it "ran the real `runner`", but the information from that step never came out at all, so the "`$$` keep"
+case **kept failing**, looking as if the product had not been changed; only after adding the fourth parameter was it correct.
+**②** that file originally used the **upstream** `math_inline` spec to build the schema (`createAndFill` **silently ignores**
+unfamiliar attribute names), so even without fixing ① it **would not report an error** — with the two stacked together,
+"the new attribute was never carried over at all" was completely invisible in the test.
+⚠️ So this batch changed that schema to **this repo's own** (`ctx.get(行内公式规格.key)(ctx)`),
+and added a new class of criterion: **actually run those two plugins** (top-level `await`), then compare item by item against the
+list in `nodesCtx` — because "replace in place or move to the end" (the two implementations of `extendSchema` differ)
+**cannot be seen without running it**, and that is the entire reason for the comment in `math-delim.ts`.
+📌 **Fourth batch the same day (`focus-summary.test.ts` newly created 34 entries, 247→281; twenty files repo-wide, 501 entries)**:
+it tests **the summary after a forced focus session ends** (the user named it on 2026-09-27: "make a summary after focus mode ends;
+the feature is to display the situation of this focus session, and like the ECG it also supports export"; the mechanism is in
+`ui/focus-summary.ts`). ⚠️ **This file's shape is new again**: it is **not in the `for` above**,
+but **also not in the same group as `share-card`** — it only needs `--alias:@=./src`, and **does not need**
+`--loader:.svg=text` (the `ui/useForceFocus.ts` it imports does not touch that SVG's `?raw`).
+So this batch changed the sentence at the top of this section, "there are two files not in the loop", to **three files**, and marked the sentence
+"only this one test repo-wide needs them" as **outdated** (see that paragraph in this section).
+⚠️ **The three things it pins are all "no error even if written wrong"**: ① **update in place in the same second rather than append**
+(on the per-second path there are two sources — the timer thread's broadcast + the command's immediate receipt — and colliding in the same second is normal;
+appending would make the curve's horizontal axis denser than real time, and "how dense" is exactly what this curve is meant to convey); ② **when thinning out, take
+the one with the larger balance** (averaging would round off the two sharp corners of "drained empty / filled full"); ③ **the denominator of the focus rate is
+"focus + away"** (counting the period when the alarm was frozen into the denominator amounts to lowering the focus rate because "the alarm went off",
+whereas the alarm is precisely evidence that he **came back**). ⚠️ Two other groups pin **wording conventions** rather than arithmetic:
+the card's third cell is "**alarm count**", not "alarm" (`small` is a bare string and **cannot express singular/plural**;
+the English side would print `Alarm 1 times` — it really was printed, see the batch in §5.28), and the headers of the three cells
+**are all four characters** (three cells side by side; differing lengths look misaligned).
 
-📌 **2026-09-27 深夜（BUG-51 那一条：新文件 `table-input.test.ts` 39 条，590 → 633）**：
-**① 新文件要动五处**（本节那个 `for` 与它的条数表、`AGENTS.md`、`docs/09`、`docs/02`）。
-⚠️ 这一次拿 `ls tests/*.test.ts` 对了一遍，才发现**上面那个 `for` 少了四份**（`slash` / `doc-typography` / `empty-doc-save` / `table-input`），已补齐。
-**② 数条数不能只认一种收尾行**：二十四份里有十八份印 `通过 N 条`，`math-input` / `atom-space` / `empty-doc-save` 三份印 `N 过 / M 败`——本轮先用一种写法统计，**静默少算 46 条**（587 而不是 633），差点又写进文档。
-**③ 有几份必须在仓库根目录跑**：`atom-space.test.ts` 有一条断言是 `readFileSync` 去读 `src/editor/atom-space.ts` 的源码（「U+00A0 只许来自 `\u00a0`」），**cwd 一换就读不到文件、那条会显示成「失败」**（本轮在 `/tmp` 下跑过一次，白紧张一场）。
-**④ 这一份的判据只盖住「一行文字算不算表格行」**：真窗口里敲下去会不会建表是**另一条路**（`prosemirror-inputrules` 怎么拼匹配串），所以 §5.36 那半截目检省不得——BUG-51 本身就是「三十九条单测全绿、真窗口一动不动」。
+📌 **Late night 2026-09-27 (the BUG-51 entry: new file `table-input.test.ts` 39 entries, 590 → 633)**:
+**① A new file requires changing five places** (this section's `for` and its entry-count table, `AGENTS.md`, `docs/09`, `docs/02`).
+⚠️ This time I checked against `ls tests/*.test.ts` and only then discovered that **the `for` above was missing four files** (`slash` / `doc-typography` / `empty-doc-save` / `table-input`); now filled in.
+**② Counting entries cannot rely on only one kind of summary line**: of the twenty-four files, eighteen print `通过 N 条`, and the three files `math-input` / `atom-space` / `empty-doc-save` print `N 过 / M 败` — this round I first counted with one form and **silently undercounted by 46 entries** (587 instead of 633), and nearly wrote that into the document again.
+**③ Several files must be run from the repository root**: `atom-space.test.ts` has an assertion where `readFileSync` reads the source of `src/editor/atom-space.ts` ("U+00A0 may only come from `\u00a0`"); **change the cwd and the file cannot be read, and that entry shows as "failed"** (this round I ran it once under `/tmp` and got nervous for nothing).
+**④ This file's criterion only covers "whether a line of text counts as a table row"**: whether typing it in a real window creates a table is **another path** (how `prosemirror-inputrules` assembles the match string), so the half of the manual check in §5.36 cannot be skipped — BUG-51 itself was "thirty-nine unit tests all green, real window does not move at all".
 
-📌 **2026-09-27（行首那颗多余的 `\|`：新文件 `table-pipe.test.ts` 24 条，633 → 657；同批 Rust 505 → 559）**：
-**① 新文件要动五处**，照旧（本节那个 `for` 与它的条数表、`AGENTS.md` §2、`docs/09` §2 与 `PAIRS`、`docs/02`）。
-⚠️ 顺带**把那三条重名的尾巴清掉了**（`slash` / `doc-typography` / `empty-doc-save` 在上面的 `for` 里各多写了一遍）——重复写不报错、只是白跑一遍，而它正是"这一串是手抄的"的指纹。
-**② 数条数这一遍又栽了一次，症状与上次不同**：本轮先按 `通过 N 条` 数，得到的是 **488 而不是 657**——两种错叠在一起：`tail -1` 取到的是收尾行里**第二个**数字（`通过 24 条，失败 0 条` 的 `0`），而这一遍的收尾行有**三种**写法（`通过 N 条，失败 0 条` ／ `通过 N，失败 0` ／ `N 过 / M 败`）。⚠️ **靠谱的读法：只看最后一行非空输出，取它的第一个数字**——三种写法都成立（复算脚本见下面那条 📌 第 ⑤ 条）。
-**③ 这一份的判据收得极紧**（病根是行首 `|` 前面那颗反斜杠，来自上游 `mdast-util-gfm-table` 的 unsafe 表）：只有"这一段物理上只能占一行"时才把反斜杠**去掉**（⚠️ 说反了就等于"只给单行段落补反斜杠"，正好是病根；2026-09-29 改），`tableCell` 里一律不动——理由与残留写在 `src/editor/table-pipe.ts` 文件头，⚠️ **测试里必须自己把 `mdast-util-to-markdown` 的 `defaultHandlers.text` 传进去当"原文"**，不传等于连上游的转义一起省了，会造出"格子被劈成三格"的假象（这一次真踩了，见 `tests/table-pipe.test.ts` 文件头第 1 条）。
-**④ 四道闸不含 `cargo test`——这一条今天真出了事**：把界面词统一成「拓展」时，`src-tauri/src/lang.rs` 里一条 `#[test]` 的断言消息把**变量名**（`插件兜底`）也一起改成了 `拓展兜底`，于是 `cargo test --lib` **编不过**（`cannot find value 拓展兜底 in this scope`），而四道闸（两条 `tsc` ＋ `i18n-check` ＋ `doc-sync-check`）**全绿**——它们一条都不碰 Rust。⚠️ **改了带 `#[test]` 的 Rust 文件，就必须自己跑一次 `cargo test --lib`**，别等提交前。
-**⑤ 复算条数的脚本**（本轮现场用的，纯 `bash` ＋ 现成的 `esbuild`，不装包）：
+📌 **2026-09-27 (the extra `\|` at the start of the line: new file `table-pipe.test.ts` 24 entries, 633 → 657; same batch Rust 505 → 559)**:
+**① A new file requires changing five places**, as usual (this section's `for` and its entry-count table, `AGENTS.md` §2, `docs/09` §2 and `PAIRS`, `docs/02`).
+⚠️ Also **cleared those three duplicate tails** (`slash` / `doc-typography` / `empty-doc-save` were each written an extra time in `for` above) — duplicates do not report an error, they just run for nothing, and they are exactly the fingerprint of "this string was copied by hand".
+**② Counting entries tripped up again this time, with a different symptom from last time**: this round I first counted by `通过 N 条` and got **488 instead of 657** — two errors stacked together: `tail -1` took the **second** number in the summary line (`通过 24 条，失败 0 条`'s `0`), and this round's summary lines had **three** forms (`通过 N 条，失败 0 条` / `通过 N，失败 0` / `N 过 / M 败`). ⚠️ **The reliable way to read it: look only at the last non-empty line of output and take its first number** — this holds for all three forms (the recomputation script is in item ⑤ of the 📌 below).
+**③ The criteria for this one are extremely tight** (the root cause is the backslash before the line-start `|`, coming from the unsafe table of upstream `mdast-util-gfm-table`): only when "this paragraph can physically occupy only one line" do we **remove** the backslash (⚠️ saying it backwards amounts to "only add backslashes to single-line paragraphs", which is exactly the root cause; changed 2026-09-29); in `tableCell` it is never touched—the rationale and the residue are written in the `src/editor/table-pipe.ts` file header. ⚠️ **In the test you must yourself pass in `mdast-util-to-markdown`'s `defaultHandlers.text` as the "original text"**; not passing it means you also skip the upstream escaping, which creates the illusion that "the cell is split into three cells" (this really happened this time, see item 1 in the `tests/table-pipe.test.ts` file header).
+**④ The four gates do not include `cargo test`—this one really caused trouble today**: when unifying the UI wording to "拓展", an assertion message of a `#[test]` in `src-tauri/src/lang.rs` also changed the **variable name** (`插件兜底`) to `拓展兜底`, so `cargo test --lib` **failed to compile** (`cannot find value 拓展兜底 in this scope`), while the four gates (two `tsc` + `i18n-check` + `doc-sync-check`) were **all green**—none of them touches Rust. ⚠️ **If you changed a Rust file containing `#[test]`, you must run `cargo test --lib` yourself**, don't wait until before committing.
+**⑤ The script for recounting the number of files** (used on-site this round, pure `bash` + the existing `esbuild`, no packages installed):
 
 ```sh
 cd /home/lqy/项目/30_计算机/30-01_一些AI编程项目/Nota
@@ -4187,38 +4187,38 @@ for f in tests/*.test.ts; do
 done; echo "TOTAL $total"     # 25 份、657 条、每份 exit=0
 ```
 
-📌 **2026-09-30（第 90 项：`heading-on-enter.test.ts` 新文件，**当天改过两轮**，最终 19 条；份数 32 → 33，总数 820 → 839）**：
-**① 这一份测的是「扫描 ＋ 装什么装饰」，不是插件本身。** 最终这 19 条分四组：**扫哪些
-区间**（`算装饰条目(doc, strict)`，按位置断言）／**已经是标题块的不再进装饰**（这一条
-就是"写完了没有"的全部判据）／**严格档不许认 `#你好`**／**所有条目一视同仁**套同一个
-类名。⚠️ 只读文档、不碰视图，所以不需要真编辑器；但**要一份真 Schema**
-（`doc/paragraph/text/atom/heading` ＋ `strong` 标记），判据是按位置算的，拿假对象糊不过去。
-⚠️ **也正因为不碰视图，"回车真的成块了、真的开出了下一段"它证明不了**——那个函数要一份
-真 `EditorView`，只能开窗量，见 §5.39。
-**② 这一天两轮的落点完全不同，别混**：第一轮（09-29 晚报那句「输入时，先不放大」）测的是
-"正在写的那一段先不放大"（`待装饰` 里有 `待成块`/`级数`、`建装饰集` 收一个 `正在写的段`
-参数）；第二轮用户那句「**类似 `# 你好`。就是不回车只是显示加粗，回车变成标题。**」把那条
-路整个推翻（`docs/05` §4.9c），测试跟着重写——`待装饰` 瘦成 `{起, 止}`、那个参数没了、
-类名只剩一个。
-⚠️ **两个坑第一轮踩过、第二轮还在**：`.join()` 默认拿逗号连（断言里写的是空格，所以
-一律 `.join(" ")`）；以及**别把两档的判断写在同一个断言里**（一旦写错，另一组也跟着红，
-看着像两处 bug）。
-⚠️ **第一轮那条 `#   标题` 的结论这一轮反了**：那时按本地的 `/^(#{1,6}) /` 算"多出来的
-空格算正文"（于是"正文从第 3 位起"）；现在判据换成 `atx.ts::atxPrefix`（`\s*` 贪婪），
-**三颗空格整段算前缀**，正文从第 5 位起。旧稿的结论别照抄。
-**③ 这一份是"加一份要改五处"的又一例，两轮都改了**（本节 `for` 与条数表、`AGENTS.md` §2、
-`docs/09` §2 与 `tools/doc-sync-check.sh` 的 `PAIRS`、`docs/02`）。⚠️ 顺带把本节 `for`
-循环里那串名字又对了一遍（`ls tests/*.test.ts` 逐份比），对完是 **33 份**——四个要额外
-开关的（`share-card` / `heatmap` / `focus-summary` / `keymap`）不在 `for` 里，各有各的
-单列命令。
-**④ 真窗口那一遍见 §5.39**——⚠️ 那一节的六帧是**第一轮**拍的，其中 ⑤ 那一步的判据已反，
-**第二批没有重拍**（节首那段警告写着哪几帧还能用、以及新长相加了哪一步还没量的）。
+📌 **2026-09-30 (item 90: `heading-on-enter.test.ts` new file, **changed twice that day**, finally 19 entries; file count 32 → 33, total 820 → 839)**:
+**① This one tests "scanning + what decoration to apply", not the plugin itself.** In the end these 19 entries fall into four groups: **which ranges
+to scan** (`算装饰条目(doc, strict)`, asserted by position) / **blocks that are already headings no longer enter decoration** (this entry
+is the entire criterion for "is it done or not") / **the strict tier must not recognize `#你好`** / **all entries are treated alike** and get the same
+class name. ⚠️ It only reads the document and does not touch the view, so no real editor is needed; but **it needs a real Schema**
+(`doc/paragraph/text/atom/heading` + `strong` markers), because the criteria are computed by position, and fake objects won't fool it.
+⚠️ **And precisely because it does not touch the view, it cannot prove that "pressing Enter really creates a block and really opens the next paragraph"**—that function needs a
+real `EditorView`, which can only be measured by opening a window, see §5.39.
+**② The two rounds that day landed in completely different places, don't mix them up**: the first round (the 09-29 evening report line "while typing, don't enlarge first") tested
+"the paragraph being written is not enlarged first" (`待装饰` has `待成块`/`级数`, `建装饰集` takes a `正在写的段`
+parameter); the second round, the user's line "**similar to `# 你好`. That is, without pressing Enter it only shows bold, and pressing Enter turns it into a heading.**", overturned that
+whole path (`docs/05` §4.9c), and the test was rewritten accordingly—`待装饰` shrank to `{起, 止}`, that parameter is gone,
+and only one class name remains.
+⚠️ **Two pitfalls were hit in the first round and are still there in the second**: `.join()` by default joins with commas (the assertion writes spaces, so
+always `.join(" ")`); and **don't write the judgments of the two tiers in the same assertion** (once written wrong, the other group also goes red,
+looking like two bugs).
+⚠️ **The conclusion of that `#   标题` in the first round is reversed this round**: back then, based on the local `/^(#{1,6}) /`, "the extra
+spaces count as body text" (so "body text starts at position 3"); now the criterion is switched to `atx.ts::atxPrefix` (`\s*` greedy),
+**the three spaces count entirely as prefix**, and body text starts at position 5. Don't copy the old draft's conclusion.
+**③ This one is another example of "adding one file requires changing five places", and both rounds changed them** (this section's `for` and the entry-count table, `AGENTS.md` §2,
+`docs/09` §2 and `tools/doc-sync-check.sh`'s `PAIRS`, `docs/02`). ⚠️ Incidentally, this section's `for`
+loop's list of names was checked again (`ls tests/*.test.ts` compared file by file), and after checking it is **33 files**—the four that need an extra
+switch (`share-card` / `heatmap` / `focus-summary` / `keymap`) are not in `for`, each has its own
+separate command.
+**④ For the real-window pass see §5.39**—⚠️ that section's six frames were taken in the **first round**, and among them the criterion for step ⑤ has been reversed,
+**the second batch was not re-shot** (the warning at the start of the section says which frames are still usable, and which step of the new appearance has not yet been measured).
 
 ---
 
-## 7. 提交前
+## 7. Before committing
 
-`docs/09` §6 那张表就是本节，**四条都过才算做完**：
+The table in `docs/09` §6 is this section; **it counts as done only when all four pass**:
 
 ```sh
 cd /home/lqy/项目/30_计算机/30-01_一些AI编程项目/Nota
@@ -4228,33 +4228,33 @@ podman exec -u 1000 -w "$PWD" tauri-dev npx tsc --noEmit
 podman exec -u 1000 -w "$PWD" tauri-dev npx vite build
 ```
 
-⚠️ **前三条过了不代表性对。** `doc-sync-check.sh` 是启发式的，只抓结构性漂移
-（行数、mtime、引用是否存在），**抓不到"文档里的语义写错了"**。它筛不出来的那几类
-列在 `docs/09` §5。
+⚠️ **Passing the first three does not mean the semantics are correct.** `doc-sync-check.sh` is heuristic and only catches structural drift
+(line count, mtime, whether references exist); **it cannot catch "the semantics written in the document are wrong"**. The categories it cannot filter out
+are listed in `docs/09` §5.
 
-### 5.30 ⚠️⚠️ 前端走的是**开发服务器那条 URL**，不是 `dist/`（2026-09-27 晚更正）
+### 5.30 ⚠️⚠️ The frontend uses the **dev server URL**, not `dist/` (corrected on the evening of 2026-09-27)
 
-⚠️ **本节 2026-09-26 写错过一次**——原来那句是「直接跑二进制吃的是 `dist/`，改了前端就必须
-`npm run build`」，**结论是反的**。当时那件事本身没记错（改完 `src/` 里的东西、重启实例，
-行为一点没变），错的是**归因**。下面按 2026-09-27 晚在真窗口上量到的三条判据更正，
-**错的那句留在本节末尾，免得下次又照着它推**。
+⚠️ **This section was written wrong once on 2026-09-26**—the original line was "running the binary directly uses `dist/`, so after changing the frontend you must
+`npm run build`", **the conclusion is reversed**. The incident itself was not misremembered (after changing things in `src/` and restarting the instance,
+the behavior did not change at all); what was wrong was the **attribution**. Below is corrected according to the three criteria measured on the real window on the evening of 2026-09-27,
+**the wrong line is kept at the end of this section, so that next time we don't reason from it again**.
 
-**症状**：改完 `src/` 里的东西，重启实例，**行为一点没变**。看着像"代码写错了"，
-于是去改代码——改得更错。当时连着布了三个探针（一个 `getMarkdown` 早退、两个
-序列化分支），**一个都没出现在产物里**，才回头去查这件事。
+**Symptom**: after changing things in `src/` and restarting the instance, **the behavior did not change at all**. It looked like "the code is written wrong",
+so we went to change the code—and made it more wrong. At the time three probes were planted in a row (one `getMarkdown` early return, two
+serialization branches), **none of them appeared in the artifact**, and only then did we go back to investigate this matter.
 
-**根因：真正的开关是一个 Cargo 特性，不是构建档位**——`custom-protocol`：
+**Root cause: the real switch is a Cargo feature, not the build profile**—`custom-protocol`:
 
 - `tauri-2.11.6/build.rs`：`let dev = !has_feature("custom-protocol"); println!("cargo:dev={dev}")`；
-- `tauri-build-2.6.3::is_dev()` 读的就是这个 `DEP_TAURI_DEV`；
+- `tauri-build-2.6.3::is_dev()` reads exactly this `DEP_TAURI_DEV`;
 - `tauri::is_dev() = !cfg!(feature = "custom-protocol")`；
-- `manager/mod.rs::get_app_url`：`#[cfg(dev)]` 走 `devUrl`，否则才轮到 `frontendDist`、再兜底 `tauri://localhost`。
+- `manager/mod.rs::get_app_url`: `#[cfg(dev)]` goes through `devUrl`, otherwise it falls to `frontendDist`, then falls back to `tauri://localhost`.
 
-⚠️ **本仓 `src-tauri/Cargo.toml` 里根本没有 `[features]` 段**（`strings` 也能佐证：编出来的
-二进制里带着 `http://localhost:5273`）⇒ `custom-protocol` 永远不亮 ⇒ `cfg(dev)` **恒真**
-⇒ **调试版和 `--release` 版都去连 `devUrl`**，**跟 `dist/` 没有一点关系**。
+⚠️ **This repo's `src-tauri/Cargo.toml` has no `[features]` section at all** (`strings` also corroborates: the compiled
+binary carries `http://localhost:5273`) ⇒ `custom-protocol` never lights up ⇒ `cfg(dev)` is **always true**
+⇒ **both the debug build and the `--release` build connect to `devUrl`**, **with no relation whatsoever to `dist/`**.
 
-**当场可复现的三条判据**（都只读）：
+**Three criteria reproducible on the spot** (all read-only):
 
 ```sh
 ss -tnp | grep 5273                             # 实例的 WebKitNetworkPr 与 [::1]:5273 是 ESTABLISHED
@@ -4262,30 +4262,30 @@ curl -s http://localhost:5273/ | head -5        # 回来的是 dev HTML：里面
 grep -o 'assets/index-[^"]*' dist/index.html    # dist/ 那份引用 /assets/index-<hash>.js，与上面不是同一个文件
 ```
 
-⇒ **裸二进制要能起来，vite 必须在 5273 上听着**（`vite.config.ts` 的 `strictPort: true`
-钉死这个端口，`package.json` 的 `"dev": "vite"`）。**不是**"必须 `npm run build`"。
+⇒ **For the bare binary to start, vite must be listening on 5273** (`vite.config.ts`'s `strictPort: true`
+pins this port, `package.json`'s `"dev": "vite"`). It is **not** "must `npm run build`".
 
-⚠️ **那 2026-09-26 那次是怎么坑的？** 当时布的三个探针在 `dist/assets/*.js` 里一个都没有——
-**那只证明"构建从没跑过"**，证明不了"屏幕上那个旧行为是旧包造成的"。当时那件事的成因到
-今天也没再复现，所以**别再拿"吃 `dist/`"去解释任何一次"改了没生效"**（下面那条
-`tsc` 拦构建倒是真的，先查它）。
+⚠️ **Then how did the 2026-09-26 incident trip us up?** At the time none of the three probes planted were in `dist/assets/*.js`—
+**that only proves "the build never ran"**, it does not prove "the old behavior on screen was caused by the old package". The cause of that incident has not
+been reproduced again to this day, so **stop using "it uses `dist/`" to explain any "changed but didn't take effect"** (the `tsc` below
+blocking the build is real though, check it first).
 
-**仍然成立的那一半（`tsc` 能把整条构建拦下）**：`npm run build` 的脚本是 **`tsc --noEmit && vite build`**。
-`tsc` 失败 ⇒ **`vite build` 根本不跑** ⇒ 退出码非 0、`dist/` 时间戳一动不动。
-当时摘掉一行 `.use(...)` 却忘了摘对应的 `import`，`tsc` 报 TS6133（声明未使用），
-**整条构建被拦下**，而屏幕上只看到"构建失败了"几个字，
-`dist/` 还是上一版——于是"A/B 实验"的两侧跑的其实是同一份代码。
+**The half that still holds (`tsc` can block the entire build)**: `npm run build`'s script is **`tsc --noEmit && vite build`**.
+`tsc` fails ⇒ **`vite build` does not run at all** ⇒ exit code is non-zero, `dist/`'s timestamp does not move at all.
+At the time we removed a line of `.use(...)` but forgot to remove the corresponding `import`; `tsc` reported TS6133 (declared but never used),
+**the entire build was blocked**, while on screen only the words "build failed" were visible,
+and `dist/` was still the previous version—so the two sides of the "A/B experiment" were actually running the same code.
 
-**自检（养成习惯）**：
+**Self-check (make it a habit)**:
 
 ```sh
 curl -s http://localhost:5273/ | grep -c '@vite/client'   # 1 = dev 那份在听着，屏幕上就是它
 npm run build                                             # 类型闸门 ＋ 打包产物（发布/打包才需要）
 ```
 
-`package.json` 用 override 把传递依赖 `source-map-js` 固定到 **1.2.2**，修掉事件循环
-DoS 高危项。`npm audit` 仍有 6 条 low，来自 KaTeX / Mermaid / remark-math；上游暂无
-无破坏升级路径，不能为了清零强行升大版本。
+`package.json` uses an override to pin the transitive dependency `source-map-js` to **1.2.2**, fixing the event-loop
+DoS high-severity item. `npm audit` still has 6 low entries, from KaTeX / Mermaid / remark-math; upstream currently has no
+non-breaking upgrade path, so we cannot force a major version bump just to clear them.
 
 **2026-11-07 single-instance transport:** the old `\0nota-mcp\n` session frame
 was removed together with the public `--mcp` entry. The Unix socket now carries
@@ -4316,22 +4316,22 @@ application, and carries its source and Open Publication License 2.0 provenance
 in `NOTICE.md`. This document is a large-prose performance fixture, not a
 general Markdown feature showcase.
 
-⚠️ 想确认"屏幕上那一版是不是我刚改的"，**看 5273 那个 URL，别去翻 `dist/`**。
-反过来，想确认"打包产物里有没有我这一版"，才看 `dist/` 与 `npm run build` 的退出码。
+⚠️ To confirm "whether the version on screen is the one I just changed", **look at the 5273 URL, don't go digging through `dist/`**.
+Conversely, to confirm "whether my version is in the packaged artifact", only then look at `dist/` and `npm run build`'s exit code.
 
-⚠️ **本节原来那句错的**（留着当反例）："**直接跑二进制 = 认准 `dist/`**，想省掉构建就
-只能用 `npm run tauri dev`"。真相是反的：**裸二进制连的就是 dev URL**，所以
-"vite 没在 5273 上听着"才是它起不来/白屏的原因，而不是"没跑 `npm run build`"。
+⚠️ **The original wrong line of this section** (kept as a counterexample): "**running the binary directly = use `dist/`**; to skip the build you
+can only use `npm run tauri dev`". The truth is the opposite: **the bare binary connects to the dev URL**, so
+"vite not listening on 5273" is the reason it fails to start / shows a blank screen, not "not running `npm run build`".
 
-### 5.31 验「空段落不写 `<br />`」与「标题行首退格」（2026-09-26 第二轮）
+### 5.31 Verifying "empty paragraphs don't write `<br />`" and "backspace at the start of a heading line" (2026-09-26 second round)
 
-这两条都要**在编辑器里真的敲**，不能拿现成的文件去开——理由如下。
+Both of these must be **actually typed in the editor**; you cannot open an existing file—the reason is as follows.
 
-**① 空段落**
+**① Empty paragraph**
 
-⚠️ **反例陷阱**：拿一个内容是 `甲\n\n<br />\n\n乙` 的**文件**去打开再存盘，
-是**测不出来**的——解析侧的 `remarkPreserveEmptyLinePlugin` 在装载时就把那行
-`<br />` 摘掉了，文档里根本没有空段落。**必须在编辑器里敲出来**：
+⚠️ **Counterexample trap**: opening a **file** whose content is `甲\n\n<br />\n\n乙` and then saving it
+**cannot test it**—the parser-side `remarkPreserveEmptyLinePlugin` strips that line's
+`<br />` at load time, so the document has no empty paragraph at all. **You must type it out in the editor**:
 
 ```sh
 xdotool type "甲"; xdotool key Return; xdotool key Return; xdotool type "乙"
@@ -4339,43 +4339,43 @@ xdotool key ctrl+s
 od -c <文件>          # 期望 甲\n\n乙\n —— 出现 <br /> 就是没生效
 ```
 
-**② 空文档这一侧同样要验**，而且**要看分屏右栏**：
+**② The empty-document side must also be verified**, and **you must look at the right pane of the split view**:
 
 ```sh
 : > 空.md             # 真正的 0 字节（新建文档就长这样）
 # 打开它，看右栏
 ```
 
-- 右栏显示「Write your Markdown here…」= 正常；
-- 右栏**停在「正在准备编辑器…」**（可能只剩残影）= **序列化崩了**。
-  ⚠️ 这个故障**不弹错误框**、左栏还是好的，只在右栏露馅——只看左栏会漏掉。
-  它对应的堆栈是 `mdast-util-to-markdown` root handler 的
+- Right pane shows "Write your Markdown here…" = normal;
+- Right pane **stuck at "正在准备编辑器…"** (possibly only a residual image) = **serialization crashed**.
+⚠️ This failure **does not pop up an error box**, the left pane is still fine, and it only shows in the right pane—looking only at the left pane will miss it.
+The corresponding stack is `mdast-util-to-markdown` root handler's
   `undefined is not an object (evaluating 'node.children.some')`。
-- 再敲一个字、删掉、`Ctrl+S`：文件应当是 **0 字节**（不是 `<br />`）。
+- Type one more character, delete it, `Ctrl+S`: the file should be **0 bytes** (not `<br />`).
 
-**③ A/B 的正确做法**（这一批踩过两次坑）：
+**③ The correct way to do A/B** (this batch hit the pitfall twice):
 
-摘 `.use(X)` 时**必须同时摘掉 `X` 的 `import`**，否则 `tsc --noEmit` 报 TS6133
-把整条构建拦下，`dist/` 不动，A/B 两侧变成同一份代码（详见 §5.30）。
-**每次改完先看 `dist/assets/index-*.js` 的时间戳变了没有**，再启动。
+When removing `.use(X)` you **must also remove `X`'s `import`**, otherwise `tsc --noEmit` reports TS6133
+and blocks the entire build, `dist/` does not move, and both sides of the A/B become the same code (see §5.30 for details).
+**After each change, first check whether `dist/assets/index-*.js`'s timestamp has changed**, then start.
 
-**④ ⚠️⚠️ 「空文档存盘」有**两种形状**，②里那条判据只管住了其中一种（2026-09-27）**
+**④ ⚠️⚠️ "Saving an empty document" has **two shapes**, and the criterion in ② only covers one of them (2026-09-27)**
 
-用户 2026-09-27 拍板：**空文档存盘要落 0 字节**。而 ② 那句"敲一个字、删掉、`Ctrl+S`
-应当是 0 字节"只覆盖了下面第一条路，另一条一直是 **7 字节**：
+The user decided on 2026-09-27: **saving an empty document must write 0 bytes**. But ②'s line "type one character, delete it, `Ctrl+S`
+should be 0 bytes" only covers the first path below; the other one has always been **7 bytes**:
 
-| 空文档长什么样 | 走到哪条 | 从前落盘 | 现在 |
+| What the empty document looks like | Which path it takes | Previously written | Now |
 |---|---|---|---|
-| 段落**自己就没有孩子**（**新建文档**就长这样，或整篇只有一个空行） | `empty-paragraph.ts` 那个"保镖"占位 | **`<br />`＋换行＝7 字节** | **0 字节** |
-| 段落里有一颗**空文本节点**（敲了字又退格删掉） | 正常那条 `state.next()`（段落被跳过） | 0 字节 | 0 字节 |
+| The paragraph **has no children of its own** (**a newly created document** looks like this, or the whole document has only one empty line) | `empty-paragraph.ts`'s "bodyguard" placeholder | **`<br />` + newline = 7 bytes** | **0 bytes** |
+| The paragraph contains an **empty text node** (typed a character then backspaced it away) | The normal `state.next()` (paragraph is skipped) | 0 bytes | 0 bytes |
 
-⚠️ **7 字节会露在界面上**：状态栏因此读「1 words **7** characters 2 lines」
-（字符数是按正文算的，说明它真的进了文档）。2026-09-27 开窗那一轮就是这么发现
-`docs/07` 里挂着的那条待拍板项的。**修法一个字符**：占位节点的值 `"<br />"` → `""`
-（`empty-paragraph.ts`，那里写着为什么不能改成"什么都不加"——那样当场抛
+⚠️ **The 7 bytes show up in the UI**: the status bar therefore reads "1 words **7** characters 2 lines"
+(the character count is computed from the body text, showing it really entered the document). This is exactly how the 2026-09-27 window-opening round discovered
+the pending-decision item hanging in `docs/07`. **The fix is one character**: the placeholder node's value `"<br />"` → `""`
+(`empty-paragraph.ts`, which says why it cannot be changed to "add nothing"—that would throw on the spot
 `Cannot read properties of undefined (reading 'some')`）。
 
-**这么验**（两条腿，都要走）：
+**Verify it this way** (two legs, both must be walked):
 
 ```sh
 # ① 不开窗：新增的 tests/empty-doc-save.test.ts（8 条，跑法见 §6.3）
@@ -4384,17 +4384,17 @@ od -c <文件>          # 期望 甲\n\n乙\n —— 出现 <br /> 就是没生�
 #    再看状态栏：不该再出现「1 words 7 characters」
 ```
 
-摘 `.use(X)` 时**必须同时摘掉 `X` 的 `import`**，否则 `tsc --noEmit` 报 TS6133
-把整条构建拦下，`dist/` 不动，A/B 两侧变成同一份代码（详见 §5.30）。
-**每次改完先看 `dist/assets/index-*.js` 的时间戳变了没有**，再启动。
+When removing `.use(X)` you **must also remove `X`'s `import`**, otherwise `tsc --noEmit` reports TS6133
+and blocks the entire build, `dist/` does not move, and both sides of the A/B become the same code (see §5.30 for details).
+**After each change, first check whether `dist/assets/index-*.js`'s timestamp has changed**, then start.
 
-### 5.29b 验「写作统计」的「一轮」（2026-09-26 第二轮，**无头 ＋ 开窗各一遍**）
+### 5.29b Verifying the "round" of "writing statistics" (2026-09-26 second round, **headless + window-opening each once**)
 
-用户第二轮的原话：「心电图参考运动手表的运动记录。有一个开始、暂停、终止。」
-这一批把插件从"面板开着就一直跑"改成**显式的四个状态**（`idle` / `running` /
-`paused` / `done`），面板上多出「开始记录 / 暂停 / 继续 / 终止 / 再来一轮」五颗按钮。
+The user's original words in the second round: "The ECG references a sports watch's workout record. There is a start, pause, and stop."
+This batch changed the plugin from "runs as long as the panel is open" to **four explicit states** (`idle` / `running` /
+`paused` / `done`), and the panel gained five buttons "开始记录 / 暂停 / 继续 / 终止 / 再来一轮".
 
-**① 无头那一遍（主力）——`tools/stats-state-test.lua`**
+**① The headless pass (the main one)—`tools/stats-state-test.lua`**
 
 ```sh
 podman exec -u 1000 -w "$PWD" tauri-dev lua tools/stats-state-test.lua
@@ -4404,296 +4404,296 @@ podman exec -u 1000 -w "$PWD" tauri-dev lua tools/stats-state-test.lua
 #   而"数法"每批各不相同——同一天两处写下的数就对不上过，所以改成让它自己报。
 ```
 
-⚠️ **必须从仓库根跑**（脚本按自己的位置算路径），而 2026-09-27 插件拆出
-`plugins/stats/ticks.lua` 之后，脚本开头多了一行 `package.path`：宿主那个 `require`
-是**沙箱里**的（只在插件自己目录里找），而这里跑的是**真的 Lua `require`**，不自己
-加搜索路径就会报 `module 'ticks' not found`。同一处还清掉了 `package.loaded.ticks`
-——沙箱里每加载一份插件就是一份新的 Lua（`lua/mod.rs` 一次 `硬化的_lua()`），
-缓存本来就不跨实例，不清的话第二份实例会拿到第一份那个已经绑好译文的模块。
-⚠️ 2026-10-04 一天里插件拆了两刀（面板改版的 `cards.lua`、Δt 那一格的 `share.lua`），
-所以那份清缓存清单现在是**五行**（`ticks` / `long` / `ledger` / `cards` / `share`）
-——⚠️ **每拆一份 `.lua` 就要回来加一行**，漏了它的症状是"两份实例互相串味"
-（`T` 的桩被别人绑走）。
+⚠️ **Must be run from the repo root** (the script computes paths from its own location), and after the plugin was split out on 2026-09-27 into
+`plugins/stats/ticks.lua`, the script gained a line at the top: `package.path`: the host's `require`
+is **in the sandbox** (only searches within the plugin's own directory), while what runs here is **real Lua `require`**, and without adding
+the search path yourself it reports `module 'ticks' not found`. The same place also cleared `package.loaded.ticks`
+—in the sandbox each loaded plugin is a new Lua (`lua/mod.rs` once `硬化的_lua()`),
+the cache never crosses instances anyway; if not cleared, the second instance gets the first instance's module that already has translations bound.
+⚠️ On 2026-10-04 the plugin was split twice in one day (the panel redesign's `cards.lua`, the Δt cell's `share.lua`),
+so that cache-clearing list is now **five lines** (`ticks` / `long` / `ledger` / `cards` / `share`)
+—⚠️ **every time you split out a `.lua` you must come back and add a line**; the symptom of missing it is "two instances cross-contaminate"
+(`T`'s stub gets bound by someone else).
 
-⚠️ **为什么主力是它而不是开窗**：这一批的行为全在"**时间怎么走**"上，而
-`GAP_MS`（15 秒断档）与 `MIN_SPAN_MS`（10 秒不出数）两条分支**靠手点摆不出来**
-——那得掐着秒表点。桩掉 `nota` 之后时钟由测试自己推，每条分支都能精确摆到。
-它覆盖：四个状态的按钮、本轮字数/时长的累加、**换文档自动暂停**、
-**暂停期间打字不算**、**断档只累加不落点不算峰值**、终止结算、
-`done` 不再累加、再来一轮清零、以及**暂停时大数字冻住**。
+⚠️ **Why the main one is this rather than window-opening**: this batch's behavior is all about "**how time advances**", and
+`GAP_MS` (15-second gap) and `MIN_SPAN_MS` (no data for 10 seconds) are two branches **that cannot be set up by hand-clicking**
+—that would require clicking with a stopwatch. After stubbing out `nota` the clock is advanced by the test itself, so every branch can be set up precisely.
+It covers: the four-state buttons, accumulation of this round's word count/duration, **auto-pause on document switch**,
+**typing during pause does not count**, **a gap only accumulates and does not record a point, so it does not count toward the peak**, termination settlement,
+`done` no longer accumulating, clearing on another round, and **the big number freezing during pause**.
 
-⚠️⚠️ **桩里那句 `i18n.text` 从前一律返回 `nil`**（插件那条 `T()` 拿不到译文就退回
-原文），所以断言里写的是中文——而 2026-09-28 插件翻成"**代码里写英语原文、中文进
-`lang/zh-CN.toml`**"之后，`T()` 退回的是**英语**，那些中文断言于是**整份静默烂掉**
-（**67 条 FAIL**，一直没人发现：它不在那四道闸里）。**2026-10-04 改成桩真读那张表**
-（`read_lang()` 解析 `"原文" = "译文"` 行）：断言里的中文从此同时是两件事的证据——
-"这句原文在表里"和"译文就是这句"。⚠️ 反过来说：**改文案（英语原文或译文）必须同批
-改这个测试**，而且**表里少一条这里当场红**。
+⚠️⚠️ **The line `i18n.text` in the stub used to always return `nil`** (the plugin's `T()` falls back to the
+original text when it cannot get a translation), so the assertions were written in Chinese—and after the plugin on 2026-09-28 was changed to "**write the English original in code, put Chinese into
+`lang/zh-CN.toml`**", `T()` fell back to **English**, so those Chinese assertions **silently rotted entirely**
+(**67 FAILs**, nobody noticed for a long time: it is not among those four gates). **On 2026-10-04 it was changed so the stub really reads that table**
+(`read_lang()` parses `"原文" = "译文"` lines): the Chinese in the assertions is from then on evidence of two things at once—
+"this original text is in the table" and "the translation is exactly this line". ⚠️ Conversely: **changing the copy (English original or translation) must change this test in the same batch**,
+and **if the table is missing an entry, this goes red on the spot**.
 
-⚠️⚠️ **它当场抓到一个开窗看不出来的 bug**：大数字在暂停时本该冻住，第一版写成
-"算得出就用算的"，而暂停期间样本一个都没删、滑动窗口又按 `now` 算，于是那个数
-在用户眼皮底下自己往下掉（开窗实测 69 → 53，还在降）。开窗那一帧看着"正常"
-——**这种 bug 只有把两条时间线摆开才看得见**。测试第 (10) 段就是它的回归测试。
+⚠️⚠️ **It caught on the spot a bug that window-opening could not see**: the big number should freeze during pause, but the first version was written as
+"use the computed value if it can be computed", and during pause no samples were deleted and the sliding window was computed by `now`, so that number
+dropped on its own right before the user's eyes (measured in the window: 69 → 53, still dropping). That window-opening frame looked "normal"
+—**this kind of bug is only visible when you lay out the two timelines side by side**. Test section (10) is its regression test.
 
-**② 开窗那一遍（管"画得对不对"）**
+**② The window-opening pass (covers "is it drawn correctly")**
 
-跑法同 §5.29（隔离 `XDG_*` ＋ Xvfb :95 ＋ `import -window root`）。这一遍要看的是
-无头测试管不到的东西：**布局、文案、按钮的样子**。四个屏各截一张：
+Run the same way as §5.29 (isolated `XDG_*` + Xvfb :95 + `import -window root`). What this pass looks at is
+what the headless test cannot cover: **layout, copy, button appearance**. Take one screenshot of each of the four screens:
 
-⚠️ **2026-10-04 那四屏已经作废**（版式整块换掉了，见下），现在的四屏是：
+⚠️ **Those four screens from 2026-10-04 are obsolete** (the layout was entirely replaced, see below); the current four screens are:
 
-| 屏 | 该看到什么 |
+| Screen | What should be seen |
 |---|---|
-| `idle` | ① **「长期记录」那张热力图 ＋ 那句人话**（⚠️ 2026-10-07 起**空账本也照画**：一整片空格子 ＋「最近 8 周，你在 0 天里写下了 0 个字」——以前没账就整块不发）② **四行小字，全是 0**（本轮写了 0 字 / 记录时长 0 秒 / 峰值速度 0 字/分钟 / 速度窗口 最近 N 秒）③ 一句「还没开始。按「开始记录」，这一轮写了多少字、用了多久、什么速度，就都算起来了。」④ **一颗**蓝色的「开始记录」⑤ **「写作记录」那张本轮卡在，大数写 `0`、曲线是空的**（小字「本轮 · 0 字 · 0 秒」）⑥ 底下那行「整份文档 N 字」⑦ 最后那行灰字「只在面板开着的时候记录。」⚠️ **①②⑤ 是 2026-10-07 加的**（用户两句原话：「默认手表界面哦」＋「"长期记录"也要默认显示哦」）：这一屏以前只有一句说明 ＋ 一颗按钮，现在**和跑着时是同一块表盘、只是所有数都是 0**（真手表开机也是 00:00） |
-| `running` | ① 热力图 ② 三行小字（本轮写了 / 记录时长 / 峰值速度）③「暂停」＋「终止」④ **三张卡**：本轮（大数＝最近 **Δt 秒**、卡里一条**逐秒**窄曲线）／今日／长期 ＋ 底下那行汇总 ＋「制作本轮分享图」「制作今日分享图」 |
-| `paused` | 同上，但本轮那个大数**定住不动**，多一行「已暂停。这期间打的字不算进这一轮——按「继续」接着算。」，开关变「继续」 |
-| `done` | 本轮那条卡的大数换成**整轮**平均、卡里的曲线换成**整轮每分钟**那一条，开关变「再来一轮」，「终止」消失 |
+| `idle` | ① **The "长期记录" heatmap + that plain-language line** (⚠️ from 2026-10-07 **even an empty ledger is drawn**: a whole patch of empty cells + "最近 8 周，你在 0 天里写下了 0 个字"—previously with no ledger the whole block was not emitted) ② **Four lines of small text, all 0** (本轮写了 0 字 / 记录时长 0 秒 / 峰值速度 0 字/分钟 / 速度窗口 最近 N 秒) ③ A line "还没开始。按「开始记录」，这一轮写了多少字、用了多久、什么速度，就都算起来了。" ④ **One** blue "开始记录" ⑤ **The "写作记录" this-round card is present, the big number reads `0`, the curve is empty** (small text "本轮 · 0 字 · 0 秒") ⑥ The line below "整份文档 N 字" ⑦ The last gray line "只在面板开着的时候记录。" ⚠️ **①②⑤ were added on 2026-10-07** (the user's two original lines: "默认手表界面哦" + ""长期记录"也要默认显示哦"): this screen used to have only one explanatory line + one button, now **it is the same dial as when running, just with all numbers at 0** (a real watch also shows 00:00 when powered on) |
+| `running` | ① Heatmap ② Three lines of small text (本轮写了 / 记录时长 / 峰值速度) ③ "暂停" + "终止" ④ **Three cards**: this round (big number = last **Δt seconds**, a **per-second** narrow curve in the card) / today / long-term + the summary line below + "制作本轮分享图" "制作今日分享图" |
+| `paused` | Same as above, but this round's big number **stays frozen**, plus a line "已暂停。这期间打的字不算进这一轮——按「继续」接着算。", the switch becomes "继续" |
+| `done` | This round's card's big number switches to the **whole-round** average, the curve in the card switches to the **whole-round per-minute** one, the switch becomes "再来一轮", "终止" disappears |
 
-⚠️ **判据是"一条记录一个圆角框"**：三张卡的外框、圆角、左边那颗圆图标（本轮＝秒表／
-今日＝日历／长期＝格子）与底下那行汇总，都是这一批新加的东西——**无头测试一条都
-测不到它们**（它只看字段），所以这一遍必须开窗。
+⚠️ **The criterion is "one record, one rounded box"**: the three cards' outer frames, rounded corners, the round icon on the left (this round = stopwatch /
+today = calendar / long-term = grid) and the summary line below are all things newly added in this batch—**the headless test cannot
+test any of them** (it only looks at fields), so this pass must open a window.
 
-⚠️ **点按钮只要坐标对，不需要焦点**（鼠标事件按坐标派发，§5.10）；但**打字要焦点**，
-而且**输入法那三个变量一个都不能少**（§5.11 陷阱三），否则 `xdotool type` 打进去的
-中文会被 `fcitx5` 吃掉。
+⚠️ **Clicking buttons only needs correct coordinates, not focus** (mouse events are dispatched by coordinate, §5.10); but **typing needs focus**,
+and **none of the three input-method variables can be missing** (§5.11 pitfall three), otherwise the Chinese typed into `xdotool type`
+gets eaten by `fcitx5`.
 
-⚠️ 窗口位置每次起都可能不同（这一次是 `150,70`）。**页签/按钮的中心先量再用**：
-把截图裁一条放大（`magick 截图.png -crop 300x34+X+Y +repage -scale 400% 出.png`），
-照着眼点。这一批第一次点页签就是**点在两颗页签之间的空白上**，看着像"点了没反应"。
+⚠️ The window position may differ each time it starts (this time it was `150,70`). **Measure the center of tabs/buttons before using them**:
+crop a strip of the screenshot and enlarge it (`magick 截图.png -crop 300x34+X+Y +repage -scale 400% 出.png`),
+and aim by eye. The first time this batch clicked a tab, it **clicked on the blank space between two tabs**, looking like "clicked but no response".
 
-⚠️ **曲线在"一个采样点都没有 / 跨度是 0"时是一条压在中线上的横线 ＋ 底下一块
-面积填充**（`PanelBody.tsx` 的 `跨度 > 0 ? … : 0.5` —— 那是刻意的："一直平着"
-不能画成"掉到零了"）。初看像"涂了一整块粉色"，**去改之前先读那一段注释**。
+⚠️ **When the curve has "not a single sample point / the span is 0" it is a horizontal line pressed onto the centerline + a block below
+Area fill** (`PanelBody.tsx`'s `跨度 > 0 ? … : 0.5` — that is deliberate: "stays flat all the way"
+must not be drawn as "dropped to zero"). At first glance it looks like "a whole pink block was painted" — **read that comment section before changing it**.
 
 ---
 
-### 5.29c 验「Δt 速度窗口」那一格（2026-10-04 第六轮，**两遍都跑完了**）
+### 5.29c Verify the "Δt speed window" cell (2026-10-04 sixth round, **both passes finished**)
 
-用户原话：「统计打字速度，不要统计全局的，应该统计某一个德尔塔 t 内的打字数量。
-这个德尔塔 t 可以在拓展的设置页面更改，默认为 5 秒。应该是一个托条，从 1 秒到 1 分钟可选。」
+User's exact words: "Count typing speed, not globally — it should count the number of characters typed within a certain delta t.
+This delta t can be changed on the extension's settings page, default 5 seconds. It should be a slider, selectable from 1 second to 1 minute."
 
-这一批改的是**大数字往回看多久**：原来写死的 60 秒换成一格设置（宿主画在
-「设置 → 拓展」那一页上的滑杆）。**无头那一遍与开窗那一遍都跑完了**（见 ②），
-判据不再是空的。
+This batch changes **how far back the big number looks**: the previously hard-coded 60 seconds is replaced by a settings cell (drawn by the host on
+the "Settings → Extensions" page as a slider). **Both the headless pass and the windowed pass have finished** (see ②),
+and the criteria are no longer empty.
 
-**① 无头那一遍（已跑，绿）**
+**① The headless pass (run, green)**
 
 ```sh
 podman exec -u 1000 -w "$PWD" tauri-dev lua tools/stats-state-test.lua   # → ALL PASS（24 组 / 203 条）
 ```
 
-新增的第 (24) 组四小节，验的都是**"宿主写、插件读"那一格**——它不需要开窗，因为
-"拖滑杆"在测试里就是**换一张 settings 表再推一枪**：
+The newly added group (24), four subsections, all verify **the "host writes, plugin reads" cell** — it does not need a window, because
+"dragging the slider" in the test is just **swapping in a different settings table and pushing another shot**:
 
-| 小节 | 摆的是什么 | 钉住的判据 |
+| Subsection | What is set up | Pinned criterion |
 |---|---|---|
-| (24a) | 同一时刻先后用 5 秒 / 20 秒两个窗口各推一枪 | 读数**当场跟着变**（这一格不许缓存）；停下那一屏读的是冻住的值 `0`，不是现算的 |
-| (24b) | 设置表里写 `0` / `999` / `"五秒"` / `12.4` / `20.6` / 根本没有 | 一律夹进 1..60 并取整（`0`→1、`999`→60、`"五秒"`→5、`12.4`→12、`20.6`→21）；**没有 `nota.settings` 时退回 5 秒**，而且那一屏的字段块照发 |
-| (24c) | Δt = 60 与 Δt = 5（默认）各一次，样本跨度故意给得比窗口短 | 门槛是 **`min(Δt, 10 秒)`**：60 秒那一档 10 秒就出数（不是"要等满 60 秒"），5 秒那一档 5 秒就出数（不是"要等 10 秒"） |
-| (24d) | 完全不给 `opts.settings` | 走 `DEFAULT_WINDOW_S`，不报错——**老测试一条都没被这一格带崩** |
+| (24a) | At the same moment, push one shot each with a 5-second / 20-second window | The reading **changes on the spot** (this cell must not cache); the stopped screen reads the frozen value `0`, not a freshly computed one |
+| (24b) | Settings table contains `0` / `999` / `"五秒"` / `12.4` / `20.6` / absent entirely | All clamped into 1..60 and rounded (`0`→1, `999`→60, `"五秒"`→5, `12.4`→12, `20.6`→21); **when `nota.settings` is absent, fall back to 5 seconds**, and that screen's field block is still emitted |
+| (24c) | Δt = 60 and Δt = 5 (default) once each, with the sample span deliberately shorter than the window | The threshold is **`min(Δt, 10 秒)`**: the 60-second tier produces a number after 10 seconds (not "must wait a full 60 seconds"), the 5-second tier produces a number after 5 seconds (not "must wait 10 seconds") |
+| (24d) | `opts.settings` not provided at all | Goes through `DEFAULT_WINDOW_S`, no error — **not a single old test was broken by this cell** |
 
-⚠️ **"这一格不许缓存"是有意的**：宿主写完设置会发一条 `nota:plugin-panel`
-（意思是"该重拉了"），但那条消息**只在用户拖滑杆时来**——插件重启、用户拿编辑器
-手改设置文件都不来。所以插件那侧**每一枪现读**（`window_ms()`），缓存的话"手改文件
-之后没反应"这种问题会一直躲着。
+⚠️ **"This cell must not cache" is deliberate**: after writing settings, the host sends a `nota:plugin-panel`
+(meaning "time to re-pull"), but that message **only arrives when the user drags the slider** — it does not arrive on plugin restart or when the user
+hand-edits the settings file. So the plugin side **re-reads on every shot** (`window_ms()`); with caching, problems like "no reaction after
+hand-editing the file" would stay hidden forever.
 
-⚠️ **改文案要同批改这里**：这一批往 `lang/zh-CN.toml` 加了三句
-（`Speed window` / `last %d s` / 那句 help），它们同时被面板那一行（`cards.lua` 的
-第 4 行）和这份测试的断言引用——表里少一条这里当场红。
+⚠️ **Changing the copy must change this in the same batch**: this batch added three sentences to `lang/zh-CN.toml`
+(`Speed window` / `last %d s` / that help line), which are referenced both by the panel row (`cards.lua`'s
+line 4) and by this test's assertions — one missing entry in the table turns this red on the spot.
 
-**② 开窗那一遍（✅ 2026-10-04 夜跑完，四件全过）**
+**② The windowed pass (✅ finished on the night of 2026-10-04, all four passed)**
 
-跑法：Xvfb `:94` 起在容器里（`Xvfb :94 -screen 0 1400x900x24`，宿主没有 Xvfb），
-`podman exec -u 1000` 带 `DISPLAY=:94`、`GDK_BACKEND=x11`、
-`XDG_RUNTIME_DIR`/`XDG_CONFIG_HOME`/`XDG_DATA_HOME` 三样**都指到 `/tmp/nota-vis-窗口/`**
-（⚠️ 只隔离 `XDG_CONFIG_HOME` 不够：单实例的那把 socket 在 `XDG_RUNTIME_DIR` 里，
-不隔离的话新实例会去找你正在用的那个 Nota），`GTK_IM_MODULE=gtk-im-context-simple`、
-`XMODIFIERS=@im=none`（⚠️ 不传这两样，宿主的 fcitx5 会接管这块屏，`xdotool type`
-打出来的是一串汉字）。截图在宿主上取（`DISPLAY=:94 magick import -window root`），
-按键用容器里的 `xdotool`。设置页是 `Ctrl+,`（`file.preferences`，那一条在 File 菜单
-里被挤到滚动区外面，点不到——**用快捷键**）。
+How it was run: Xvfb `:94` started in the container (`Xvfb :94 -screen 0 1400x900x24`, the host has no Xvfb),
+`podman exec -u 1000` with `DISPLAY=:94`, `GDK_BACKEND=x11`,
+`XDG_RUNTIME_DIR`/`XDG_CONFIG_HOME`/`XDG_DATA_HOME` all three **pointed at `/tmp/nota-vis-窗口/`**
+(⚠️ isolating only `XDG_CONFIG_HOME` is not enough: the single-instance socket lives in `XDG_RUNTIME_DIR`,
+without isolation the new instance would go find the Nota you are using), `GTK_IM_MODULE=gtk-im-context-simple`,
+`XMODIFIERS=@im=none` (⚠️ without these two, the host's fcitx5 takes over this screen and `xdotool type`
+types out a string of Chinese characters). Screenshots are taken on the host (`DISPLAY=:94 magick import -window root`),
+keystrokes use `xdotool` in the container. The settings page is `Ctrl+,` (`file.preferences`, that entry is pushed outside the scroll area in the File menu
+and cannot be clicked — **use the shortcut**).
 
-| # | 摆的是什么 | 看到的 |
+| # | What is set up | What was seen |
 |---|---|---|
-| ① | 打开「设置 → 拓展」，滚到写作统计那一行 | 底下多出**一行**：标题「Speed window」、小字「Writing Stats」（是哪个拓展声明的）、那句 help、一根滑杆、右边读数「5s」——**默认就是 5**（[图](/tmp/nota-extpage2.png)） |
-| ② | 滑杆拖到最右，再拖回最左 | 读数 **60s → 1s**，全程不用重启；每拖一次盘上立刻落 `~/.config/nota/plugin-settings/nota.stats.toml` 的 `window_seconds`（写成 `60.0` / `1.0`，**是个浮点数**——Lua 那边只有 double，见 `docs/13` §10.1）；关掉设置页再打开，滑杆还停在 1s（说明是从文件读回来的，不是留存的界面状态） |
-| ③ | 开始记录 → 打一串字 → 停手等 5 秒 | Δt = **1 秒**时停下后大数字当场掉到 **0 words/min**（停在「Speed window: last 1 s」）；把窗改成 **60 秒**、同样的打法同样停 5 秒，大数字是 **30 words/min**（「last 60 s」）。**这就是这一格要的效果**：窗口越小越跳、越大越平 |
-| ④ | 拿编辑器把那份文件改成 `window_seconds = 999` | 面板照常出数，字段块读「last **60** s」——**夹进上界了，没白屏** |
-| ④b | 把那一行**删掉**，重开 Nota | 面板照常，字段块读「last **5** s」——**退回默认值了**（[图](/tmp/nota-restart3.png)） |
+| ① | Open "Settings → Extensions", scroll to the writing stats row | An **extra row** appears below: title "Speed window", small text "Writing Stats" (which extension declared it), that help line, a slider, and the reading "5s" on the right — **the default is 5** ([image](/tmp/nota-extpage2.png)) |
+| ② | Drag the slider to the far right, then back to the far left | The reading goes **60s → 1s**, no restart needed throughout; each drag immediately writes `~/.config/nota/plugin-settings/nota.stats.toml`'s `window_seconds` to disk (written as `60.0` / `1.0`, **a floating-point number** — Lua only has double, see `docs/13` §10.1); close the settings page and reopen it, the slider is still at 1s (showing it was read back from the file, not retained UI state) |
+| ③ | Start recording → type a string → stop and wait 5 seconds | With Δt = **1 second**, after stopping the big number immediately drops to **0 words/min** (showing "Speed window: last 1 s"); change the window to **60 seconds**, type the same way and stop for the same 5 seconds, the big number is **30 words/min** ("last 60 s"). **This is the effect this cell is after**: the smaller the window, the jumpier; the larger, the flatter |
+| ④ | Use an editor to change that file to `window_seconds = 999` | The panel still produces numbers, the field block reads "last **60** s" — **clamped to the upper bound, no blank screen** |
+| ④b | **Delete** that line, restart Nota | The panel works as usual, the field block reads "last **5** s" — **fell back to the default** ([image](/tmp/nota-restart3.png)) |
 
-⚠️ **④ 有个前提要说清楚**：这一格是**每一枪现读**的（`window_ms()`），但读的是
-**宿主内存里的那张设置表**，不是每次都去读盘。所以**手改文件、不退插件是不生效的**
-（盘上那份只在插件载入时读一次）。②里"关掉设置页再打开滑杆还在 1s"能成立，是因为
-拖滑杆那一路走的是宿主自己的写接口，内存里本来就同步了。这一条无头那一遍也一样
-（测试里就是"换一张 settings 表再推一枪"）——**别把它读成"改了文件立刻生效"**。
-⚠️ 第 ④ 条是**故意挑恶劣输入**：那份文件是明文、用户随时能改（`docs/13` §10.1）。
-⚠️ 面板上那两处读数（字段块那行小字、大数字）都要**先开始记录**才出现——空面板上
-看不出来。
+⚠️ **④ has a precondition that must be stated clearly**: this cell **re-reads on every shot** (`window_ms()`), but what it reads is
+**the settings table in the host's memory**, not the disk every time. So **hand-editing the file without restarting the plugin does not take effect**
+(the on-disk copy is read only once at plugin load). In ②, "close the settings page and reopen, the slider is still at 1s" holds because
+the slider-dragging path goes through the host's own write interface, which is already synced in memory. This also applies to the headless pass
+(in the test it is just "swap in a different settings table and push another shot") — **do not read it as "editing the file takes effect immediately"**.
+⚠️ Item ④ is **deliberately picking nasty input**: that file is plaintext and the user can change it at any time (`docs/13` §10.1).
+⚠️ Both readings on the panel (the small text in the field block, the big number) only appear **after recording is started** — on an empty panel
+they cannot be seen.
 
 ---
 
-### 5.32 验「心电图分享图（两档范围）」与「横纵刻度」（2026-09-27，**已开窗、读过错盘的 PNG 字节**）
+### 5.32 Verify "ECG share image (two scope tiers)" and "horizontal/vertical ticks" (2026-09-27, **window opened, PNG bytes read from disk**)
 
-用户这一天的两句：「**分享支持全日状态，也应该支持某一次的记录的状态**」与
-「**另外横纵坐标的刻度要标，现在是没有的**」。代码那一半当天写完，
-**这一节是那批欠下的界面判据**（`docs/07` 第 65 项第三轮写着「⚠️ 开窗目检还没有做，
-本批的界面判据是空的，如实记在这里」——就是这一节补的）。
+The user's two sentences that day: "**Sharing should support the full-day state, and should also support the state of a particular recording**" and
+"**Also the horizontal and vertical axis ticks need to be labeled, currently there are none**". The code half was finished that day,
+**this section is the UI criteria owed from that batch** (`docs/07` item 65 third round says "⚠️ windowed visual inspection not yet done,
+this batch's UI criteria are empty, recorded honestly here" — this section fills that in).
 
-跑法与 §5.29 同源：**Xvfb 在容器里**（`Xvfb :95`，`xdotool` 也只有容器里有）、
-**截图在宿主上取**（两边 `/tmp/.X11-unix` 是同一个，`DISPLAY=:95 magick import -window root`），
-隔离的 `XDG_CONFIG_HOME=/tmp/nota-vis/config`、`XDG_DATA_HOME=/tmp/nota-vis/data`。
+The run method is the same origin as §5.29: **Xvfb in the container** (`Xvfb :95`, `xdotool` also only exists in the container),
+**screenshots taken on the host** (`/tmp/.X11-unix` is the same on both sides, `DISPLAY=:95 magick import -window root`),
+isolated `XDG_CONFIG_HOME=/tmp/nota-vis/config`, `XDG_DATA_HOME=/tmp/nota-vis/data`.
 
-⚠️ **两件容易忘的事**：①`GDK_BACKEND=x11` ＋ `WAYLAND_DISPLAY=none`（不然连不上 Xvfb）；
-②**输入法那三个变量**（`GTK_IM_MODULE=gtk-im-context-simple` / `XMODIFIERS=@im=none`），
-少了它们 `xdotool type` 打进去的中文会被宿主的 `fcitx5` 吃掉。⚠️ 这一批**不需要打字**
-（`days.txt` 里已经有当天那一行），所以只用到点击。
+⚠️ **Two things easy to forget**: ①`GDK_BACKEND=x11` + `WAYLAND_DISPLAY=none` (otherwise cannot connect to Xvfb);
+②**the three input-method variables** (`GTK_IM_MODULE=gtk-im-context-simple` / `XMODIFIERS=@im=none`),
+without them the Chinese typed by `xdotool type` gets eaten by the host's `fcitx5`. ⚠️ This batch **does not need typing**
+(`days.txt` already has that day's row), so only clicks are used.
 
-**① 两档范围：两颗按钮都在，而且都带 `needs`**
+**① Two scope tiers: both buttons present, and both carry `needs`**
 
-面板上「开始记录」旁边是「制作今日分享图」，点下去出现的是**今日**那张卡
-（三格是「今日写了 34 字 / 今日时长 1:42 / 今日峰值 2038 字/分」，标题下那行是
-「今天，你写下了 34 个字」）。本轮那颗按钮只在 `done` 那一屏出现（§5.29b 那四屏）。
+Next to "Start recording" on the panel is "Make today's share image"; clicking it brings up the **today** card
+(the three cells are "34 characters written today / today's duration 1:42 / today's peak 2038 characters/min", the line under the title is
+"Today, you wrote 34 characters"). This round that button only appears on the `done` screen (§5.29b's four screens).
 
-⚠️ **验到的一处"该没有就没有"**：这一遍的实例在**当天还没有账目**时，「制作今日分享图」
-**根本不出现**（不是灰的）。两颗按钮的 `needs` 都真实生效。
+⚠️ **One "absent when it should be absent" verified**: when this pass's instance has **no ledger yet for the day**, "Make today's share image"
+**does not appear at all** (not greyed out). Both buttons' `needs` genuinely take effect.
 
-**② 存盘：真文件、真尺寸、真字节**
+**② Saving: real file, real dimensions, real bytes**
 
-| 作用域 | 界面上按的 | 落盘 | 尺寸 | 字节 |
+| Scope | Pressed in the UI | Written to disk | Dimensions | Bytes |
 |---|---|---|---|---|
-| 本轮 | 「制作分享图」→「保存为图片」 | `nota-stats-round-<时间戳>.png` | 1080×1350 | **128,634** |
-| 今日 | 「制作今日分享图」→「保存为图片」 | `nota-stats-day-2026-09-27.png` | 1080×1350 | **113,050** |
-| 今日 | 同上 →「复制到剪贴板」 | 剪贴板里的 `image/png` | — | **113,050**（与上一条**逐字节相同**） |
+| This round | "Make share image" → "Save as image" | `nota-stats-round-<时间戳>.png` | 1080×1350 | **128,634** |
+| Today | "Make today's share image" → "Save as image" | `nota-stats-day-2026-09-27.png` | 1080×1350 | **113,050** |
+| Today | Same as above → "Copy to clipboard" | `image/png` in the clipboard | — | **113,050** (**byte-for-byte identical** to the previous row) |
 
-⚠️ 存盘对话框里**默认文件名**就是插件建议的那个（`nota-stats-day-2026-09-27.png`），
-所以"建议名 → 消毒 → 落到文件名"这条链整条在真窗口里走通了。
-⚠️ **剪贴板那一条是这次最值的一格**：它证明了「预览 / 存盘 / 剪贴板**是同一个函数**」
-——不是"我看预览画得对"这种间接判断，是**两份字节完全相等**。
-⚠️ 取剪贴板用容器里的 `xclip -selection clipboard -t image/png -o`（`TARGETS` 里
-真列着 `image/png`）。⚠️ **只读了字节数，没有解码**（诚实记一笔）。
-⚠️ `nota.data` 的落点也顺手核过：`<XDG_DATA_HOME>/nota/plugin-data/nota.stats/days.txt`，
-当天那两行是 `d 2026-09-27 34 102385 2038 1` / `m 2026-09-27 695 34`（与面板上的数同口径）。
+⚠️ The **default filename** in the save dialog is exactly the one the plugin suggested (`nota-stats-day-2026-09-27.png`),
+so the whole chain "suggested name → sanitize → lands as filename" went through in a real window.
+⚠️ **The clipboard row is the most valuable cell this time**: it proves "preview / save / clipboard **are the same function**"
+— not an indirect judgment like "the preview looks right to me", but **two byte sequences completely equal**.
+⚠️ The clipboard was read with `xclip -selection clipboard -t image/png -o` in the container (`TARGETS`
+really lists `image/png`). ⚠️ **Only the byte count was read, not decoded** (recorded honestly).
+⚠️ `nota.data`'s landing spot was also checked in passing: `<XDG_DATA_HOME>/nota/plugin-data/nota.stats/days.txt`,
+that day's two rows are `d 2026-09-27 34 102385 2038 1` / `m 2026-09-27 695 34` (same basis as the numbers on the panel).
 
-**③ 两套配色：一次 A/B，用像素说话**
+**③ Two color schemes: one A/B, letting pixels speak**
 
-`当前卡色()` 读的是 `<html data-ui-mode>`，所以换个明暗就能把另一半走一遍：
+`当前卡色()` reads `<html data-ui-mode>`, so switching light/dark walks the other half through:
 
-| 界面明暗 | 存的哪张 | 大数字与曲线的颜色（**从 PNG 里数的**） |
+| UI light/dark | Which one was saved | Color of the big number and curve (**counted from the PNG**) |
 |---|---|---|
-| 深（`ui_mode` 默认 `auto`，这台机器落到深） | `round.png` / `day.png` | `#4F82FB`（11,808 个像素） |
-| 浅（把隔离配置里写成 `ui_mode = "light"`、重启） | `light-day.png`（91,798 字节） | `#2F63D8`（11,913 个像素） |
+| Dark (`ui_mode` default `auto`, this machine lands on dark) | `round.png` / `day.png` | `#4F82FB` (11,808 pixels) |
+| Light (write `ui_mode = "light"` in the isolated config, restart) | `light-day.png` (91,798 bytes) | `#2F63D8` (11,913 pixels) |
 
-⚠️ 数法：`magick 卡.png -crop 500x200+120+250 +repage -colors 16 -format %c histogram:info:-`
-——那一块正好罩着大数字，量化到 16 色之后**头两名就是底色和强调色**，取的就是它。
-⚠️ 这一步**必须换明暗重启**才有意义：写成"浅色那套常量看着也对"不算数，要的是
-**同一个 `<html data-ui-mode>` 真的换了、卡片跟着换**。⚠️ 顺带钉住的两条：
-副标题在真图里是 **`WRITING STATS`**（设计稿的 `text-transform:uppercase` 由渲染层补的，
-SVG 不认那个属性），浅色那张的三格指标、页脚、`Nota` 标识都在位。
+⚠️ Counting method: `magick 卡.png -crop 500x200+120+250 +repage -colors 16 -format %c histogram:info:-`
+— that block exactly covers the big number; after quantizing to 16 colors **the top two are the background color and the accent color**, which is what was taken.
+⚠️ This step **only means something if you switch light/dark and restart**: writing "the light constants look right too" does not count; what is wanted is
+**the same `<html data-ui-mode>` actually switching and the card following**. ⚠️ Two things pinned along the way:
+the subtitle in the real image is **`WRITING STATS`** (the design's `text-transform:uppercase` is added by the render layer,
+SVG does not recognize that attribute), and the light image's three metric cells, footer, and `Nota` mark are all in place.
 
-**④ 横纵刻度：一个真错、一个真错位**
+**④ Horizontal/vertical ticks: one real error, one real misalignment**
 
-- **错一（数错十倍）**：开窗看纵轴刻度时发现中线那档写的是 `11`，而它该是 `110`。
-  根因是 `格式化数` 去尾零的正则把**整数末尾的零**也吃了（`(109.5).toFixed(0)` → `"110"`
-  → `"11"`）。⚠️ **图看着一点没变**——这是"标着 11 的线其实在 110"那种坏，
-  只能靠**盯着那个数**发现。回归用例已进 `tests/chart-ticks.test.ts`（那 4 条是**它头四条**，
-  该文件现在共 **12 条**）。
-- **错二（横轴标签整排偏左）**：`.panel-chart-xticks` 的每一档是 `position:absolute`，
-  而绝对定位元素的包含块是父元素的**内边距盒**——那条"让开纵轴边栏 34px"的
-  `padding-left` **对它完全无效**。这一条是**量出来的**，不是看出来的：
+- **Error one (off by ten times)**: when viewing the vertical axis ticks in the window, the middle line was found to read `11`, when it should be `110`.
+Root cause is that `格式化数`'s trailing-zero-stripping regex also ate **the trailing zeros of integers** (`(109.5).toFixed(0)` → `"110"`
+→ `"11"`). ⚠️ **The chart looks completely unchanged** — this is the "line labeled 11 is actually at 110" kind of bad,
+only discoverable by **staring at that number**. Regression cases have gone into `tests/chart-ticks.test.ts` (those 4 are **its first four**,
+the file now has **12** in total).
+- **Error two (horizontal axis labels all shifted left)**: each tier of `.panel-chart-xticks` is `position:absolute`,
+and the containing block of an absolutely positioned element is the parent's **padding box** — that `padding-left` "make room for the 34px vertical axis sidebar"
+**has no effect on it at all**. This one was **measured**, not seen:
 
-  | 档 | 修之前（相对曲线起点的列偏移） | 修之后 |
+| Tier | Before fix (column offset relative to curve start) | After fix |
   |---|---|---|
-  | 第一档（`at:0`，`start` 锚） | **+34px**（整整一条边栏） | 0 |
-  | 中间那档（`at:0.5`，`middle` 锚） | **+17px**（错一半——锚在中间，只偏半个边栏） | 0 |
-  | 最后一档（`at:1`，`end` 锚） | 0（`right` 那侧本来就不受左边距影响） | 0 |
+| First tier (`at:0`, `start` anchor) | **+34px** (a whole sidebar) | 0 |
+| Middle tier (`at:0.5`, `middle` anchor) | **+17px** (off by half — anchored in the middle, only half a sidebar off) | 0 |
+| Last tier (`at:1`, `end` anchor) | 0 (the `right` side is not affected by the left margin anyway) | 0 |
 
-  ⚠️ **中间那档错一半**这件事本身就是判据：如果三档错的量一样，那更可能是"整排平移"；
-  错量随锚点而变，指的就是**左边距没让开**。改法是 `padding-left` → `margin-left`
-  （`src/styles/dock.css` 那条 `.panel-chart-xticks`，注释就地写着）。
+⚠️ **The middle tier being off by half** is itself the criterion: if all three tiers were off by the same amount, it would more likely be "the whole row shifted";
+the offset varying with the anchor points exactly to **the left margin not making room**. The fix is `padding-left` → `margin-left`
+(`src/styles/dock.css`'s `.panel-chart-xticks`, with the comment written in place).
 
-**⑤ 这一遍顺手牵出来的两处设计稿保真度问题**（都不在用户那两句话里，是照着设计稿对出来的）
+**⑤ Two design-fidelity issues incidentally surfaced this pass** (neither is in the user's two sentences; both were found by comparing against the design)
 
-1. **深色卡的强调色原来是浅色那个值**——设计稿两个 `.html` 里的 `--accent` 本来就
-   不是同一个值（深 `#4f82fb` / 浅 `#2f63d8`），代码里两套都写成了 `#2f63d8`，
-   于是深色卡的大数字与曲线比设计稿**暗一档**。照设计稿改回，并加了一组用例
-   （「两套强调色不许是同一个值」）。
-2. **副标题少了 `uppercase`**——设计稿靠 CSS，SVG 的 `<text>` 不认，照原样送就少一档。
-   改由渲染层转（插件继续送人能读的 `Writing Stats`）。
+1. **The dark card's accent color was originally the light value** — the design's two `.html`'s `--accent` were never
+the same value (dark `#4f82fb` / light `#2f63d8`), but the code wrote `#2f63d8` for both,
+so the dark card's big number and curve were **one step darker** than the design. Changed back per the design, and added a set of cases
+("the two accent colors must not be the same value").
+2. **The subtitle was missing `uppercase`** — the design relies on CSS, SVG's `<text>` does not recognize it, so sending it as-is loses one step.
+Changed to be converted by the render layer (the plugin keeps sending the human-readable `Writing Stats`).
 
-**⑥ 这一遍的诚实缺口**（不要读成"都验过了"）
+**⑥ Honest gaps of this pass** (do not read as "everything verified")
 
-- **面板上那一排刻度的字没有被逐字读过**：验证靠的是**列偏移的数值对账**（上表）
-  与缩放截图目视，没有把每一档的文案抄下来核对。
-- **剪贴板只读了 `TARGETS` 与字节数**，没有把 PNG 解出来看。
-- **浅色那张是在"重启后的干净实例"上验的**（要改 `ui_mode` 只能重启），
-  所以它验的是"这一整套色对不对"，**没有**验"开着面板切明暗会不会实时跟着换"
-  （那条靠 `PanelBody` 里那个 `MutationObserver`，只有代码可读，没有界面判据）。
-- **本轮那张卡的两套配色只验了深色那一半**（浅色那一遍只做了今日那张）。
-- ⚠️ **`magick` 能直接渲染 SVG**（这台机器上挂着 librsvg）：想在真开窗之前先看
-  "这张 SVG 长什么样"，`magick in.svg out.png` 比开窗快得多。⚠️ 但那条路**量不了
-  真界面的字宽**——卡片的量宽有两种（真 canvas / `估宽` 兜底），
-  用 `magick -density 72 pango:'…'` 量出来的 advance 与卡片自己量的能差几个像素，
-  所以**位置这件事仍然以开窗截图为准**。
+- **The row of tick text on the panel was not read character by character**: verification relied on **numerical reconciliation of column offsets** (table above)
+and visual inspection of zoomed screenshots; the copy of each tier was not transcribed and checked.
+- **The clipboard only had `TARGETS` and the byte count read**, the PNG was not decoded and viewed.
+- **The light image was verified on a "clean instance after restart"** (changing `ui_mode` requires a restart),
+so it verifies "whether this whole color set is right", **not** whether "switching light/dark with the panel open updates in real time"
+(that relies on the `MutationObserver` in `PanelBody`, code-readable only, no UI criteria).
+- **Only the dark half of this round's card's two color schemes was verified** (the light pass only did the today card).
+- ⚠️ **`magick` can render SVG directly** (librsvg is installed on this machine): to see what
+"this SVG looks like" before actually opening a window, `magick in.svg out.png` is much faster than opening a window. ⚠️ But that path **cannot measure
+real UI text width** — the card measures width two ways (real canvas / `估宽` fallback),
+the advance measured with `magick -density 72 pango:'…'` can differ from what the card itself measures by a few pixels,
+so **positioning still defers to windowed screenshots**.
 
 ---
 
-### 5.33 验「文件重命名 / 移动」（2026-09-27，**没开窗，只有无头那一半**）
+### 5.33 Verify "file rename / move" (2026-09-27, **no window opened, only the headless half**)
 
-`docs/07` 第 77 项、`docs/10` §2 那格。**如实说：这一批的界面判据是空的**——
-下面「① 无头」那一半真跑了，**「② 开窗」那一半一次都没跑过**（所以那格填的是 🟡）。
+`docs/07` item 77, `docs/10` §2 cell. **Stated honestly: this batch's UI criteria are empty** —
+the "① headless" half below was actually run, **the "② windowed" half was never run even once** (so that cell is filled with 🟡).
 
-**① 无头（已跑，任何一次改这一带都要跑）**
+**① Headless (run; must be run on any change to this area)**
 
 ```sh
 podman exec -u 1000 -w "$PWD" tauri-dev cargo test --lib --manifest-path src-tauri/Cargo.toml
 ```
 
-⚠️ **`-u 1000` 不能省**（`-u 0` 会在 `/tmp` 里留下 root 文件，之后所有 `-u 1000` 的跑法
-报 `PermissionDenied`，看着像回归）。本批收尾值是 **490 passed / 0 failed**，其中这一项
-**19 条**：`file_move.rs` 12 · `document/mod.rs` 3 · `session.rs` 2 · `table_width.rs` 2。
+⚠️ **`-u 1000` cannot be omitted** (`-u 0` leaves root files in `/tmp`, after which all `-u 1000` runs
+report `PermissionDenied`, looking like a regression). This batch's final value is **490 passed / 0 failed**, of which this item
+has **19 cases**: `file_move.rs` 12 · `document/mod.rs` 3 · `session.rs` 2 · `table_width.rs` 2.
 
-⚠️ **其中一条是"真跨设备"的，它会真的往 `/dev/shm` 里写东西**（`/tmp` 与 `/dev/shm`
-在这台机器上是两个设备：dev 50 与 dev 27）。它验的是"`rename` 报 `EXDEV` 时那条回退路
-走得通"，**换一台机器（比如 `/tmp` 与 `$HOME` 同一个设备）它会静默变成一次普通的 `rename`**
-——用例里写明了这一点，所以别把"跑绿了"当成"回退路验过了"。
+⚠️ **One of them is "truly cross-device" and will actually write into `/dev/shm`** (`/tmp` and `/dev/shm`
+are two devices on this machine: dev 50 and dev 27). It verifies that "when `rename` reports `EXDEV`, that fallback path
+works"; **on another machine (e.g. `/tmp` and `$HOME` on the same device) it silently becomes an ordinary `rename`**
+— the case states this explicitly, so do not take "ran green" as "the fallback path was verified".
 
 ```sh
 stat -c '%d %n' /tmp /dev/shm   # 两个数不同 = 这条用例真的在验回退
 ```
 
-**② 开窗（⚠️ 没做，留在这里给下一次）**
+**② Windowed (⚠️ not done, left here for next time)**
 
-跑法与 §5.32 同源（Xvfb 在容器里、截图在宿主上取、`GDK_BACKEND=x11` ＋ 那三个输入法变量）。
-要找的四件事，**判据全是盘上的字节与文件名**（不是界面提示条）：
+The run method is the same origin as §5.32 (Xvfb in the container, screenshots taken on the host, `GDK_BACKEND=x11` + those three input-method variables).
+The four things to look for, **criteria are all on-disk bytes and filenames** (not UI toasts):
 
-1. **改名**：菜单「文件 → 重命名…」，框里**预填着当前文件名并且是全选的**，
-   改成 `b.md` 回车 → 那个目录里 `a.md` 没了、`b.md` 在，**内容逐字节不变**
-   （`sha256sum` 对一下）；标签上的标题跟着变成 `b`。
-2. **移动**：菜单「文件 → 移动…」，挑一个别的目录 → 文件真的过去了，**文件名没变**。
-3. **重名被拒**：目标目录里先放一个 `b.md`，再改名 → **提示条报错，而 `a.md` 一个字节都没动**
-   （这条最容易验错：要**回头看源文件还在不在**，只看"报错了"不够）。
-4. **带着未保存改动改名**：打几个字（不存）→ 改名 → 标签上的「•」**还在**
-   （`dirty` 不许被清掉），再 `Ctrl+S` → 写进的是**新名字那个文件**。
+1. **Rename**: menu "File → Rename…", the box is **pre-filled with the current filename and fully selected**,
+change to `b.md` and press Enter → `a.md` is gone from that directory, `b.md` is there, **content byte-for-byte unchanged**
+(check with `sha256sum`); the tab title changes to `b` accordingly.
+2. **Move**: menu "File → Move…", pick another directory → the file really moves, **filename unchanged**.
+3. **Duplicate name rejected**: put a `b.md` in the target directory first, then rename → **a toast reports an error, and `a.md` is not changed by a single byte**
+(this one is easiest to get wrong: you must **go back and check the source file is still there**; just seeing "it reported an error" is not enough).
+4. **Rename with unsaved changes**: type a few characters (without saving) → rename → the "•" on the tab **is still there**
+(`dirty` must not be cleared), then `Ctrl+S` → it writes into **the file with the new name**.
 
-⚠️ **顺手值得看一眼的两处**：改完名之后「最近文件」那两个入口（⚠️ 2026-09-28 起是**两个**：「文件」菜单那一层子菜单与主页那一块——侧栏第三页当天删了）里那条
-**跟没跟着改名**；以及改名前滚动到文档中间、改名后**滚动位置还在不在**。
-两处的实现都是"失败只记日志、不拦改名"，所以它们在界面上的表现是**这次改名成功了、
-但那两笔账没跟上**——那种失败**不报错**，只能靠看。
+⚠️ **Two things worth a glance along the way**: after renaming, whether the entry in the two "recent files" entry points (⚠️ since 2026-09-28 there are **two**: the submenu under the "File" menu and the block on the home page — the sidebar's third page was removed that day)
+**followed the rename**; and whether, after scrolling to the middle of the document before renaming, **the scroll position is still there** after renaming.
+Both implementations are "on failure only log, do not block the rename", so their UI behavior is **this rename succeeded, and
+But those two accounts did not keep up**—that kind of failure** does not report an error**; it can only be caught by looking.
 
 ---
 
-### 5.34 验「改键位 ＋ 启动三档 ＋ 标签页右键开新窗口」（2026-09-27，**没开窗，只有无头那一半**）
+### 5.34 Verify "keybinding changes + three startup modes + tab right-click open in new window" (2026-09-27, **no window opened, only the headless half**)
 
-用户 2026-09-27 点名要的三件（原话「**那你就不用做了，只搞一个标签页就好。标签页支持
-右键之后选择在新窗口中打开。不用考虑拖回来的情况了。btw，有一个内容就是允许用户选择
-新启动的时候，"打开上次打开过的文件和目录"。总共有三个选项……**」），外加此前拍板的
-「快捷键自定义」。`docs/07` 第 80 项 ＋ 第 45 项 ③、`docs/10` §2/§5 那两格 ＋ §11.2。
+The three things the user named on 2026-09-27 (original words: "**Then you don't need to do it; just do one tab. The tab supports
+right-click and then choosing to open in a new window. No need to consider dragging it back. btw, one item is to allow the user to choose
+on new startup, 'open the files and directories opened last time'. There are three options in total...**"), plus the previously decided
+"keyboard shortcut customization". `docs/07` item 80 + item 45 ③, the two cells in `docs/10` §2/§5 + §11.2.
 
-⚠️ **如实说：这三件一次窗都没开过**——所以 `docs/07` §1 那三行与 `docs/10` 那两格
-填的都是 🟡，不是 ✅。下面「① 无头」那一半真跑了（三件都跑），
-**「② 开窗」那一半一次都没跑**。
+⚠️ **To be honest: these three things have never had a window opened even once**—so the three rows in `docs/07` §1 and the two cells in `docs/10`
+are filled with 🟡, not ✅. The "① headless" half below really ran (all three ran),
+**the "② open window" half has not run even once**.
 
-**① 无头（已跑，任何一次改这一带都要跑）**
+**① Headless (already run; must be run whenever this area is changed)**
 
 ```sh
 # Rust 那一半（§6 的 599 条）
@@ -4704,193 +4704,193 @@ npx esbuild tests/keymap.test.ts --bundle --platform=node --format=esm \
   --alias:@=./src --outfile=/tmp/nota-测试/keymap.mjs && node /tmp/nota-测试/keymap.mjs
 ```
 
-⚠️ **`-u 1000` 不能省**（同 §5.33：`-u 0` 会在 `/tmp` 里留下 root 文件，
-之后所有 `-u 1000` 的跑法报 `PermissionDenied`，看着像回归）。
+⚠️ **`-u 1000` cannot be omitted** (same as §5.33: `-u 0` will leave root files in `/tmp`,
+and afterward all `-u 1000` run methods report `PermissionDenied`, which looks like a regression).
 
-本批这 **16 条 Rust 用例**分在三处，各自钉的东西不一样：
+This batch's **16 Rust test cases** are split across three places, each pinning down something different:
 
-| 文件 | 条 | 钉住什么 |
+| File | Count | What it pins down |
 |---|---|---|
-| `cli.rs` | 12 → **16** | `--new-window` **认得出来**：位置不拘、**整串**相等（`--new-windowish` 不算）、零号参数（程序自己的路径）不算选项、它**不妨碍**同一行里挑出要打开的文件 |
-| `settings/keys.rs` | **5** | 键位覆盖**怎么存**：只存差量、空串与"不在表里"是两件事（`[keys.overrides]` 是**一层套一层**的表）、老设置文件没有这一节也读得出来、改过的键位能存能读 |
-| `settings/files.rs` 4 ＋ `session.rs` 3 | **7** | 启动三档**读得对**：`startup` 三个取值、`Default` 是第一档、**老取值 `folder` 还能读成第三档**（`alias`，见下）；以及工作区那三条"接上哪个目录／空目录／失败不掀翻启动" |
+| `cli.rs` | 12 → **16** | `--new-window` **can be recognized**: position does not matter, **the whole string** must be equal (`--new-windowish` does not count), the zeroth argument (the program's own path) is not counted as an option, and it **does not prevent** picking out the file to open on the same line |
+| `settings/keys.rs` | **5** | How keybinding overrides are **stored**: only the diff is stored, an empty string and "not in the table" are two different things (`[keys.overrides]` is a **table nested layer by layer**), old settings files without this section can still be read, and changed keybindings can be saved and read |
+| `settings/files.rs` 4 + `session.rs` 3 | **7** | The three startup modes are **read correctly**: the three values of `startup`, `Default` is the first mode, **the old value `folder` can still be read as the third mode** (`alias`, see below); plus the three workspace cases "which directory is connected / empty directory / failure does not overturn startup" |
 
-⚠️ **为什么老取值那条要单独留一条用例**：第三档 2026-09-27 从 `folder` 改名成
-`last-session`（老名字说的是"打开文件夹"，而它真正干的是"连文件带文件夹一起接上"
-——按老名字实现的话，第三档会比第二档**少**恢复标签）。但用户盘上那份 `settings.toml`
-里可能**已经存着** `startup = "folder"`（设置页那三档一直是可点的，只是点了没用）。
-`#[serde(alias = "folder")]` 就是为这个留的：删掉它，那一份设置**整份读不出来**，
-宿主会走"留一份备份 + 退回默认"，用户看到的是"我的偏好全没了"。
+⚠️ **Why the old-value case needs its own test case**: on 2026-09-27 the third mode was renamed from `folder` to
+`last-session` (the old name said "open folder", while what it actually does is "connect files and folders together"
+—if implemented according to the old name, the third mode would restore **fewer** tabs than the second mode). But the `settings.toml` on the user's disk
+may **already contain** `startup = "folder"` (the three modes on the settings page have always been clickable, they just did nothing when clicked).
+`#[serde(alias = "folder")]` is kept for this: delete it, and that settings file **cannot be read as a whole**,
+the host will go through "keep a backup + fall back to defaults", and what the user sees is "all my preferences are gone".
 
-前端那一半 `tests/keymap.test.ts` **54 条**，三组判据（逐条写在文件头）：
-`accelToText` 写出来的文本**能被 `parseAccel` 读回来**（读不回来 ＝ 用户改完重启静默失效）／
-三种"不该绑"（光按修饰键、写不回去的键名、不带修饰的单字符）／覆盖表怎么叠到菜单上
-（没改过、换成别的、**空串＝摘掉**、认不出的 id）。
+The frontend half `tests/keymap.test.ts` has **54 cases**, in three groups of criteria (written one by one at the top of the file):
+the text written by `accelToText` **can be read back by `parseAccel`** (failure to read back = the user's change silently stops working after restart) /
+three kinds of "should not bind" (pressing only a modifier key, a key name that cannot be written back, a single character without a modifier) / how the override table is layered onto the menu
+(unchanged, changed to something else, **empty string = remove**, unrecognized id).
 
-⚠️ **这两半各自证明不了什么，别把"绿了"当"能用"**：
-`keymap` 那份测的是"从一条 `Accel` 到文本"，**"真按一下键会怎么样"它一条都没碰**
-（录制那段是 `ShortcutsPane` 里的一个 `window.addEventListener("keydown", …)`，
-要真 DOM ＋ 真键盘事件）；撞车提示、录制态样式、按钮该不该出现，也都在它之外。
-Rust 那 16 条钉的是**解析与存盘**，不碰界面。启动三档的主战场其实是前端的
-`ui/useStartup.ts`（它现在读这一档、当入参递给 `接上会话`）——**那一段没有单元测试**，
-理由同 §6.2 那条"前端"空白（没有测试运行器，`useStartup` 要真 `invoke`）。
+⚠️ **These two halves each prove nothing on their own; do not treat "green" as "usable"**:
+what `keymap` tests is "from one `Accel` to text"; **"what happens when a key is actually pressed" is not touched by a single case**
+(the recording part is a `window.addEventListener("keydown", …)` in `ShortcutsPane`,
+which requires a real DOM + real keyboard events); collision prompts, recording-state styling, and whether the button should appear are also outside it.
+The 16 Rust cases pin down **parsing and saving**, and do not touch the UI. The main battleground for the three startup modes is actually the frontend
+`ui/useStartup.ts` (it now reads this mode and passes it as an argument to `接上会话`)—**that section has no unit tests**,
+for the same reason as the "frontend" blank in §6.2 (there is no test runner; `useStartup` requires a real `invoke`).
 
-**② 开窗（✅ 2026-09-27 晚跑完；下面 A/B/C 三张单子已逐条走过一遍）**
+**② Open window (✅ finished running on the evening of 2026-09-27; the three lists A/B/C below have been walked through item by item)**
 
-跑法与 §5.26 那套同源（Xvfb `:93` 起在容器里、隔离 `XDG_CONFIG_HOME`/`XDG_DATA_HOME`/
-`XDG_CACHE_HOME` 到 `/tmp/nota-534/…`、只按 pidfile 里的号杀）。⚠️ **隔离不能省**：容器把
-`/home/lqy` 直接挂进去，不隔离就是在**改用户真实的那份 `settings.toml`**——而这三件
-**恰好全是改设置文件的**。
+The run method is the same origin as the §5.26 set (Xvfb `:93` started in the container, isolating `XDG_CONFIG_HOME`/`XDG_DATA_HOME`/
+`XDG_CACHE_HOME` to `/tmp/nota-534/…`, killing only by the number in the pidfile). ⚠️ **Isolation cannot be omitted**: the container mounts
+`/home/lqy` directly in; without isolation you are **modifying the user's real `settings.toml`**—and these three things
+**happen to all modify the settings file**.
 
-⚠️ **与那套跑法有一处出入，如实记**：这一轮**往自己的 Xvfb `:93` 发过合成按键**
-（`xdotool type` / `xdotool key`）。§5.26 那句"不发合成按键"是**对用户那台 `:0`** 说的，
-那条禁令**一个字没变**（永远不碰 `:0`、不碰别的会话的 `:94`/`:95`）。声音照旧：
-**一次都没放**（`[focus] sound` 这一轮压根没碰）。⚠️ 工装另外三条坑：`xdotool type`
-打不出多字节（文件名只能用 ASCII）、**没有窗口管理器**（`xdotool windowfocus` 报
-BadMatch；按键要落在 webview 上得让指针停在它上面）、GTK 窗格约 **560px 最小宽度**。
+⚠️ **There is one discrepancy from that run method; record it honestly**: this round **sent synthetic key presses to its own Xvfb `:93`**
+(`xdotool type` / `xdotool key`). The sentence "do not send synthetic key presses" in §5.26 is **about the user's `:0`**,
+that prohibition **has not changed by a single word** (never touch `:0`, never touch another session's `:94`/`:95`). Sound as before:
+**not played even once** (`[focus] sound` was not touched at all this round). ⚠️ Three other pitfalls of the tooling: `xdotool type`
+cannot type multibyte (file names can only be ASCII), **there is no window manager** (`xdotool windowfocus` reports
+BadMatch; for key presses to land on the webview the pointer must stay over it), and the GTK pane has a minimum width of about **560px**.
 
-**这一轮的三条硬结果**（逐条证据在第 ③ 段）：
+**The three hard results of this round** (item-by-item evidence is in section ③):
 
-- **A（改键位）**：八条**全部**在窗口里走过——那一页把没键位的命令也列出来、按下「录制」
-  进听键态、敲一个**已被占用的键当场被拒**并说出这个键位现在归谁、改完**按新键位命令真跑**、
-  **重启还在**、单条重置、清空成「未设置」、全部恢复默认；收工盘上 `[keys.overrides]`
-  **只留差量**。
-- **B（启动三档）**：三档**各重启一次**全部符合——第一档白纸一张且「打开最近文件」
-  一条不少、第二档标签连顺序与前台都照旧且侧栏没有那棵树、第三档连工作区一起回来；
-  老值 `startup = "folder"` 也真读成第三档。⚠️ **第一步换成了手写侧车**：工装里 GTK 那个
-  选文件夹的框驱动不动（`Ctrl+O` ＋ `Ctrl+L` 手打路径弹「无法显示文件夹内容」），
-  所以工作区是**手写进隔离侧车 `session.toml` 的 `workspace`**，不是从界面开出来的——
-  被判的那一半（`ui/useStartup.ts` 怎么用这一档）不受影响。
-- **C（标签右键）**：`ps` 里真多出 `--new-window /tmp/nota-534/doc/丙.md` 的进程、
-  两窗各开着那一份、没路径的标签那一条是灰的、没有 WebKit 自带菜单抢戏、
-  点外面 / Esc / 改窗口大小都关得掉。⚠️ **C-7（贴右边缘往回收）没量到**，理由见那一条。
+- **A (keybinding changes)**: all eight **were** walked through in the window—that page also lists commands without keybindings, pressing "Record"
+enters the listening state, typing a **key that is already taken is rejected on the spot** and says who this keybinding now belongs to, after changing it **the command really runs with the new keybinding**,
+**it is still there after restart**, single-item reset, clearing to "not set", restore all defaults; after finishing, on disk `[keys.overrides]`
+**keeps only the diff**.
+- **B (three startup modes)**: each of the three modes **was restarted once** and all matched—the first mode is a blank slate and "open recent files"
+is not missing a single item, the second mode restores tabs including order and foreground and the sidebar does not have that tree, the third mode brings back the workspace too;
+the old value `startup = "folder"` is also really read as the third mode. ⚠️ **The first step was changed to a handwritten sidecar**: in the tooling, GTK's
+folder picker cannot be driven (`Ctrl+O` + `Ctrl+L` typing the path manually pops up "cannot display folder contents"),
+so the workspace was **handwritten into the isolated sidecar `session.toml` as `workspace`**, not opened from the UI—
+the half being judged (how `ui/useStartup.ts` uses this mode) is unaffected.
+- **C (tab right-click)**: in `ps` there really is an extra `--new-window /tmp/nota-534/doc/丙.md` process,
+both windows each have that copy open, the item for a tab without a path is gray, no WebKit built-in menu steals the show,
+clicking outside / Esc / resizing the window all close it. ⚠️ **C-7 (pull back when near the right edge) was not measured**, see that item for the reason.
 
-**A. 改键位（设置 → 「快捷键」那一页）**
+**A. Keybinding changes (Settings → the "Shortcuts" page)**
 
-1. **列的是全部可绑定的命令**，不只是已经有键位的：没键位的显示「未设置」，
-   一样按菜单分组，全局搜索框也搜得到。⚠️ 子菜单父项（「导出」本身那种）与合成条目
-   （主题、最近文件）**不该出现**。
-2. **条目和键位是读出来的**：先把某条改了、再回这一页看，显示的是**改过之后**的键位
-   （不是出厂那个）。macOS 上该显示 `⌘⇧C` 而不是 `Ctrl+Shift+C`。
-3. **录制**：点「改键位」→ 按一组新键 → 当场显示新的键位文本；**光按一个修饰键、
-   按一个写不回去的键名、按一个不带修饰的单字符**——这三样都该被拒（不静默存下来）。
-4. **撞车当场拒绝**：按一个**已经归别人**的键位 → 弹的那句话要**说出这个键位现在归谁**，
-   并且**没有**改成功。⚠️ 这条是本页最要紧的一条：静默归了别人的话，用户会以为
-   "改成功了"，按下去却跑了另一个命令——**界面在骗他**。
-   ⚠️ 有意的取舍：**两条命令不能交换键位**（想换得先清掉一条），别把这条当缺陷。
-5. **真按下去命令真跑**：改完把窗口关掉、重新起一个（不是重启应用也行，见下），
-   **按新键位**那条命令真执行（挑一条看得见效果的，比如「粗体」）。
-6. **重启还在**：退出 → 再起 → 新键位仍然生效；盘上 `settings.toml` 里
-   `[keys.overrides]` 那一节**只有你动过的那几条**（是差量，不是整张表）。
-7. **空串 ＝ 摘掉**：把某条的键位清掉 → 显示「未设置」，而且**老键位按下去不再触发**。
-8. **「全部恢复默认」**：那一节被清空、表回到出厂键位。
+1. **It lists all bindable commands**, not just those that already have keybindings: those without keybindings show "not set",
+grouped by menu the same way, and the global search box can find them too. ⚠️ Submenu parent items (the "Export" itself kind) and synthetic entries
+(themes, recent files) **should not appear**.
+2. **Entries and keybindings are read out**: first change one, then come back to this page, and what is shown is the **changed** keybinding
+(not the factory one). On macOS it should show `⌘⇧C` rather than `Ctrl+Shift+C`.
+3. **Recording**: click "Change keybinding" → press a new key combination → the new keybinding text is shown on the spot; **pressing only a modifier key,
+pressing a key name that cannot be written back, pressing a single character without a modifier**—all three should be rejected (not silently saved).
+4. **Collision is rejected on the spot**: press a keybinding **already belonging to someone else** → the sentence that pops up must **say who this keybinding now belongs to**,
+and it **did not** change successfully. ⚠️ This is the most important item on this page: if it silently went to someone else, the user would think
+"the change succeeded", but pressing it runs another command—**the UI is lying to them**.
+⚠️ Intentional tradeoff: **two commands cannot swap keybindings** (to swap, one must be cleared first); do not treat this as a defect.
+5. **Actually pressing it really runs the command**: after changing, close the window and start a new one (restarting the app is not required either, see below),
+**pressing the new keybinding** really executes that command (pick one with a visible effect, such as "Bold").
+6. **Still there after restart**: exit → start again → the new keybinding still takes effect; on disk in `settings.toml`
+the `[keys.overrides]` section has **only the few entries you touched** (it is a diff, not the whole table).
+7. **Empty string = remove**: clear the keybinding of one entry → it shows "not set", and **pressing the old keybinding no longer triggers**.
+8. **"Restore all defaults"**: that section is cleared, and the table returns to the factory keybindings.
 
-**B. 启动三档（设置 → 「文件」→「启动选项」）**
+**B. Three startup modes (Settings → "Files" → "Startup options")**
 
-先造状态，再逐档验：开 `a.md` 与 `b.md` 两个标签、把前台切到 `b.md`、
-打开一个文件夹当工作区 → 退出。然后**只改 `startup` 这一项**，逐档重启：
+First create the state, then verify mode by mode: open the two tabs `a.md` and `b.md`, switch the foreground to `b.md`,
+open a folder as the workspace → exit. Then **change only the `startup` item**, restarting mode by mode:
 
-| 档（界面上的字） | 起来之后该看到什么 |
+| Mode (text in the UI) | What should be seen after startup |
 |---|---|
-| **打开空白文档**（默认） | 一个空白文档（不是"什么都没有"），侧栏**没有**那棵树 |
-| **恢复上次打开的文件** | `a.md` 与 `b.md` **都在**、**顺序与前台**都照旧，侧栏**没有**那棵树 |
-| **恢复上次的文件和文件夹** | 上面那两样 **＋** 侧栏那棵树 |
+| **Open blank document** (default) | One blank document (not "nothing at all"), and the sidebar **does not have** that tree |
+| **Restore files opened last time** | `a.md` and `b.md` are **both there**, **order and foreground** are as before, and the sidebar **does not have** that tree |
+| **Restore files and folders from last time** | The above two **+** the tree in the sidebar |
 
-⚠️ **两处最容易漏的**：**① 第一档底下「打开最近文件」不该是空的**（"不恢复上次的"
-说的是自动恢复，不是把记录清了）；**② 第三档改名这件事**——手改 `settings.toml`
-写成老值 `startup = "folder"`，起来之后该是**第三档**（`alias` 那条用例管的）。
-⚠️ **顺带要说清一个行为变更**：2026-09-27 之前这三档是**摆设**（没有一处读它，而前端
-无条件恢复标签与工作区 ＝ 永远按第三档办）。所以"从没动过这一项"的人，升级后启动
-从"什么都有"变成"一张白纸"——**那是第一档，也是 `StartupAction::default()` 一直以来的值**，
-是用户点名要的。这一条值得在窗口里**亲眼确认一次**，因为它改的是每个人每天第一次看到的东西。
+⚠️ **The two easiest things to miss**: **① Under the first mode, "open recent files" should not be empty** ("do not restore last time's"
+means automatic restore, not clearing the records); **② The renaming of the third mode**—manually change `settings.toml`
+to the old value `startup = "folder"`, and after startup it should be **the third mode** (governed by the `alias` case).
+⚠️ **By the way, one behavior change must be made clear**: before 2026-09-27 these three modes were **decorative** (nowhere read them, while the frontend
+unconditionally restored tabs and workspace = always acted as the third mode). So for people who "have never touched this item", after upgrading, startup
+changes from "everything there" to "a blank slate"—**that is the first mode, and also the value `StartupAction::default()` has always had**,
+which is what the user asked for by name. This item is worth **confirming with your own eyes once** in the window, because it changes what everyone sees the first time every day.
 
-**C. 标签页右键 →「在新窗口中打开」**
+**C. Tab right-click → "Open in new window"**
 
-1. 右键一个**有路径的**标签 → 弹出一条菜单，只有「在新窗口中打开」这一条。
-2. 点它 → 进程表里多一个**带 `--new-window`** 的进程：
-   `ps -eo pid,args | grep nota | grep -v grep`（⚠️ **别用 `pgrep -f`**，容器与宿主
-   共用 PID 命名空间，宽泛匹配会伤到**别的会话**和用户自己的实例）。
-3. 新窗口里**开着那一份**（文件名与内容一致），而**原窗口里那一份照旧开着、一个字节没动**
-   ——这条菜单**不是"把标签搬过去"**：新窗口是**另一个进程**，两边文档表各自独立。
-4. ⚠️ **新窗口那一份不持有单实例 socket**：再**普通**启动一次，转交给的仍然是**第一份**
-   （不是这个新窗口）。例外**只开在 `lib.rs`**（`cli::要开新窗口(…)` 为真就跳过抢占），
-   `single_instance.rs` 一行没动。代价写在 `docs/09` / `docs/10` 里：新窗口收不到
+1. Right-click a tab **with a path** → a menu pops up with only the item "Open in new window".
+2. Click it → the process table has one more process **with `--new-window`**:
+`ps -eo pid,args | grep nota | grep -v grep` (⚠️ **do not use `pgrep -f`**; the container and host
+share the PID namespace, and broad matching will harm **other sessions** and the user's own instances).
+3. The new window has **that copy open** (file name and content match), while **the copy in the original window stays open as before, not a byte changed**
+—this menu item **is not "move the tab over"**: the new window is **another process**, and the two sides' document tables are independent.
+4. ⚠️ **The copy in the new window does not hold the single-instance socket**: start **normally** once more, and what it hands over to is still **the first copy**
+(not this new window). The exception is **opened only in `lib.rs`** (if `cli::要开新窗口(…)` is true, preemption is skipped),
+`single_instance.rs` has not changed a single line. The cost is written in `docs/09` / `docs/10`: the new window cannot receive
    `nota:second-instance`。
-5. 右键一个**没有路径的**标签（新建的、从没存过盘的）→ 那一条**是灰的**。
-   判据在 `TabBar.tsx` 的 `开菜单` 里，宿主那边（`commands/window.rs`）**也判一次**——
-   命令是对外开着的一条路，别指望调用方都守规矩。
-6. ⚠️ 右键时**没有 WebKitGTK 自带菜单抢戏**（`onContextMenu` 里 `preventDefault()`），
-   **也没有菜单栏的菜单跟着弹出来**。
-7. ⚠️ **贴右边缘右键 → 菜单往回收**：**这一条在工装里没量到**（是"没量到"，不是"没有"）。
-   没有窗口管理器时 GTK 给窗格定了大约 **560px 的最小宽度**——`xdotool windowsize … 250`
-   被静默改成 560（`xdotool getwindowgeometry` 看得出来），而一两个标签的右键点永远够不到
-   `window.innerWidth - 232`。代码（`TabBar.tsx::开菜单` 里那条 `Math.min`）与判据都在，
-   等下次在**有窗口管理器**的机器上补量。
-8. 点别处 / 按 Esc / 滚一下 / 改窗口大小 → 菜单关掉（`mousedown` 而不是 `click`、
-   `resize` 与 `scroll` 各一个监听）。
+5. Right-click a tab **without a path** (newly created, never saved) → that item **is gray**.
+The criterion is in `开菜单` of `TabBar.tsx`, and the host side (`commands/window.rs`) **also checks once**—
+the command is a path exposed externally; do not expect all callers to follow the rules.
+6. ⚠️ On right-click **no WebKitGTK built-in menu steals the show** (`preventDefault()` in `onContextMenu`),
+**and no menu from the menu bar pops up along with it**.
+7. ⚠️ **Right-click near the right edge → the menu pulls back**: **this item was not measured in the tooling** (it is "not measured", not "absent").
+Without a window manager, GTK sets a minimum width of about **560px** for the pane—`xdotool windowsize … 250`
+is silently changed to 560 (visible from `xdotool getwindowgeometry`), and the right-click point for one or two tabs can never reach
+`window.innerWidth - 232`. The code (the `Math.min` in `TabBar.tsx::开菜单`) and the criterion are both there,
+waiting to be measured next time on a machine **with a window manager**.
+8. Click elsewhere / press Esc / scroll once / resize the window → the menu closes (`mousedown` rather than `click`,
+`resize` and `scroll` each have one listener).
 
-⚠️ **锚点那个 CSS 是这一批最容易被"优化"坏的一处**：`.menu-popup` 自己带
-`position: absolute; top: calc(100% + 5px)`，也就是"挂在菜单栏那一栏下面"；右键菜单
-要落在**鼠标那一点**上，所以外面套了一个**零高度**的定点容器（`.tab-menu-anchor`）。
-⚠️ **别给 `.app` 或任何祖先加 `transform` / `filter` / `contain`**——`position: fixed`
-的祖先一旦有那三样，`fixed` 就不再相对视口，菜单会跑到别处去（今天 `.app` 只有
-`position: relative`，是安全的）。
+⚠️ **That anchor CSS is the place in this batch most easily broken by "optimization"**: `.menu-popup` itself carries
+`position: absolute; top: calc(100% + 5px)`, that is, "hangs below the menu bar row"; the right-click menu
+must land on **the mouse point**, so it is wrapped outside in a **zero-height** positioning container (`.tab-menu-anchor`).
+⚠️ **Do not add `transform` / `filter` / `contain` to `.app` or any ancestor**—`position: fixed`
+once an ancestor has those three, `fixed` is no longer relative to the viewport, and the menu will run elsewhere (today `.app` only has
+`position: relative`, which is safe).
 
-**③ 这一轮在窗口里撞出来的东西**（单子上没有、只有真起窗才看得见的）
+**③ Things hit in the window this round** (not on the list, visible only when a window is really started)
 
-**起窗第一件事：编辑器整块起不来**——界面上是「正在准备编辑器…」永远不停 ＋ 一条
-「编辑器启动失败」的提示条。这就是 **BUG-46**：`$markSchema` / `$nodeSchema` 返回的是
-**元组** `[schemaCtx, plugin]`，而前半截那个 ctx 元素**自己也是插件**，不把它 `.use()`
-进去，名字就进不了 ctx 容器，`editor.create()` 抛 `Context "highlight" not found` 直接
-终止。⚠️ **它藏得深有三条理由**：类型检查过得去；`tests/inline-marks.test.ts` 是直接
-`一.ctx(ctx)` 调的，**绕过了 `.use()`**，所以测试全绿；失败提示**明明在屏幕上**，
-只是没人去看。两处规格（`editor/inline-marks.ts` 的 mark 规格、`editor/html-block.ts`
-的块级规格）都改了，⚠️ 那两处 `as unknown as` **不能删**。
+**The first thing when starting the window: the editor as a whole fails to start**—the UI shows "Preparing editor..." forever + a
+"Editor failed to start" notification bar. This is **BUG-46**: `$markSchema` / `$nodeSchema` return
+a **tuple** `[schemaCtx, plugin]`, and the ctx element in the first half **is itself also a plugin**; without `.use()`-ing it
+in, the name cannot enter the ctx container, and `editor.create()` throws `Context "highlight" not found` and directly
+terminates. ⚠️ **It is hidden deep for three reasons**: type checking passes; `tests/inline-marks.test.ts` is called directly by
+`一.ctx(ctx)`, **bypassing `.use()`**, so the tests are all green; the failure notification **is clearly on screen**,
+it is just that nobody looked. Both specs (the mark spec of `editor/inline-marks.ts`, the block-level spec of `editor/html-block.ts`)
+were changed; ⚠️ those two `as unknown as` **cannot be deleted**.
 
-**第二个：四个行内标记按钮全是死的**（**BUG-47**）——按下「高亮 / 上标 / 下标 / 下划线」
-一个字都不变。根因是 `$command(key, cmd)` 返回**单插件**，`plugin.key = cmdKey` 与
-`create(cmdKey, command)` 都写在**它自己的 body 里**，只有 `.use()` 过才会跑；没 `.use()`
-就 `.key === undefined`，点下去在 `container.get(undefined)` 上 TypeError，而这声响
-落在 `editor.action` 里、没有 try/catch，于是**界面上什么都没有**。修法是补一句
-`.use(行内标记命令)`，**它不受设置里那个行内扩展开关管**（那颗开关管的是解析，
-这四条是命令）。
+**The second: all four inline markup buttons are dead** (**BUG-47**)—pressing "Highlight / Superscript / Subscript / Underline"
+does not change a single character. The root cause is that `$command(key, cmd)` returns **a single plugin**, and `plugin.key = cmdKey` and
+`create(cmdKey, command)` are both written in **its own body**, and only run if `.use()` passes; without `.use()`
+there is no `.key === undefined`, and clicking causes a TypeError on `container.get(undefined)`, and this sound
+lands in `editor.action`, with no try/catch, so **there is nothing on the UI**. The fix is to add one line
+`.use(行内标记命令)`, **which is not governed by the inline extension switch in settings** (that switch governs parsing,
+these four are commands).
 
-**修完的复验（字节判据）**：拿一份内容正是 `abc`（4 字节）的文档，全选之后按一下键、
-存盘、数字节——落盘 **8 / 11 / 6 / 6**，对应的正是 `==abc==` / `<u>abc</u>` / `^abc^`
-/ `~abc~`（`Ctrl+Shift+H` / `Ctrl+U` / `Ctrl+.` / `Ctrl+Shift+.`），界面上黄底、
-`<u>`、上标、下标也都画对了。
+**Re-verification after the fix (byte criterion)**: take a document whose content is exactly `abc` (4 bytes), select all, press a key once,
+save, count bytes—written to disk **8 / 11 / 6 / 6**, corresponding exactly to `==abc==` / `<u>abc</u>` / `^abc^`
+/ `~abc~` (`Ctrl+Shift+H` / `Ctrl+U` / `Ctrl+.` / `Ctrl+Shift+.`), and on the UI the yellow background,
+`<u>`, superscript, and subscript are all rendered correctly too.
 
-**同批量出来的两条边界**：
+**Two boundaries found in the same batch**:
 
-| 键 | 结果 |
+| Key | Result |
 |---|---|
-| `Ctrl+Shift+H` / `Ctrl+U` / `Ctrl+.` / `Ctrl+Shift+.` | ✅ 都活（上面那四个字节增量） |
-| `Ctrl+Z` | ✅ 撤销有效 |
-| `Ctrl+=` / `Ctrl+-` / `Ctrl+Shift+0` | ✅ 缩放 **100 → 110 → 120 → 100**，界面跟着变，WebKit 那条自带的整页缩放**没有**叠上来 |
-| `Ctrl+B` / `Ctrl+I` | ✅ **2026-09-28 修好了**（**BUG-49**）。原来那一条是 ❌「WebKitGTK 在派发到 DOM 之前就吃掉了——`ui/useMenus.ts` 那条 `window.addEventListener("keydown", …)` 永远收不到；wry 不暴露 WebView 组件，GTK 那一层也拦不到」。⚠️ **当年那句「拦不到」只对了一半**：菜单加速键（冒泡末端查）确实拦不到，但**捕获阶段**的 `GtkEventControllerKey`（GTK 3.24 起）一定早于 WebView——修法就是它，见下面那条 📌 |
-| ↳ 那一行还留下一条没变的判据 | ⚠️ **没有数据损坏**：存盘前后 `hello` 还是 `hello`（PM 的 DOM 观察者不吃 `<b>`）。⚠️ 当年那个「`Ctrl+U` 有用」的对照是**假象**——那是 **WebKit 自己**执行了 `execCommand underline` 插了 `<u>`，而 PM 恰好认 `<u>`；`Ctrl+B` / `Ctrl+I` 输在 PM **不认** `<b>` / `<i>` |
+| `Ctrl+Shift+H` / `Ctrl+U` / `Ctrl+.` / `Ctrl+Shift+.` | ✅ all alive (the four byte increments above) |
+| `Ctrl+Z` | ✅ undo works |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+Shift+0` | ✅ zoom **100 → 110 → 120 → 100**, the UI follows, and WebKit's built-in full-page zoom **does not** stack on top |
+| `Ctrl+B` / `Ctrl+I` | ✅ **fixed on 2026-09-28** (**BUG-49**). The original item was ❌ "WebKitGTK eats it before dispatching to the DOM—the `window.addEventListener("keydown", …)` in `ui/useMenus.ts` can never receive it; wry does not expose the WebView component, and the GTK layer cannot intercept it either". ⚠️ **That year's sentence "cannot intercept" was only half right**: menu accelerators (checked at the end of bubbling) indeed cannot intercept it, but the **capture-phase** `GtkEventControllerKey` (since GTK 3.24) is definitely earlier than the WebView—the fix is exactly that, see the 📌 item below |
+| ↳ That row also leaves one unchanged criterion | ⚠️ **No data corruption**: before and after saving, `hello` is still `hello` (PM's DOM observer does not eat `<b>`). ⚠️ That year's control "`Ctrl+U` works" was an **illusion**—it was **WebKit itself** executing `execCommand underline` and inserting `<u>`, and PM happened to recognize `<u>`; `Ctrl+B` / `Ctrl+I` lost because PM **does not recognize** `<b>` / `<i>` |
 
-**顺带又看见一条老现象**（不是新缺陷）：**空白文档存盘落的是字面 `<br />` ＋ 换行**
-（7 字节）——所以状态栏读「1 words 7 characters 2 lines」。这正是 §5.31 与 `docs/07`
-里挂着的那条**待拍板项**（§5.31 那条判据写的是"应当是 0 字节"），证据这次补在这里。
-📌 **2026-09-27 晚已按用户拍板结清**（"改成存 0 字节"）：根因是"保镖"占位符的值
-漏到了文件里，改法、两种形状的对照表、两条腿的验法都写在 §5.31 ④，测试钉在
-`tests/empty-doc-save.test.ts`（8 条）。
+**By the way, another old phenomenon was seen** (not a new defect): **saving a blank document writes the literal `<br />` + newline**
+(7 bytes)—so the status bar reads "1 words 7 characters 2 lines". This is exactly the **pending-decision item** hanging in §5.31 and `docs/07`
+(the criterion in §5.31 says "should be 0 bytes"); the evidence is added here this time.
+📌 **Settled on the evening of 2026-09-27 according to the user's decision** ("change it to save 0 bytes"): the root cause is the value of the "bodyguard" placeholder
+leaked into the file; the fix, the comparison table for the two shapes, and the two-leg verification method are all written in §5.31 ④, with tests pinned in
+`tests/empty-doc-save.test.ts` (8 items).
 
-⚠️ **单子上没被这一段点到的条目，当成"还没量"**——例如 C-6 的后半（右键时**菜单栏那份
-菜单**会不会也跟着弹）、A-2 里 macOS 的 `⌘⇧C` 显示（这台机器没有 macOS）。
-⚠️ 另：这一轮也顺手把 §5.30 那条**写错的**「直接跑二进制吃的是 `dist/`」更正了，
-判据（`ss` / `curl` / `strings`）就在那一节里。
+⚠️ **Items on the list not touched by this section are to be treated as "not yet measured"**—for example, the second half of C-6 (whether the **menu bar's copy of the
+menu** also pops up on right-click), and the macOS `⌘⇧C` display in A-2 (this machine has no macOS).
+⚠️ Also: this round also corrected the **erroneous** statement in §5.30 that "running the binary directly consumes `dist/`",
+the criteria (`ss` / `curl` / `strings`) are in that section.
 
 ---
 
-### 5.35 验「行内标记的往返」（BUG-48 ＋ BUG-50，2026-09-27 夜，**两半都开窗量过**）
+### 5.35 Verify "round-trip of inline markers" (BUG-48 + BUG-50, night of 2026-09-27, **both halves measured with a window open**)
 
-这一轮是用户「**现在就做**」点名的那条（BUG-48），顺带量出并修掉 BUG-50。
-**两份判据各量了一半**：解析/存盘那一半（`甲.md` / `丙.md`）走"写好文件 → 打开 →
-`Ctrl+S` → 比字节"，打字那一半（`乙.md`）走"空文件 → 逐字敲 → `Ctrl+S` → 比字节"。
+This round is the one the user named with "**do it now**" (BUG-48), and BUG-50 was measured and fixed along the way.
+**The two criteria each measured half**: the parse/save half (`甲.md` / `丙.md`) goes "write file → open →
+`Ctrl+S` → compare bytes", the typing half (`乙.md`) goes "empty file → type character by character → `Ctrl+S` → compare bytes".
 
-**跑法**（我自己的 Xvfb `:93` ＋ 隔离 `XDG_*`，⚠️ 两条 env 是这一轮新踩出来的，见下面）：
+**How to run** (my own Xvfb `:93` + isolated `XDG_*`, ⚠️ both env vars were newly hit this round, see below):
 
 ```sh
 podman exec -d -u 1000 -e DISPLAY=:93 -e GDK_BACKEND=x11 \
@@ -4902,51 +4902,51 @@ podman exec -d -u 1000 -e DISPLAY=:93 -e GDK_BACKEND=x11 \
 # 存盘：podman exec -u 1000 -e DISPLAY=:93 tauri-dev sh -c 'xdotool key --clearmodifiers ctrl+s; sleep 3'
 ```
 
-**这一轮的三份硬结果**：
+**The three hard results of this round**:
 
-| 卷 | 量的是哪条路 | 内容 | 结果 |
+| Volume | Which path is measured | Content | Result |
 |---|---|---|---|
-| `甲.md` | 打开 → 存盘（BUG-48 的 ①②） | 63 字节，含 `==a^b^c==` / `H~2~O 和 a ~ b` / `F ~~d<u>u</u>d~~ F` | **63 字节不变**，md5 `8240779de0dfad20f0c23bff8c7a5f61` 存前存后一致（修前这一趟会写出 `H~~2~~O` 与 `a \~ b`） |
-| `乙.md` | **逐字敲** → 存盘（打字那半） | 空文件里敲五行：`==a^b^c==`、`H~2~O`、`a ~ b`、`==x==^y^`、`^a<u>b</u>a^`（每行之间两个回车） | **48 字节**，存回来的**逐字节就是敲进去的那五行**（没有 `~~` 重写、没有 `\~` 转义）；截图上五行各自渲染正确（高亮/下标/字面波浪号/上标/行内下划线） |
-| `丙.md` | 打开 → 存盘（**BUG-50**） | 51 字节：`<u>下==高==下</u>` ＋ `<u>纯下划线</u>` ＋ `==下==` | 界面上第一行是**真下划线**（`高` 带高亮底色）、**没有字面 `<u>`**；存盘后 **51 字节**、md5 `9d0751e2e278b69391341396571b035b` 存前存后一致 |
+| `甲.md` | open → save (BUG-48's ①②) | 63 bytes, containing `==a^b^c==` / `H~2~O 和 a ~ b` / `F ~~d<u>u</u>d~~ F` | **63 bytes unchanged**, md5 `8240779de0dfad20f0c23bff8c7a5f61` identical before and after save (before the fix this pass would write out `H~~2~~O` and `a \~ b`) |
+| `乙.md` | **type character by character** → save (the typing half) | type five lines into an empty file: `==a^b^c==`, `H~2~O`, `a ~ b`, `==x==^y^`, `^a<u>b</u>a^` (two returns between each line) | **48 bytes**, what is saved back is **byte-for-byte the five lines typed in** (no `~~` rewrite, no `\~` escaping); in the screenshot the five lines each render correctly (highlight/subscript/literal tilde/superscript/inline underline) |
+| `丙.md` | open → save (**BUG-50**) | 51 bytes: `<u>下==高==下</u>` + `<u>纯下划线</u>` + `==下==` | in the UI the first line is a **real underline** (`高` with highlight background), **no literal `<u>`**; after save **51 bytes**, md5 `9d0751e2e278b69391341396571b035b` identical before and after save |
 
-⚠️ **`丙.md` 那一条要说清楚它为什么值得开窗**：BUG-50 的症状**只存在于渲染那一层**，
-"字节不变"这条判据在**修之前也是绿的**（两颗 `<u>` 是行内 HTML 原子节点，被原样保着）。
-所以判据只能是**截图上看有没有字面标签**——这正是 `docs/10` §1.4「看见 ≠ 验收」的
-反面用法：**这一条只能靠看见**。
+⚠️ **The `丙.md` item needs to be clear about why it is worth opening a window**: BUG-50's symptom **exists only at the rendering layer**,
+the "bytes unchanged" criterion was **also green before the fix** (the two `<u>` are inline HTML atomic nodes, preserved as-is).
+So the criterion can only be **whether a literal tag is visible in the screenshot**—this is exactly the
+reverse use of `docs/10` §1.4 "seeing ≠ acceptance": **this item can only rely on seeing**.
 
-⚠️⚠️ **两个环境陷阱，都是这一轮真踩到的（可迁移）**：
+⚠️⚠️ **Two environment traps, both actually hit this round (transferable)**:
 
-1. **容器里起窗必须显式 `-e GDK_BACKEND=x11`**（＋ `-e WAYLAND_DISPLAY=nonexistent-wayland`）。
-   漏了它，GDK 会挑中**宿主那套活着的 Wayland**，于是**窗口出现在用户真实的桌面上**，
-   而 `:93` 这个 Xvfb 上什么都没有（症状：进程在、`import -window root` 拍出来一片黑、
-   `xdotool search` 找不到顶层窗）。⚠️ 这一条尤其要紧：**同一个容器里跑着用户的真实
-   会话**，漏一个 env 就等于往人家屏幕上开窗。发现后当批 kill 掉重来。
-2. **要让 ASCII 不被输入法搅，得钉 `-e GTK_IM_MODULE=gtk-im-context-simple -e XMODIFIERS=@im=none`**。
-   漏了它的症状很怪：`xdotool type 'H~2~O'` 落进去的是 `啊~ b` 这种——**按键被中文
-   输入法吃掉了**。⚠️ 只加在自己起的进程上，不动宿主。⚠️ 另：`bash` **不认中文变量名**
-   （`卷=/tmp/…` 报「没有那个文件或目录」、`for 行 in …` 报 not a valid identifier），
-   脚本里一律用 ASCII 名——这一轮为此白跑了一趟。
+1. **Starting a window in the container requires explicitly setting `-e GDK_BACKEND=x11`** (+ `-e WAYLAND_DISPLAY=nonexistent-wayland`).
+Miss it, and GDK picks the **host's live Wayland**, so **the window appears on the user's real desktop**,
+while `:93` on this Xvfb has nothing (symptom: process alive, `import -window root` captures all black,
+`xdotool search` cannot find a top-level window). ⚠️ This one is especially important: **the same container is running the user's real
+session**, missing one env var is equivalent to opening a window on their screen. After discovering it, kill it in the same batch and start over.
+2. **To keep ASCII from being disturbed by the input method, you must pin `-e GTK_IM_MODULE=gtk-im-context-simple -e XMODIFIERS=@im=none`**.
+The symptom of missing it is odd: what lands in `xdotool type 'H~2~O'` is something like `啊~ b`—**the keystrokes were eaten by the Chinese
+input method**. ⚠️ Only add it to processes you start yourself, don't touch the host. ⚠️ Also: `bash` **does not recognize Chinese variable names**
+(`卷=/tmp/…` reports "no such file or directory", `for 行 in …` reports not a valid identifier),
+always use ASCII names in scripts—this round wasted a run on this.
 
-⚠️ **这一轮也顺手记下一条工装教训（"假绿"那一族的最新一例）**：`tests/inline-marks.test.ts`
-的 `unified()` 链**从来没挂 `remark-gfm`**，而产品挂了，于是三条"`~下~` 不许被改写成
-`~~下~~`"的断言**测的不是产品那条路**。修法是工装改用**产品同一个导出常量**
-（`.use(remarkGfm, GFM选项)`）。判据写在 §6.3 那条 📌 里。
+⚠️ **This round also noted a tooling lesson (the latest example of the "false green" family)**: `tests/inline-marks.test.ts`
+'s `unified()` chain **never hooked up `remark-gfm`**, while the product does, so the three assertions "`~下~` must not be rewritten as
+`~~下~~`" **were not testing the product's path**. The fix is for the tooling to use **the same exported constant as the product**
+(`.use(remarkGfm, GFM选项)`). The criterion is written in the 📌 in §6.3.
 
 ---
 
-### 5.36 验「手打一张表」（BUG-51，2026-09-27 深夜，**开窗量过**）
+### 5.36 Verify "hand-typing a table" (BUG-51, late night of 2026-09-27, **measured with a window open**)
 
-用户报的就是这一句：**手打一张表，最后那根收尾竖线敲下去什么都不发生**。
+What the user reported is exactly this sentence: **hand-type a table, and when you type the final closing vertical bar nothing happens**.
 
-**被测的是两条路**（它们走**完全不同的代码**，所以必须分开量）：
+**Two paths are under test** (they go through **completely different code**, so they must be measured separately):
 
-- **路 1（坏的）**：打一行 `| 1 | 2 | 3 |`、回车，再打 `| --- | --- | --- |`——
-  最后那根 `|` 落下时由**输入规则**当场把这两行换成一张表。
-- **路 2（一直好的）**：同样打好两行，在**第二行末尾按回车**——这条走的是**回车规则**。
-  ⚠️ 用户说「能用」说的就是它，所以**走查时按回车建过一次表就以为全好了**，这一轮就这么放过了一次。
+- **Path 1 (broken)**: type a line `| 1 | 2 | 3 |`, press Enter, then type `| --- | --- | --- |`—
+when the final `|` lands, the **input rule** converts these two lines into a table on the spot.
+- **Path 2 (always fine)**: type the same two lines, then **press Enter at the end of the second line**—this goes through the **Enter rule**.
+⚠️ When the user said "it works" they meant this one, so **during walkthrough, having created a table once by pressing Enter made it seem all good**, and this round let it slip once that way.
 
-**跑法**（我自己那台 Xvfb `:93` ＋ 隔离 `XDG_*`，与 §5.35 同一套）：
+**How to run** (my own Xvfb `:93` + isolated `XDG_*`, same set as §5.35):
 
 ```sh
 podman exec -d -u 1000 -e DISPLAY=:93 -e GDK_BACKEND=x11 -e WAYLAND_DISPLAY=nonexistent-wayland \
@@ -4959,66 +4959,66 @@ podman exec -u 1000 -e DISPLAY=:93 -e XAUTHORITY= -e LANG=C.UTF-8 tauri-dev sh -
   'xdotool mousemove 300 192 click 1; xdotool type --delay 90 -- "| 1 | 2 | 3 |"'
 ```
 
-⚠️ `xdotool` 那一条 exec **必须**带 `-e DISPLAY` 与 `-e LANG`：不带前者是
-`DISPLAY environment variable is empty`，不带后者（打中文时）是
+⚠️ The `xdotool` exec **must** carry `-e DISPLAY` and `-e LANG`: without the former it is
+`DISPLAY environment variable is empty`, without the latter (when typing Chinese) it is
 `Invalid multi-byte sequence encountered`。
 
-**量到的三件事**：
+**Three things measured**:
 
-1. **落盘字节是纯 ASCII**（这是「文档没被改写」的硬证据）：**路 1** 建成的表 `Ctrl+S`
-   存下来就是三行 `| 1 | 2 | 3 |` ／ `| - | - | - |` ／ `|   |   |   |`，**42 字节、
-   0 颗** `302 240`（`/tmp/nota-93/e6.md`；**路 2** 存下来同样 42 字节，见 `biao.md`）。
-   ⚠️ **编辑态里那颗 U+00A0 确实存在**（探针实读到 `段=| ---\u00a0`），但它在**判据看到的那一份**里，
-   不在文档里。
-2. **老功能没被弄坏**（同一次开窗、同一份文件）：`e7.md` 里 `a--b` 仍是 `a–b`、
-   独占一行的 `---` 仍是分割线、下面那张 `| a | b |` 表照建——40 字节、0 颗 NBSP。
-   放宽判据认 NBSP **没有**把智能标点那道横线骨架守卫弄坏。
-3. **回读一致**：把存下来的文件用产品同一套 `unified()` ＋ `remark-gfm` 读一遍，
-   第一颗节点是 `table`（不是 `paragraph`）。
+1. **The bytes written to disk are pure ASCII** (this is the hard evidence that "the document was not rewritten"): the table created by **Path 1** `Ctrl+S`
+saves as three lines `| 1 | 2 | 3 |` / `| - | - | - |` / `|   |   |   |`, **42 bytes,
+0** `302 240` (`/tmp/nota-93/e6.md`; **Path 2** saves the same 42 bytes, see `biao.md`).
+⚠️ **That U+00A0 does exist in the editing state** (the probe actually read `段=| ---\u00a0`), but it is in **the copy the criterion sees**,
+not in the document.
+2. **Old functionality was not broken** (same window session, same file): in `e7.md`, `a--b` is still `a–b`,
+a standalone `---` is still a divider, and the `| a | b |` table below is still built—40 bytes, 0 NBSP.
+Relaxing the criterion to accept NBSP **did not** break the smart-punctuation horizontal-rule skeleton guard.
+3. **Read-back is consistent**: reading the saved file with the product's same `unified()` + `remark-gfm`,
+the first node is `table` (not `paragraph`).
 
-**那一步探针**（⚠️ 只读不改文档）：在 `表格输入规则` 的 handler 里临时打一行
-`console.log(JSON.stringify({配, 段}))`，从窗口日志里读出来的是
-`配=| --- |`、`段=| ---\u00a0`——**同一颗位置上文档是不换行空格、匹配串是刚敲的竖线**，
-于是那道「匹配有没有盖住整段」的闸为假、规则静默退场。探针的原件备份在
-`/tmp/table-input.正式.ts`，量完照原样还原（`git diff` 里只剩判据那两处改动）。
+**That one probe step** (⚠️ read-only, does not modify the document): temporarily print a line in the handler of `表格输入规则`
+`console.log(JSON.stringify({配, 段}))`, what is read from the window log is
+`配=| --- |`, `段=| ---\u00a0`—**at the same position the document has a non-breaking space, the match string is the just-typed vertical bar**,
+so the gate "does the match cover the whole segment" is false, and the rule silently exits. The probe's original backup is in
+`/tmp/table-input.正式.ts`, restored as-is after measuring (only the two criterion changes remain in `git diff`).
 
-⚠️ **这一轮踩的两颗，都不是产品缺陷，但都会让「改完看着没生效」**：
+⚠️ **The two things hit this round are both not product defects, but both make it look like "the change didn't take effect"**:
 
-- **vite 的 transform 缓存**：改完 `src/editor/*.ts` 直接开窗，窗口里跑的**可能还是旧代码**
-  （前端是从开发服务器拉的，不是 `dist/`，见 §5.30）。做法：改完先
-  `curl -s http://localhost:5273/src/editor/table-input.ts | grep -c '匹配盖住整段'`，
-  看得见新名字再开窗。⚠️ 那个开发服务器是**别人起的、要复用**（pid 48404），**别重启它**。
-- **`for` 循环里数条数**：二十五份测试的收尾行**不是同一种写法**（见 §6.3 末条 📌），
-  只认一种会**静默少算**；另有三份必须在**仓库根目录**跑（`atom-space.test.ts` 会 `readFileSync`
-  读源码，cwd 一换那条就「失败」）。
+- **vite's transform cache**: after changing `src/editor/*.ts` and opening the window directly, **the window may still be running old code**
+(the frontend is pulled from the dev server, not `dist/`, see §5.30). Do this: after changing, first
+`curl -s http://localhost:5273/src/editor/table-input.ts | grep -c '匹配盖住整段'`,
+see the new name, then open the window. ⚠️ That dev server was **started by someone else and must be reused** (pid 48404), **do not restart it**.
+- **Counting items in the `for` loop**: the closing lines of the twenty-five tests **are not written the same way** (see the last 📌 in §6.3),
+recognizing only one kind will **silently undercount**; also three must be run **at the repository root** (`atom-space.test.ts` will `readFileSync`
+read source code, and once cwd changes that one "fails").
 
-**闸门**（四条，本批跑完文档后）：`npx tsc --noEmit` **0** ／
+**Gates** (four, after this batch finished the docs): `npx tsc --noEmit` **0** /
 `npx tsc --noEmit -p tools/menu-harness` **0** ／ `bash tools/i18n-check.sh` **OK** ／
-`bash tools/doc-sync-check.sh` **0 FAIL**（警告见 §7）。
+`bash tools/doc-sync-check.sh` **0 FAIL** (warnings see §7).
 
 ---
 
-### 5.37 验「`Ctrl+B` / `Ctrl+I`」与「`*` 收尾落标记」（BUG-53 ＋ BUG-54，2026-09-29，**开窗量过**）
+### 5.37 Verify "`Ctrl+B` / `Ctrl+I`" and "`*` closing marker placement" (BUG-53 + BUG-54, 2026-09-29, **measured with a window open**)
 
-用户报的就是这两句：**`CtrlB、I没工作，下划线工作**」＋「**现在智能补全的\*啥的会自动前加斜杠所以没有用**」。
-两条都在无头 `:93` 上、**所见即所得模式**里量过，结论与账在 `docs/07` 的 BUG-53 / BUG-54 那两行。
+What the user reported is exactly these two sentences: **`CtrlB, I don't work, underline works**" + "**now smart completion's \* and such automatically prepend a backslash so it's useless**".
+Both were measured on the headless `:93`, in **WYSIWYG mode**, conclusions and records are in the BUG-53 / BUG-54 lines of `docs/07`.
 
-**⚠️⚠️ 这一轮最大的坑：那份无头实例的 `view_mode` 是 `source`。**
-源码模式走的是 CodeMirror，**压根不跑 Milkdown 那一套插件**——于是：
+**⚠️⚠️ The biggest pitfall this round: that headless instance's `view_mode` was `source`.**
+Source mode goes through CodeMirror, **it does not run Milkdown's plugin set at all**—so:
 
-- 自动配对完全不存在（打 `x*` 得到 2 个字，**闭星号根本没插**），
-- `Ctrl+B` 那条「两条监听互相抵消」的坑**也不会出现**（CodeMirror 没绑 `Mod-b`，一直好使），
+- auto-pairing does not exist at all (typing `x*` yields 2 characters, **the closing asterisk is not inserted at all**),
+- the `Ctrl+B` pitfall of "two listeners canceling each other" **also does not appear** (CodeMirror doesn't bind `Mod-b`, it always works),
 
-两头都看着像「修了没生效」。**上一轮就是这样把 BUG-54 判成「窗口里没生效」的**，其实当时的证据全是源码模式下的正常行为。
-**做法**：动手之前先看一眼**状态栏左二那颗 `</>`**（点亮 = 源码模式；分屏下不亮）。
-⚠️ **这一段的两条做法 2026-10-07 起都变了**：① 原来还能
-`grep '^view_mode' "$XDG_CONFIG_HOME/nota/settings.toml"` —— 那个键已从设置里退休，
-grep 永远是空的，**别拿"grep 不到"当"现在是默认模式"的证据**；② 原来 `Ctrl+/`
-**会把结果写回 `settings.toml`**（本轮就是按了一次，把实例留在了源码模式，下一次
-启动照着 `source` 起来，于是有「重启之后又不灵了」这个症状）——现在那个切换
-**只活在会话里**，重启一律所见即所得，这条老症状不会再出现。
+both ends look like "fixed but not taking effect". **The previous round judged BUG-54 as "not taking effect in the window" exactly this way**, when in fact all the evidence at the time was normal behavior in source mode.
+**How to do it**: before starting, glance at **the second-from-left `</>` in the status bar** (lit = source mode; not lit in split view).
+⚠️ **Both practices in this section changed as of 2026-10-07**: ① previously you could still
+`grep '^view_mode' "$XDG_CONFIG_HOME/nota/settings.toml"` — that key has been retired from settings,
+grep is always empty, **don't use "grep finds nothing" as evidence that "it is now the default mode"**; ② previously `Ctrl+/`
+**would write the result back to `settings.toml`** (this round pressed it once, leaving the instance in source mode, and the next
+startup came up according to `source`, hence the symptom "after restart it doesn't work again")—now that toggle
+**lives only in the session**, restart always gives WYSIWYG, this old symptom will no longer appear.
 
-**跑法**（与 §5.35 / §5.36 同一套：自己的 Xvfb `:93` ＋ 隔离 `XDG_*` ＋ `NOTA_DEBUG=1`）：
+**How to run** (same set as §5.35 / §5.36: own Xvfb `:93` + isolated `XDG_*` + `NOTA_DEBUG=1`):
 
 ```sh
 # 1) 起实例（脚本见 §5.32 那份 /tmp/起-nota-93.sh）
@@ -5027,61 +5027,61 @@ grep 永远是空的，**别拿"grep 不到"当"现在是默认模式"的证据*
 # 2) 敲字：先 windowfocus ＋ 点编辑区，再 type；截图用 import -window "$W"
 ```
 
-⚠️ **三个合成输入上的硬规矩**（本轮各踩过一次）：
+⚠️ **Three hard rules on synthetic input** (each hit once this round):
 
-- **`xdotool key --window "$W" …` / `type --window "$W"` 一律没用**：那是 `XSendEvent`，WebKit **不认**，
-  敲下去一个字都不进（症状是「字符数 0、文档纹丝不动」）。要用 **XTEST 真事件**：先 `xdotool windowfocus --sync "$W"`
-  （bare Xvfb ＋ openbox 下 `windowactivate` 会报 `XGetWindowProperty[_NET_ACTIVE_WINDOW] failed`，别用它），
-  然后 `xdotool key` / `xdotool type` **不带 `--window`**。
-- **坐标要按窗口算，不能按屏幕算**：窗口在屏幕的 `+151+92` 上，`xdotool mousemove 400 110` 落在**屏幕**坐标上、
-  正好是菜单栏的「Format」，于是每敲一次字就弹一次格式菜单。要写 `xdotool mousemove --window "$W" 400 120`。
-- **脚本文件里别用中文变量名**：容器里 `bash` 的 locale 让 `字串=…` 这种赋值报
-  `command not found` ＋ `Invalid multi-byte sequence encountered`。变量名一律用 ASCII。
+- **`xdotool key --window "$W" …` / `type --window "$W"` are always useless**: that is `XSendEvent`, WebKit **does not recognize it**,
+typing it enters not a single character (symptom is "character count 0, document doesn't move at all"). Use **XTEST real events**: first `xdotool windowfocus --sync "$W"`
+(under bare Xvfb + openbox, `windowactivate` reports `XGetWindowProperty[_NET_ACTIVE_WINDOW] failed`, don't use it),
+then `xdotool key` / `xdotool type` **without `--window`**.
+- **Coordinates must be computed by window, not by screen**: the window is at screen `+151+92`, `xdotool mousemove 400 110` lands on **screen** coordinates,
+exactly the menu bar's "Format", so every keystroke pops up the format menu. Write `xdotool mousemove --window "$W" 400 120`.
+- **Don't use Chinese variable names in script files**: in the container `bash`'s locale makes an assignment like `字串=…` report
+`command not found` + `Invalid multi-byte sequence encountered`. Always use ASCII for variable names.
 
-**怎么读结果**：
+**How to read the results**:
 
-- **`Ctrl+B`**：选中「粗体字」按一次 → 变粗、状态栏 **8 字符**（`**粗体字**` ＋ 换行）；`Ctrl+I` 对「斜体字」→
-  变斜、**6 字符**。⚠️ **「一次按键就生效」本身就是判据**：若两条监听都还在跑，一次按下会抵消成「什么都没发生」。
-- **`*` 收尾**：打 `x*abc*` → `x` 正体、`abc` **斜体**；那两颗星仍然看得见，但它们是**即时渲染画的灰标记**
-  （`x` 与标记的字色不一样）。⚠️ **别只看所见即所得那一屏**：切到源码模式（`Ctrl+/`）读到的才是落盘形状——
-  本轮读到的是干净的 `x*abc*`、**一颗反斜杠都没有**。
-- ⚠️ **源码模式里那两颗 `*` 是 CodeMirror 的语法高亮画成「小号灰上标」的**，看上去既像有个空格、又像少了字符。
-  看不清就裁一块放大：`magick /tmp/shot.png -crop 260x40+20+65 +repage -scale 400% /tmp/zoom.png`。
+- **`Ctrl+B`**: select "粗体字" and press once → becomes bold, status bar **8 characters** (`**粗体字**` + newline); `Ctrl+I` on "斜体字" →
+becomes italic, **6 characters**. ⚠️ **"Takes effect with one keypress" is itself the criterion**: if both listeners are still running, one press cancels out to "nothing happens".
+- **`*` closing**: type `x*abc*` → `x` upright, `abc` **italic**; those two asterisks are still visible, but they are **gray markers drawn by live rendering**
+(`x` differs from the marker's text color). ⚠️ **Don't just look at the WYSIWYG screen**: switch to source mode (`Ctrl+/`) to read the on-disk shape—
+what this round read is clean `x*abc*`, **not a single backslash**.
+- ⚠️ **In source mode those two `*` are drawn by CodeMirror's syntax highlighting as "small gray superscripts"**, looking both like there's a space and like characters are missing.
+If unclear, crop a piece and zoom in: `magick /tmp/shot.png -crop 260x40+20+65 +repage -scale 400% /tmp/zoom.png`.
 
-⚠️ **一条不太显眼但会卡死后续测量的**：截图进程 `import -window <旧窗口 id> …` 在窗口被热重载换掉之后会**永远挂着**，
-它会拖住 X 连接——之后 `xdotool search` 全部超时（退出码 124），看着像「X 服务器死了」。做法是
-`pgrep -ax import` 找出那个 pid、`kill` 掉（**别用 `pkill -f`**，见 §3.7），X 当场就回来了。
+⚠️ **One not-so-obvious thing that will deadlock subsequent measurements**: the screenshot process `import -window <旧窗口 id> …` will **hang forever** after the window is replaced by hot reload,
+it holds the X connection—afterwards `xdotool search` all time out (exit code 124), looking like "the X server died". The fix is
+`pgrep -ax import` to find that pid, `kill` it ( **don't use `pkill -f`**, see §3.7), X comes back immediately.
 
-**闸门**（本批跑完文档后）：`npx tsc --noEmit` **0** ／ `npx vite build` **过** ／
+**Gates** (after this batch finished the docs): `npx tsc --noEmit` **0** / `npx vite build` **pass** /
 `bash tools/i18n-check.sh` **OK** ／ `bash tools/doc-sync-check.sh` **0 FAIL** ／
-`tests/auto-pair.test.ts` **50 条全绿**。
-⚠️ **上面那一行是 2026-09-29 那一刻的数**（当批的记录，不改：那天确实是 50）。**2026-09-30 深夜
-BUG-54 二次结清之后是 57 条**，见本节末那条 📌。
-⚠️ **前端那一遍在哪台机器上跑，结果不一样**（2026-09-29 两处都量过）：
+`tests/auto-pair.test.ts` **all 50 green**.
+⚠️ **The line above is the number at that moment on 2026-09-29** (the record of that batch, unchanged: that day it really was 50). **Late night of 2026-09-30,
+after BUG-54's second settlement it is 57 items**, see the 📌 at the end of this section.
+⚠️ **Which machine the frontend pass runs on changes the result** (both measured on 2026-09-29):
 
-| 在哪跑 | Node | `heatmap` | `share-card` |
+| Where run | Node | `heatmap` | `share-card` |
 |---|---|---|---|
-| **宿主** | **v24.18.0** | **20 条全过** | **46 条全过** |
-| **容器**（`podman exec -u 1000 … tauri-dev`） | **v22.23.1** | 20 条**挂 1** | 46 条**挂 1** |
+| **Host** | **v24.18.0** | **all 20 pass** | **all 46 pass** |
+| **Container** (`podman exec -u 1000 … tauri-dev`) | **v22.23.1** | 20 items **1 fails** | 46 items **1 fails** |
 
-挂的那两条都是**月份标签**——期望 `8月`、实际 `Aug`，根因是那个 Node 的 **small-icu 包里没有
-中文月份名**，`Intl.DateTimeFormat("zh-CN")` 回落成英文。
+The two that fail are both **month labels**—expected `8月`, actual `Aug`, root cause is that Node's **small-icu package has no
+Chinese month names**, `Intl.DateTimeFormat("zh-CN")` falls back to English.
 
-⚠️⚠️ **判据不能只看 `icu_small` 那个布尔**：两边的 `node -e
-'console.log(process.config.variables.icu_small)'` **都是 `true`**，行为却不一样——
-宿主那份 small-icu 里有中文月份（`month:"long"` → `八月`），容器那份没有（→ `August`）。
-所以这一条要**连 Node 版本一起看**。这两份 import 的 `src/i18n.ts` 与 `src/ui/heatmap.ts`
-**在 HEAD 上就是干净的、本批一个字没动**。
+⚠️⚠️ **The criterion cannot just look at the `icu_small` boolean**: both sides' `node -e
+'console.log(process.config.variables.icu_small)'` **都是 `true`, **yet behavior differs—
+the host's small-icu has Chinese months (`month:"long"` → `八月`), the container's does not (→ `August`).
+So this item must be **read together with the Node version**. The `src/i18n.ts` and `src/ui/heatmap.ts` imported by these two
+**are clean on HEAD, not a single character changed in this batch**.
 
 ---
 
-### 5.38 验「`| 1 | 2 | 3 |` 切一个来回会不会多出反斜杠」（BUG-52，2026-09-29，**开窗量过**）
+### 5.38 Verify "does `| 1 | 2 | 3 |` add extra backslashes on a round trip" (BUG-52, 2026-09-29, **measured with a window open**)
 
-这一条 2026-09-27 修完只有 24 条单测、**没开窗**，本节把它补上。脚本留在
-`/tmp/起-52.sh`（起隔离实例并打开夹具）与 `/tmp/切一个来回.sh`（跑那五步），随时可重跑。
+This item, after being fixed on 2026-09-27, only had 24 unit tests and **no window was opened**; this section fills that in. The scripts are kept in
+`/tmp/起-52.sh` (start isolated instance and open the fixture) and `/tmp/切一个来回.sh` (run those five steps), rerunnable at any time.
 
-**夹具**（`/tmp/nota-gui/夹具-52.md`，下面是**跑之前**的字节，md5 `547b47cb72985200f336d3fe9b8b1407`；
-跑完 `Ctrl+S` 之后它会变成 `a25e524f2143f0dc23732dbe4fd8af10`——就是下面 §判据里那一行，想重跑先按这段内容还原）：
+**Fixture** (`/tmp/nota-gui/夹具-52.md`, below are the bytes **before running**, md5 `547b47cb72985200f336d3fe9b8b1407`;
+after running `Ctrl+S` it will become `a25e524f2143f0dc23732dbe4fd8af10`—that is the line in the §criteria below; to rerun, first restore according to this content):
 
 ```markdown
 | 1 | 2 | 3 |
@@ -5093,267 +5093,267 @@ BUG-54 二次结清之后是 57 条**，见本节末那条 📌。
 | 1 | 2 |
 ```
 
-第一行是**普通段落**（后面没有分隔行）——正是用户报的那一行；最后那张是**真表格**，
-用来验"修了之后真表格还成不成得了表"。
+the first line is a **normal paragraph** (no separator line after it)—exactly the line the user reported; the last one is a **real table**,
+used to verify "after the fix, does a real table still become a table".
 
-**五步**：起隔离实例（自己的 `XDG_*`、`:93`、`GDK_BACKEND=x11`）打开夹具 → 点进正文 →
-`Ctrl+/`（切源码，状态栏变 `Source`）→ **`Alt+1`**（切回所见即所得，状态栏变 `WYSIWYG`）→ `Ctrl+S`。
+**Five steps**: start isolated instance (own `XDG_*`, `:93`, `GDK_BACKEND=x11`) open the fixture → click into the body →
+`Ctrl+/` (switch to source, status bar becomes `Source`) → **`Alt+1`** (switch back to WYSIWYG, status bar becomes `WYSIWYG`) → `Ctrl+S`.
 
-**判据两条，都过**：
-- **那一行一个反斜杠都没有**：源码那一帧里就是 `| 1 | 2 | 3 |`，`Ctrl+S` 之后磁盘上第一行仍是它；
-- **真表格没散架**：切回来之后甲/乙那张仍是表格，落盘也是表格。
+**Two criteria, both pass**:
+- **That line has not a single backslash**: in the source frame it is `| 1 | 2 | 3 |`, after `Ctrl+S` the first line on disk is still it;
+- **The real table did not fall apart**: after switching back, the 甲/乙 one is still a table, and on disk it is also a table.
 
-⚠️ **唯一被动过的一行是已知遗留，不是这一批的缺陷**：`| --- | --- |` → `| - | - |`
-（`docs/05` §4.7 那张表里本来就有的「列宽按该列最长的单元格重算」）。`diff -u` 报的就是
-这一行，其余**逐字节相同**，md5 `547b47cb…` → `a25e524f…`（两次跑同一个值，是确定的）。
+⚠️ **The only line that was touched is a known leftover, not a defect of this batch**: `| --- | --- |` → `| - | - |`
+(the "column width recomputed by the longest cell in that column" that was already in the `docs/05` §4.7 table). What `diff -u` reports is exactly
+this line, the rest **byte-for-byte identical**, md5 `547b47cb…` → `a25e524f…` (two runs give the same value, it is deterministic).
 
-⚠️ **`Ctrl+/` 不是开关**——它是「视图 → 源码模式」那颗**单选项**的键位（`commands.ts` 里
-`view.modeSource`，与 `view.modeWysiwyg` / `view.modeSplit` 并列），**再按一次仍然是切到源码模式**。
-第一版脚本按"开关"写，于是"切回来"那一帧的状态栏还写着 `Source`——**差一点把一次"没验证"记成"验证过"**。
-**回所见即所得是 `Alt+1`**（`view.modeWysiwyg`）。⚠️ 判据是状态栏右下角那个词（`WYSIWYG` / `Source`），
-别靠正文长相猜。
+⚠️ **`Ctrl+/` is not a toggle**—it is the keybinding of the **radio item** "View → Source Mode" (in `commands.ts`
+`view.modeSource`, alongside `view.modeWysiwyg` / `view.modeSplit`), **pressing it again still switches to source mode**.
+The first version of the script was written as a "toggle", so the status bar in the "switch back" frame still said `Source`—**almost recorded an "unverified" as "verified"**.
+**Switching back to WYSIWYG is `Alt+1`** (`view.modeWysiwyg`). ⚠️ The criterion is the word in the bottom-right corner of the status bar (`WYSIWYG` / `Source`),
+don't guess from the body's appearance.
 
-### 5.39 验「宽松标题：输入期只加粗、回车才成块」（第 90 项，2026-09-30）
+### 5.39 Verify "loose heading: only bold during input, becomes a block on Enter" (item 90, 2026-09-30)
 
-⚠️⚠️ **这一节当天改过两次，先读这段再照表跑。** 第一批做的是 09-29 晚报那句
-（`docs/07` §3 第 90 项）：宽松档 `#你好` **按该级标题字号排**，只在你"正在写这一段"
-的时候先不放大。**当天第二批把它整个推翻了**——用户原话「**类似 `# 你好`。就是不回车
-只是显示加粗，回车变成标题。**」，两条路于是合并（判据与代价见 `docs/05` §4.9c）。
-**下面那张表里 ⑤ 那一步的判据已经反了**，旧六帧里有一帧量的是**已经删掉的行为**。
+⚠️⚠️ **This section was changed twice that day, read this paragraph before running according to the table.** The first batch did what the 09-29 evening report said
+(`docs/07` §3 item 90): loose mode `#你好` **is laid out at that heading level's font size**, only when you are "currently writing this paragraph"
+it is not enlarged first. **The second batch that day overturned it entirely**—the user's exact words "**similar to `# 你好`. That is, without pressing Enter
+it only shows bold, pressing Enter turns it into a heading.**", the two paths were thus merged (criteria and cost see `docs/05` §4.9c).
+**The criterion for step ⑤ in the table below is already reversed**, and one of the old six frames measured **behavior that has already been deleted**.
 
-脚本留在 `/tmp/起-90.sh`（起隔离实例：自己的 `XDG_*` ＋ `Xvfb :93`）与
-`/tmp/敲-90.sh` / `/tmp/敲-90b.sh`（跑下面那六步，每步抓一帧），随时可重跑。
-⚠️ 起实例那条命令里那三个环境变量（`GTK_IM_MODULE=gtk-im-context-simple`、
-`XMODIFIERS=@im=none`、`QT_IM_MODULE=none`）**不是可选项**——不关掉容器里的 fcitx5，
-`xdotool` 送进去的键会被它按 XIM 吃掉，症状是"回车像没按、字母缺几个、文档卡在 3 个字 2 行"，
-**看着像自己的代码把编辑器写死了**（同一个坑见 §5.11 陷阱三）。
+The scripts are kept in `/tmp/起-90.sh` (start isolated instance: own `XDG_*` + `Xvfb :93`) and
+`/tmp/敲-90.sh` / `/tmp/敲-90b.sh` (run the six steps below, capture one frame per step), rerunnable at any time.
+⚠️ In the command that starts the instance, those three environment variables (`GTK_IM_MODULE=gtk-im-context-simple`,
+`XMODIFIERS=@im=none`, `QT_IM_MODULE=none`) **are not optional** — if you do not turn off fcitx5 inside the container,
+the keys sent in by `xdotool` will be swallowed by it via XIM; the symptoms are "Enter seems not to have been pressed, some letters are missing, the document is stuck at 3 characters and 2 lines",
+**it looks like your own code has frozen the editor** (for the same pitfall see §5.11 Pitfall 3).
 
-**六步**（每步抓一帧，存 `~/图片/nota-标题放大时机-20260930/`）。
-⚠️ 右列是**旧六帧对新行为还有没有效**——生效的不用重拍，失效的那一帧**本批没有重拍**：
+**Six steps** (capture one frame per step, save as `~/图片/nota-标题放大时机-20260930/`).
+⚠️ The right column is **whether the old six frames are still valid for the new behavior** — the ones that are still valid do not need to be retaken; the invalid frame **was not retaken in this batch**:
 
-| 步 | 动作 | 新行为下该看到什么 | 旧帧 |
+| Step | Action | What should be seen under the new behavior | Old frame |
 |---|---|---|---|
-| ① | 空段落里敲 `hello`（控制组） | 普通正文 | ✅ |
-| ② | 回车，敲 `#abc`（**宽松**那条：井号后没空格） | **正文字号**，只有那行文字**加粗** | ✅ 视觉一致 |
-| ③ | 回车 | **变成标题块**（装订线里冒出 `H1` 徽标），字号这时才跳 | ✅ 视觉一致，**成因不同** |
-| ④ | 点回那一行（只读，不敲字） | **不缩**，仍是标题 | ✅ |
-| ⑤ | 点进 `#abc` 行尾，敲一个 `d` | **不缩**——它已经是标题块了，那是往标题里加字 | ❌ **`90-4-往已有的那行敲字.png` 量的是已删掉的行为** |
-| ⑥ | 回车，敲 `# foo`（**严格**那条，井号后带空格）→ 再回车 | 打的时候**只加粗、字号不动**；回车后成真标题 | ✅ |
+| ① | Type `hello` in an empty paragraph (control group) | Normal body text | ✅ |
+| ② | Press Enter, type `#abc` (the **lenient** one: no space after the hash sign) | **Body text size**, only that line of text is **bold** | ✅ Visually consistent |
+| ③ | Press Enter | **Becomes a heading block** (the `H1` badge appears in the gutter), and only then does the font size jump | ✅ Visually consistent, **different cause** |
+| ④ | Click back into that line (read-only, do not type) | **Does not shrink**, still a heading | ✅ |
+| ⑤ | Click to the end of the `#abc` line, type one `d` | **Does not shrink** — it is already a heading block, so that is adding text to the heading | ❌ **`90-4-往已有的那行敲字.png` measured behavior that has already been removed** |
+| ⑥ | Press Enter, type `# foo` (the **strict** one, with a space after the hash sign) → then press Enter again | While typing, **only bold is added, the font size does not change**; after Enter it becomes a real heading | ✅ |
 
-**判据两条**：
-- **输入期那两帧（②⑥前半）字号与正文一致**——放大只发生在**按下回车**那一刻；
-- **③ 与 ⑤ 现在指向同一件事**：`#abc` 回车之后它是**真标题块**，所以点回去不缩、
-  往里面敲字也不缩（旧行为下 ⑤ 会缩回正文，那正是被推翻的那条判据的另一面）。
+**Two criteria**:
+- **During input, the font size in those two frames (the first half of ② and ⑥) matches the body text** — the enlargement only happens at the moment **Enter is pressed**;
+- **③ and ⑤ now point to the same thing**: after `#abc` and Enter it is a **real heading block**, so clicking back does not shrink it,
+and typing into it does not shrink it either (under the old behavior, ⑤ would shrink back to body text, which is the other side of the very criterion that was overturned).
 
-⚠️ **③ 那一帧要看的是"徽标在不在"，不是"字号变没变"。** 这一点最容易看走眼：
-旧行为下 `#abc` 回车后**仍然是段落**（只是装饰按该级字号排），新行为下它是**真标题块**
-——两者在 ③ 那一刻**字号看起来一模一样**，差别只在装订线里那颗 `H1` 徽标
-（`instant-render.ts` 画的，见 `docs/04`）。分不清就会把"新旧行为都过了"当成过关。
+⚠️ **What to look at in frame ③ is "whether the badge is there", not "whether the font size changed".** This is the easiest point to misread:
+under the old behavior, after `#abc` and Enter it **is still a paragraph** (only the decoration is laid out at that level's font size); under the new behavior it is a **real heading block**
+— at the moment of ③, the two **look exactly the same in font size**; the only difference is the `H1` badge in the gutter
+(drawn by `instant-render.ts`, see `docs/04`). If you cannot tell them apart, you will mistake "both the old and new behaviors passed" for passing.
 
-⚠️ **新长相加了一步该量、但本批没量的**：`#abc` 回车成块后**存盘**，文件里应当是
-`# abc`——**多一颗空格**（标题节点固定是"井号 ＋ 空格 ＋ 正文"，见 `docs/05` §4.9c
-那条"代价一处"）。那是"宽松模式一个字节都不改"**唯一的例外**，而它只由**用户按下的
-回车**产生。⚠️ **本批（第二批）只改了代码与文档，没有开窗跑这一节**——上面那张表是新
-行为该看到的样子，不是量过的结果。
+⚠️ **The new appearance added one thing that should be measured but was not measured in this batch**: after `#abc` and Enter become a block, **save to disk**; in the file it should be
+`# abc` — **one extra space** (a heading node is always "hash sign + space + body text", see `docs/05` §4.9c
+the "one cost" item). That is the **only exception** to "lenient mode does not change a single byte", and it is produced only by **the user pressing
+Enter**. ⚠️ **This batch (the second batch) only changed code and documentation; this section was not run with a window open** — the table above is what the new
+behavior should look like, not a measured result.
 
-⚠️ **别拿 `import -window root` 的像素去猜字号**：帧是给人看的证据，判据本身在
-`tests/heading-on-enter.test.ts` 那 19 条里（扫描范围与类名都是按位置断言的）。
-⚠️ 单测**盖不住**这一条的另一半：装饰挂没挂上、屏幕上有没有变化、回车有没有真的换成
-标题块并开出下一段，只有真窗口能证（那个函数要一份真 `EditorView`，测试里没有视图）——
-所以本节这些帧与那一份测试是**两条腿**，§6.3 那条 📌 的 ② 说的就是这个。
+⚠️ **Do not guess the font size from the pixels of `import -window root`**: frames are evidence for humans to look at; the criteria themselves are in
+the 19 items of `tests/heading-on-enter.test.ts` (both the scan range and the class names are asserted by position).
+⚠️ Unit tests **cannot cover** the other half of this item: whether the decoration is attached, whether there is any change on screen, whether Enter really switches to
+a heading block and opens the next paragraph — only a real window can prove that (that function needs a real `EditorView`, and tests have no view) —
+so the frames in this section and that one test are **two legs**; that is what ② of the 📌 item in §6.3 is talking about.
 
-📌 **2026-10-17 补验 H1 按钮开关**：CDE 隔离实例打开 `UNIX®.md`，光标放到
-H1 标题里，点一次 `H1` —— 标题的 `H1` 徽标与放大字号同时消失，变成正文；
-再点一次 `H1`，徽标与标题字号一起恢复。场景截图在本次临时目录
-`/tmp/nota-cde-ui/h1-off2.png` 与 `h1-on-again2.png`，`tests/heading-toggle.test.ts`
-另钉 5 条纯判据。源码模式对选区逐行走同一套判断。
+📌 **2026-10-17 supplementary verification of the H1 button toggle**: open `UNIX®.md` in an isolated CDE instance, place the cursor in
+the H1 heading, click `H1` once — the heading's `H1` badge and enlarged font size disappear at the same time, and it becomes body text;
+click `H1` again, and the badge and heading font size are restored together. Scenario screenshots are in this run's temporary directory
+`/tmp/nota-cde-ui/h1-off2.png` and `h1-on-again2.png`, `tests/heading-toggle.test.ts`
+additionally pins 5 pure criteria. Source mode applies the same set of judgments line by line to the selection.
 
-### 5.40 验「下栏照 Typora 重做 ＋ 侧栏右缘拖动」（2026-09-30，**开窗量过**）
+### 5.40 Verify "bottom bar redone following Typora + sidebar right-edge dragging" (2026-09-30, **measured with a window open**)
 
-用户 2026-09-30 的原话（三张 Typora 截图一起给的）：
+The user's exact words on 2026-09-30 (given together with three Typora screenshots):
 
-> **修改下栏逻辑。这是 Typora。其中左边圆圈是显示/隐藏侧边栏；第二个是切换
-> 代码/所见即所得模式。右边一个极简的统计 token 的显示区。侧边栏如图 2。
-> 注意下方变化。并且侧边栏右侧可以自由拖动（如图 3）**
+> **Modify the bottom bar logic. This is Typora. The circle on the left shows/hides the sidebar; the second one toggles
+> code/WYSIWYG mode. On the right is a minimalist token statistics display area. The sidebar is as in Figure 2.
+> Note the changes below. And the right side of the sidebar can be dragged freely (as in Figure 3)**
 
-⚠️ 这一节有两件事要分开量：**下栏那两颗按钮 ＋ 一格词数**（点一下就该有反应）
-与**侧栏那条可以拖的边**（拖着不放才看得出来）。前者开窗点几下就够，
-后者是这一批唯一一件**没有单测看着的行为**（`tests/sidebar-resize.test.ts` 只钉
-"夹宽度"与"三个 240 同值"，指针捕获、实时写变量、松手落盘一条都没验，见 §6.3 那条 📌）。
+⚠️ This section has two things that need to be measured separately: **the two buttons in the bottom bar + the word-count cell** (there should be a reaction as soon as you click)
+and **the draggable edge of the sidebar** (you can only see it by holding and dragging). The former only needs a few clicks with a window open;
+the latter is the only behavior in this batch **that has no unit test watching it** (`tests/sidebar-resize.test.ts` only pins
+"clamping the width" and "three 240s with the same value"; pointer capture, real-time variable writing, and saving on release are not verified at all, see the 📌 item in §6.3).
 
-**起实例**同 §5.39（自己的 `XDG_*` ＋ `Xvfb :93` ＋ 那三个 IME 环境变量；
-⚠️ 不关 fcitx5 的话点击看着像丢了，而这一节**全靠点击**）。
+**Start the instance** the same as §5.39 (your own `XDG_*` + `Xvfb :93` + those three IME environment variables;
+⚠️ if fcitx5 is not turned off, clicks will look like they are lost, and this section **depends entirely on clicks**).
 
-**一、下栏的样子（三帧）**：
+**1. The appearance of the bottom bar (three frames)**:
 
-| 步 | 动作 | 该看到什么 | 帧 |
+| Step | Action | What should be seen | Frame |
 |---|---|---|---|
-| ① | 起实例，侧栏**关着** | 下栏**左下角是一颗空心圆圈**；第二颗是 `</>`；**右边只有「N 词」**；⚠️ **没有路径、没有 `● 已修改`、没有模式名、没有「严格」、没有字符数/行数** | `40-1-侧栏关着.png` |
-| ② | 点那颗圆圈 | 侧栏**摊开**，那颗**当场变成左向折角 ‹** | `40-2-侧栏开着.png` |
-| ③ | 点 `</>` | 进源码模式，`</>` **变成强调色**；再点回所见即所得 | `40-3-源码模式点亮.png` |
+| ① | Start the instance, sidebar **closed** | In the bottom bar, **the lower-left corner is a hollow circle**; the second one is `</>`; **on the right there is only "N words"**; ⚠️ **no path, no `● 已修改`, no mode name, no "strict", no character count/line count** | `40-1-侧栏关着.png` |
+| ② | Click that circle | The sidebar **unfolds**, and that button **immediately turns into a left-pointing chevron ‹** | `40-2-侧栏开着.png` |
+| ③ | Click `</>` | Enter source mode, `</>` **turns into the accent color**; click back to WYSIWYG | `40-3-源码模式点亮.png` |
 
-**判据两条**：
-- **① 那"没有"的一串**是这一批的重点（用户答「其余全删」）——照 Typora 那张图
-  一格一格对，**多出来的任何一格都是没删干净**；
-- **② 那颗按钮换了形状**才算过。⚠️ 只验"侧栏开了"不够：这一批有一半是
-  **图标跟着状态变**（关着＝空心圆圈、开着＝左向折角，用户给的三张图里就差这一处），
-  两颗图标换错方向（开着的时候还画圆圈）是这一格最容易犯的错。
+**Two criteria**:
+- **The string of "absent" items in ①** is the focus of this batch (the user answered "delete all the rest") — compare cell by cell against that Typora image,
+**any extra cell means it was not deleted cleanly**;
+- **② passes only if that button changes shape**. ⚠️ Verifying only "the sidebar opened" is not enough: half of this batch is
+**the icon changing with state** (closed = hollow circle, open = left-pointing chevron; this is exactly the one place missing from the three images the user gave),
+and having the two icons change in the wrong direction (still drawing a circle when open) is the easiest mistake to make in this cell.
 
-**二、那格词数的悬停**：鼠标**停住**在上面约 1 秒 → 弹出
-「N 词 · M 字符 · K 行 · 约 J 分钟」。
-⚠️ 用 `xdotool mousemove` 之后**要等**：`title` 提示不是即时弹的（实测 **2.5 秒**够）。
-⚠️ 那个提示框由 **WebKitGTK 自己画**（不是我们画的 DOM），`import -window root`
-**抓得到**——2026-09-30 实测抓到了（`40-7-悬停词数.png`；空文档那一份显示
-`0 words · 0 characters · 0 lines · about 1 min`）。⚠️ 但**别把它当硬判据**：
-它画在窗口**外面**（那一帧里提示框整个落在窗口下缘之下）、位置由窗管摆，
-换个环境就不一定抓得到。抓不到时**不要**就此判"提示没接上"，换个判据：
-`FOLIO_EVAL_JS` 那一路在本仓叫 `nota_dev_*`（见 §5.4），或者只看那一格的
-`title` 属性在不在（悬停行为本身是浏览器的活，不是我们的代码）。
+**2. Hovering over the word-count cell**: **hold** the mouse over it for about 1 second → a tooltip pops up
+"N words · M characters · K lines · about J minutes".
+⚠️ After using `xdotool mousemove` **you must wait**: the `title` tooltip does not pop up instantly (measured **2.5 seconds** is enough).
+⚠️ That tooltip is **drawn by WebKitGTK itself** (not DOM drawn by us); `import -window root`
+**can capture it** — it was captured in the 2026-09-30 measurement (`40-7-悬停词数.png`; the empty-document one showed
+`0 words · 0 characters · 0 lines · about 1 min`). ⚠️ But **do not treat it as a hard criterion**:
+it is drawn **outside** the window (in that frame the tooltip falls entirely below the window's lower edge), and its position is placed by the window manager,
+so in another environment it may not be capturable. When it cannot be captured, **do not** conclude from that alone that "the tooltip is not wired up"; use another criterion:
+the `FOLIO_EVAL_JS` route is called `nota_dev_*` in this repo (see §5.4), or just check whether that cell's
+`title` attribute is present (the hover behavior itself is the browser's job, not our code).
 
-**三、拖侧栏右缘**（三帧）：
+**3. Drag the sidebar's right edge** (three frames):
 
-| 步 | 动作 | 该看到什么 | 帧 |
+| Step | Action | What should be seen | Frame |
 |---|---|---|---|
-| ④ | 指针移到侧栏右缘（**命中区是那一栏最右 6px**，见 `styles/sidebar.css`） | 光标变 **`col-resize`**（左右双箭头），边缘出现**一条强调色竖线**（宽 **2px**，不是那 6px 全涂色） | `40-4-悬停把手.png` |
-| ⑤ | 按住往右拖到约 380px 宽（**不松手**） | 侧栏**当场跟着变宽**，正文跟着让位；整窗口光标都是 `col-resize`、拖蓝选中**没有发生** | `40-5-拖动中.png` |
-| ⑥ | 松手，然后**重开实例** | 宽度**还是刚才那个**（≈380） | `40-6-重开还在.png` |
+| ④ | Move the pointer to the sidebar's right edge (**the hit area is the rightmost 6px of that column**, see `styles/sidebar.css`) | The cursor changes to **`col-resize`** (left-right double arrow), and **a vertical accent-color line** appears at the edge (width **2px**, not the whole 6px painted) | `40-4-悬停把手.png` |
+| ⑤ | Press and drag right to about 380px wide (**do not release**) | The sidebar **widens immediately**, and the body text gives way; the cursor across the whole window is `col-resize`, and drag-to-select-blue **does not happen** | `40-5-拖动中.png` |
+| ⑥ | Release, then **restart the instance** | The width **is still the same one** (≈380) | `40-6-重开还在.png` |
 
-**判据两条**：
-- **⑤ 拖动期间正文不许被选中**——不关 `user-select` 的话整屏文字会被拖蓝，
-  而那是这一格唯一一处"看着像坏了"的表现；
-- **⑥ 重开还在**才算整条链通了（`--sidebar-width` → 松手落盘 → `applyTheme` 写回）。
-  ⚠️ **只验 ⑤ 会把"没落盘"放过去**：变量是写在 `<html>` 上的，当场一定生效，
-  落盘那段错了也一样好看。
+**Two criteria**:
+- **During the drag in ⑤, the body text must not be selected** — if `user-select` is not turned off, the whole screen of text will be dragged blue,
+and that is the only "looks broken" symptom in this cell;
+- **⑥ It is still there after restart** only then is the whole chain connected (`--sidebar-width` → save on release → `applyTheme` writes back).
+⚠️ **Verifying only ⑤ will let "not saved to disk" slip through**: the variable is written on `<html>`, so it definitely takes effect immediately,
+and if the save-to-disk part is wrong it still looks fine.
 
-⚠️ **拖到最窄/最宽要停在 180 / 480，不是 0**（`夹侧栏宽`）：往左拖过头，侧栏
-**不许消失**——拖成 0 宽等于把它弄丢了，而丢的方式是"看不见"，用户找不回来。
-⚠️ 这一条**单测里量的是函数**（`tests/sidebar-resize.test.ts` 第二组），
-窗口里要确认的只是"那一刀真的接在那条拖动路径上"：往左猛拖到底，侧栏还剩一条窄边。
+⚠️ **Dragging to the narrowest/widest must stop at 180 / 480, not 0** (`夹侧栏宽`): if you drag too far left, the sidebar
+**must not disappear** — dragging it to 0 width is equivalent to losing it, and the way it is lost is "invisible", so the user cannot find it back.
+⚠️ In this item, **the unit test measures the function** (`tests/sidebar-resize.test.ts` second group);
+what needs to be confirmed in the window is only "that cut is really connected to that drag path": drag hard all the way to the left, and the sidebar still has a narrow edge left.
 
-**实测（2026-09-30，本机 `:93`；窗口在根坐标 `150,70`、1100×760）**：
+**Measured (2026-09-30, this machine `:93`; window at root coordinates `150,70`, 1100×760)**:
 
-| 帧 | 量到的 | 结论 |
+| Frame | Measured | Conclusion |
 |---|---|---|
-| ① | 左下角 ○ ＋ `</>`，右边只有 `0 words`；路径 / `● 已修改` / 模式名 /「严格」/ 字符 / 行**一格都没有** | 过 |
-| ② | 侧栏右缘落在 **x=389**（左缘 150）⇒ **宽 239 ≈ 出厂 240**；那栏一直画到 y=830（窗口底），TabBar 与 StatusBar 只剩正文那一列；图标变成 ‹ | 过 |
-| ③ | `</>` 由灰变 **`#78AEED`**（强调色） | 过 |
-| ③b | 鼠标停在词数那格 2.5 秒 | 弹出 **`0 words · 0 characters · 0 lines · about 1 min`**（那个框画在窗口下缘**之外**） | `40-7-悬停词数.png` |
-| ④ | 命中区 x=383~389；悬停时 **x=387~388** 出 2px 的 `#78AEED` 竖线 | 过（2px ＝ CSS 里的 2px ⇒ 本机 **DPR=1**） |
-| ⑤ | 按住拖到根坐标 530：右缘 529 ⇒ **宽 379**；正文区（x 600~640）取样只有 `#222226`，**没有拖蓝** | 过 |
-| ⑤b | 继续往左猛拖到 x=40：右缘停在 **329** ⇒ **宽 179 ≈ 下限 180**，侧栏**没有消失** | 过 |
-| ⑥ | 松手后 `settings.toml` 里出现 **`sidebar_width = 381`**；杀进程重开、再点开侧栏，右缘 530 ⇒ **宽 380** | 过（整条链通了） |
+| ① | Lower-left ○ + `</>`, on the right only `0 words`; path / `● 已修改` / mode name / "strict" / characters / lines **not a single cell present** | Pass |
+| ② | Sidebar right edge falls at **x=389** (left edge 150) ⇒ **width 239 ≈ factory 240**; that column is drawn all the way to y=830 (window bottom), and TabBar and StatusBar are left only in the body-text column; the icon becomes ‹ | Pass |
+| ③ | `</>` changes from gray to **`#78AEED`** (accent color) | Pass |
+| ③b | Mouse rests on the word-count cell for 2.5 seconds | Pops up **`0 words · 0 characters · 0 lines · about 1 min`** (that box is drawn **outside** the window's lower edge) | `40-7-悬停词数.png` |
+| ④ | Hit area x=383~389; on hover, **x=387~388** shows a 2px `#78AEED` vertical line | Pass (2px = 2px in CSS ⇒ this machine **DPR=1**) |
+| ⑤ | Press and drag to root coordinate 530: right edge 529 ⇒ **width 379**; sampling the body-text area (x 600~640) shows only `#222226`, **no drag-blue** | Pass |
+| ⑤b | Continue dragging hard to the left to x=40: right edge stops at **329** ⇒ **width 179 ≈ lower limit 180**, the sidebar **does not disappear** | Pass |
+| ⑥ | After release, **`sidebar_width = 381`** appears in `settings.toml`; kill the process and restart, then open the sidebar again, right edge 530 ⇒ **width 380** | Pass (the whole chain is connected) |
 
-⚠️ 量宽度那条命令（跳变点就是侧栏右缘）：
+⚠️ The command for measuring width (the jump point is the sidebar's right edge):
 
 ```sh
 magick /tmp/frame.png -crop 1400x1+0+450 +repage txt:- |
   awk -F"[,:]" 'NR>1{print $1, $3}' | awk '{c=$2; if(c!=p){print $1, c; p=c}}'
 ```
 
-⚠️ **陷阱一：这一节要验第 ⑥ 帧，`cargo build` 不能省**。2026-09-30 第一次跑
-这一节时，`target/debug/nota` 还是前一天 21:59 编的，而 `appearance.rs` 里的
-`sidebar_width` 是当天 20:18 才加的；当时只跑了 `npm run build`（那是**前端**的），
-于是后端整个不认识这一格——**拖照样拖、松手照样松，落盘那一发悄悄没发生**，
-重开必回旧值。⚠️ **第 ⑥ 帧是唯一抓得住它的那一帧**（前五帧一定全好看）。
-旁证是那时侧栏宽度为 **486px**（既不是 240 也不是 480）：后端不给这一格 ⇒
-`applyTheme` 算出 `NaN` ⇒ `setProperty("--sidebar-width", "NaNpx")` 把
-`theme/base.css` 里那个 240 **顶掉**、自己又不合法 ⇒ `width` 整条声明失效、
-退回 `auto`，宽度由内容（那句 "No folder is open yet…"）撑开。
-同批已给 `applyTheme.ts` 补上 `Number.isFinite` 兜底（见 `docs/07` §4），
-所以**再量出 486 就说明那道兜底被谁摘了**；但**"二进制是旧的"这一条兜底治不了**，
-只能 `cargo build`。判新旧就一句：`ls -l --time-style=full-iso
-src-tauri/target/debug/nota` 的 mtime 该**晚于** `src-tauri/src/settings/appearance.rs`。
-⚠️ 顺带：这一节的截图坐标都是**根坐标**（`xdotool` 与 `import` 都吃这个），
-而 `import` **抓不到鼠标指针**——④ 那帧的量法是量那条竖线，不是量光标形状。
+⚠️ **Pitfall 1: this section needs to verify frame ⑥, so `cargo build` cannot be omitted**. On 2026-09-30, the first time this section was run,
+`target/debug/nota` was still the one compiled at 21:59 the previous day, while `appearance.rs`'s
+`sidebar_width` had only been added at 20:18 that day; at the time only `npm run build` was run (that is **frontend**),
+so the backend did not recognize this cell at all — **dragging still dragged, releasing still released, but the save-to-disk shot silently did not happen**,
+and restarting would always revert to the old value. ⚠️ **Frame ⑥ is the only frame that can catch it** (the first five frames will definitely all look good).
+Corroborating evidence is that the sidebar width at that time was **486px** (neither 240 nor 480): the backend does not provide this cell ⇒
+`applyTheme` computes `NaN` ⇒ `setProperty("--sidebar-width", "NaNpx")`
+**overrides** the 240 in `theme/base.css`, and is itself invalid ⇒ the whole `width` declaration is invalid,
+falls back to `auto`, and the width is stretched by the content (that sentence "No folder is open yet…").
+In the same batch, `applyTheme.ts` has already been given a `Number.isFinite` fallback (see `docs/07` §4),
+so **if 486 is measured again, it means that fallback was removed by someone**; but **"the binary is old" cannot be fixed by that fallback**,
+only by `cargo build`. To judge old vs new, just one line: `ls -l --time-style=full-iso
+src-tauri/target/debug/nota` 的 mtime 该**晚于** `src-tauri/src/settings/appearance.rs`.
+⚠️ By the way: the screenshot coordinates in this section are all **root coordinates** (both `xdotool` and `import` take this),
+and `import` **cannot capture the mouse pointer** — the measurement method for frame ④ is to measure that vertical line, not the cursor shape.
 
 ---
 
-### 5.41 验「底栏悬停才出现的那两颗 ＋ 两个小菜单」（2026-09-30 晚，⚠️ **没跑**）
+### 5.41 Verify "the two buttons that appear only when hovering over the bottom bar + the two small menus" (evening of 2026-09-30, ⚠️ **not run**)
 
-用户当晚的原话（五张参考图一起给的）：
+The user's exact words that evening (given together with five reference images):
 
-> **再修改一下底栏的逻辑。平时如图1，当鼠标移到区域内时，如图2,3,4,5**
-> （可以在"字数统计"小菜单修改是显示哪一个统计量）
+> **Modify the bottom bar logic again. Normally as in Figure 1; when the mouse moves into the area, as in Figures 2, 3, 4, 5**
+> (in the "word count" small menu you can change which statistic is displayed)
 
-⚠️⚠️ **这一节是"该验什么"的清单，不是"验过了"的记录**——截至写下这一行为止
-**一次都没跑过**。改动本身只过了**静态**那几道（`npx tsc --noEmit`、
-`node` 跑 `tests/status-metric.test.ts` 10 条、`bash tools/i18n-check.sh`、
-`bash tools/doc-sync-check.sh`），它们**一条都不碰渲染、不碰指针、不碰 CSS**。
-具体没验的三件（`tests/status-metric.test.ts` 文件头那段也写着）：
+⚠️⚠️ **This section is a checklist of "what should be verified", not a record of "verified"** — as of the time this line was written,
+**it has not been run even once**. The change itself only passed the **static** checks (`npx tsc --noEmit`,
+`node` ran `tests/status-metric.test.ts` 10 items, `bash tools/i18n-check.sh`,
+`bash tools/doc-sync-check.sh`), and **none of them touch rendering, the pointer, or CSS**.
+The three specific unverified things (also written in the header of the `tests/status-metric.test.ts` file):
 
-1. **鼠标移进这一栏，两颗按钮真的会现形吗**——判据是 `styles/tabs-status.css`
-   里 `.status-aux` 的 `opacity: 0` 与 `.statusbar:hover` / `:focus-within`
-   两条。⚠️ **这一条只能靠悬停着截图**：`.status-aux` 用的是 `opacity` 不是
-   `display`，**普通整页截图里它们也是"透明但占位"的**，画错了看不出来。
-   ⚠️ `import` / `FOLIO_SNAPSHOT` 那一套**抓不到鼠标指针**，也不产生"指针停在哪"
-   这件事——要用 `xdotool mousemove` 把指针挪进去、**停住再截**（§5.40 那套
-   合成输入的先例）。
-2. **两个小菜单弹出来的方向对不对**——`StatusBar.tsx` 里量的是**底栏顶边**，
-   `.status-menu-anchor .menu-popup` 写的是 `bottom: calc(100% + 5px)`。
-   ⚠️ 量错一行就会**弹到窗口外面去**（这条栏贴着窗口底边），而这是个
-   **一截图就看得出来**的错：菜单该在那一栏的**上面**。
-3. **点一项真的换了那一格吗**——`onPickMetric` → `updateSettings` →
-   重渲染这条链中间那一跳（真 React 渲染）没有测试看着。⚠️ **验收口诀同 §5.40 的
-   陷阱一**：改完 `appearance.rs` 必须 `cargo build`，否则落盘那一发悄悄不发生，
-   症状是"菜单里选了、当场也变了、重开又弹回 `0 词`"。
-   判新旧仍是 `ls -l --time-style=full-iso src-tauri/target/debug/nota` 的 mtime
-   该晚于 `src-tauri/src/settings/appearance.rs`。
+1. **When the mouse moves into this bar, do the two buttons really appear** — the criterion is `styles/tabs-status.css`
+in `.status-aux`'s `opacity: 0` and `.statusbar:hover` / `:focus-within`
+two items. ⚠️ **This item can only be verified by screenshotting while hovering**: `.status-aux` uses `opacity`, not
+`display`, so **in ordinary full-page screenshots they are also "transparent but occupying space"**, and if drawn wrong you cannot tell.
+⚠️ The `import` / `FOLIO_SNAPSHOT` set **cannot capture the mouse pointer**, nor does it produce "where the pointer is resting"
+— you need to use `xdotool mousemove` to move the pointer in and **hold it before taking the screenshot** (the precedent for that synthetic-input set is in §5.40).
+the precedent for synthetic input).
+2. **Whether the two small menus pop up in the right direction** — `StatusBar.tsx` measures **the top edge of the bottom bar**,
+while `.status-menu-anchor .menu-popup` writes `bottom: calc(100% + 5px)`.
+⚠️ Measuring the wrong line will make it **pop up outside the window** (this bar is flush against the window's bottom edge), and this is a
+mistake **visible in a single screenshot**: the menu should be **above** that bar.
+3. **Does clicking an item really change that cell** — `onPickMetric` → `updateSettings` →
+the middle hop of the re-render chain (real React rendering) has no test watching it. ⚠️ **The acceptance mnemonic is the same as Pitfall 1 in §5.40**:
+after changing `appearance.rs` you must `cargo build`, otherwise the save-to-disk shot silently does not happen,
+and the symptom is "selected in the menu, changed immediately, and after restart it pops back to `0 词`".
+To judge old vs new, it is still `ls -l --time-style=full-iso src-tauri/target/debug/nota`'s mtime
+should be later than `src-tauri/src/settings/appearance.rs`.
 
-⚠️ 还有一件**已知做不了**的，别当成漏验：参考图3 那个**很长的语言列表**
-（English (US) / Deutsch / Français …）**故意没做**——WebKitGTK 没有"枚举已安装
-词典"的接口（`commands/webview.rs` 只暴露开/关），所以那个菜单里只有
-`自动检测语言`（＝开）与 `不使用拼写检查`（＝关）两项。
-⚠️ 这一件事与"要不要自己带一个拼写引擎"是**同一条轴**，还等用户拍板；
-在那之前**别照着图3 把那串语言名摆上去**——摆了就是画饼。
+⚠️ There is also one thing **known to be impossible**, do not treat it as a missed verification: the **very long language list** in reference Figure 3
+(English (US) / Deutsch / Français …) **was deliberately not implemented** — WebKitGTK has no interface for "enumerating installed
+dictionaries" (`commands/webview.rs` only exposes on/off), so that menu contains only
+`自动检测语言` (= on) and `不使用拼写检查` (= off).
+⚠️ This matter and "whether to bring our own spell-check engine" are **on the same axis**, and are still waiting for the user to decide;
+before that, **do not put that string of language names up following Figure 3** — putting it up would be drawing a pie in the sky.
 
 ---
 
-### 5.42 再验「`*` 那一对真的落成斜体、盘上真的没有反斜杠」（BUG-54 二次，2026-09-30 深夜，**开窗量过**）
+### 5.42 Re-verify "the `*` pair really renders as italics, and there really is no backslash on disk" (BUG-54 second time, late night 2026-09-30, **measured with a window open**)
 
-用户那一天的原话：**「还是会自动插入斜杠。渲染仍未成功。」**（附截图：`*你好*` 是正体、两颗星都在）。
-⚠️ **同一条 BUG 他报了两回**，所以这一遍是**逐字节量过的**，不是"看着像斜体"。
+The user's exact words that day: **"It still automatically inserts a slash. Rendering still did not succeed."** (attached screenshot: `*你好*` is upright, both stars are present).
+⚠️ **He reported the same BUG twice**, so this pass was **measured byte by byte**, not "looks like italics".
 
-跑法与 §5.37 同一套（自己的 Xvfb `:93` ＋ 隔离 `XDG_*` ＋ `NOTA_DEBUG=1`），
-⚠️ **两份坑都又踩了一遍，照旧记着**：① 中文 `xdotool type` 要带 `LANG=C.UTF-8`
-（不带是 `Invalid multi-byte sequence encountered`，一个字都进不去）；
-② 动手前先确认是**所见即所得**——源码模式走 CodeMirror、**压根不跑 Milkdown 插件**，
-自动配对在那一边**不存在**，看着就像"修了没生效"。
+The run method is the same set as §5.37 (your own Xvfb `:93` + isolated `XDG_*` + `NOTA_DEBUG=1`),
+⚠️ **Both pitfalls were stepped on again, and are recorded as before**: ① Chinese `xdotool type` must carry `LANG=C.UTF-8`
+(without it, it is `Invalid multi-byte sequence encountered`, and not a single character goes in);
+② before starting, confirm it is **WYSIWYG** — source mode goes through CodeMirror and **does not run the Milkdown plugin at all**,
+auto-pairing **does not exist** on that side, and it looks like "the fix did not take effect".
 
-**隔离实例**：`XDG_CONFIG_HOME=/tmp/nota-vis-0930/config`、`XDG_DATA_HOME=…/data`
-（**新建的空目录 ⇒ 起实例就是所见即所得**；2026-10-07 起**任何**实例都是这样，不用先改配置）；
-二进制是 `src-tauri/target/debug/nota`，前端由 vite（`:5273`）热供 ——
-⚠️ **本批只改了 `.ts`，不必 `cargo build`**（但改了 Rust 就必须重建，见 §5.40 陷阱一）。
+**Isolated instance**: `XDG_CONFIG_HOME=/tmp/nota-vis-0930/config`, `XDG_DATA_HOME=…/data`
+(**A newly created empty directory ⇒ starting an instance is exactly WYSIWYG**; as of 2026-10-07 **any** instance works this way, no need to change the config first);
+The binary is `src-tauri/target/debug/nota`, the frontend is hot-served by vite (`:5273`) —
+⚠️ **This batch only changed `.ts`, no need to `cargo build`** (but if Rust was changed it must be rebuilt, see §5.40 pitfall one).
 
-**两条路各量一遍，判据是"剪贴板里的字节"**（不是截图）：选中全部 → `Ctrl+C` →
-容器里 `xclip -selection clipboard -o | od -c`。
+**Measure both paths once each; the criterion is "the bytes in the clipboard"** (not a screenshot): select all → `Ctrl+C` →
+in the container `xclip -selection clipboard -o | od -c`.
 
-| # | 现场 | 怎么敲的 | 剪贴板里的字节 | 结论 |
+| # | Scenario | How it was typed | Bytes in the clipboard | Conclusion |
 |---|---|---|---|---|
-| ③ | `x*你好` —— **第三颗星不敲**（用户报的就是这条） | 敲 `x`，敲 `*`（自动补出闭星号），再用 `xdotool type` 打 `你好` | `x * 344 275 240 345 245 275 * \n` | **`x*你好*`、零个反斜杠** ✓ |
-| ① | `abc*abc*` —— 三颗键全敲 | 在一行已有的 `abc` 后面打 `*abc*` | `a b c * a b c *` | **零个反斜杠** ✓ |
+| ③ | `x*你好` — **the third star is not typed** (this is exactly what the user reported) | Type `x`, type `*` (auto-completes the closing star), then use `xdotool type` to type `你好` | `x * 344 275 240 345 245 275 * \n` | **`x*你好*`, zero backslashes** ✓ |
+| ① | `abc*abc*` — all three keys typed | After an existing `abc` on a line, type `*abc*` | `a b c * a b c *` | **Zero backslashes** ✓ |
 
-⚠️ **`od -c` 里那两串八进制数就是中文**：`344 275 240` = `你`、`345 245 275` = `好`——
-**一条反斜杠（`134`）都没有**，而修之前这里会出现 `\ *`。
+⚠️ **Those two octal strings in `od -c` are Chinese**: `344 275 240` = `你`, `345 245 275` = `好` —
+**Not a single backslash (`134`)** is present, whereas before the fix `\ *` would appear here.
 
-**屏幕上**（所见即所得那一屏，`magick -crop … -scale 350%` 放大看的）：
+**On screen** (the WYSIWYG pane, viewed with `magick -crop … -scale 350%` zoomed in):
 
-- 两行都是 **`x` 正体 ＋ `你好` 斜体**、`abc` 正体 ＋ `abc` 斜体；
-- 每一个定界符旁边有一颗**灰的 `*`**——那是即时渲染画的标记（**星号没被吃掉**，
-  用户想改回字面星号仍看得见它在哪儿）；
-- ⚠️ 切到源码模式（`Ctrl+/`）读到的形状与上表逐字相同，**源码模式里那两颗星是
-  CodeMirror 的语法高亮画成小号灰上标**，看着既像多了个空格又像少了字符，
-  看不清就裁一块放大（同 §5.37 那条）。
+- Both lines are **`x` upright + `你好` italic**, `abc` upright + `abc` italic;
+- Next to each delimiter there is a **gray `*`** — that is the marker drawn by live rendering (**the asterisks are not eaten**,
+so the user can still see where they are if they want to change back to literal asterisks);
+- ⚠️ Switching to source mode (`Ctrl+/`), the shape read is byte-for-byte identical to the table above; **in source mode those two stars are
+drawn by CodeMirror's syntax highlighting as small gray superscripts**, so it looks both like an extra space and like a missing character;
+if it is unclear, crop a piece and zoom in (same as the note in §5.37).
 
-**收工**：实例已 `kill`（先 `pgrep -af 'target/debug/nota'` 认准 PID，**没用 `pkill -f`**），
-`ss -lx | grep nota` 与 `pgrep` 两边都空了、`/run/user/1000/nota.sock` 也没了。
-⚠️ **这一步不是客套**：起完不退，下一次**普通启动**会被单实例机制静默转交
-（`exit(0)`、无输出、无窗口），症状就是用户报过的「**开不了窗口**」。
+**Wrap-up**: the instance has been `kill` (first `pgrep -af 'target/debug/nota'` to confirm the PID, **did not use `pkill -f`**),
+both `ss -lx | grep nota` and `pgrep` are now empty, and `/run/user/1000/nota.sock` is gone too.
+⚠️ **This step is not a formality**: if you do not exit after starting, the next **normal launch** will be silently handed off by the single-instance mechanism
+(`exit(0)`, no output, no window), and the symptom is exactly the "**cannot open a window**" the user reported.
 
-#### 2026-10-17 扩展：`_` / `~` / 反引号 / `=` 的开窗复验
+#### 2026-10-17 extension: windowed re-verification of `_` / `~` / backticks / `=`
 
-这一遍用 `DISPLAY=:99`、新的 `XDG_CONFIG_HOME` / `XDG_DATA_HOME` 起
-`src-tauri/target/debug/nota`，前端由 `vite :5273` 热供。逐行键入后，
-**选中全部 → `Ctrl+C` → `xclip -selection clipboard -o`** 读到：
+This round used `DISPLAY=:99`, started with the new `XDG_CONFIG_HOME` / `XDG_DATA_HOME`
+`src-tauri/target/debug/nota`, with the frontend hot-served by `vite :5273`. After typing line by line,
+**select all → `Ctrl+C` → `xclip -selection clipboard -o`** read:
 
 ```text
 x`code`
@@ -5363,129 +5363,129 @@ x==hi==
 x**bold**
 ```
 
-屏幕上分别显示行内代码、斜体、下标、高亮与粗体；定界符不再作为字面文字留下。
-⚠️ **这一遍当场抓到并修掉一个真问题**：反引号最初只把第一个字符包成
-`inlineCode`，继续输入会落成 ``x`c`ode``。原因是 `inlineCode` mark 不是右侧
-inclusive 的，`storedMarks` 在一笔事务后没有继续续上；现在 `appendTransaction`
-在光标紧贴行内代码尾巴时重新续 mark，直到用户再敲反引号才收笔。修复后同一输入
-落盘是干净的 ``x`code` ``。截图是
-`/tmp/nota-smart-ui3/window-clean.png`（本次临时实例，未作为仓库资产保存）。
+The screen shows inline code, italic, subscript, highlight and bold respectively; the delimiters no longer remain as literal text.
+⚠️ **This round caught and fixed a real problem on the spot**: the backtick initially wrapped only the first character into
+`inlineCode`, and continuing to type would land as ``x`c`ode``. The reason is that the `inlineCode` mark is not right-side
+inclusive, so `storedMarks` did not continue after one transaction; now `appendTransaction`
+re-extends the mark when the cursor is right against the tail of the inline code, until the user types a backtick again to close it. After the fix, the same input
+lands on disk as clean ``x`code` ``. The screenshot is
+`/tmp/nota-smart-ui3/window-clean.png` (a temporary instance for this round, not saved as a repository asset).
 
-### 5.43 验「八个行内标记是**开关**，不是"只会包"」（BUG-57，2026-09-30 深夜，**开窗量过**）
+### 5.43 Verify "the eight inline markers are **toggles**, not 'wrap-only'" (BUG-57, late night 2026-09-30, **measured with a window open**)
 
-用户那一天的原话：**「现在选中已经加粗的文本，再按 `Ctrl+B`，会再加两个 `*`。应该是去掉。
-类似的，`Ctrl+I`、`U`，排查代码。此问题仅源码或分栏模式有。」**
-跑法与 §5.42 同一套（自己的 Xvfb `:93` ＋ 隔离 `XDG_*`，本批目录 `/tmp/nota-vis-b57`），
-⚠️ **两份坑照旧**：中文 `xdotool type` 要带 `LANG=C.UTF-8`（本批**全程只用 ASCII 的 `x`／`y`**，
-所以没撞上）；动手前先确认在**源码模式**（这一次是 `Ctrl+/` 从所见即所得切过去的）。
+The user's exact words that day: **"Now if I select text that is already bold and press `Ctrl+B` again, it adds two more `*`. It should remove them.
+Similarly for `Ctrl+I`, `U`, check the code. This problem only occurs in source or split mode."**
+The run method is the same as §5.42 (own Xvfb `:93` + isolated `XDG_*`, this batch's directory `/tmp/nota-vis-b57`),
+⚠️ **The same two pitfalls as before**: Chinese `xdotool type` needs `LANG=C.UTF-8` (this batch **used only ASCII `x` / `y` throughout**,
+so it was not hit); before starting, confirm you are in **source mode** (this time `Ctrl+/` switched over from WYSIWYG).
 
-**判据是"剪贴板里的字节"，不是截图**：每次动手前后都 `Ctrl+A` → `Ctrl+C` →
-容器里 `xclip -selection clipboard -o | od -c`。**中文那几串八进制数这里没有**——
-本批刻意用单字母 `x`／`y`，读数一眼能看出来。
+**The criterion is "the bytes in the clipboard", not a screenshot**: before and after each action, `Ctrl+A` → `Ctrl+C` →
+in the container `xclip -selection clipboard -o | od -c`. **The Chinese octal strings are not present here** —
+this batch deliberately used single letters `x` / `y`, so the readings are obvious at a glance.
 
-**每一轮的"选中"也是量过的**：`Ctrl+Home` ＋ `Right`×n ＋ `Shift+Right`，
-按 `Ctrl+B` 之前先 `Ctrl+C` 一次，确认剪贴板里**只有那个字母**（不是"看着像选中了"）。
+**The "selection" in each round was also measured**: `Ctrl+Home` + `Right`×n + `Shift+Right`,
+before pressing `Ctrl+B`, do `Ctrl+C` once to confirm the clipboard contains **only that letter** (not "it looks selected").
 
-| # | 动手之前 | 敲的什么 | 剪贴板里的字节 | 结论 |
+| # | Before the action | What was typed | Bytes in the clipboard | Conclusion |
 |---|---|---|---|---|
-| ① | `**x**`，选中 `x` | `Ctrl+B` | `x` | **摘掉了** ✓（修之前这里是 `****x****`） |
-| ② | `x`（① 的结果） | 再 `Ctrl+B` | `* * x * *` | **又包回去** ✓（拨两下回到原样） |
-| ③ | `*y*`，选中 `y` | `Ctrl+I` | `y` | **摘掉了** ✓ |
-| ④ | `y`（③ 的结果） | 再 `Ctrl+I` | `* y *` | **又包回去** ✓ |
-| ⑤ | `<u>x</u>`，选中 `x` | **菜单 Format → Underline** | `x` | **摘掉了** ✓ |
-| ⑥ | `==x==`，选中 `x` | `Ctrl+Shift+H` | `x` | **摘掉了** ✓ |
-| ⑦ | `x`（⑥ 的结果） | 再 `Ctrl+Shift+H` | `= = x = =` | **又包回去** ✓ |
-| ⑧ | `**x**`，**整段**选中 | `Ctrl+B` | `x` | **摘掉了** ✓（这是另一种几何形态：定界符**在选区里**） |
-| ⑨ | `***x***`，选中 `x` | `Ctrl+B` | `* * * x * * *` | **一颗字都没动** ✓（歧义那一路，**没有**变成 `*****x*****`） |
-| ⑩ | `x`，选中 `x` | `Ctrl+U` | `x` | ⚠️ **没反应** ✗ —— 见下 |
+| ① | `**x**`, select `x` | `Ctrl+B` | `x` | **Removed** ✓ (before the fix this was `****x****`) |
+| ② | `x` (result of ①) | `Ctrl+B` again | `* * x * *` | **Wrapped back** ✓ (toggling twice returns to the original) |
+| ③ | `*y*`, select `y` | `Ctrl+I` | `y` | **Removed** ✓ |
+| ④ | `y` (result of ③) | `Ctrl+I` again | `* y *` | **Wrapped back** ✓ |
+| ⑤ | `<u>x</u>`, select `x` | **Menu Format → Underline** | `x` | **Removed** ✓ |
+| ⑥ | `==x==`, select `x` | `Ctrl+Shift+H` | `x` | **Removed** ✓ |
+| ⑦ | `x` (result of ⑥) | `Ctrl+Shift+H` again | `= = x = =` | **Wrapped back** ✓ |
+| ⑧ | `**x**`, select the **whole paragraph** | `Ctrl+B` | `x` | **Removed** ✓ (this is another geometry: the delimiters are **inside the selection**) |
+| ⑨ | `***x***`, select `x` | `Ctrl+B` | `* * * x * * *` | **Not a single character changed** ✓ (the ambiguous path, **did not** become `*****x*****`) |
+| ⑩ | `x`, select `x` | `Ctrl+U` | `x` | ⚠️ **No response** ✗ — see below |
 
-**⑧ 与 ⑨ 是这份账里最该留意的两行**：它们正好是 `editor/source-mark.ts` 里那两种几何形态
-（`**|x|**` 与 `|**x**|`）和那第三种结果（`{结果:"不动"}`）。⚠️ ⑨ 尤其重要——
-**它要是判错了，得到的是一个不可逆的 `*****x*****`**，本批**实测不是**。
+**⑧ and ⑨ are the two rows to watch most in this ledger**: they are exactly the two geometries in `editor/source-mark.ts`
+(`**|x|**` and `|**x**|`) and that third result (`{结果:"不动"}`). ⚠️ ⑨ is especially important —
+**if it were judged wrong, the result would be an irreversible `*****x*****`**, and in this batch **it was measured not to be**.
 
-⚠️ **⑩ 是这一遍新撞出来的，与 BUG-57 不是同一条病**（已登记 **BUG-58**）：
-**`Ctrl+U` 这颗键根本到不了应用**——源码模式与所见即所得两边都按过，**文档一个字节不变**
-（`x` 还是 `x`）；而**同一条命令走菜单（⑤）是好的**。⚠️ 同一次量的另外三颗
-（`Ctrl+B` ①、`Ctrl+I` ③、`Ctrl+Shift+H` ⑥）**都到得了**，所以不是"Ctrl 那一族全废了"，
-**死掉的恰好是 U 这一颗**——WebKit 内建编辑命令里 B / I / U 是一组，
-而 `src-tauri/src/format_keys.rs` 那层捕获控制器**只拦了 B 和 I**（文件里那张表的
-`0x0062` / `0x0069` 两条）。⚠️ **这与 `docs/10` 里"`Ctrl+U` 按下去 +7 字节"那笔旧账对不上**——
-旧账记的是 2026-09-27、**未见得是同一种到达路径**（`docs/07` BUG-49/53 那两行写着：
-当年那个"下划线有用"是 **WebKit 自己**执行 `execCommand` 插的 `<u>`，而 PM 恰好认 `<u>`），
-**本批量到的是"一个字都没变"**，两种说法**只能以现量的为准**，但那笔旧账**不删**
-（编号与历史照旧留着）。⚠️ **这一条本批没往下查**（它是键位到达的问题，
-与"开关"那套判据无关），要么把 U 补进 `format_keys.rs` 那张表，要么走用户那条
-「快捷键可改」自己换一颗——**两条都要用户点头**。
-📌 **2026-10-04 下午补记（结论反了，别照上面那两句动手）**：这两条出路**都已作废**。
-写 `tests/key-conflicts.test.ts` 时当场查出来——根因**不是** `format_keys.rs`（与这颗键无关，
-所见即所得那边本来就是好的），而是 `source.ts` 那份撞车名单**漏了 `Mod-u`**：CodeMirror 的
-`historyKeymap` 里那条 `undoSelection` 带 `preventDefault: true`，`ui/useMenus.ts` 那句
-`if (e.defaultPrevented) return;` 于是**放行整颗键**，而它本身是空操作 ⇒ 屏幕上"什么都没发生"。
-⚠️ 上面那句「WebKit 自己执行 `execCommand`」的解释**也跟着作废**（同一个键在**两种模式下**
-量了两次，源码模式才是这次那条路）。**修后复验的读数见 §5.47 ②**：名单补上 `Mod-u` 之后，
-源码模式里按 `Ctrl+U`，正文当场变成 `<u>下划线</u>`（占位词被选中），存盘落的是那串字节。
+⚠️ **⑩ was newly hit in this round and is not the same disease as BUG-57** (registered as **BUG-58**):
+**The `Ctrl+U` key never reaches the application at all** — pressed in both source mode and WYSIWYG, **the document does not change by a single byte**
+(`x` is still `x`); whereas **the same command via the menu (⑤) works**. ⚠️ The other three keys measured in the same run
+(`Ctrl+B` ①, `Ctrl+I` ③, `Ctrl+Shift+H` ⑥) **all arrive**, so it is not "the whole Ctrl family is dead",
+**the one that is dead is exactly U** — among WebKit's built-in editing commands B / I / U are a group,
+and the capture controller layer `src-tauri/src/format_keys.rs` **only intercepts B and I** (the two entries
+`0x0062` / `0x0069` in the table in that file). ⚠️ **This does not match the old record in `docs/10` that "`Ctrl+U` pressed +7 bytes"** —
+the old record is dated 2026-09-27 and **may not be the same arrival path** (the two lines for BUG-49/53 in `docs/07` say:
+back then "underline works" was **WebKit itself** executing `execCommand` to insert `<u>`, and PM happened to recognize `<u>`),
+**what this batch measured is "not a single character changed"**; of the two accounts **only the current measurement can be authoritative**, but that old record **is not deleted**
+(the number and history are kept as before). ⚠️ **This item was not investigated further in this batch** (it is a key-arrival problem,
+unrelated to the "toggle" criteria); either add U to the table `format_keys.rs`, or go with the user's
+"shortcuts are configurable" and swap in another key — **both require the user's approval**.
+📌 **Addendum on the afternoon of 2026-10-04 (the conclusion is reversed, do not act on the two sentences above)**: both of these options **are now void**.
+It was found on the spot while writing `tests/key-conflicts.test.ts` — the root cause is **not** `format_keys.rs` (unrelated to this key,
+the WYSIWYG side was fine all along), but that the collision list in `source.ts` **omitted `Mod-u`**: in CodeMirror's
+`historyKeymap`, the entry `undoSelection` carries `preventDefault: true`, so the `ui/useMenus.ts` statement
+`if (e.defaultPrevented) return;` **lets the whole key through**, and it is itself a no-op ⇒ "nothing happened" on screen.
+⚠️ The explanation above that "WebKit itself executes `execCommand`" **is also void** (the same key was measured in **two modes**
+twice, and source mode is the path this time). **See §5.47 ② for the post-fix re-verification readings**: after adding `Mod-u` to the list,
+pressing `Ctrl+U` in source mode makes the body text immediately become `<u>下划线</u>` (the placeholder word is selected), and what is saved to disk is that byte string.
 
-**收工**：实例已 `kill`（先 `pgrep -af 'target/debug/nota'` 认准 PID，**没用 `pkill -f`**；
-⚠️ 认准的那一步这次**不是走过场**——`/proc/<pid>/environ` 里先确认了
-`DISPLAY=:93` ＋ `XDG_CONFIG_HOME=/tmp/nota-vis-b57/config` 才动手，
-宿主机上可能还有用户自己在 `:0` 上的窗口），`ss -lx | grep nota` 与 `pgrep` 两边都空了、
-`/run/user/1000/nota.sock` 也没了。⚠️ 理由同 §5.42 末尾：起完不退，
-下一次**普通启动**会被单实例机制静默转交（`exit(0)`、无输出、无窗口）。
+**Wrap-up**: the instance has been `kill` (first `pgrep -af 'target/debug/nota'` to confirm the PID, **did not use `pkill -f`**;
+⚠️ the confirmation step this time **was not a formality** — in `/proc/<pid>/environ` it was first confirmed that
+`DISPLAY=:93` + `XDG_CONFIG_HOME=/tmp/nota-vis-b57/config` before acting,
+the host machine may still have the user's own window on `:0`), both `ss -lx | grep nota` and `pgrep` are now empty,
+and `/run/user/1000/nota.sock` is gone too. ⚠️ The reason is the same as at the end of §5.42: if you do not exit after starting,
+the next **normal launch** will be silently handed off by the single-instance mechanism (`exit(0)`, no output, no window).
 
-### 5.44 验「侧栏开合那 160ms 真的在跑、而拖动没被它拖慢」（2026-09-30 深夜，**开窗量过**）
+### 5.44 Verify "the 160ms sidebar open/close is really running, and dragging is not slowed down by it" (late night 2026-09-30, **measured with a window open**)
 
-判据就一条：**两个方向都要拍到"既不是 240 也不是 0"的中间帧**——只看首尾两帧的话，
-"加了动画"和"没加"长得一模一样。另加一条反向判据：**拖动那条路不许因此慢半拍**。
+There is only one criterion: **both directions must capture an intermediate frame that is "neither 240 nor 0"** — if you only look at the first and last frames,
+"with animation" and "without" look exactly the same. Plus one reverse criterion: **the drag path must not be half a beat slower because of it**.
 
-跑法同 §5.43（自己的 Xvfb `:93` ＋ 隔离 `XDG_CONFIG_HOME`，脚本 `/tmp/nota-vis-c/`，
-帧在 `/tmp/nota-vis-c/shots/`），量的是**侧栏右缘那条 1px 边框的 x 坐标**。
+The run method is the same as §5.43 (own Xvfb `:93` + isolated `XDG_CONFIG_HOME`, script `/tmp/nota-vis-c/`,
+frames in `/tmp/nota-vis-c/shots/`), measuring **the x coordinate of the 1px border on the right edge of the sidebar**.
 
-**① 收起（`Ctrl+Shift+L`）—— 每一帧都是从按下那一刻起算**
+**① Collapse (`Ctrl+Shift+L`) — each frame is counted from the moment of pressing**
 
-| 时刻 | 右缘 x |
+| Time | Right-edge x |
 |---|---|
 | 102ms | **222** |
 | 169ms | **81** |
 | 396ms | **6** |
-| 619ms（终态） | **0** |
+| 619ms (final state) | **0** |
 
-⚠️ **中间那两帧才是重点**：没有 `transition` 的话四帧会是同一个数（要么 240 要么 0）。
-终态是干净的编辑区底色 `(34,34,38)` 通到底，**没有残留的 6px 把手**（`border-right-width`
-跟着一起收了，见 `styles/sidebar.css`）。
+⚠️ **The two intermediate frames are the point**: without `transition` the four frames would be the same number (either 240 or 0).
+The final state is the clean editor background `(34,34,38)` all the way through, **with no leftover 6px handle** (`border-right-width`
+is collapsed along with it, see `styles/sidebar.css`).
 
-**② 展开（同一个键）**：抓到的第一帧 **5** → 终态 **240**（＝ `theme/base.css` 里
-`--sidebar-width` 的那个 240）。
+**② Expand (same key)**: the first frame captured is **5** → final state **240** (= the 240 of
+`--sidebar-width` in `theme/base.css`).
 
-**③ 拖动那一路（不许有阻尼）**，同一个实例里接着量：
+**③ The drag path (must have no damping)**, measured next in the same instance:
 
-| 动手 | 落点 | 盘上 |
+| Action | Landing point | On disk |
 |---|---|---|
-| 在 x=236 按住 | 400 | `sidebar_width = 400` |
-| 按住不动 0.6s | 360 | `sidebar_width = 360` |
-| **按住不放**，把指针从 360 一把甩到 180，**80ms 后**取一帧 | **180** | `sidebar_width = 180` |
+| Press and hold at x=236 | 400 | `sidebar_width = 400` |
+| Hold still for 0.6s | 360 | `sidebar_width = 360` |
+| **Keep holding**, fling the pointer from 360 to 180 in one go, **take a frame 80ms later** | **180** | `sidebar_width = 180` |
 
-⚠️ **最后一行是判据**：`transition` 若还挂在拖动上，80ms 时那条边应该还走在 360→180
-中间（160ms 缓动的一半上下），量到 **180** 就说明
-`body.resizing-col .sidebar { transition: none }` 真生效了。
-⚠️ x=240 那一下**点空过**：把手的命中区是右缘**往里** 6px（`right: 0; width: 6px`），
-x=240 正好在区外——这与 §5.40 里那条注意是同一件事。
-⚠️ 第一次拖完读到的 400 是**截图赶在重排之前**的假象（按住不动 0.6s 再读就是 360），
-**别当成"拖完会漂"**。
+⚠️ **The last row is the criterion**: if `transition` were still attached to the drag, at 80ms that edge should still be traveling
+between 360→180 (around half of the 160ms easing); measuring **180** means
+`body.resizing-col .sidebar { transition: none }` is really in effect.
+⚠️ The x=240 click **missed**: the handle's hit area is 6px **inward** from the right edge (`right: 0; width: 6px`),
+and x=240 is exactly outside it — this is the same thing as the note in §5.40.
+⚠️ The 400 read after the first drag was an artifact of **the screenshot racing ahead of the reflow** (holding still for 0.6s and reading again gives 360),
+**do not take it as "it drifts after dragging"**.
 
-⚠️ **本批没量到的两条，不许当成已验**：① `@media (prefers-reduced-motion: reduce)`
-那一段只是照 `docs/04` §3.2（toast）＋ `menubar.css` / `extras.css` 的惯例写上的，
-**没在开窗里把系统设置改成 reduce 试过**；② 折叠态那颗 `inert`（Tab 焦点与读屏进不去）
-**没有实际按 Tab 走过一遍**。
+⚠️ **The two items not measured in this batch must not be treated as verified**: ① the `@media (prefers-reduced-motion: reduce)`
+section was only written following the conventions of `docs/04` §3.2 (toast) + `menubar.css` / `extras.css`,
+**it was not tried with the system setting changed to reduce in an open window**; ② the `inert` in the collapsed state (Tab focus and screen readers cannot get in)
+**was not actually walked through by pressing Tab**.
 
-**收工**：实例已 `kill`（`pgrep -af 'target/debug/nota'` 认 PID →
-`/proc/<pid>/environ` 里确认 `DISPLAY=:93` ＋ `XDG_CONFIG_HOME=/tmp/nota-vis-c/config`
-才动手，**没用 `pkill -f`**）。⚠️ 事后 `pgrep` 还剩一条 **`DISPLAY=:0`** 的——
-**那是用户自己的窗口，没碰**。
+**Wrap-up**: the instance has been `kill` (`pgrep -af 'target/debug/nota'` to confirm the PID →
+in `/proc/<pid>/environ` confirm `DISPLAY=:93` + `XDG_CONFIG_HOME=/tmp/nota-vis-c/config`
+before acting, **did not use `pkill -f`**). ⚠️ Afterwards `pgrep` still has one **`DISPLAY=:0`** left —
+**that is the user's own window, not touched**.
 
-### 5.46 验「照 Typora 改公式那三件事」（2026-10-04 深夜，**三件都开窗点过**）
+### 5.46 Verify "the three things changed to follow Typora's formula editing" (late night 2026-10-04, **all three clicked through with a window open**)
 
-本批（`docs/07` BUG-60/61/62 ＋ 目检抓到的 BUG-63/64）的判据一半在纯逻辑测试里、
-一半只能开窗看。窗口按 §5.1 那四步起在 **`:93`**，另加两条本批特有的：
+Half of the criteria for this batch (`docs/07` BUG-60/61/62 + BUG-63/64 caught by visual inspection) are in pure logic tests,
+and half can only be seen with a window open. The window was started following the four steps in §5.1 on **`:93`**, plus two specific to this batch:
 
 ```sh
 # ① 用户的 Nota 正在 :0 上跑（PID 用 pgrep -af 认），单实例的 socket 落在
@@ -5499,126 +5499,126 @@ podman exec -d -u 1000 -w "$PWD/src-tauri" \
   tauri-dev ./target/debug/nota /tmp/nota-数学目检.md
 ```
 
-⚠️ `XDG_RUNTIME_DIR` 那一换**必须在起进程时给**（`single_instance.rs::socket路径` 读它），
-事后换没用。⚠️ `GTK_IM_MODULE=gtk-im-context-simple` ＋ `XMODIFIERS=@im=none` 是 §5.4
-那条（宿主 `fcitx5` 会抢合成按键）——本批**要打中文**（`$ 你好 $`），不设这一对连 ASCII
-都可能被组词吃掉。⚠️ `LANG`/`LC_ALL=C.UTF-8` 也是 §5.4 那条（`xdotool type` 打多字节要它）。
+⚠️ The `XDG_RUNTIME_DIR` switch **must be given when starting the process** (`single_instance.rs::socket路径` reads it),
+switching afterwards does not work. ⚠️ `GTK_IM_MODULE=gtk-im-context-simple` + `XMODIFIERS=@im=none` is the §5.4
+item (the host `fcitx5` grabs synthetic keypresses) — this batch **needs to type Chinese** (`$ 你好 $`), and without this pair even ASCII
+may be eaten by composition. ⚠️ `LANG`/`LC_ALL=C.UTF-8` is also the §5.4 item (`xdotool type` needs it to type multibyte).
 
-**① 空格判据（BUG-62）——过，⚠️⚠️ 但这一条当天下午就被整条撤回了**（用户当天在这条判据上
-撞上 `$ \LaTeX $` 不再渲染，拍了「整条撤回」；`收严公式` 已删干净）。**下面这段读数只对
-2026-10-04 上午那一刻有效**，撤回之后的行为与它的相反，见 §5.47。留着它是因为：它记着
-"这条判据**确实**按设计工作过"——撤回**不是**因为它没生效，而是因为它生效得太宽。
+**① Space criterion (BUG-62) — pass, ⚠️⚠️ but this whole item was retracted that same afternoon** (that day the user, on this criterion,
+hit `$ \LaTeX $` no longer rendering, and decided "retract the whole item"; `收严公式` has been deleted cleanly). **The readings below are only valid for
+the moment on the morning of 2026-10-04**; after the retraction the behavior is the opposite, see §5.47. It is kept because: it records
+that "this criterion **did** work as designed" — the retraction was **not** because it did not take effect, but because it took effect too broadly.
 
-夹具里三条（`- $ 你好 $` / `- $你好 $` / `- $ 你好$`）
-打开就是**普通文字**，`价格 $100 和 $200 元` 也是；`$x^2+\alpha$` 照旧渲染成公式。
-⚠️ **打字那条路单独量了一次**：在行尾敲 `$ 你好 $`（`xdotool type`），屏幕上留着的
-就是那五个字符、**没变成公式**（这一条是"解析器怎么读我就怎么转"那条口径的另一半）。
-⚠️ 存盘这条走 `Ctrl+S` 之后 `cat` 盘上的文件：那三行**逐字节没动**。
+In the fixture, three (`- $ 你好 $` / `- $你好 $` / `- $ 你好$`)
+open as **plain text**, and `价格 $100 和 $200 元` too; `$x^2+\alpha$` still renders as a formula.
+⚠️ **The typing path was measured separately once**: typing `$ 你好 $` at the end of the line (`xdotool type`), what remains on screen
+is exactly those five characters, **not turned into a formula** (this is the other half of the "I convert it the way the parser reads it" stance).
+⚠️ For the save path, after `Ctrl+S`, `cat` the file on disk: those three lines **did not change byte for byte**.
 
-**② 空的 `$$`（BUG-61）——过。** 行尾敲 `$$` ＋**一颗空格**：那行留着一串 `$$ `（**没**建块，
-旧行为是当场变成一块空白公式）。接着敲**回车**：建出一个空块公式，源码框里是
-`$$\n$$\n`、中间一行是提示「空的公式块·点一下就能写 LaTeX」，光标落在中间那一行。
+**② Empty `$$` (BUG-61) — pass.** Typing `$$` at the end of the line + **one space**: that line keeps a string of `$$ ` (**does not** create a block,
+the old behavior was to immediately turn into an empty formula block). Then typing **Enter**: an empty block formula is created, the source box contains
+`$$\n$$\n`, the middle line is the hint "empty formula block · click to write LaTeX", and the cursor lands on the middle line.
 
-**③ 命令候选弹窗——过（两种形态）。** 块公式与行内公式的源码框里各敲一个 `\`：都弹出
-常用十列（`\frac` 旁边画着分数线、`\right` 画着一个自适应的右括号、字号与列宽都没顶出
-正文列）。敲 `\fr` 筛成一条、敲 `\sq` 筛成一条（**筛选之后选中回到第一条**）、回车收下
-（源码变 `\sqrt{}`、**光标落在 `{}` 里**、弹窗收起、面板留在编辑态）、鼠标点一条同样收下
-（收完光标仍在源码框里 —— **焦点没被 ProseMirror 顶掉**）。行内那一档弹窗是**行内 `span`**
-那一棵，贴在源码下面，形态与 Typora 那张截图同型。
+**③ Command suggestion popup — pass (two forms).** Typing a `\` in the source box of the block formula and the inline formula respectively: both pop up
+the ten common columns (`\frac` has a fraction line drawn next to it, `\right` has an adaptive right parenthesis drawn, and neither the font size nor the column width pushes out of
+the body column). Typing `\fr` filters to one entry, typing `\sq` filters to one entry (**after filtering the selection returns to the first entry**), Enter accepts it
+(the source becomes `\sqrt{}`, **the cursor lands inside `{}`**, the popup collapses, the panel stays in edit state), and clicking an entry with the mouse also accepts it
+(after accepting, the cursor is still in the source box — **focus was not knocked out by ProseMirror**). The inline variant's popup is the **inline `span`**
+tree, attached below the source, with the same form as that Typora screenshot.
 
-**⚠️ 目检当场抓到的两处（都已修，`docs/07` BUG-63／64）**：
-- **只装得下九条**：`math.css` 那条 `max-height: 220px` 是照"一条约 21px"估的，
-  真窗口里按截图量出来**一条 24.7px**（`\frac` 那条最高、`\alpha` 那条最矮，取的是行距）
-  ⇒ 220px 放九条；第十条 `\theta` 在框外，而按 ↓ 到第十条时**列表不滚**——选中"消失"了
-  （截图里十行一条高亮都没有）。删掉那条上限后同一窗口复验：十行全在，
-  按九下 ↓ 高亮**停在 `\theta` 上**。
-- **`\right` 那行是红的**：预览那一格画出来的是 KaTeX 的 `ParseError` 红字
-  （样本吃的是"空串 = 跟名字一样"的兜底，而 `\right` 离了配对的 `\left` 立不住）。
-  样本换成 `\left. x \right)` 之后那一格画出一个右括号。
+**⚠️ Two issues caught on the spot by visual inspection (both fixed, `docs/07` BUG-63/64)**:
+- **Only nine entries fit**: the `max-height: 220px` in `math.css` was estimated as "about 21px per entry",
+but measured in the real window from the screenshot it is **24.7px per entry** (`\frac` is the tallest, `\alpha` is the shortest, taking the line spacing)
+⇒ 220px fits nine entries; the tenth, `\theta`, is outside the box, and when pressing ↓ to the tenth entry **the list does not scroll** — the selection "disappears"
+(in the screenshot none of the ten rows is highlighted). After removing that limit, re-verified in the same window: all ten rows are present,
+and after pressing ↓ nine times the highlight **stays on `\theta`**.
+- **The `\right` row is red**: the preview cell draws KaTeX's `ParseError` in red
+(the sample falls back to "empty string = same as the name", and `\right` cannot stand without the paired `\left`).
+After replacing the sample with `\left. x \right)`, draw a closing parenthesis in that cell.
 
-⚠️ **本批没量到的（不许当成已验）**：`Tab` 收下那一颗（只点了回车）、`Escape` **第一下
-只收弹窗**（那一下是弹窗与面板一起收的，没分两步看）、physics 开着时那个**小角标**、
-候选列贴到**正文右边界**时会不会顶出去。
+⚠️ **Not measured in this batch (must not be treated as verified)**: `Tab` received that one (only pressed Enter), `Escape` **the first press
+only received the popup** (that press received the popup and the panel together, not observed as two separate steps), that **small corner badge** when physics is on,
+whether the candidate column will overflow when it is flush against the **right edge of the body text**.
 
-⚠️ **夹具上踩的一个坑（不是缺陷）**：夹具里写过一行"只有一个 `$$` 加空格"，
-结果**后面整篇都被当成一块块级公式**（`remark-math` 的 flow 数学没闭合就吃到文末），
-屏幕上剩下的部分成了一行红色的 KaTeX 报错。⚠️ 这是**上游解析器的行为**、与本批无关
-（`收严公式` 只管 `inlineMath`），但要验"空的 `$$` 别成公式"**不能靠文件里的 `$$`**——
-那一条是**输入规则**，得在窗口里敲。
+⚠️ **A pitfall hit on the fixture (not a defect)**: the fixture contained a line "only one `$$` plus a space",
+and as a result **the entire rest of the document was treated as one block-level formula** (the flow math of `remark-math` was not closed and consumed everything to the end of the file),
+and the remaining part on screen became a single line of red KaTeX error. ⚠️ This is **upstream parser behavior** and unrelated to this batch
+(`收严公式` only handles `inlineMath`), but to verify "an empty `$$` must not become a formula" **you cannot rely on the `$$` in the file**—
+that one is an **input rule** and must be typed in the window.
 
-**收工**：那两份实例都按显式 PID `kill` 掉（每次先 `tr '\0' '\n' < /proc/<pid>/environ`
-确认 `DISPLAY=:93` ＋ `XDG_RUNTIME_DIR=/tmp/nota-93` 才动手，**没用 `pkill -f`**）。
-⚠️ `pgrep -af 'target/debug/nota'` 里那条 **`DISPLAY=:0`** 的**是用户自己的窗口，全程没碰**；
-`:93` 那份 Xvfb 留着（下次目检还用得上）。
+**Wrap-up**: both instances were killed by explicit PID `kill` (each time first `tr '\0' '\n' < /proc/<pid>/environ`
+to confirm `DISPLAY=:93` + `XDG_RUNTIME_DIR=/tmp/nota-93` before acting, **`pkill -f` was not used**).
+⚠️ The **`DISPLAY=:0`** in `pgrep -af 'target/debug/nota'` **is the user's own window and was never touched throughout**;
+the Xvfb of `:93` was kept (still needed for the next visual inspection).
 
-### 5.47 验「撤回第五格」＋「BUG-58 结清」（2026-10-04 下午，**两件都开窗量过**）
+### 5.47 Verify "undo the fifth cell" + "BUG-58 closed" (2026-10-04 afternoon, **both were measured with the window open**)
 
-本批两件事都是**用户当天报的**（①「突然正常输入也没法预览LaTeX了」②BUG-58），两件的判据
-都不在纯逻辑测试里——①是"屏幕上渲不渲染"、②是"一颗键到不到得了应用"。窗口按 §5.1 那四步
-起在 **`:93`**，另加 §5.46 那两条（`XDG_RUNTIME_DIR` 必须**起进程时**换、`GTK_IM_MODULE=simple`
+Both items in this batch were **reported by the user that day** (① "suddenly normal input can't preview LaTeX anymore" ② BUG-58), and the criteria for both
+are not in pure logic tests—① is "does it render on screen", ② is "can a single key reach the application". The window was started following the four steps in §5.1
+on **`:93`**, plus the two items in §5.46 (`XDG_RUNTIME_DIR` must be changed **at process start**, `GTK_IM_MODULE=simple`
 ＋ `XMODIFIERS=@im=none`）。
 
-⚠️ **本批踩的一个坑，值得单独记**（两次栽在同一处）：`pgrep -af 'target/debug/nota'` 会
-**同时命中包着它的那个 `bash -c`**（命令行里带着同一串字面量），于是"确认 `environ` 之后再
-`kill`"那条规矩**核错了进程**——`/proc/<pid>/environ` 里没有 `XDG_RUNTIME_DIR=/tmp/nota-b58/run`，
-`&&` 链断掉，旧实例没死。接着**第二次起实例被单实例 socket（`/tmp/nota-b58/run/nota.sock`）
-转交给那个旧实例**，于是"新起的那份"根本没出现——量出来的东西是**上一份实例的状态**
-（那一次是"源码模式里按 `Ctrl+U`"，实际跑在一个所见即所得的实例里，读数作废）。
-⚠️ **认进程要认 cmdline 那一栏**：真进程长 `./src-tauri/target/debug/nota /tmp/…`，
-两个 `bash -c` 包装层长 `…/shell-snapshots/snapshot-bash-….sh`。**先 `pgrep -af` 打印全文、
-看清哪一行是二进制**，再 `kill <PID>`。
+⚠️ **A pitfall hit in this batch, worth recording separately** (fell into the same spot twice): `pgrep -af 'target/debug/nota'` will
+**also match the `bash -c` wrapping it** (the command line carries the same literal string), so the rule "after confirming `environ` then
+`kill`" **checked the wrong process**—`/proc/<pid>/environ` had no `XDG_RUNTIME_DIR=/tmp/nota-b58/run`,
+the `&&` chain broke, and the old instance did not die. Then **the second instance launch was handed over by the single-instance socket (`/tmp/nota-b58/run/nota.sock`)
+to that old instance**, so "the newly launched one" never appeared—what was measured was **the state of the previous instance**
+(that time it was "pressing `Ctrl+U` in source mode", actually running in a WYSIWYG instance, readings void).
+⚠️ **Identify processes by the cmdline column**: the real process looks like `./src-tauri/target/debug/nota /tmp/…`,
+the two `bash -c` wrapper layers look like `…/shell-snapshots/snapshot-bash-….sh`. **First `pgrep -af` to print the full text,
+see clearly which line is the binary**, then `kill <PID>`.
 
-**① 第五格撤回：过。** 夹具 `/tmp/nota-math/试.md`（`$\LaTeX$` / `$ \LaTeX $` /
-`甲 $E=mc^2$ 乙` / `$$\int_0^1 x\,dx$$` / `价格 100$ 起`），**分屏模式**打开：
+**① Undo the fifth cell: pass.** Fixture `/tmp/nota-math/试.md` (`$\LaTeX$` / `$ \LaTeX $` /
+`甲 $E=mc^2$ 乙` / `$$\int_0^1 x\,dx$$` / `价格 100$ 起`), opened in **split mode**:
 
-| 看哪 | 撤回**前** | 撤回**后** |
+| What to look at | **Before** undo | **After** undo |
 |---|---|---|
-| 右栏 `$ \LaTeX $` 那一行 | **不渲染**（原样的字面文字） | **渲染成 LaTeX 徽标** |
-| 右栏 `$\LaTeX$` | 渲染 | 渲染（没变） |
+| The `$ \LaTeX $` line in the right pane | **Not rendered** (literal text as-is) | **Rendered as LaTeX badge** |
+| Right pane `$\LaTeX$` | Rendered | Rendered (unchanged) |
 
-⚠️ **同一条也验了打字那条路**（判据与解析那侧同一把尺子，两侧必须一起撤）：在源码模式里敲
-`$ 你好 $`，屏幕上留着的就是那几个字符、**没变成公式**——与实际行为一致。
-⚠️ **还量了"撤回的代价"**（要如实记，不是"撤回就没事了"）：
-- **所见即所得**里打开夹具、`Ctrl+S` 存盘，`diff` 盘上的文件：`$ \LaTeX $` ⇒ **`$\LaTeX$`**（里外两颗空格没了）。
-- **分屏**与**源码**模式里同样存一次：`diff` **没有输出**（逐字节一样）——那两条路不经过序列化。
-⚠️ 这两条合起来才是"代价"的完整形状：**空格只在所见即所得那条路上会掉**。用户拍的是
-"渲染优先"，方案（另记一处"值两边有没有空格"）留在 `docs/07` §3 第 54 项。
+⚠️ **The typing path was also verified for the same item** (the criterion is the same ruler as the parsing side; both sides must undo together): typing in source mode
+`$ 你好 $`, what remains on screen is just those characters, **not turned into a formula**—consistent with actual behavior.
+⚠️ **The "cost of undo" was also measured** (must be recorded truthfully; it is not "undo and everything is fine"):
+- Open the fixture in **WYSIWYG**, `Ctrl+S` save, `diff` the file on disk: `$ \LaTeX $` ⇒ **`$\LaTeX$`** (both inner and outer spaces gone).
+- Saving the same way in **split** and **source** modes: `diff` **no output** (byte-for-byte identical)—those two paths do not go through serialization.
+⚠️ Only these two together form the complete shape of the "cost": **spaces are only lost on the WYSIWYG path**. The user chose
+"rendering first"; the solution (recording separately "whether there are spaces on both sides of the value") is left in `docs/07` §3 item 54.
 
-**② BUG-58：过（源码模式那颗 `Ctrl+U` 真到得了应用了）。** 夹具 `/tmp/nota-b58/fix.md`
-（一个字节的正文：`<u>x</u>`；`view_mode = "source"` 写在
-`$XDG_CONFIG_HOME/nota/settings.toml` 里）。
-⚠️ **2026-10-07 起那份配置预置不通了**（`view_mode` 已退休）：要复现这一轮，
-起来之后先按 `Ctrl+/` 切进源码模式，再点进正文——那一下是会话内切换，照旧可用。
-四步：
+**② BUG-58: pass (the `Ctrl+U` in source mode really reaches the application now).** Fixture `/tmp/nota-b58/fix.md`
+(one byte of body text: `<u>x</u>`; `view_mode = "source"` written in
+`$XDG_CONFIG_HOME/nota/settings.toml`).
+⚠️ **As of 2026-10-07 that config preset no longer works** (`view_mode` retired): to reproduce this round,
+after starting, first press `Ctrl+/` to switch into source mode, then click into the body text—that is an in-session switch and still works as before.
+Four steps:
 
-1. 起窗口，`xdotool` 点进正文那一行 —— 截图：`<u>x</u>`，光标在行首（**盘上也是这三个字节**）。
-2. 按 `Ctrl+U` —— 截图：正文变成 **`<u>` ＋「下划线」三个字（反白选中）＋ `</u>` ＋ `<u>x</u>`**。
-3. 按 `Ctrl+S` —— `od -c /tmp/nota-b58/fix.md`：
+1. Start the window, `xdotool` click into that body line — screenshot: `<u>x</u>`, cursor at line start (**the disk also has these three bytes**).
+2. Press `Ctrl+U` — screenshot: the body becomes **`<u>` + the three characters "下划线" (highlighted/selected) + `</u>` + `<u>x</u>`**.
+3. Press `Ctrl+S` — `od -c /tmp/nota-b58/fix.md`:
    `< u > 344 270 213 345 210 222 347 272 277 < / u > < u > x < / u > \n`
-   （`344 270 213 345 210 222 347 272 277` 就是「下划线」三个字的 UTF-8）。
-4. 收工：`kill` 掉那个 PID（先核 `environ`）。
+(`344 270 213 345 210 222 347 272 277` is exactly the UTF-8 of the three characters "下划线").
+4. Wrap-up: `kill` kill that PID (first verify `environ`).
 
-⚠️ **那三个字是"占位词"，不是"用户打进去的字"**——`editor/source.ts` 里
-`切换行内标记(view, "<u>", "</u>", t("Underline"))` 的最后一个参数，空选区时
-`@codemirror/commands` 的 `wrapSelection` **插进去并选中它**（截图里反白那一段就是它）。
-⚠️ **所以这一条判据是"屏幕上变了字"**，而不只是"按下去没报错"：`Ctrl+U` 若还被 CodeMirror
-抓在手里，跑的是 `undoSelection`，那是一个**空操作**——**文件一个字节都不会变**。
-⚠️ 这正好补上 BUG-58 首量（§5.43 ⑩）里那句"文档一个字节不变"的**反面读数**。
+⚠️ **Those three characters are a "placeholder word", not "characters the user typed"**—in `editor/source.ts`
+the last parameter of `切换行内标记(view, "<u>", "</u>", t("Underline"))`, when the selection is empty,
+`@codemirror/commands`'s `wrapSelection` **is inserted and selected** (the highlighted segment in the screenshot is it).
+⚠️ **So the criterion for this item is "the text on screen changed"**, not merely "pressing it did not error": if `Ctrl+U` is still
+held by CodeMirror, what runs is `undoSelection`, which is a **no-op**—**not a single byte of the file will change**.
+⚠️ This exactly supplies the **opposite reading** to the phrase "not a single byte of the document changes" in the first measurement of BUG-58 (§5.43 ⑩).
 
-⚠️ **本批没量到的（不许当成已验）**：
-- **所见即所得那一侧的 `Ctrl+U`**：首量（§5.43 ⑩）与本次复验都在源码模式。⚠️ 不过那边
-  **本来就没有 CodeMirror**，`撞车键位` 这份名单根本不参与——没量是因为**没有可变量的东西**，
-  不是因为"应该没事"。
-- **真按键链上的 `e.defaultPrevented`**：本次量的是**结果**（字变了），没再打一遍探针；
-  "被放行"这个机理是 2026-10-04 早先量 `document.title` 那一次定的（§5.43 ⑩）。
-- **`Alt+↑` / `Alt+↓`**（`故意不摘` 那两条）：本批只核了"它们**仍然**在名单里、且**真的**在撞车"
-  （`tests/key-conflicts.test.ts` 第三组），没开窗按。
+⚠️ **Not measured in this batch (must not be treated as verified)**:
+- **`Ctrl+U` on the WYSIWYG side**: both the first measurement (§5.43 ⑩) and this re-verification were in source mode. ⚠️ However, that side
+**has no CodeMirror at all**, and the `撞车键位` list does not participate there—it was not measured because **there is nothing measurable**,
+not because "it should be fine".
+- **`e.defaultPrevented` on the real key chain**: this time what was measured was the **result** (the text changed), the probe was not run again;
+the mechanism of "being let through" was determined earlier on 2026-10-04 when measuring `document.title` (§5.43 ⑩).
+- **`Alt+↑` / `Alt+↓`** (the two items of `故意不摘`): this batch only verified that "they **still** are in the list and **really** are colliding"
+(`tests/key-conflicts.test.ts` third group), did not open the window to press them.
 
-### 5.48 验「表格里的 `Tab` / `Shift+Tab`」（第 55 项 ②③，2026-10-04，**九条现场都开窗量过**）
+### 5.48 Verify "`Tab` / `Shift+Tab` in tables" (item 55 ②③, 2026-10-04, **all nine on-site cases measured with the window open**)
 
-窗口按 §5.1 那四步起在 **`:93`**，另加 §5.46 那两条（`XDG_RUNTIME_DIR` 要**起进程时**换、
+The window was started following the four steps in §5.1 on **`:93`**, plus the two items in §5.46 (`XDG_RUNTIME_DIR` must be changed **at process start**,
 `GTK_IM_MODULE=gtk-im-context-simple` ＋ `XMODIFIERS=@im=none`）。`xdotool` / `import`
-都在容器里跑（宿主没装）。夹具 `/tmp/nota-tab55/表.md`：
+all run inside the container (not installed on the host). Fixture `/tmp/nota-tab55/表.md`:
 
 ```markdown
 # 表格 Tab 目检
@@ -5630,33 +5630,33 @@ podman exec -d -u 1000 -w "$PWD/src-tauri" \
 末尾一段。
 ```
 
-⚠️ **先立基线**：第一次 `Ctrl+S` 会把分隔行 `| --- | --- |` 规整成 `| - | - |`（**所见即所得的
-序列化**，与本次改动无关），此后**没有改动的存盘是逐字节 no-op**。所有读数都是**盘上的字节**：
-`md5sum` ＋ 正文一起看，⚠️ 另外每步都看 `mtime` 有没有往前走——**"存盘失败"与"存了个没改动的"
-是同一个 md5**，只看 md5 分不开。
+⚠️ **Establish a baseline first**: the first `Ctrl+S` will normalize the separator row `| --- | --- |` into `| - | - |` (**WYSIWYG
+serialization**, unrelated to this change); after that, **saving without changes is a byte-for-byte no-op**. All readings are **bytes on disk**:
+look at `md5sum` together with the body text; ⚠️ additionally, at each step check whether `mtime` has advanced—**"save failed" and "saved with no changes"
+have the same md5**, and md5 alone cannot distinguish them.
 
-| # | 现场（点哪儿 · 敲什么） | 期望 | 实测（盘上的字节） |
+| # | On-site (where to click · what to type) | Expected | Actual (bytes on disk) |
 |---|---|---|---|
-| ① | 点数据行第一格正中 `(300,344)` → `Tab` | 光标挪到右边那格，**文件一个字节不动** | md5 `5d068a37` → `5d068a37` ✓；随后打 `1` 落进右边那格（`\| a \| 1 \|`） |
-| ② | 接着 `Shift+Tab` → 打 `2` | 挪回左边那格，文件不动 | md5 不变 ✓；`2` 落进左边那格（`\| 2 \| 1 \|`） |
-| ③ | 点数据行**最后一格**正中 `(700,344)` → `Tab` | 在表末尾**加出一行**，光标落在新行第一格 | 盘上多出 `\|   \|   \|`（md5 `9811d43b`）✓；打 `3` 落进新行第一格（`\| 3 \|   \|`） |
-| ④ | 点**表头第一格** `(300,274)` → `Shift+Tab` → 打 `9` | **这一颗键被吃掉**、什么都不发生（**但焦点必须留在编辑器里**） | md5 不变 ✓；`9` **仍落进同一格**（`\| 甲9 \| 乙 \|`）——这就是"焦点没飞出去"的判据 |
-| ⑤ | 点数据行第一格 → `Shift+Tab` → 打 `4` | 上游的绕行：跨行回到**表头最后一格** | md5 不变 ✓；`4` 落进表头第二格（`\| 甲9 \| 4 \|`） |
-| ⑥ | 点末尾段落正中 `(270,473)` → `Tab` | **表格外照旧缩进**（`indent` 的两颗空格） | 段落变成 `末尾一段  。`（md5 `16f024f3`）✓ |
+| ① | Click the center of the first cell of the data row `(300,344)` → `Tab` | Cursor moves to the cell on the right, **not a single byte of the file changes** | md5 `5d068a37` → `5d068a37` ✓; then typing `1` lands in the right cell (`\| a \| 1 \|`) |
+| ② | Then `Shift+Tab` → type `2` | Move back to the left cell, file unchanged | md5 unchanged ✓; `2` lands in the left cell (`\| 2 \| 1 \|`) |
+| ③ | Click the center of the **last cell** of the data row `(700,344)` → `Tab` | **Add a row** at the end of the table, cursor lands in the first cell of the new row | `\|   \|   \|` appears on disk (md5 `9811d43b`) ✓; typing `3` lands in the first cell of the new row (`\| 3 \|   \|`) |
+| ④ | Click the **first header cell** `(300,274)` → `Shift+Tab` → type `9` | **This key is swallowed**, nothing happens (**but focus must stay in the editor**) | md5 unchanged ✓; `9` **still lands in the same cell** (`\| 甲9 \| 乙 \|`)—this is the criterion for "focus did not fly away" |
+| ⑤ | Click the first cell of the data row → `Shift+Tab` → type `4` | Upstream workaround: cross rows back to the **last header cell** | md5 unchanged ✓; `4` lands in the second header cell (`\| 甲9 \| 4 \|`) |
+| ⑥ | Click the center of the last paragraph `(270,473)` → `Tab` | **Indent as before outside the table** (the two spaces of `indent`) | The paragraph becomes `末尾一段  。` (md5 `16f024f3`) ✓ |
 
-⚠️ **③ 是"新增一行"的判据，不是"没报错"**：加出来的那一行在盘上就是字面 `|   |   |`；而 `Tab`
-若还落在 `indent` 手里，盘上多出来的是**两颗空格**（`| 乙␣␣ |`）——两个 md5 完全不同。
+⚠️ **③ is the criterion for "a new row is added", not "no error"**: the added row on disk is literally `|   |   |`; whereas if `Tab`
+were still in the hands of `indent`, what appears on disk is **two spaces** (`| 乙␣␣ |`)—the two md5s are completely different.
 
-⚠️ **④ 是"焦点"的判据**：键被吃掉这件事**在文件上没有任何痕迹**，所以判据只能是"吃掉之后接着
-打的字还落在同一格里"。这一条第一次量的时候是**红的**（打进去的 `9`／`T` 全都不见），也正是它
-把下面那个坑勾出来的。
+⚠️ **④ is the criterion for "focus"**: the key being swallowed **leaves no trace in the file**, so the only criterion can be "after being swallowed, the next
+typed characters still land in the same cell". The first time this item was measured it was **red** (the typed `9` / `T` all disappeared), and it was exactly this
+that exposed the pitfall below.
 
-#### ⚠️ 本批真正花时间的：这颗键在真窗口里根本不是它看起来的样子
+#### ⚠️ What really took time in this batch: this key in the real window is not at all what it looks like
 
-第一版判据是 `if (event.key !== "Tab") return false;`——**单元测试 55 条全绿，到窗口里整颗
-`Shift+Tab` 是坏的**。抓它的办法：**往页面里塞一条临时调试条**（`position:fixed` 的 `<pre>`，
-记 `window` **冒泡阶段**的 `keydown`（这时 `event.defaultPrevented` 已经是"有没有人拦"的答案）
-＋ `focusin` / `focusout`）。第一次读数（截图逐行看）：
+The first version of the criterion was `if (event.key !== "Tab") return false;`—**all 55 unit tests green, yet in the window the entire
+`Shift+Tab` was broken**. The way to catch it: **inject a temporary debug bar into the page** (`position:fixed`'s `<pre>`,
+logging `window`'s **bubble-phase** `keydown` (at this point `event.defaultPrevented` is already the answer to "did anyone intercept it")
++ `focusin` / `focusout`). First reading (screenshot examined line by line):
 
 ```
 key=Shift shift=true 默认被拦=false target=DIV.ProseMirror editor ProseMirror-focused
@@ -5665,47 +5665,47 @@ focusin  to=BUTTON
 key=Unidentified shift=true 默认被拦=false target=DIV.ProseMirror editor
 ```
 
-⇒ **`event.key` 不是 `"Tab"`，是 `"Unidentified"`**。原因是 **GTK/X11 把 `Shift+Tab` 发成另一个
-keysym `ISO_Left_Tab`（`0xFE20`）**，WebKit 给不出名字（`event.code` 也是空的），只有
-`event.keyCode` 还是 `9`。上游 `prosemirror-keymap` 认键是先查 `keyNames[event.keyCode]`，
-所以**它认得**（"中间那一格"两个方向本来就是它办的），而只比 `event.key` 的那一版把整颗键放行
-了——交给浏览器的默认动作，就是"把焦点移出编辑器"。改成
-`event.key !== "Tab" && event.keyCode !== 9` 之后再拍同一处：
+⇒ **`event.key` is not `"Tab"`, it is `"Unidentified"`**. The reason is that **GTK/X11 sends `Shift+Tab` as another
+keysym `ISO_Left_Tab` (`0xFE20`)**, WebKit cannot give a name (`event.code` is also empty), only
+`event.keyCode` is still `9`. Upstream `prosemirror-keymap` recognizes keys by first checking `keyNames[event.keyCode]`,
+so **it recognizes it** ("the middle cell" in both directions was originally handled by it), whereas the version that only compared `event.key` let the entire key through
+—handed to the browser's default action, which is "move focus out of the editor". After changing to
+`event.key !== "Tab" && event.keyCode !== 9`, the same spot was captured again:
 
 ```
 key=Unidentified shift=true 默认被拦=true  target=DIV.ProseMirror editor ProseMirror-focused
 ```
 
-（`focusout` / `focusin` 那两行**不再出现**，④ 那一格里打的 `9` 也真的落在了格子里。）
+(the two lines `focusout` / `focusin` **no longer appear**, and the `9` typed in cell ④ really landed in the cell.)
 
-⚠️ **探针自己踩的两个坑，记下来省下一次**：
-- **宿主没有 `xdotool` / `import`**，一律 `podman exec -u 1000 -e DISPLAY=:93 tauri-dev …`。
-  在宿主直接调只会得到 `未找到命令`——⚠️ **那行错与容器里的真实输出混在一起**，第一遍就是
-  这么把"存盘那一步没跑"误读成"文件没改动"的。
-- 调试条是 `position:fixed; top:0`，攒到十几行就有 ~200px 高，**正好盖住表头那一行**：后面
-  几次点击全落在它身上（读数里冒出来的 `target=BUTTON.status-btn status-aux` 就是焦点跑到
-  底栏那个开关上了）。给它加 `pointer-events:none` 之后立刻恢复。
+⚠️ **Two pitfalls the probe itself hit, recorded to save next time**:
+- **The host has no `xdotool` / `import`**, always `podman exec -u 1000 -e DISPLAY=:93 tauri-dev …`.
+Calling directly on the host only yields `未找到命令`—⚠️ **that error line mixes with the real output in the container**, and the first pass
+misread "the save step did not run" as "the file was not changed" exactly this way.
+- The debug bar is `position:fixed; top:0`; once it accumulates a dozen or so lines it is ~200px tall, **exactly covering the header row**: the next
+several clicks all landed on it (the `target=BUTTON.status-btn status-aux` that popped up in the readings is focus running off to
+that toggle in the bottom bar). Adding `pointer-events:none` to it restored things immediately.
 
-⚠️ **本批没量到的（不许当成已验）**：
-- **`CellSelection`**（拖选多格 / 点中格子边缘选整格）：⚠️ 点边选整格**真会发生**——本批有两次
-  点 `(588,344)` 就落在列边界上（调试条显示 `resize-cursor`），读数当场作废。那条路上 `Tab`
-  的行为**本批没量**（单测里也没有：`goToNextCell` 自己认得 `CellSelection`，本条的判据一个字
-  都没为它加）。
-- **源码模式**：那边 `Tab` 没有任何人绑，本条也只动了所见即所得这一边（第 55 项说的是表格）。
-- **`Mod-]` / `Mod-[`**（上游那两条同族键位）：没按。
+⚠️ **Not measured in this batch (must not be treated as verified)**:
+- **`CellSelection`** (drag-selecting multiple cells / clicking a cell edge to select the whole cell): ⚠️ clicking the edge to select the whole cell **really happens**—in this batch twice
+clicking `(588,344)` landed on a column boundary (the debug bar showed `resize-cursor`), and the reading was voided on the spot. On that path `Tab`'s
+behavior **was not measured in this batch** (nor in unit tests: `goToNextCell` itself recognizes `CellSelection`, and not a single word of this item's criterion
+was added for it).
+- **Source mode**: there `Tab` has nothing bound to it, and this item only touched the WYSIWYG side (item 55 is about tables).
+- **`Mod-]` / `Mod-[`** (the two sibling key bindings upstream): not pressed.
 
 ---
 
-### 5.49 验「关于那四页 ＋ 许可证框 ＋ 设置页那批『全删』」（2026-10-04，**开窗量过，抓出两个真缺陷**）
+### 5.49 Verify "the four About pages + license dialog + the batch of 'delete all' on the settings page" (2026-10-04, **measured with the window open, caught two real defects**)
 
-这一批的代码是「关于」重排（用户三句话）＋ 设置页解释性文案「全删」。
-⚠️ 它是**纯删减 ＋ 换排版**，四道闸一个都盖不住"删完之后每一页看着还顺不顺眼"，
-所以**必须开窗**。这一节就是那次的现场。
+The code in this batch is the "About" rearrangement (three sentences from the user) + the "delete all" of explanatory copy on the settings page.
+⚠️ It is **pure deletion + layout change**, and none of the four gates can cover "after deletion, does every page still look right",
+so **the window must be opened**. This section is the on-site record of that time.
 
-#### 跑法
+#### How to run
 
-窗口起在 **`:94`**（`Xvfb :94 -screen 0 1400x900x24`，宿主上那个进程；
-⚠️ `/tmp/.X11-unix` 两边是同一个，所以**截图在宿主取、`xdotool` 在容器里跑**）：
+The window was started on **`:94`** (`Xvfb :94 -screen 0 1400x900x24`, that process on the host;
+⚠️ `/tmp/.X11-unix` is the same on both sides, so **screenshots are taken on the host, `xdotool` runs in the container**):
 
 ```sh
 B=/tmp/nota-目检-关于
@@ -5719,62 +5719,62 @@ podman exec -u 1000 -w <仓库> \
 # 点击 / 按键（容器）：podman exec -u 1000 -e DISPLAY=:94 tauri-dev sh -c 'xdotool …'
 ```
 
-⚠️ 隔离 `XDG_RUNTIME_DIR` 那条**照旧不能省**（`nota.sock` 单实例，见 §5.28）；
-⚠️ 收工**必须把自己这份实例退掉**，否则下次开窗的人（通常是用户本人）会把窗口
-交给那个看不见的实例然后 `exit(0)`（§5.28 那条）。
+⚠️ Isolating `XDG_RUNTIME_DIR` **still cannot be skipped** (`nota.sock` single instance, see §5.28);
+⚠️ At wrap-up **you must shut down your own instance**, otherwise the next person to open the window (usually the user themselves) will have the window
+handed to that invisible instance and then `exit(0)` (§5.28 item).
 
-进「关于」的路：菜单栏 `关于 → 关于 Nota`（`about.about` **没有助记键**，
-所以只能点菜单——`Alt+M` 先开菜单栏不必要，那一栏默认就画着）。
+Path into "About": menu bar `关于 → 关于 Nota` (`about.about` **has no mnemonic key**,
+so you can only click the menu—`Alt+M` opening the menu bar first is unnecessary, that bar is drawn by default).
 
-#### ① 「关于」首页 ＋ 三个子页
+#### ① "About" home page + three subpages
 
-| 画面 | 看到什么 |
+| Screen | What is seen |
 |---|---|
-| 首页 | 大图标 ＋ `Nota` ＋ 「Nota 贡献者」＋ 版本胶囊 `0.3.0`；下面**四行**：故障排除 `(T)` / 权限列表 `(P)` / 鸣谢 `(C)` / 法律信息 `(L)`，行尾 `›` |
-| 故障排除 | **两张表**，小标题「编译信息」「本机信息」；数据是真的（下表） |
-| 权限列表 | 表头「权限说明 ｜ 备注」＋ 十条 |
-| 鸣谢 | 只有条目（Tauri / React / Milkdown·ProseMirror / KaTeX / Mermaid / mlua·Lua / vscode-icons …），**底下那句 `THIRD-PARTY.md` 的指引没了** |
-| 法律信息 | 蓝色带下划线的「**BSD-2-Clause 许可证**」＋ 「版权所有 (c) 2026, Nota 贡献者」 |
+| Home page | Large icon + `Nota` + "Nota contributors" + version pill `0.3.0`; below, **four rows**: Troubleshooting `(T)` / Permission list `(P)` / Acknowledgments `(C)` / Legal information `(L)`, with `›` at the row end |
+| Troubleshooting | **Two tables**, subheadings "Build information" and "Local information"; the data is real (table below) |
+| Permission list | Header "Permission description ｜ Remarks" + ten rows |
+| Acknowledgments | Only entries (Tauri / React / Milkdown·ProseMirror / KaTeX / Mermaid / mlua·Lua / vscode-icons …), **the `THIRD-PARTY.md` guidance sentence below is gone** |
+| Legal information | Blue underlined "**BSD-2-Clause License**" + "Copyright (c) 2026, Nota contributors" |
 
-「故障排除」这一遍**实测值**（这台机器、这一份 `debug` 构建，是判据也是留档）：
+**Actual measured values** for this pass of "Troubleshooting" (this machine, this `debug` build; both criterion and archive):
 
-| 格 | 值 |
+| Cell | Value |
 |---|---|
-| 包版本 | `0.3.0` |
-| 编译时间 | `2026/10/4 19:17:07` |
-| 编译主机 | `toolbx` |
-| 编译平台 | `Linux 7.2.7-200.fc44.x86_64` |
-| 目标三元组 | `x86_64-unknown-linux-gnu` |
-| 构建档案 | `debug` |
+| Package version | `0.3.0` |
+| Build time | `2026/10/4 19:17:07` |
+| Build host | `toolbx` |
+| Build platform | `Linux 7.2.7-200.fc44.x86_64` |
+| Target triple | `x86_64-unknown-linux-gnu` |
+| Build profile | `debug` |
 | `rustc` / `cargo` | `1.98.1 (…Fedora 1.98.1-1.fc44)` ／ `1.98.1 (…1.98.1-1.fc44)` |
 | `node` / `npm` | `v22.23.1` ／ `10.9.8` |
 | `tauri` / `webkit2gtk` / `gtk` / `mlua` | `2.11.6` ／ `2.0.2` ／ `0.18.2` ／ `0.11.1` |
-| 操作系统 / 内核 / 架构 | `Fedora Linux 44 (Toolbx Container Image)` ／ `7.2.7-200.fc44.x86_64` ／ `x86_64` |
-| GTK 版本 / WebKitGTK 版本 | `3.24.52` ／ `2.52.5` |
+| OS / kernel / architecture | `Fedora Linux 44 (Toolbx Container Image)` ／ `7.2.7-200.fc44.x86_64` ／ `x86_64` |
+| GTK version / WebKitGTK version | `3.24.52` ／ `2.52.5` |
 
-⚠️ **两组数说的是两台不同的机器**——「编译信息」是**打包那台**（`build.rs` 在编译期
-写死进 `OUT_DIR/build_info.rs`），「本机信息」是**用户手上这台**（每次现采）。
-在容器里跑出来的「编译主机 `toolbx`」正是"容器那台"的直接证据。
+⚠️ **The two sets of numbers describe two different machines**—"Build information" is **the packaging machine** (`build.rs` at compile time
+hard-coded into `OUT_DIR/build_info.rs`), "Local information" is **the machine in the user's hands** (sampled fresh each time).
+The "build host `toolbx`" produced when running in the container is direct evidence of "the container machine".
 
-#### ② 许可证框
+#### ② License dialog
 
-点那个超链接 → **进程内**开出第二层框：标题「BSD-2-Clause 许可证」、正文是
-**真的 BSD-2 全文**（`Redistribution and use in source and binary forms…`、
-两条 `Redistributions…`、整段 `THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS…`
-的大写免责声明），右下角一颗「关闭」。
-⚠️ 全文来自**仓库根那份 `LICENSE`**（`?raw`），所以"框里的字与文件里的字一致"
-这件事**不是靠人抄对**的——框里根本没有第二份。
+Click that hyperlink → a second-level dialog opens **in-process**: title "BSD-2-Clause License", body is
+**the real full BSD-2 text** (`Redistribution and use in source and binary forms…`,
+the two `Redistributions…` clauses, the entire `THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS…`
+all-caps disclaimer), with a "Close" button at the bottom right.
+⚠️ The full text comes from **the `LICENSE` at the repository root** (`?raw`), so "the text in the dialog matches the text in the file"
+is **not something achieved by copying it correctly by hand**—there is no second copy in the dialog at all.
 
-#### ③ ⚠️⚠️ 抓到的两个真缺陷（当场修掉，都在这一节里）
+#### ③ ⚠️⚠️ The two real defects caught (fixed on the spot, both in this section)
 
-**缺陷 A —— 「权限列表」那张两张皮的表（右列紧贴着左列）**
+**Defect A — the two-faced table of "Permission list" (right column pressed right against the left column)**
 
-第一遍开出来的样子：左列被压到**四五个字宽**，右列紧贴着它排，两列的字连成一句
-（`用默认程` ＋ `正文里点到外部链接…` 读起来像一句话）。表本身**合法**，就是读不了。
+How it looked on the first pass: the left column was squeezed to **four or five characters wide**, the right column was laid out flush against it, and the text of the two columns ran together into one sentence
+(`用默认程` + `正文里点到外部链接…` read like a single sentence). The table itself is **valid**, it just can't be read.
 
-根因是两条 CSS 撞在一起：`.about-table th, .about-table td` 上那条共用的
-`overflow-wrap: anywhere` 把每个单元格的 **min-content 宽度压到一个字**，
-而 `table-layout: auto` 于是把左列压到最小、右列紧贴。修法是让列宽**不再由内容反推**：
+The root cause is two CSS rules colliding: the shared one on `.about-table th, .about-table td`
+`overflow-wrap: anywhere` squeezes each cell's **min-content width down to a single character**,
+and `table-layout: auto` then squeezes the left column to its minimum and the right column hugs it. The fix is to make column widths **no longer derived from content**:
 
 ```css
 .about-table-2col { table-layout: fixed; }
@@ -5782,185 +5782,185 @@ podman exec -u 1000 -w <仓库> \
 .about-table-2col tbody td:first-child { width: 32%; padding-right: 16px; }
 ```
 
-改完同一页重拍：表头「权限说明 ｜ 备注」在位，两列各占各的。
+After the change, re-shooting the same page: the header "Permission description | Remarks" is in place, and the two columns each take their own share.
 
-**缺陷 B —— 一次 `Esc` 把两层框一起关掉**
+**Defect B — a single `Esc` closes both layers of the box at once**
 
-「法律信息」→ 点超链接（许可证框开在关于框上）→ 按一次 `Esc`：
-**两层一起没了**。按设计只该关上面那层。
+"Legal information" → click the hyperlink (the license box opens on top of the About box) → press `Esc` once:
+**both layers are gone**. By design only the top layer should close.
 
-根因：`ui/useModalTrap.ts` 认领 `Esc` 时只 `preventDefault()`、**没有
-`stopPropagation()`**。它绑在 window 的**捕获**阶段，而 `AboutDialog` 那条
-"关掉整个框"的监听器绑在 window 的**冒泡**阶段——`stopPropagation` 会掐掉整段
-遍历（包括冒泡阶段对同一个 window 的那次访问），所以加了它就够。
-`AboutDialog` 里那句「许可证开着就 return」是**第二道**，留着，两道都要有。
+Root cause: when `ui/useModalTrap.ts` claims `Esc` it only `preventDefault()`, and **does not
+`stopPropagation()`**. It is bound to window's **capture** phase, while `AboutDialog`'s
+"close the whole box" listener is bound to window's **bubble** phase — `stopPropagation` cuts off the entire
+traversal (including the bubble-phase visit to the same window), so adding it is enough.
+The line in `AboutDialog` saying "if the license is open, return" is the **second** guard; keep it, both guards are needed.
 
-修完重拍：`Esc` → 许可证框没了、**关于框还在原来那一页**（法律信息）；
-「关闭」按钮那条路本来就对（回去也是法律信息那页）。
+After the fix, re-shoot: `Esc` → the license box is gone, and the **About box is still on the same page** (Legal information);
+the "Close" button path was already correct (going back also lands on the Legal information page).
 
-**缺陷 C —— 浮层滚动条压住每行最后一个字**
+**Defect C — the overlay scrollbar covers the last character of every line**
 
-「故障排除」的 `rustc …(Fedora 1.98.1-1.fc44)` 那一行、许可证正文每一行的**末字**
-都被那根浮层滚动条压着（WebKitGTK 在这台机器上是**没有轨道的浮层条**）。
-给两个滚动区各留一条 `padding-right: 12px`（`.about-page-body` / `.lic-text`）。
-⚠️ `scrollbar-gutter` 管不了浮层条，只能用留白。
+In "Troubleshooting", the `rustc …(Fedora 1.98.1-1.fc44)` line, and the **last character** of every line of the license body
+are covered by that overlay scrollbar (WebKitGTK on this machine uses a **trackless overlay bar**).
+Give each of the two scroll areas a `padding-right: 12px` (`.about-page-body` / `.lic-text`).
+⚠️ `scrollbar-gutter` can't control the overlay bar; only padding works.
 
-#### ④ 设置页那批「全删」：**十一页逐页开窗看过**
+#### ④ The batch of "delete everything" on the settings pages: **all eleven pages opened and inspected one by one**
 
-`Ctrl+,` 进设置，左栏十一项**逐项点过并各拍一帧**：
-文件 / 编辑器 / 图像 / Markdown / 导出 / 外观 / 文档主题 / 快捷键 / 强制专注 / 拓展 / 通用。
+`Ctrl+,` into settings, clicked through all eleven items in the left column **one by one and captured a frame for each**:
+Files / Editor / Images / Markdown / Export / Appearance / Document theme / Shortcuts / Forced focus / Extensions / General.
 
-判据是**反过来的**——不是"看着好看"，而是**每一页都只剩「设置名 ＋ 控件」**，
-一段灰字都没有。逐页确认的结论：十一页全部只剩名字与控件，
-`help` 气泡（标签后面那颗 `?`）、`description`（标签下面的小字）、`<Note>` 三段
-一个不留。⚠️ 三处**故意留着**，别当漏网：
+The criterion is **the reverse** — not "looks nice", but **every page has only "setting name + control" left**,
+not a single line of gray text. Conclusion confirmed page by page: all eleven pages have only names and controls left,
+`help` bubble (the `?` after the label), `description` (the small text under the label), `<Note>` all three
+not one remains. ⚠️ Three places are **deliberately kept**, don't treat them as leftovers:
 
-| 留着的 | 为什么它不是"描述" |
+| Kept | Why it isn't a "description" |
 |---|---|
-| 「通用 → 界面语言」标签下那行「现在实际在用：zh-CN（这一格存的是设置，可能是「自动」）」 | 它是**当前状态**，随宿主报来的语言变 |
-| 「外观 → 界面风格」那颗 `?`（组标题上的） | 里面是"**当前**用的是 X：一句话"，导入档走另一支；值不是字面量 |
-| 「文档主题 → 四项作用范围」那一组（一行 `Value`：「只影响显示，文件一个字节都不写」） | 一句话、说的是**后果**（改这儿不动文件），不是描述也不是推荐 |
+| The line under the "General → Interface language" label: "Currently in use: zh-CN (this cell stores the setting, which may be 'Auto')" | It is the **current state**, changing with the language reported by the host |
+| The `?` on "Appearance → Interface style" (on the group title) | Inside is "**currently** using X: one sentence"; the import path takes another branch; the value is not a literal |
+| The "Document theme → four scopes" group (one line of `Value`: "only affects display, not a single byte is written to files") | One sentence stating the **consequence** (changing this doesn't touch files), neither a description nor a recommendation |
 
-⚠️ 同批**修回**的两条（`ImageUploadGroup` 里被误删的**错误回执**）：
-「上传设置读不出来：…」与「刚才那次没存成：…」。
-⚠️ **它们是报错不是文案**：那一组读失败时不画控件、静默 `return null`，
-用户看到的是"这一组不在这台机器上"；写失败时只把值弹回去，用户看到的是
-"我改的东西自己变回来了"——**两样都像 Nota 坏了，而不像一次可解释的失败**。
-删描述那批**不许碰它们**。
+⚠️ Two items **restored** in the same batch (the **error receipts** mistakenly deleted in `ImageUploadGroup`):
+"Failed to read upload settings: …" and "The last save didn't go through: …".
+⚠️ **They are error reports, not copy**: when that group fails to read, no controls are drawn and `return null` silently,
+what the user sees is "this group isn't on this machine"; when a write fails, only the value is bounced back, and what the user sees is
+"what I changed reverted by itself" — **both look like Nota is broken, not like an explainable failure**.
+The description-deletion batch **must not touch them**.
 
-#### 没量到的（不许当成已验）
+#### Not measured (must not be treated as verified)
 
-- **`accesskey` 那对括号**（`Alt+T` / `Alt+P` / `Alt+C` / `Alt+L` 到底认不认）：
-  这一遍全程用鼠标点的，**没按过那些组合键**。账仍在 `docs/07`。
-- **深色以外的界面风格**下这几个框长什么样：只在主机默认那一档看过。
-- **「关于」的窄窗 / 大字号**：没把窗口缩小或调大字号再拍。
+- **The `accesskey` bracket pair** (whether `Alt+T` / `Alt+P` / `Alt+C` / `Alt+L` are actually recognized):
+this pass was done entirely with the mouse, **those key combinations were never pressed**. The item remains open in `docs/07`.
+- **What these boxes look like under interface styles other than dark**: only checked in the host default tier.
+- **"About" in a narrow window / with large font size**: the window was not shrunk nor the font size increased before shooting.
 
-### 5.54 验「右键菜单整个接管」（2026-10-04，✅ **开窗实拍过了**）
+### 5.54 Verifying "the context menu is fully taken over" (2026-10-04, ✅ **opened a window and actually shot it**)
 
-这一批（`docs/04` §2.1d）把 WebKitGTK 那份英文原生菜单**整个拦掉、自己画**。
-`tests/context-menu.test.ts` 那 30 条只对账**表对不对**（id 查不查得到、有没有处理器），
-**它不开窗、不建 DOM**——画出来什么样、键盘走不走得通、`execCommand` 能不能用，
-一条都盖不住。下面这份是**真窗口量出来的账**（`:98` Xvfb ＋ 隔离 `XDG_*`，
-配方见本节末）。⚠️ **量出来的第一件事不是"四条命令能不能用"，是六个缺陷**——
-它们全是"四道闸全绿"时看不见的那一类。
+This batch (`docs/04` §2.1d) **intercepts the entire English native menu** of WebKitGTK and draws its own.
+The 30 items in `tests/context-menu.test.ts` only reconcile **whether the table is correct** (whether the id can be found, whether there is a handler),
+**it doesn't open a window or build a DOM** — what it looks like when drawn, whether the keyboard works, whether `execCommand` works,
+none of that is covered. The following is **an account measured from a real window** (`:98` Xvfb + isolated `XDG_*`,
+recipe at the end of this section). ⚠️ **The first thing measured wasn't "do the four commands work", it was six defects** —
+they are all of the kind invisible when "all four gates are green".
 
-> ⚠️ **`docs/07` 第 93 项 ⑩ 原来写着"两条只开窗能结的账，本批一笔没结"。这一节就是那两笔的结法。**
-> 修完的复验帧留在 `/tmp/nota-目检-右键/`（`01-…` ～ `101-…`），下文引到的帧号都是那批。
+> ⚠️ **`docs/07` item 93 ⑩ originally said "two items that can only be settled by opening a window, not one settled in this batch". This section is how those two are settled.**
+> The re-verification frames after the fix are kept in `/tmp/nota-目检-右键/` (`01-…` ~ `101-…`); the frame numbers cited below are all from that batch.
 
-#### 0. 开窗第一步抓出来的三条缺陷（都已修，都拍到了前／后两帧）
+#### 0. Three defects caught on the first step of opening a window (all fixed, all captured in before/after frames)
 
-| # | 症状（量到的画面） | 根因 | 修法 |
+| # | Symptom (measured on screen) | Root cause | Fix |
 |---|---|---|---|
-| ① | **模态框里菜单画在遮罩底下**：设置框里右键，菜单画出来却被灰罩盖住，只有一小块露在外面 | `.context-menu` 借的是 `.menu-sub`，而那份 `z-index` 是 `--z-popup`（40），在 `.confirm-backdrop` 的 200 之下 | 新增 `--z-context-menu: 300`（右键菜单**故意**比模态高一档）＋ `.context-sub` 单独一条——子菜单 portal 到 `document.body`，与本体没有 DOM 亲缘关系，**继承不到**本体那条 |
-| ② | **菜单里键盘焦点一格都不亮**：`Esc` 能关掉菜单（说明键真的到了），屏幕上却看不出焦点在谁身上 | `menubar.css` 那条 `.menu-item-open` 的注释写着"键盘走到哪一项、哪一项的子菜单开着"，**可三处算这个类的地方都只认"子菜单开着"**；图标行那边更彻底——借的是 `bars.css` 给工具栏的 `:focus-visible`，而菜单一开是**脚本** `focus()` 上去的，WebKit 不把它当"键盘操作"，那一圈根本不画（开窗放大 300% 量过：剪刀那颗干干净净） | 三处（`MenuPopup` 平铺项 / `MenuPopup::SubMenu` / `ContextMenu`）把"键盘走到"也也算进 `.menu-item-open`；图标行另挂 `data-current` 属性 ＋ 一条画**焦点圈**的 CSS（画圈不画底色——那一颗可能同时是 `data-on`，改底色会把"这个标记亮着"盖掉） |
-| ③ | **`Esc` 收起菜单之后，打的字一个都进不去正文**（`xdotool type X`、字数统计一动不动；原生那份菜单没有这个毛病） | 菜单为了键盘漫游会把 DOM 焦点播种到自己第一项上，收起时**没人还回来**，焦点掉在 `<body>` 上 | `ContextMenu` 加一个 `原焦点` ref（**按落在哪一档挑**，不去读 `document.activeElement`——右键**不会**让正文先拿到焦点），收起时按 `isConnected` 守卫着还回去 |
+| ① | **In a modal, the menu is drawn under the overlay**: right-click in the settings box, the menu is drawn but covered by the gray overlay, only a small piece showing | `.context-menu` borrows `.menu-sub`, and that `z-index` is `--z-popup` (40), below the 200 of `.confirm-backdrop` | Add `--z-context-menu: 300` (the context menu is **deliberately** one tier above modals) + a separate `.context-sub` rule — the submenu portals to `document.body` and has no DOM kinship with the main body, so it **cannot inherit** the main body's rule |
+| ② | **No keyboard focus highlight at all in the menu**: `Esc` can close the menu (so keys really arrive), yet nothing on screen shows who has focus | The comment on `menubar.css`'s `.menu-item-open` says "which item the keyboard is on, which item's submenu is open", **but all three places computing this class only recognize "submenu open"**; the icon row is even worse — it borrows `bars.css`'s `:focus-visible` for the toolbar, while opening the menu is done by **script** adding `focus()`, which WebKit doesn't treat as "keyboard operation", so that ring is never drawn (measured at 300% zoom in the window: the scissors icon is perfectly clean) | In all three places (`MenuPopup` flat items / `MenuPopup::SubMenu` / `ContextMenu`) count "keyboard is on it" into `.menu-item-open` as well; the icon row additionally gets a `data-current` attribute + a CSS rule drawing a **focus ring** (ring only, no background color — that icon may also be `data-on`, and changing the background would cover up "this marker is lit") |
+| ③ | **After `Esc` dismisses the menu, not a single typed character reaches the body** (`xdotool type X`, the word count doesn't move; the native menu doesn't have this problem) | To allow keyboard roaming, the menu seeds DOM focus onto its first item, and on dismissal **nobody restores it**, so focus falls on `<body>` | Add a `原焦点` ref to `ContextMenu` (**chosen by which tier it lands in**, without reading `document.activeElement` — right-clicking does **not** give the body focus first), and restore it on dismissal guarded by `isConnected` |
 
-#### 0.5 ⚠️ 目检工装自己的一条坑：HMR **不重跑** `useEffect(…, [])`
+#### 0.5 ⚠️ A pitfall of the visual-inspection harness itself: HMR **does not re-run** `useEffect(…, [])`
 
-半路加临时探针时踩到的：监听体改了，**跑的还是旧闭包**——表现成"我的修改没生效"，
-而临时探针时灵时不灵（`closest(".ProseMirror")` 一度返回 null，让我误判"目标不在正文里"）。
-**破法：重启实例**（`kill <PID>` 后按同一套隔离环境重开）。
-⚠️ 这一条也解释了上面缺陷② 一度被误判成"按键没送到"。
-⚠️ `src/ui/ContextMenu.tsx` 里那两条临时探针**已删净**，`npx tsc --noEmit` 干净。
+Hit while adding temporary probes midway: the listener body was changed, **but the old closure still runs** — it shows up as "my change didn't take effect",
+and the temporary probes work intermittently (`closest(".ProseMirror")` once returned null, making me misjudge "the target isn't in the body").
+**Workaround: restart the instance** (after `kill <PID>`, reopen with the same isolated environment).
+⚠️ This also explains why defect ② above was once misjudged as "the key wasn't delivered".
+⚠️ The two temporary probes in `src/ui/ContextMenu.tsx` **have been fully removed**; `npx tsc --noEmit` is clean.
 
-#### 1. 四档分类（正着来 ＋ **反着来**）
+#### 1. Four-tier classification (forward + **reverse**)
 
-| # | 正着来 | 结果 | 反着来（**这条才是关键**） | 结果 |
+| # | Forward | Result | Reverse (**this is the key one**) | Result |
 |---|---|---|---|---|
-| 1 | 正文里右键 → 中文菜单：三排图标 ＋「复制为…」＋「段落 / 插入」 | ✅ 帧 45／63 | 屏幕上**不许**出现 `Cut` / `Copy` / `Inspect Element` 那半截英文 | ✅ 一次都没出现 |
-| 2 | **输入框**里右键 → 短菜单、**没有图标行** | ✅ 帧 72／79／88（代码块的语言搜索框——它**住在编辑区里**，正好验"输入框优先于编辑器"那条顺序） | 同上 | ✅ |
-| 3 | **侧栏 / 状态栏 / 菜单栏空白**处右键 → **什么都不发生** | ✅ 帧 63／64（用户拍板的取舍，见 `docs/04`） | 不许出现任何菜单 | ✅ 一次都没画 |
-| 4 | **标签页**上右键 → 只弹 `TabBar` 那一份 | ✅（那一条本来就在） | **不许两份叠一起** | ✅ 帧 61——"捕获相位 vs 冒泡相位"那处协调唯一的证据 |
+| 1 | Right-click in the body → Chinese menu: three rows of icons + "Copy as…" + "Paragraph / Insert" | ✅ frames 45/63 | The half-English `Cut` / `Copy` / `Inspect Element` **must not** appear on screen | ✅ never appeared once |
+| 2 | Right-click in an **input box** → short menu, **no icon row** | ✅ frames 72/79/88 (the code block's language search box — it **lives inside the editor area**, which nicely verifies the "input box takes precedence over editor" ordering) | same as above | ✅ |
+| 3 | Right-click on blank areas of the **sidebar / status bar / menu bar** → **nothing happens** | ✅ frames 63/64 (a trade-off decided by the user, see `docs/04`) | no menu may appear | ✅ never drawn once |
+| 4 | Right-click on a **tab** → only `TabBar`'s menu pops up | ✅ (that one was already there) | **the two must not stack** | ✅ frame 61 — the only evidence of the "capture phase vs bubble phase" coordination |
 
-#### 2. 输入框那一档：四条 `execCommand` **逐条**在真窗口里试过
+#### 2. The input-box tier: all four `execCommand` **tried one by one** in a real window
 
-| 要测的 | 判据（看得见的行为） | 结果 |
+| To test | Criterion (visible behavior) | Result |
 |---|---|---|
-| `copy` | 选中一段 → 右键复制 → 右下角出「Copied to clipboard」，且**选中那段还在**（说明 `还焦` 把选区还原了） | ✅ 帧 98／99 |
-| `undo` | 搜索框里敲 `hello` → 右键撤销 → 框**空回去** | ✅ 帧 96／97（`Home` 让高亮落在 Undo 上，回车） |
-| `selectAll` | 右键全选 → **那一框的字**全被选中；再敲一个字，选中那段被**替换**（不是追加） | ✅ 帧 82／83（设置搜索框）、帧 92／93（语言搜索框：框里只剩新敲的那个字） |
-| `redo` | —— | ⚠️ **没单独量**：它和 `undo` 在同一个 `case` 分支里，只有命令名不同 |
-| 粘贴（`readText()` ＋ 换掉） | 清空那个框 → 右键粘贴 → 刚复制的字**回来了** | ✅ 帧 100／101（`readText()` **没有被拒**，那一档没有退化成"请按 Ctrl+V"） |
+| `copy` | Select a passage → right-click copy → "Copied to clipboard" appears in the bottom right, and **the selected passage is still there** (showing `还焦` restored the selection) | ✅ frames 98/99 |
+| `undo` | Type `hello` in the search box → right-click undo → the box **goes back to empty** | ✅ frames 96/97 (`Home` puts the highlight on Undo, press Enter) |
+| `selectAll` | Right-click select all → **all the text in that box** is selected; type one more character and the selected passage is **replaced** (not appended) | ✅ frames 82/83 (settings search box), frames 92/93 (language search box: only the newly typed character remains in the box) |
+| `redo` | —— | ⚠️ **not measured separately**: it and `undo` are in the same `case` branch, differing only in the command name |
+| Paste (`readText()` + replace) | Clear that box → right-click paste → the just-copied text **comes back** | ✅ frames 100/101 (`readText()` **was not rejected**; that tier did not degrade to "please press Ctrl+V") |
 
-#### 3. ⚠️ 第四个缺陷：输入框那一档**套错了灰名单**（已修）
+#### 3. ⚠️ Fourth defect: the input-box tier **was matched against the wrong graylist** (fixed)
 
-**症状**（帧 67 放大）：输入框档的短菜单里，最后一条 **`Select` / 全选是灰的**，
-而**它其实有实现**（`ui/ContextMenu.tsx::落到输入框` 里那三条 `execCommand` 就有一条是它）。
-连带的一个可观察后果：键盘 `End` **不落在最后一条上**，而落在倒数第二条 `Paste`
-（`findEdgeEnabled` 会跳过灰项）。
+**Symptom** (frame 67 zoomed in): in the short menu of the input-box tier, the last entry **`Select` / Select All is grayed out**,
+even though **it actually has an implementation** (one of the three `execCommand` in `ui/ContextMenu.tsx::落到输入框` is it).
+A related observable consequence: the keyboard `End` **does not land on the last entry**, but on the second-to-last `Paste`
+(`findEdgeEnabled` skips grayed items).
 
-**根因**：菜单的灰名单是 `ui/useMenus.ts` 算的（"命令表里有没有处理器 / 要不要文档 /
-光标条件"），而输入框那一档的六条**根本不经过命令表**，实现住在 `ContextMenu.tsx` 自己身上。
-两把尺子量两件事，叠在一起正好把 `edit.select` 按灰——它是**按设计**没接进命令表的那一条
-（编辑区里的全选走 ProseMirror 原生那套，`tests/context-menu.test.ts` 里有一条测试专门钉着"别顺手接"）。
+**Root cause**: the menu's graylist is computed by `ui/useMenus.ts` ("does the command table have a handler / does it need documentation /
+cursor conditions"), but the six entries of the input-box tier **do not go through the command table at all**; the implementation lives on `ContextMenu.tsx` itself.
+Two rulers measuring two different things, stacked together, happen to gray out `edit.select` — it is the one that **by design** was not wired into the command table
+(Select All in the editing area goes through ProseMirror's native mechanism; there is a test in `tests/context-menu.test.ts` specifically pinning "don't wire it in casually").
 
-**修法**：`ui/context-menu.ts` 新增纯函数 `这一档的灰(位置, 灰)`——**输入框那一档一个都不灰**，
-其余三档原样透传；`ContextMenu` 在渲染时按 `开.落点` 挑一次。
-⚠️ 同一个道理还有第二种情形，只是今天还没撞上：`edit.undo` / `edit.copy` 那一族带 `needsDoc`，
-**没有打开文档时整族都灰**——可那时候设置面板里的输入框照样打得开、照样该能撤销。
+**Fix**: `ui/context-menu.ts` adds a new pure function `这一档的灰(位置, 灰)` — **none of the input-box tier is grayed out**,
+the other three tiers pass through unchanged; `ContextMenu` picks once at render time according to `开.落点`.
+⚠️ The same principle has a second case, just not hit yet today: the `edit.undo` / `edit.copy` family carries `needsDoc`,
+**the whole family is grayed out when no document is open** — yet at that time the input boxes in the settings panel still open and should still be able to undo.
 
-**复验**：帧 79（`End` 落在 **Select** 上，且它不再是淡字）。
+**Re-verification**: frame 79 (`End` lands on **Select**, and it is no longer faint text).
 
-#### 4. ⚠️ 第五个缺陷：焦点没还成时 `selectAll` **选中的是整个文档**（已修）
+#### 4. ⚠️ Fifth defect: when focus is not restored, `selectAll` **selects the entire document** (fixed)
 
-**症状**（帧 80）：在代码块的语言搜索框里让「全选」落地，**整篇正文**（标题、段落、代码块）
-全部被选蓝——再打一个字就是**全篇替换**。这不是"少了个功能"，是**会毁文档**。
+**Symptom** (frame 80): letting "Select All" land in the code block's language search box selects **the entire body text** (headings, paragraphs, code blocks)
+all highlighted blue — typing one more character then **replaces the whole document**. This is not "a missing feature", it is **document-destroying**.
 
-**根因**：那三条 `execCommand` 作用在**当前聚焦的那个可编辑元素**上。那一刻焦点没还成
-（见第 5 条：选择器把输入框卸载了），`activeElement` 停在别处，于是 `selectAll` 落到文档上。
+**Root cause**: those three `execCommand` act on **the currently focused editable element**. At that moment focus was not restored
+(see item 5: the selector unmounted the input box), `activeElement` stayed elsewhere, so `selectAll` landed on the document.
 
-**修法**：`还焦()` 改成**有返回值**——`isConnected` 为假就如实回答"没还成"，
-`undo/redo/select` 与 `换掉()`（剪切/粘贴那条路）**先问这一句，没还成就什么都不做**。
-⚠️ 这是一道**守卫**、不是一条新退路：正常情形（框还在）行为一个字没变。
+**Fix**: `还焦()` is changed to **return a value** — if `isConnected` is false, it truthfully answers "not restored",
+and `undo/redo/select` and `换掉()` (the cut/paste path) **ask this first, and do nothing if not restored**.
+⚠️ This is a **guard**, not a new fallback: in the normal case (box still present) behavior is unchanged word for word.
 
-#### 5. ⚠️ 第六个缺陷：语言选择器**抢按键**（已修）
+#### 5. ⚠️ Sixth defect: the language selector **steals keystrokes** (fixed)
 
-**症状**：在代码块的语言搜索框里右键、用键盘，
-- `Enter`：**一边收语言、一边关掉选择器**，菜单里那条命令轮到自己时输入框已经被卸载（→ 接上第 4 条的毁文档后果）；
-- `Escape`：**选择器和菜单一起关掉**（帧 88／89：一次 `Esc` 两层都没了）。
+**Symptom**: right-clicking in the code block's language search box, using the keyboard,
+- `Enter`: **receives the language and closes the selector at the same time**; when the menu's command comes up, the input box has already been unmounted (→ leads to the document-destroying consequence of item 4);
+- `Escape`: **the selector and the menu close together** (frames 88/89: one `Esc` and both layers are gone).
 
-**根因**：`editor/lang-picker.ts::全局按键` 挂在 **`document` 的捕获阶段**，
-而菜单那一层是 React（监听挂在根容器、**冒泡**阶段）——同一个键，选择器**先**收到。
+**Root cause**: `editor/lang-picker.ts::全局按键` is attached at **the capture phase of `document`**,
+while the menu layer is React (listener attached on the root container, **bubble** phase) — for the same key, the selector receives it **first**.
 
-**修法**：`全局按键` 开头加一句"右键菜单开着就整个让路"，判据是 `data-context-menu`
-（这一族浮层的统一标记，`ui/useModalTrap.ts` 认的也是它）。
+**Fix**: at the start of `全局按键` add "if the context menu is open, yield entirely"; the criterion is `data-context-menu`
+(the unified marker for this family of popovers; `ui/useModalTrap.ts` also recognizes it).
 
-**复验**：帧 92／93（`Enter` 只归菜单：「全选」真的把那一框的字选上、语言**没**被改）、
-帧 94（一次 `Esc` 只关菜单，选择器还开着）、帧 95（**没有菜单时选择器照旧好用**：
-`↓` ＋ `Enter` 把语言设成 graphql——这条是防"守卫把选择器一起弄瘸了"）。
+**Re-verification**: frames 92/93 (`Enter` goes only to the menu: "Select All" really selects the text in that box, the language is **not** changed),
+frame 94 (one `Esc` closes only the menu, the selector stays open), frame 95 (**without a menu the selector works as before**:
+`↓` + `Enter` sets the language to graphql — this one guards against "the guard crippling the selector too").
 
-#### 6. 键盘真按一遍（`xdotool` 走 ↑↓←→ Home End Esc）
+#### 6. Actually pressing the keyboard once (`xdotool` goes ↑↓←→ Home End Esc)
 
-- 图标行：`←→` 在**排内**翻格、到头**停住不绕回**（帧 32～37）；`↑↓` 在**排与排之间**走；
-- 文字条目：`↓` 逐条走、`Home`/`End` 跳**首／末**条；
-- 子菜单：`→` 展开（Heading 1 起亮）→ `↓↓` 走到 Heading 3 → `←` 收起并把高亮**还给父项**（帧 36～45）；
-- 菜单栏那一栏：`↓` 之后 Italic 高亮；**一次 `Esc` 只关菜单、第二次才关底下的对话框**（帧 24／25）。
+- Icon row: `←→` moves cells **within a row**, stops at the end **without wrapping** (frames 32–37); `↑↓` moves **between rows**;
+- Text entries: `↓` goes entry by entry, `Home`/`End` jump to the **first/last** entry;
+- Submenu: `→` expands (Heading 1 lights up first) → `↓↓` moves to Heading 3 → `←` collapses and **returns the highlight to the parent item** (frames 36–45);
+- Menu bar row: after `↓`, Italic is highlighted; **one `Esc` closes only the menu, the second closes the dialog underneath** (frames 24/25).
 
-#### 7. 第二轮补量（2026-10-05，**上面那五条欠账里结掉四条**）
+#### 7. Second round of supplementary measurement (2026-10-05, **four of the five debts above settled**)
 
-第一遍收工时列了五条"仍然没量的"。2026-10-05 又开了一轮窗（同一套配方，`:99` Xvfb ＋
-隔离 `XDG_*`，帧留在 `/tmp/nota-目检-右键2/帧/`），**四条结清、一条仍然结不了**：
+When the first pass wrapped up, five "still unmeasured" items were listed. On 2026-10-05 another window was opened (same recipe, `:99` Xvfb +
+isolated `XDG_*`, frames kept in `/tmp/nota-目检-右键2/帧/`), **four settled, one still cannot be settled**:
 
-| # | 要量的 | 怎么量（这一遍的做法） | 结果 |
+| # | To measure | How (this pass's approach) | Result |
 |---|---|---|---|
-| ① | **`redo` 单独按一遍** | 用查找条的 Find 框：打 `zzq` → 右键·`Home`·`Enter`（撤销，框空）→ 右键·`Home`·`Down`·`Enter`（重做） | ✅ **`zzq` 回来了**（帧 06／07／08）。⚠️ 第一遍用的是**设置搜索框**，这一遍换成**查找条的 Find 框**——另一条输入框，顺带把"输入框那一档"又多覆盖了一处 |
-| ② | **右键前后编辑器选区有没有被改** | 正文里 `Ctrl+A` 全选 → `Ctrl+C` → 记剪贴板 md5 → **在选区里右键**（拍帧确认菜单真弹出来）→ `Esc` → 再 `Ctrl+C` → 比 md5 | ✅ **前后同一个 md5**（`bcb001d2…`，8067 字节，帧 02）。⚠️ 这一遍是**逐字节**的（`docs/07` 第 93 项 ⑩ 那句"没做逐字节对照"就此作废） |
-| ③ | **深色以外的风格 / 非默认字号**下菜单长什么样 | 隔离盘里写 `ui_style = "macos"` ＋ `ui_font_size = 20`，重启后右键、再展开「段落」子菜单 | ✅ **两帧都对**（帧 14／16）：菜单与子菜单跟着字号放大、没有裁切、右侧美国风蓝胶囊也在。⚠️ 顺带记一笔：**这一遍隔离盘里落的是浅色**（`ui_mode` 默认 `auto`、跟系统走，隔离环境里它落哪一档不稳——本会话另一轮冒烟就落在深色），所以原文"只在深色那档看过"这句本身也不牢靠 |
-| ④ | **`edit.delete`（🗑）与物理 `Delete` 键不冲突** | 正文里点好光标 → 连按 5 次 `Delete` → 看字数与画面 → `Ctrl+Z` | ✅ **就是普通的向前删**（1775 → 1771 词，画面按预期少字，`Ctrl+Z` 回 1775，帧 09／10／11）。`edit.delete` **没有 `accel`**，所以物理键根本走不到它 |
+| ① | **Press `redo` once on its own** | Using the Find box of the find bar: type `zzq` → right-click · `Home` · `Enter` (undo, box empty) → right-click · `Home` · `Down` · `Enter` (redo) | ✅ **`zzq` came back** (frames 06/07/08). ⚠️ The first pass used the **settings search box**; this pass switched to the **Find box of the find bar** — another input box, incidentally covering one more spot of "the input-box tier" |
+| ② | **Whether the editor selection is changed before/after right-click** | In the body `Ctrl+A` Select All → `Ctrl+C` → record clipboard md5 → **right-click within the selection** (capture a frame to confirm the menu really pops up) → `Esc` → then `Ctrl+C` → compare md5 | ✅ **same md5 before and after** (`bcb001d2…`, 8067 bytes, frame 02). ⚠️ This pass is **byte-by-byte** (the "no byte-by-byte comparison done" statement in `docs/07` item 93 ⑩ is hereby void) |
+| ③ | **What the menu looks like under a style other than dark / non-default font size** | Write `ui_style = "macos"` + `ui_font_size = 20` to the isolated disk, restart, right-click, then expand the "Paragraph" submenu | ✅ **Both frames correct** (frames 14/16): menu and submenu scale with the font size, no clipping, and the American-style blue pill on the right is present. ⚠️ Side note: **this pass landed on light theme in the isolated disk** (`ui_mode` defaults to `auto`, follows the system; which tier it lands on in the isolated environment is unstable — another smoke round in this session landed on dark), so the original statement "only looked at it in the dark tier" is itself unreliable |
+| ④ | **`edit.delete` (🗑) does not conflict with the physical `Delete` key** | Place the cursor in the body → press `Delete` 5 times in a row → check word count and screen → `Ctrl+Z` | ✅ **Just ordinary forward delete** (1775 → 1771 words, screen loses text as expected, `Ctrl+Z` returns to 1775, frames 09/10/11). `edit.delete` **has no `accel`**, so the physical key cannot reach it at all |
 
-⚠️ **仍然没量到的一条**（如实记，**不许**当成已验）：
+⚠️ **The one still not measured** (recorded truthfully, **must not** be treated as verified):
 
-- **`navigator.clipboard.readText()` 被拒时那一档长什么样**：两遍都**没被拒**（右键那一下
-  本身就是用户激活，WebKit 直接给了），所以"退化成请按 Ctrl+V"那条路**仍然只有代码、没有画面**。
-  要真把它逼出来得让那次读**失败**，这一轮没找到不改代码的办法。
+- **What that tier looks like when `navigator.clipboard.readText()` is rejected**: both passes **were not rejected** (the right-click itself
+is a user activation, WebKit granted it directly), so the "degrade to please press Ctrl+V" path **still has only code, no screen**.
+To really force it out, that read would have to **fail**; this round found no way to do that without changing code.
 
-⚠️ **这一轮踩到的工装坑（下次直接看这里）**：`settings.toml` 里
-**`ui_style` / `ui_mode` / `ui_font_size` 是顶层字段，不在 `[appearance]` 子表里**
-（`[appearance]` 只有 `custom_font_size` / `zoom` / …那些）。第一遍按"外观页一整个 `[appearance]`"
-写成子表，serde **不报错、静默忽略**，于是界面上看到的还是默认值——白白多跑了一轮重启。
-`docs/03` §5.3 那份示例本来就是平铺写法，是对的。
+⚠️ **Tooling pitfall hit this round (look here directly next time)**: in `settings.toml`
+**`ui_style` / `ui_mode` / `ui_font_size` are top-level fields, not in the `[appearance]` sub-table**
+(`[appearance]` only has `custom_font_size` / `zoom` / … those). The first pass, treating "the whole appearance page as one `[appearance]`",
+wrote them as a sub-table; serde **did not error, silently ignored** them, so the UI still showed default values — wasting an extra restart round.
+The example in `docs/03` §5.3 was already in flat form and is correct.
 
-#### 跑法（照 §5.49 那套：自己的 Xvfb ＋ 隔离 `XDG_*`）
+#### How to run (following the §5.49 recipe: own Xvfb + isolated `XDG_*`)
 
 ```sh
 # 1. 宿主上起一块自己的屏（⚠️ 别用用户在 :0 上那个实例）
@@ -5987,16 +5987,16 @@ podman exec -u 1000 -e DISPLAY=:98 tauri-dev import -window root /tmp/目检/x.p
 podman exec -u 1000 tauri-dev magick /tmp/目检/x.png -crop WxH+X+Y +repage -scale 300% /tmp/目检/xz.png
 ```
 
-⚠️ **收工清单**（这一批漏过一次）：`kill` 掉自开的那份 Nota 实例 ＋ `Xvfb :98`，
-两样都**必须**杀干净（理由见第 2 步那条）。
+⚠️ **Wrap-up checklist** (missed once in this batch): `kill` kill the self-started Nota instance + `Xvfb :98`,
+both **must** be killed cleanly (reason see the item in step 2).
 
-### 5.55 验「行内标记提示：右符号画在光标左边」（2026-10-05，✅ **开窗量过**，**BUG-65**）
+### 5.55 Verify "Inline mark hint: the right symbol is drawn to the left of the cursor" (2026-10-05, ✅ **measured with a window open**, **BUG-65**)
 
-**用户试用时报的**（原话一字不改）：「**光标无法移动到右边 `*` 的右侧。因为这里 `*` 不是实体了**」
-——`*你好*` 落成真斜体之后，光标停在斜体**终点**时看起来卡在右 `*` 的左边。
-这一节是把它**量成三条判据**的过程；结论与修法写在 `docs/07` §2 的 **BUG-65** 那一行。
+**Reported by the user during trial** (verbatim): "**The cursor cannot move to the right side of the right `*`. Because here `*` is no longer an entity**"
+— after `*你好*` becomes real italics, when the cursor stops at the italics' **end point** it looks stuck to the left of the right `*`.
+This section is the process of **measuring it into three criteria**; the conclusion and fix are written in the **BUG-65** row of `docs/07` §2.
 
-**跑法**（自己的屏 ＋ 复用宿主那台 vite；⚠️ 别用用户在 `:0` 上的实例）：
+**How to run** (own screen + reuse the host's vite; ⚠️ do not use the user's instance on `:0`):
 
 ```sh
 # 1. 起一块自己的屏（挑一个空号，别抢别人的）
@@ -6014,58 +6014,58 @@ podman exec -d -u 1000 -w <仓库>/src-tauri \
   tauri-dev ./target/debug/nota <某个 .md>
 ```
 
-**三条判据**（都跑在无头 `:90`，帧留在 `/tmp/nota-光标/帧/`）：
+**Three criteria** (all run on headless `:90`, frames kept in `/tmp/nota-光标/帧/`):
 
-| # | 动作 | 判据 | 结果 |
+| # | Action | Criterion | Result |
 |---|---|---|---|
-| ① | 新文档 → 打 `*你好*` → `End` → **连拍 6 帧**（`import`，间隔 ~0.13s） | 光标会闪，只有几帧抓得到；抓到的帧里看**它画在右 `*` 的哪一侧** | ⚠️ **在左边**——6 帧里 3 帧有光标，**每一帧都落在 `好` 与右 `*` 之间**（拼图 `/tmp/nota-光标/帧/连拍-拼.png`） |
-| ② | 新文档 → 打 `*你好*` → **点在右 `*` 右边一点** → 打 `Q` | 切源码模式 `Ctrl+A`/`Ctrl+C`，`od -c` 读字节：`Q` 在 `*你好*` 的**里**还是**外** | ✅ **在外**（`* 你好 * Q`）——所以**够得到**，不是"被挡住" |
-| ③ | 新文档 → 打 `*你好*` → `Home` → 连按 5 次 `→` → 打 `W` | 同上 | ✅ **在外**（`* 你好 * W`） |
+| ① | New document → type `*你好*` → `End` → **burst-capture 6 frames** (`import`, interval ~0.13s) | The cursor blinks, only a few frames catch it; in the caught frames see **which side of the right `*` it is drawn on** | ⚠️ **On the left** — 3 of 6 frames have the cursor, **every frame falls between `好` and the right `*`** (composite `/tmp/nota-光标/帧/连拍-拼.png`) |
+| ② | New document → type `*你好*` → **click a bit to the right of the right `*`** → type `Q` | Switch to source mode `Ctrl+A`/`Ctrl+C`, `od -c` read bytes: is `Q` **inside** or **outside** `*你好*` | ✅ **Outside** (`* 你好 * Q`) — so it **is reachable**, not "blocked" |
+| ③ | New document → type `*你好*` → `Home` → press `→` 5 times in a row → type `W` | Same as above | ✅ **Outside** (`* 你好 * W`) |
 
-⚠️ **①②③ 合起来的结论**：**功能上光标够得到**（点、箭头、行尾直接打字，三条路打出来的字都在斜体外），
-**画得不对**——光标停在标记终点时被 `::after` 挡在左边。也就是说这一条**不是"刻不了字"，是"光标的位置在撒谎"**：
-屏幕上看着还在斜体里，打出来的字却落在外面。
+⚠️ **Conclusion combining ①②③**: **functionally the cursor is reachable** (click, arrow keys, typing directly at line end — the characters typed by all three paths are outside the italics),
+**the drawing is wrong** — when the cursor stops at the mark's end point it is blocked on the left by `::after`. That is, this item is **not "can't type characters", it's "the cursor's position is lying"**:
+on screen it looks still inside the italics, but the typed characters land outside.
 
-⚠️ **顺带撞见的一条旧账现形**：这一遍的标签栏标题写着 **`测试*你好*X`**——`*` 被带进了标签页标题，
-正是 `docs/07` §2 的 **BUG-56**（标题里的行内标记原样露进标签/大纲）。
+⚠️ **Incidentally an old debt surfaced**: this pass's tab bar title reads **`测试*你好*X`** — `*` was carried into the tab title,
+exactly **BUG-56** of `docs/07` §2 (inline marks in the title leak verbatim into tabs/outline).
 
-⚠️ **收工清理**：`kill` 掉自开的那份 Nota（**按 PID，绝不 `pkill -f`**——本轮就因为 `pkill -f` 匹配到自己那条命令行而自杀过一次）
-＋ 自己起的那块 `Xvfb :90`。宿主上那台 vite 是**给桌面上的实例**用的，**别杀**。
+⚠️ **Wrap-up cleanup**: `kill` kill the self-started Nota (**by PID, never `pkill -f`** — this round it killed itself once because `pkill -f` matched its own command line)
++ the `Xvfb :90` block it started itself. The vite on the host is **for the instance on the desktop**, **do not kill it**.
 
-#### 5.55b 修后复验（同一天，✅ 已修，**BUG-65**）
+#### 5.55b Post-fix re-verification (same day, ✅ fixed, **BUG-65**)
 
-口径由用户**拿 Typora 的两张图**当场定：**符号照常显示，光标要能在它两侧移动**——
-图 1 是 `*你好*|`（光标在右符号**右边**）、图 2 是 `*你好|*`（光标在右符号**左边**），
-**两张里两颗符号都在**；光标走开才消失。
+The criterion was settled on the spot by the user **using two Typora screenshots**: **the symbols display as usual, and the cursor must be able to move on both sides of them**—
+Figure 1 is `*你好*|` (cursor **to the right** of the right symbol), Figure 2 is `*你好|*` (cursor **to the left** of the right symbol),
+**in both, both symbols are present**; they disappear only when the cursor moves away.
 
-**落地是改画法，不是"躲开不画"**：左符号仍旧走 `::before`；**右符号改成
-`Decoration.widget(段.到, …, { side: -1 })`**——`prosemirror-view` 对 `side` 的定义是
-"**画在光标左边、在那里插进去的内容落在 widget 后面**"。
+**The fix was to change the drawing method, not to "avoid drawing"**: the left symbol still uses `::before`; **the right symbol was changed to
+`Decoration.widget(段.到, …, { side: -1 })`**—`prosemirror-view`'s definition of `side` is
+"**drawn to the left of the cursor, and content inserted there lands after the widget**".
 
-📌 **2026-10-23 后续修正**：左侧 `::before` 在粗体里仍会继承黑体排版，用户看截图后
-要求符号必须是"半透明的实体"。现在左右两颗都改为真实文字 `Decoration.widget`，
-统一传 `marks: []`；`side:-1` 的光标位置口径不变。开窗复核时，粗体 `**处置方法**`
-两侧星号均显示为常规字重、淡色的独立字符。
+📌 **2026-10-23 follow-up correction**: the left-side `::before` still inherited bold typography inside bold text; after the user saw the screenshot,
+they required the symbols to be "semi-transparent solid entities". Now both left and right are changed to real text `Decoration.widget`,
+uniformly passing `marks: []`; `side:-1`'s cursor-position criterion is unchanged. During windowed re-verification, in bold `**处置方法**`
+the asterisks on both sides display as independent characters in regular weight and a light color.
 
-⚠️⚠️ **中途翻过一次车，留在这里当反面**：当天**先**做的是"段尾那一格整个不画"
-（`扫一段` 收紧，注释写成"光标的位置在撒谎"）。**当天就被用户拿 Typora 的图推翻了**——
-Typora 那里是**照常显示**的，躲开不画不是它的做法。已回退，`扫一段` 的边界口径回到原样。
+⚠️⚠️ **We got it wrong once midway; keeping it here as a counterexample**: that day we **first** did "don't draw the whole cell at the paragraph end"
+(`扫一段` tightened, with the comment "the cursor position is lying"). **That same day the user overturned it with Typora screenshots**—
+Typora **displays as usual** there; avoiding drawing is not what it does. Reverted; `扫一段`'s boundary criterion is back to the original.
 
-**复验**（同一套配方，帧在 `/tmp/nota-光标3/帧/`，连拍拼图 `拼2.png`）：
+**Re-verification** (same recipe, frames in `/tmp/nota-光标3/帧/`, burst-composite in `拼2.png`):
 
-| # | 光标在哪 | 应该（照 Typora） | 实拍 |
+| # | Where the cursor is | Expected (per Typora) | Actual capture |
 |---|---|---|---|
-| ① | **段尾**（刚打完 `*你好*` 那一格） | 两颗都画，光标在右符号**右边** | ✅ **`*你好*|`** |
-| ② | **段中**（`你` 与 `好` 之间） | 两颗都画，光标在符号之间 | ✅ **`*你|好*`** |
+| ① | **Paragraph end** (just after typing the `*你好*` cell) | Both drawn, cursor **to the right** of the right symbol | ✅ **`*你好*|`** |
+| ② | **Mid-paragraph** (between `你` and `好`) | Both drawn, cursor between the symbols | ✅ **`*你|好*`** |
 
-⚠️ **功能侧同时复核**：源码模式读到的是干净的 `*你好*`（一个反斜杠都没有）；
-在段尾打字落在斜体**外面**——与 `side:-1` 那句"插进去的内容落在 widget 后面"一致。
-⚠️ **判据**：`tests/mark-hint.test.ts` **19 条**（新增“多字符标记拆成独立字符”）。
+⚠️ **Functional side re-checked at the same time**: source mode reads clean `*你好*` (not a single backslash);
+typing at the paragraph end lands **outside** the italics—consistent with `side:-1`'s statement "inserted content lands after the widget".
+⚠️ **Criterion**: `tests/mark-hint.test.ts` **19 items** (newly added "multi-character markers split into independent characters").
 
-### 5.56 验「代码块里换成 CodeMirror 编辑」（第 101 项，2026-10-06，⚠️ **手感那半开窗量过，`Tab` 与 `Ctrl+Z` 两条没验成**）
+### 5.56 Verify "switching to CodeMirror editing inside code blocks" (item 101, 2026-10-06, ⚠️ **the feel half was measured in a window; `Tab` and `Ctrl+Z` were not verified**)
 
-**起窗**（⚠️ 无头模式**不要**用 `tools/open-window.sh --headless`——那个分支把 Xvfb
-起在**宿主**上，而宿主这条链上没有 `Xvfb`；起在**容器里**就行）：
+**Starting the window** (⚠️ in headless mode **do not** use `tools/open-window.sh --headless`—that branch starts Xvfb
+on the **host**, and the host chain has no `Xvfb`; starting it **inside the container** is fine):
 
 ```sh
 R=/home/lqy/项目/30_计算机/30-01_一些AI编程项目/Nota
@@ -6075,66 +6075,66 @@ podman exec -d -u 1000 -e DISPLAY=:95 -e GDK_BACKEND=x11 \
   -w "$R/src-tauri" tauri-dev ./target/debug/nota > /tmp/nota-headless.log 2>&1
 ```
 
-⚠️⚠️ **两个操作要点，不遵守会得到一堆假结论**：
+⚠️⚠️ **Two operational key points; failing to follow them yields a pile of false conclusions**:
 
-① `xdotool windowfocus` 会把 DOM 焦点**打回外层的 `.ProseMirror`**，所以
-   **每一条动作序列都要重新点一次代码块**（`xdotool mousemove 580 215 click 1`）
-   把焦点交回 CodeMirror；否则你量到的是"ProseMirror 在打字"，而它看起来**一模一样**
-   （文本照样出现在代码块里）。
-② 裸 Xvfb 没有窗口管理器，`xdotool windowactivate` 会报
-   `windowmanager claims not to support _NET_ACTIVE_WINDOW`，**用 `windowfocus`**。
+① `xdotool windowfocus` bounces DOM focus **back to the outer `.ProseMirror`**, so
+**every action sequence must re-click the code block** (`xdotool mousemove 580 215 click 1`)
+to hand focus back to CodeMirror; otherwise what you measure is "ProseMirror is typing", and it looks **exactly the same**
+(text still appears in the code block).
+② Bare Xvfb has no window manager, so `xdotool windowactivate` reports
+`windowmanager claims not to support _NET_ACTIVE_WINDOW`; **use `windowfocus`**.
 
-**七格判据与实拍**（帧在 `/tmp/nota-cm-verify/`）：
+**Seven-cell criteria and actual captures** (frames in `/tmp/nota-cm-verify/`):
 
-| # | 怎么按 | 应该 | 实拍 |
+| # | How to press | Expected | Actual capture |
 |---|---|---|---|
-| ① | 代码块里敲 `f(` | 补成 `f()`，光标在两个括号之间 | ✅ `f()`（`40-pair.png`） |
-| ② | 代码块里敲一个反引号 | 补成一对 | ✅ 两个反引号 |
-| ③ | 上一行以左花括号结尾，回车 | 新行**缩进 4 格** | ✅ `41-full.png` 里那颗 `z` 在 4 格处 |
-| ④ | `Backspace` | 删掉前一个字符 | ✅ `42-bs.png` |
-| ⑤ | 切源码模式读 markdown | 读到代码块里那段原文 | ✅ `46-source.png` 读到 ``` ``` \n () \n ``` ``` |
-| ⑥ | 空行上按 `Tab` | 缩进一级 | ⚠️ **没看出来**（帧 `43-tab.png` 与按之前像素一致） |
-| ⑦ | `Ctrl+Z` | 只撤一步 | ⚠️ **没读出来撤的是哪一步**（状态确实变了：光标位置动了） |
-| ⑧ | 点块下面那一条的「**折叠**」 | 收成**一行**（框还在，只是高度塌到一行） | ✅ **2026-10-06 第二轮**：修好之后过的（修之前它**只翻按钮文案、画面一个像素都不动**——就是 BUG-69） |
+| ① | Type `f(` in the code block | Completed to `f()`, cursor between the two brackets | ✅ `f()` (`40-pair.png`) |
+| ② | Type one backtick in the code block | Completed to a pair | ✅ two backticks |
+| ③ | Previous line ends with a left brace, press Enter | New line **indented 4 spaces** | ✅ the `z` in `41-full.png` is at 4 spaces |
+| ④ | `Backspace` | Delete the previous character | ✅ `42-bs.png` |
+| ⑤ | Switch to source mode and read the markdown | Read the original text inside the code block | ✅ `46-source.png` reads ``` ``` \n () \n ``` ``` |
+| ⑥ | Press `Tab` on an empty line | Indent one level | ⚠️ **Could not see it** (frame `43-tab.png` is pixel-identical to before pressing) |
+| ⑦ | `Ctrl+Z` | Undo only one step | ⚠️ **Could not tell which step was undone** (state did change: cursor position moved) |
+| ⑧ | Click "**Collapse**" on the bar below the block | Collapses to **one line** (frame remains, height just collapses to one line) | ✅ **2026-10-06 second round**: passed after the fix (before the fix it **only flipped the button label; not a single pixel moved**—that was BUG-69) |
 
-⚠️ **同一次量出来的一条最贵的坑**（它曾经让整个代码块哑掉，**症状是"能打字"**）：
-代码块的 `pre` 上**必须**自己写 `contentEditable = "false"`。不写时，WebKitGTK 在
-**嵌套 contenteditable** 下把外层 `.ProseMirror` 当作 `document.activeElement`，
-而 `@codemirror/view` 的 `get hasFocus()` 判的正是"activeElement 等于它自己的
-内容元素"——CodeMirror 于是**永远认为自己没焦点**：光标不画、`Backspace` 不动、
-`Tab` 插一个制表符、回车按在行首；**而打字照常**（那是浏览器直接写 DOM，
-不经过键位表），所以第一眼看上去像是别的毛病。
-**量法**：临时把 `EditorView.theme` 的 `"&.cm-focused"` 换成
-`outline: 3px solid red`，点一下代码块——有红框才是 CM 拿到了焦点。
-机制写在 `docs/05` §4.24，坑本身登记在 `docs/07` 第 101 项。
+⚠️ **The most expensive pitfall measured in the same session** (it once made the entire code block mute, **with the symptom being "typing works"**):
+On the code block's `pre` you **must** write `contentEditable = "false"` yourself. Without it, WebKitGTK under
+**nested contenteditable** treats the outer `.ProseMirror` as `document.activeElement`,
+and `@codemirror/view`'s `get hasFocus()` checks exactly "activeElement equals its own
+content element"—so CodeMirror **always thinks it has no focus**: cursor not drawn, `Backspace` not moving,
+`Tab` inserts a tab, Enter pressed at line start; **yet typing works as usual** (that is the browser writing DOM directly,
+bypassing the keymap), so at first glance it looks like some other problem.
+**How to measure**: temporarily change `EditorView.theme`'s `"&.cm-focused"` to
+`outline: 3px solid red`, click the code block once—only with a red frame has CM actually got focus.
+The mechanism is written in `docs/05` §4.24; the pitfall itself is registered as item 101 in `docs/07`.
 
-⚠️ **第二轮（2026-10-06）补的三条操作要点**，都是这一轮真踩到的：
+⚠️ **Three operational key points added in the second round (2026-10-06)**, all actually hit in this round:
 
-1. **`.nota-code-bar`（折叠/复制）平时是 `opacity: 0` 的**，`xdotool` 不 hover 就
-   看不见它、也点不中。顺序是：`xdotool mousemove <块中心>` → 等 1 秒 →
-   `import` 拍一张 → **从那张帧里读按钮的屏幕坐标**再点。
-   ⚠️ 拿它当"点不上"处理之前先拍一张确认——这一轮就是在这一步白点了一次。
-2. **GTK 的气泡提示（tooltip）是独立窗口、会赖在屏幕上**：鼠标从按钮上移开之前
-   它不刷新，于是"按钮明明已经翻成「折叠」、气泡还写着「展开这一段代码」"。
-   **判据看画面（块有没有收成一行），别看气泡。**
-3. **`import -window root` 会把探针浮层、气泡一起拍进去**。临时探针最省事的落点
-   不是 `console.log`（本仓的窗口日志里**读不到** webview 的控制台），而是
-   **往 `document.body` 上挂一块 `position: fixed` 的浮层**把要量的数字画出来，
-   拍完就撤（`git checkout` 那份文件即可）。⚠️ 浮层记得**只占上面一小条**，
-   否则它会把要看的区域盖住。
+1. **`.nota-code-bar` (collapse/copy) is normally `opacity: 0`**; if `xdotool` does not hover, you
+cannot see it or click it. The order is: `xdotool mousemove <块中心>` → wait 1 second →
+`import` take a frame → **read the button's screen coordinates from that frame** and then click.
+⚠️ Before treating it as "cannot click", take a frame to confirm—this round wasted one click at this step.
+2. **GTK tooltips are separate windows and linger on screen**: they do not refresh until the mouse moves off the button,
+so "the button has clearly flipped to 'Collapse' while the tooltip still says 'Expand this code section'".
+**Judge by the picture (whether the block collapsed to one line), not by the tooltip.**
+3. **`import -window root` captures probe overlays and tooltips together**. The easiest place for a temporary probe
+is not `console.log` (this repo's window log **cannot read** the webview console), but
+**mounting a `position: fixed` overlay on `document.body`** to draw the numbers to measure,
+then removing it after the capture (just revert the `git checkout` file). ⚠️ Remember the overlay should **occupy only a small strip at the top**,
+otherwise it covers the area you want to see.
 
-📌 **第二轮量出来的：BUG-68（"代码块不是框了"）在这个提交上复现不出来** ——
+📌 **Measured in the second round: BUG-68 ("code block is not a frame") does not reproduce on this commit** —
 `getComputedStyle(pre).backgroundColor` = `rgb(56,56,56)`、`borderTop` =
-`1px solid rgb(76,76,76)`、`borderRadius` = `4px`，`.cm-editor` 是
-`rgba(0,0,0,0)`（**没有**盖住框）。亮/暗、带/不带
-`WEBKIT_DISABLE_COMPOSITING_MODE`、长行折行**四种组合框都在**。
-读数与"别在这个假设上瞎改"那条写在 `docs/07` 的 BUG-68 行里。
+`1px solid rgb(76,76,76)`, `borderRadius` = `4px`, `.cm-editor` is
+`rgba(0,0,0,0)` (**not** covering the frame). Light/dark, with/without
+`WEBKIT_DISABLE_COMPOSITING_MODE`, long-line wrapping—**all four combinations have the frame present**.
+The readings and the "don't blindly change things on this assumption" note are written in the BUG-68 line of `docs/07`.
 
-### 5.57 验「选择那四条 ＋ `Alt+↑/↓` ＋ 代码块整行剪贴 ＋ 纯文本粘贴」（2026-10-07，✅ **开窗按过**）
+### 5.57 Verify "the four selection items + `Alt+↑/↓` + code-block whole-line cut/copy + plain-text paste" (2026-10-07, ✅ **pressed in a window**)
 
-**起窗**（容器里那块 `:99` 常年留着，这份记录沿用 §5.56 那套；⚠️ 主窗 id 是 **2097155**，
-`xdotool search --name Nota` 会多回两个（一个是 GTK 的隐藏窗、一个是探针浮层那个），
-**认那个 2097155**）：
+**Starting the window** (the `:99` in the container is kept year-round; this record follows the §5.56 recipe; ⚠️ the main window id is **2097155**,
+`xdotool search --name Nota` returns two extra (one is GTK's hidden window, one is the probe overlay),
+**recognize the 2097155**):
 
 ```sh
 R=/home/lqy/项目/30_计算机/30-01_一些AI编程项目/Nota
@@ -6147,76 +6147,76 @@ podman exec -u 1000 -e DISPLAY=:99 tauri-dev xdotool key --clearmodifiers ctrl+l
 podman exec -u 1000 -e DISPLAY=:99 tauri-dev xclip -selection clipboard -o
 ```
 
-**四组判据与实拍**：
+**Four groups of criteria and actual captures**:
 
-| # | 怎么按 | 应该 | 实拍 |
+| # | How to press | Expected | Actual capture |
 |---|---|---|---|
-| ① | 光标停在一段中间，`Ctrl+L` | 整段选中 | ✅ 所见即所得与源码模式**都过**；⚠️ 源码那边**含末尾换行**（`selectLine` 的既有语义），所见即所得不含 |
-| ② | 光标**贴着词尾**，`Ctrl+D` | 选**刚过去**那个词 | ✅（这条是最常撞的落点）；源码模式同一颗键选的同一个词 |
-| ③ | 光标**贴着句号**，`Ctrl+E` | 收**刚过去那一句**、带句号 | ✅ 源码模式选到的是 `甲句一。`（含句号） |
-| ④ | `Ctrl+Shift+D` | 删掉那个词（有选区时删选区） | ✅ 两种模式各一遍；删完光标落在删掉那一段的**开头** |
-| ⑤ | `Alt+↓` 再 `Alt+↑` | 搬下去、搬回来，**邻居一个字节不动** | ✅ 一轮往返之后文档与剪贴板里的原文逐字相同（这是本批最要紧的一条：`baseKeymap` 的 `joinUp` 没抢到） |
-| ⑥ | 编辑菜单 | 看得见「粘贴为纯文本」「选择 ▸（选当前行/词/句/删除当前词）」「上移该行」「下移该行」 | ✅（`选择 ▸` 那一层能飞出四条） |
-| ⑦ | 代码块里 `Ctrl+D` / `Ctrl+Shift+D` | 由**块里那颗 CodeMirror** 接 | ✅（选区归它管；⚠️ **菜单里点那四条在代码块里不动**——如实记在 `docs/07`） |
-| ⑧ | 代码块里空选区 `Ctrl+C` / `Ctrl+X` | 整行进剪贴板（`Ctrl+X` 删掉那一行） | ✅ **剪贴板内容逐字节对过**；⚠️ `Ctrl+X` 只少**一行**（第二遍被 `记按键` 挡掉了） |
-| ⑨ | `Ctrl+V` | 照常粘贴 | ✅（本应用的粘贴本来就只进纯文本） |
-| ⑩ | 菜单里点「粘贴为纯文本」 | …… | ⚠️ **弹了提示**：「系统不允许从菜单读剪贴板，请按 Ctrl+V 粘贴」——**环境如此**（WebKitGTK 把 `navigator.clipboard.readText()` 关在权限后面），不是这一条没做；写剪贴板那条路是通的 |
+| ① | Cursor in the middle of a paragraph, `Ctrl+L` | Select the whole paragraph | ✅ Both WYSIWYG and source mode **pass**; ⚠️ the source side **includes the trailing newline** (`selectLine`'s existing semantics), WYSIWYG does not |
+| ② | Cursor **right after a word**, `Ctrl+D` | Select **the word just passed** | ✅ (this is the most commonly hit case); in source mode the same key selects the same word |
+| ③ | Cursor **right after a period**, `Ctrl+E` | Select **the sentence just passed**, including the period | ✅ source mode selects `甲句一。` (including the period) |
+| ④ | `Ctrl+Shift+D` | Delete that word (delete the selection if there is one) | ✅ once in each mode; after deletion the cursor lands at the **start** of the deleted segment |
+| ⑤ | `Alt+↓` then `Alt+↑` | Move down, move back, **neighbors not a single byte changed** | ✅ after one round trip the document and the clipboard original text are byte-for-byte identical (this is the most important item in this batch: `baseKeymap`'s `joinUp` did not grab it) |
+| ⑥ | Edit menu | Visible: "Paste as Plain Text", "Select ▸ (select current line/word/sentence/delete current word)", "Move Line Up", "Move Line Down" | ✅ (the `选择 ▸` layer can fly out four items) |
+| ⑦ | In a code block `Ctrl+D` / `Ctrl+Shift+D` | Handled by **the CodeMirror inside the block** | ✅ (the selection is managed by it; ⚠️ **clicking those four items in the menu does nothing inside code blocks**—recorded faithfully in `docs/07`) |
+| ⑧ | In a code block with empty selection `Ctrl+C` / `Ctrl+X` | Whole line to clipboard (`Ctrl+X` deletes that line) | ✅ **clipboard contents compared byte by byte**; ⚠️ `Ctrl+X` is short by only **one line** (the second pass was blocked by `记按键`) |
+| ⑨ | `Ctrl+V` | Paste as usual | ✅ (this app's paste only ever inserts plain text anyway) |
+| ⑩ | Click "Paste as Plain Text" in the menu | …… | ⚠️ **A prompt appeared**: "The system does not allow reading the clipboard from the menu; please press Ctrl+V to paste"—**that is the environment** (WebKitGTK gates `navigator.clipboard.readText()` behind permissions), not that this item is unimplemented; the write-clipboard path works |
 
-⚠️ **两条量法上的教训**（这一轮真踩到的）：
+⚠️ **Two measurement lessons** (actually hit this round):
 
-- **状态栏那颗 ⟨⟩ 图标的横坐标会随侧栏开合变**（侧栏关着时 ≈108、开着时 ≈162/171，
-  量到的两个值只差几像素，所以点之前先拍一张确认）。第一次切换编辑模式就是**点空了**，
-  于是 `Ctrl+E` 在所见即所得里跑了一遍、看起来像"源码模式选句坏了"——**先确认模式真的换过去了**，
-  再判键位。切换的可靠路子是**菜单**（视图 → 源码模式 = `Ctrl+/`；所见即所得 = `Alt+1`），
-  别拿坐标点那颗图标。
-- **块里那颗 CodeMirror 拿到焦点时 `xdotool windowfocus` 会把焦点打回外层**（§5.56 ①）：
-  每一条动作序列之前**重新点一下那个代码块**。
+- **The x-coordinate of the ⟨⟩ icon in the status bar changes with the sidebar open/closed** (≈108 when closed, ≈162/171 when open;
+the two measured values differ by only a few pixels, so take a frame to confirm before clicking). The first edit-mode toggle **clicked empty space**,
+so `Ctrl+E` ran in WYSIWYG and looked like "source-mode sentence selection is broken"—**first confirm the mode really switched**,
+then judge the key behavior. The reliable way to switch is **the menu** (View → Source Mode = `Ctrl+/`; WYSIWYG = `Alt+1`),
+don't click that icon by coordinates.
+- **When the CodeMirror inside the block gets focus, `xdotool windowfocus` bounces focus back to the outer layer** (§5.56 ①):
+**re-click the code block** before every action sequence.
 
-⚠️ **本批没量到的**（不许当成已验）：代码块里**右键菜单**那几条（走的是另一条路）；
-`Alt+↑/↓` 在**表格里**（设计上就是"不动"，但没在真窗口里按过）；以及
-**别的 WebKit 版本上 `copy`/`cut` 是不是也派发两遍**（`记按键` 那层是按"会重复"设计的，
-不重复时第一遍照常落——两种环境下都对，但只在 WebKitGTK 上实测过）。
+⚠️ **Not measured in this batch** (must not be treated as verified): the **context menu** items inside code blocks (they go through another path);
+`Alt+↑/↓` **inside tables** (by design it "does nothing", but it was not pressed in a real window); and
+**whether `copy`/`cut` also dispatch twice on other WebKit versions** (the `记按键` layer is designed for "will repeat",
+and when it does not repeat the first pass lands as usual—correct in both environments, but only actually tested on WebKitGTK).
 
 ---
 
-### 5.58 验「源码模式 / 分屏预览的源码区**选不中字**」（BUG-71，2026-10-07，✅ **开窗取色量过**）
+### 5.58 Verify "the source area of source mode / split preview **cannot select text**" (BUG-71, 2026-10-07, ✅ **measured by sampling colors in a window**)
 
-用户原话：「还有，源码模式/分屏预览的源码部分没法选中部分文本。」
+The user's exact words: "Also, the source part of source mode / split preview cannot select part of the text."
 
-这一格**不是"选区没做出来"，是"做出来了但看不见"**——所以量法不是"看有没有选中"，
-而是**同时**取两边的证据：**状态那一侧**（选区到底在不在）与**像素那一侧**（屏幕上是什么色）。
-两边分开量，才把病灶夹到"当前行的底色把选择层盖住了"这一条上。
+This cell is **not "the selection is not made", but "it is made but invisible"**—so the measurement method is not "see whether it is selected",
+but **simultaneously** gathering evidence from both sides: **the state side** (is the selection actually there) and **the pixel side** (what color is on screen).
+Only by measuring the two sides separately could the lesion be pinned down to "the current-line background color covers the selection layer".
 
-**起窗**（同 §5.56/§5.57 那一套，只是这次开在 `:99`）：容器里起 Xvfb（`1400x900x24 -nolisten tcp`）、
-`npx vite` 在 5273 上跑着（调试二进制要 devUrl）、`./target/debug/nota --new-window 样张.md`，
-环境变量带**隔离的 XDG**（`XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_RUNTIME_DIR` 指到
-`/tmp/nota-源选/{cfg,dat,run}`）——这样**永远不会碰到用户自己那份配置**。
-窗口几何每次现量（本次 1100×760 @ 150,70）；窗口 id 用 `xdotool search --name "Nota"` 取。
+**Starting the window** (same as §5.56/§5.57, except this time opened on `:99`): start Xvfb in the container (`1400x900x24 -nolisten tcp`),
+`npx vite` running on 5273 (the debug binary needs devUrl), `./target/debug/nota --new-window 样张.md`,
+environment variables with **isolated XDG** (`XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_RUNTIME_DIR` pointing to
+`/tmp/nota-源选/{cfg,dat,run}`)—so it **never touches the user's own configuration**.
+Window geometry measured fresh each time (this time 1100×760 @ 150,70); window id obtained with `xdotool search --name "Nota"`.
 
-| # | 怎么量 | 结果 |
+| # | How to measure | Result |
 |---|---|---|
-| ① | 源码模式里拖选第一段（`mousedown` → 中间一次 `mousemove` → 终点 → `mouseup`，每步之间 `sleep`），**修之前**取色 | 选区带那几个像素是 **`#f3f3f5`**（＝当前行底色 `--bg-subtle`）——**和没选一模一样**；**失焦**那一瞬间才看得见带子 |
-| ② | 同一次拖选按 `Ctrl+C` | 剪贴板里是**拖过的那半行**「用来拖选测试的，里面有中文和 」——⚠️ **这就是"选区其实在"的铁证**：CM 的空选区会**整行**复制，拿到半行只可能是拖出来的 |
-| ③ | WebKit 检查器（`Ctrl+Shift+I`，源码在 `src-tauri/Cargo.toml` 的 `devtools` feature 里装着）读 CM 内部 | `.cm-selectionBackground` **1 颗**、行内样式 `left:154px; top:75.375px; width:210px; height:21px`、计算色 **`rgba(0,0,0,0.075)`**（＝ `--bg-active`）；`.cm-selectionLayer` 的 **`z-index: -2`** ⇒ **选择层垫在行背景底下**，行背景一旦不透明，落在它上面的选区就是"画了、但被盖住" |
-| ④ | 修后（浅色）：源码模式拖选同一段，取色 | 选中带 **`#e2e2e2`**、同一条行上没选中的部分是 **`#f4f4f4`**；按行扫段，带子从 **x=304 到 520**（＝拖选范围，文字起点就是内容左边距） |
-| ⑤ | 修后：切「视图 → 分屏预览」，在**左栏**拖选 | 同样可见（左栏就是同一个 `createSourceEditor`） |
-| ⑥ | 修后：所见即所得里点进**代码块**拖选 | 带子 **`#d6d6d8`**（＝ `--bg-active` 叠在代码块底 ＋ 活动行淡底上）、x=228→332 正好落在那一行文字上 |
-| ⑦ | 修后：换 **Yaru ＋ 深色**（设置 → 外观），源码模式聚焦一行 | 当前行 **rgb(53,53,53)**、纸面 **rgb(44,44,44)**、拖选带 **rgb(73,73,73)**；`Ctrl+F` 把焦点交给查找条（编辑器失焦）→ **当前行回到纸面 44**（配对规则还活着） |
+| ① | Drag-select the first paragraph in source mode (`mousedown` → one `mousemove` in the middle → endpoint → `mouseup`, with `sleep` between each step), **sample colors before the fix** | The pixels of the selection band are **`#f3f3f5`** (= current-line background `--bg-subtle`)—**exactly the same as unselected**; the band is visible only at the instant of **losing focus** |
+| ② | In the same drag-selection press `Ctrl+C` | The clipboard contains **the half-line that was dragged over** "用来拖选测试的，里面有中文和 "—⚠️ **this is ironclad proof that "the selection is actually there"**: CM's empty selection copies the **whole line**, so getting half a line can only come from dragging |
+| ③ | WebKit inspector (`Ctrl+Shift+I`, source installed in the `devtools` feature of `src-tauri/Cargo.toml`) reads CM internals | `.cm-selectionBackground` **1 item**, inline style `left:154px; top:75.375px; width:210px; height:21px`, computed color **`rgba(0,0,0,0.075)`** (= `--bg-active`); `.cm-selectionLayer`'s **`z-index: -2`** ⇒ **the selection layer is beneath the line background**; once the line background is opaque, the selection on top of it is "drawn but covered" |
+| ④ | After the fix (light): drag-select the same paragraph in source mode, sample colors | Selection band **`#e2e2e2`**, unselected part on the same line **`#f4f4f4`**; scanning the line segment by segment, the band runs from **x=304 to 520** (= the drag-selection range; the text start is exactly the content left margin) |
+| ⑤ | After the fix: switch to "View → Split Preview", drag-select in the **left pane** | Equally visible (the left pane is the same `createSourceEditor`) |
+| ⑥ | After the fix: in WYSIWYG click into a **code block** and drag-select | Band **`#d6d6d8`** (= `--bg-active` over the code-block background + the faint active-line background), x=228→332 landing exactly on that line of text |
+| ⑦ | After the fix: switch to **Yaru + dark** (Settings → Appearance), focus a line in source mode | Current line **rgb(53,53,53)**, paper **rgb(44,44,44)**, drag-selection band **rgb(73,73,73)**; `Ctrl+F` hands focus to the find bar (editor loses focus) → **current line returns to paper 44** (the pairing rule still works) |
 
-⚠️ **两条操作上的坑，下一轮不用再踩**：
+⚠️ **Two operational pitfalls, so the next round need not hit them again**:
 
-- **HMR 只重画 React，不重建 `EditorView`**：主题是**建实例时**注入 CM 的，所以改完 `source.ts` /
-  `code-block-cm.ts` 里那两段主题之后，热更那一下**屏幕上是旧色**（看着像"改了没用"）。
-  让它生效的可靠办法是**切一次模式**（`Alt+1` ↔ `Ctrl+/`）——编辑器实例重建，新主题才进去。
-  这一条对"量"和"验"都成立：先切模式，再取色。
-- **`--new-window` 起的那一份不占单实例的坑**（`src-tauri/src/cli.rs` 模块头：这个选项是
-  "别看单实例"的意思）：所以测试窗口在跑的时候 `$XDG_RUNTIME_DIR/nota.sock` **没有主人**，
-  这时再 `nota 文件.md`（**不带** `--new-window`）**不会**把文件送进那扇窗，而是**自己开一扇新窗**
-  （本次实测：两个进程、两扇窗，`xdotool getwindowpid` 各不相同）。要往已有窗口送文件，
-  得走应用自己的入口（`Ctrl+O` / 拖进来）。⚠️ 但隔离 XDG 的测试实例**永远送不进用户那扇窗**
-  （它连的是自己那份 `XDG_RUNTIME_DIR` 里的 sock）——这一点是"测试不碰用户"的全部依仗。
+- **HMR only re-renders React; it does not rebuild `EditorView`**: the theme is injected into CM **when the instance is created**, so after changing the two theme blocks in `source.ts` /
+`code-block-cm.ts`, the hot update shows **the old colors on screen** (looks like "the change did nothing").
+The reliable way to make it take effect is to **switch modes once** (`Alt+1` ↔ `Ctrl+/`)—the editor instance is rebuilt and the new theme goes in.
+This holds for both "measuring" and "verifying": switch modes first, then sample colors.
+- **The copy started with `--new-window` does not occupy the single-instance slot** (`src-tauri/src/cli.rs` module header: this option means
+"ignore single instance"): so while the test window is running, `$XDG_RUNTIME_DIR/nota.sock` **has no owner**,
+and then `nota 文件.md` (**without** `--new-window`) **will not** send the file into that window, but **opens a new window itself**
+(measured this time: two processes, two windows, `xdotool getwindowpid` all different). To send a file to an existing window,
+you must go through the app's own entry points (`Ctrl+O` / drag in). ⚠️ But a test instance with isolated XDG **can never send into the user's window**
+(it connects to the sock in its own `XDG_RUNTIME_DIR`)—this is the entire basis for "tests don't touch the user".
 
-⚠️ **取色的两条命令**（都在容器里，`magick` 那边有）：
+⚠️ **The two color-sampling commands** (both in the container, available on the `magick` side):
 
 ```
 magick 帧.png -crop 1x1+X+Y +repage txt:- | tail -1          # 单点取色
@@ -6225,25 +6225,25 @@ magick 帧.png -crop 1400x1+0+Y +repage txt:- | tail -n +2 \  # 整行扫：报�
       END {print s, e, n}'
 ```
 
-⚠️ **本批没量到的**（不许当成已验）：**用户自导入的界面风格**下的读数（只量了内置的浅色与
-Yaru 深色两档）；**别的 WebKit 版本**上选择层是不是也压在行背景底下（`z-index: -2` 是 CM
-按层序自己算的，理论上与浏览器无关，但只在本机 WebKitGTK 上看过）；以及
-**BUG-72**（切源码模式时撞上一次错误边界，四次没复现——现场与线索记在 `docs/07` 那一行）。
+⚠️ **Not measured in this batch** (must not be treated as verified): readings under **user-imported UI styles** (only the built-in light and
+Yaru dark were measured); whether the selection layer is also beneath the line background on **other WebKit versions** (`z-index: -2` is computed by CM
+from layer order itself, theoretically browser-independent, but only observed on the local WebKitGTK); and
+**BUG-72** (an error boundary was hit once when switching to source mode; not reproduced in four attempts—the scene and clues are recorded in the `docs/07` line).
 
 ---
 
-### 5.59 验「链接」那个框：插入 / 单击编辑 / 去掉 / 危险协议 / `Ctrl`＋单击 / 只读那一侧（2026-10-07，✅ **开窗按过**）
+### 5.59 Verify the "link" dialog: insert / click-to-edit / remove / dangerous protocol / `Ctrl`+click / the read-only side (2026-10-07, ✅ **pressed in a window**)
 
-用户 2026-10-07 20:0x 的原话：「超链接的逻辑更新一下：插入链接出现一个窗口："链接显示名称"
-和"链接内容"。如果单击链接则也显示这个窗口。」（`docs/07` 第 96 ＋ 102 项。）
+The user's exact words on 2026-10-07 20:0x: "Update the hyperlink logic: inserting a link brings up a window: 'Link display name'
+and 'Link content'. If you click a link, this window should also appear." (`docs/07` items 96 + 102.)
 
-**起窗**（同 §5.56–§5.58 那一套）：容器里起 Xvfb（`1400x900x24 -nolisten tcp`）、
-用**用户那台已经在跑的 `npx vite`**（5273，⚠️ 别动它），
-`./target/debug/nota --new-window /tmp/nota-链接/样张.md`，环境变量带**隔离的 XDG**
-（`XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_RUNTIME_DIR` 指到 `/tmp/nota-链接/{cfg,dat,run}`）
-——这样**永远不会碰到用户自己那份配置**。主窗 id 本次是 **2097156**（1100×760 @ 150,70）。
+**Starting the window** (same as §5.56–§5.58): start Xvfb in the container (`1400x900x24 -nolisten tcp`),
+use **the user's already-running `npx vite`** (5273, ⚠️ don't touch it),
+`./target/debug/nota --new-window /tmp/nota-链接/样张.md`, environment variables with **isolated XDG**
+(`XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_RUNTIME_DIR` pointing to `/tmp/nota-链接/{cfg,dat,run}`)
+—so it **never touches the user's own configuration**. The main window id this time is **2097156** (1100×760 @ 150,70).
 
-样张（五段，正文里那条链接是**从盘上读进来**的，不是打出来的）：
+Sample document (five paragraphs; the link in the body was **read in from disk**, not typed):
 
 ```markdown
 # 链接测试
@@ -6255,63 +6255,63 @@ Yaru 深色两档）；**别的 WebKit 版本**上选择层是不是也压在行
 第三段：没有链接。
 ```
 
-| # | 怎么按 | 应该 | 实拍 |
+| # | How to press | Expected | Actual capture |
 |---|---|---|---|
-| ① | **单击**「Nota 官网」那四个字 | 弹框，**两个框里都是这条链接的现值**，多一颗「去掉链接」 | ✅ 帧 01：`Link` / `Link display name` = `Nota 官网`、`Link URL` = `https://nota.app`，**第一个框全选着**，按钮是 `Remove Link` / `Cancel` / `OK` |
-| ② | 框里按 `Esc` | 取消，**一个字都不动** | ✅ 帧 02；盘上那份文件与打开时逐字节相同 |
-| ③ | 单击 → 在第一个框里打字改名 → 点 `OK` → `Ctrl+S` | 正文里那几个字跟着变、**还是链接**；写回文档是**一笔真编辑** | ✅ 帧 04：`见 Nota 主页 这一行。`（蓝字带下划线）；盘上是 `见 [Nota 主页](https://nota.app) 这一行。` |
-| ④ | 上一步之后 `Ctrl+Z` | **一步**退回改名之前 | ✅ 帧 05：回到 `Nota 官网`（`Ctrl+Y` 重做，帧 06 存盘又变 `主页`） |
-| ⑤ | 单击 → 点「去掉链接」 | **文字留着、链接没了** | ✅ 帧 07：`见 Nota 主页 这一行。`（正文色、没有下划线），状态栏字数 **40 → 37**（地址不再算进字数）；`Ctrl+Z` 一步回来（帧 08） |
-| ⑥ | 第二段里**双击选中一个词** → `Ctrl+K` → 只填「链接内容」→ 点 `Insert` | 框里**显示名称预填着选中的那两个词**；落进正文是**真链接** | ✅ 帧 09（框里 `Link display name` = `这里`，URL 框空着、没有 `Remove Link` 那颗）；帧 10 正文里 `这里` 成了链接；存盘后盘上是 `第二段：[这里](<https://example.com/a b>)是一个普通段落…`（⚠️ 地址里有空格，序列化器写了 `<…>` 那种合法写法） |
-| ⑦ | 第三段末尾 `Ctrl+K` → 显示名称填「点我」、地址填 `javascript:alert(1)` → `Insert` | **不许写成链接**；用户填的字不许丢 | ✅ 帧 12：正文里是纯文字的「点我」（正文色、点不动）；盘上是 `第三段：没有链接。点我`——**一个链接标记都没有** |
-| ⑧ | `Ctrl`＋单击那条链接 | 不弹框、**窗口也不许跳走** | ✅ 帧 13：还是那份文档（⚠️ 那一行被 WebKit 自己选上了，是它 `Ctrl`＋单击的选择行为，不拦）；⚠️ **系统浏览器那一步在容器里量不出来**（`xdg-open` 是 `distrobox-host-exec` 的符号链接，自己返回 0、什么都不说）——只能验到"没跳走、没弹框" |
-| ⑨ | `Alt+2` 切分屏 → 在**右侧只读预览**里点那条链接 | **什么都不发生**（那儿改不了，也不该弹框） | ✅ 帧 15：没有框、没有跳转（左栏是源码模式，`[Nota 主页](https://nota.app)` 老老实实是字符） |
-| ⑩ | `LANG=zh_CN.UTF-8` 重开一扇窗，再点那条链接 | 中文界面下那几个新键要真的翻出来 | ✅ 帧 16：`超链接` / `链接显示名称` / `链接地址` / `去掉链接` / `取消` / `确定`；帧 17（新建那一路）：`显示在正文里的文字`（placeholder）/ `https://example.com，或 #本页锚点` / `插入` |
-| ⑪ | **格式化工具栏那颗 🔗**（⚠️ 它一直默认藏着，这一遍在隔离配置里写 `[appearance] toolbar = "always"` 把它显出来）：空光标处点它 | 弹**同一个框**、两个框都空着、按钮是「插入」 | ✅ 帧 21。⚠️ **这一格是本批最该单独验的一处**：那颗按钮走的是 `按钮.cmd`（即 `run("link")`），本批在 `ui/useEditorCommands.ts` 的 `run` 里把它**改道**到「插入链接」——不改道的话它照旧调上游那条 toggle，会给选中的文字挂上一条**空 `href`** 的链接 |
-| ⑫ | 在上一步的框里按 `Esc`，双击第二段里那两个字（光标落进一条已有的链接），再点那颗 🔗 | 框里是**这条链接的现值**、多一颗「去掉链接」 | ✅ 帧 22（`链接显示名称` = `这里`、`链接地址` = `https://example.com/a b`、按钮 `去掉链接` / `取消` / `确定`）——说明**工具栏这条路也读得到"光标处那条链接"**（它读的是 DOM 选区，与 PM 状态无关） |
+| ① | **Single-click** the four characters "Nota 官网" | Dialog pops up, **both fields show the link's current values**, plus an extra "Remove Link" | ✅ frame 01: `Link` / `Link display name` = `Nota 官网`, `Link URL` = `https://nota.app`, **the first field fully selected**, buttons are `Remove Link` / `Cancel` / `OK` |
+| ② | Press `Esc` in the dialog | Cancel, **not a single character changed** | ✅ frame 02; the file on disk is byte-for-byte identical to when opened |
+| ③ | Single-click → type a new name in the first field → click `OK` → `Ctrl+S` | Those characters in the body change accordingly, **still a link**; written back to the document as **one real edit** | ✅ frame 04: `见 Nota 主页 这一行。` (blue text with underline); on disk it is `见 [Nota 主页](https://nota.app) 这一行。` |
+| ④ | After the previous step `Ctrl+Z` | **One step** back to before the rename | ✅ frame 05: back to `Nota 官网` (`Ctrl+Y` redo; frame 06 after saving becomes `主页` again) |
+| ⑤ | Single-click → click "Remove Link" | **Text kept, link gone** | ✅ frame 07: `见 Nota 主页 这一行。` (body color, no underline), status-bar word count **40 → 37** (the address no longer counts toward the word count); `Ctrl+Z` brings it back in one step (frame 08) |
+| ⑥ | **Double-click to select a word** in the second paragraph → `Ctrl+K` → fill only "Link content" → click `Insert` | The dialog **pre-fills the display name with the two selected words**; what lands in the body is **a real link** | ✅ frame 09 (in the dialog `Link display name` = `这里`, the URL field empty, no `Remove Link` button); frame 10 in the body `这里` became a link; after saving, on disk it is `第二段：[这里](<https://example.com/a b>)是一个普通段落…` (⚠️ the address contains spaces; the serializer wrote the legal form `<…>`) |
+| ⑦ | At the end of the third paragraph `Ctrl+K` → display name "点我", address `javascript:alert(1)` → `Insert` | **Must not be written as a link**; the text the user entered must not be lost | ✅ frame 12: in the body it is plain text "点我" (body color, not clickable); on disk it is `第三段：没有链接。点我`—**not a single link marker** |
+| ⑧ | `Ctrl` + single-click that link | No dialog, **and the window must not navigate away** | ✅ frame 13: still the same document (⚠️ that line got selected by WebKit itself; that is its `Ctrl`+click selection behavior, not intercepted); ⚠️ **the system-browser step cannot be measured in the container** (`xdg-open` is a symlink to `distrobox-host-exec`, returns 0 itself and says nothing)—can only verify "did not navigate away, no dialog" |
+| ⑨ | `Alt+2` switch to split view → click that link in the **right-side read-only preview** | **Nothing happens** (it cannot be edited there, and no dialog should pop up) | ✅ frame 15: no dialog, no navigation (the left pane is source mode, `[Nota 主页](https://nota.app)` is faithfully characters) |
+| ⑩ | `LANG=zh_CN.UTF-8` Reopen a window, then click that link again | Those new keys under the Chinese UI must actually be translated out | ✅ Frame 16: `超链接` / `链接显示名称` / `链接地址` / `去掉链接` / `取消` / `确定`; Frame 17 (the newly created one): `显示在正文里的文字` (placeholder) / `https://example.com，或 #本页锚点` / `插入` |
+| ⑪ | **The 🔗 on the formatting toolbar** (⚠️ it is hidden by default; this pass writes `[appearance] toolbar = "always"` in the isolated config to reveal it): click it with an empty cursor | The **same dialog** pops up, both fields are empty, and the button is "Insert" | ✅ Frame 21. ⚠️ **This cell is the one in this batch that most deserves separate verification**: that button goes through `按钮.cmd` (i.e. `run("link")`), and this batch **reroutes** it to "Insert Link" in `run` of `ui/useEditorCommands.ts` — without the reroute it would still call the upstream toggle and attach a link with an **empty `href`** to the selected text |
+| ⑫ | In the dialog from the previous step press `Esc`, double-click those two characters in the second paragraph (the cursor lands inside an existing link), then click that 🔗 | The dialog shows **the current value of this link** plus an extra "Remove Link" | ✅ Frame 22 (`链接显示名称` = `这里`, `链接地址` = `https://example.com/a b`, buttons `去掉链接` / `取消` / `确定`) — showing that **the toolbar path can also read "the link at the cursor"** (it reads the DOM selection, independent of PM state) |
 
-⚠️ **量法上的一条**：这一批的判据**全在"看见了什么"**上（框里填的是不是现值、正文里那几个字
-是不是蓝的、盘上那份 markdown 长什么样），**没有一条是取色**——所以帧之外的硬证据是
-**存盘之后 `cat` 出来的盘上原文**（第 ③⑥⑦ 帧各自对过）。
+⚠️ **One point on measurement method**: the criteria for this batch are **all about "what was seen"** (whether the dialog is filled with the current value, whether those characters in the body
+are blue, what the markdown on disk looks like), **not one of them is color sampling** — so the hard evidence beyond the frames is
+**the on-disk source text produced by `cat` after saving** (each of frames ③⑥⑦ was checked against it).
 
-📌 **2026-10-07 20:4x 补量（用户当天追了一句「ctrl单击链接打开」）**：**`Ctrl`＋单击
-真的叫起系统浏览器这一格，量到底了**——而且量出来的第一件事是**它当时根本不可能开**：
-这台开发容器里 `/usr/local/bin/xdg-open` 是指向 `/usr/bin/distrobox-host-exec` 的符号
-链接，而那一层是坏的——`host-spawn`（distrobox 用它把命令送到宿主）**静默退 127**
-（`--verbose` 也只追到 `host-spawn --no-pty echo hi` 那一行，什么都没有打印），
-`flatpak-spawn --host` 又不可用（没有 `org.freedesktop.Flatpak`）。⇒ **容器里所有
-「用浏览器打开」的动作都是死的**：新加的 `Ctrl`＋单击、`关于 → 鸣谢` 点项目名、
-pandoc 面板那颗「去官网」——三个症状一模一样，都是"点了什么都没有"。⚠️ 这也把
-上一份交接里那条**悬案**结掉了（那条一直想问用户 "回 A/B/C"）。
+📌 **2026-10-07 20:4x supplementary measurement (the user added that day "ctrl+click link to open")**: **`Ctrl` + click
+actually invoking the system browser — this cell was measured to the end** — and the first thing measured was that **it was simply impossible for it to open at the time**:
+in this dev container `/usr/local/bin/xdg-open` is a symlink pointing to `/usr/bin/distrobox-host-exec`
+link, and that layer is broken — `host-spawn` (distrobox uses it to send commands to the host) **silently exits 127**
+(`--verbose` also only traced to the `host-spawn --no-pty echo hi` line, nothing was printed),
+and `flatpak-spawn --host` is unavailable (no `org.freedesktop.Flatpak`). ⇒ **All
+"open in browser" actions in the container are dead**: the newly added `Ctrl` + click, `关于 → 鸣谢` clicking the project name,
+the "go to website" button in the pandoc panel — all three symptoms are identical, all "nothing happens when clicked". ⚠️ This also
+closes the **open question** from the previous handoff (that one had been wanting to ask the user "back to A/B/C").
 
-**修的是环境不是代码**（判据：宿主那台有 Chrome、`xdg-open` 正常、默认浏览器
-`google-chrome.desktop`；容器里够得到宿主会话总线上的 `xdg-desktop-portal`）：
-`/usr/local/bin/xdg-open` 换成一段六行脚本——把 URI 交给
-`org.freedesktop.portal.OpenURI.OpenURI`（总线在 `/run/host/run/user/<uid>/bus`），
-失败才退回原来那个符号链接的目标；脚本里还留一行调用记录 `/tmp/xdg-open.log`。
-**量到的三件事**：① 直接调门户，返回 `(objectpath '/org/freedesktop/portal/desktop/request/1_606/t',)`
-（**收下了**，不是错误）；② 脚本自己跑一次，`sh -x` 追到的那条 `gdbus` 命令行与退出码 0；
-③ **在应用里 `Ctrl`＋单击那条链接**（帧 31／32：不弹框、不跳走、**也没有红提示**），
-容器里那份调用记录里出现 `uid=1000 argv=https://nota.app` ⇒ **那一下真的走到了 xdg-open**。
-⚠️ **应用侧同批改了一处**：`openUrl` 失败不再吞掉（见 `docs/05` §4.26 ⑤），
-失败会弹「打不开浏览器：…」——这一条正是"下一次再坏时不必再靠猜"的账。
-⚠️ **没量到的**：宿主那边**浏览器标签页确实弹出来了没有**（我看不到用户的屏幕——
-门户收下了请求、后台是宿主自己的 xdg-desktop-portal，据实记着）。
+**What was fixed is the environment, not the code** (criteria: the host has Chrome, `xdg-open` works, default browser
+`google-chrome.desktop`; the container can reach `xdg-desktop-portal` on the host session bus):
+`/usr/local/bin/xdg-open` was replaced with a six-line script — hand the URI to
+`org.freedesktop.portal.OpenURI.OpenURI` (the bus is at `/run/host/run/user/<uid>/bus`),
+and only fall back to the original symlink target on failure; the script also keeps a line of invocation log `/tmp/xdg-open.log`.
+**Three things measured**: ① calling the portal directly returns `(objectpath '/org/freedesktop/portal/desktop/request/1_606/t',)`
+(**accepted**, not an error); ② running the script once itself, the `gdbus` command line traced by `sh -x` and exit code 0;
+③ **in the app `Ctrl` + click that link** (frames 31/32: no dialog, no navigation, **and no red prompt**),
+and the invocation log in the container shows `uid=1000 argv=https://nota.app` ⇒ **that click really reached xdg-open**.
+⚠️ **One change on the app side in the same batch**: `openUrl` failures are no longer swallowed (see `docs/05` §4.26 ⑤),
+failures now pop "Cannot open browser: …" — this is exactly the account for "next time it breaks, no need to guess again".
+⚠️ **Not measured**: whether the **browser tab on the host actually popped up** (I cannot see the user's screen —
+the portal accepted the request, the backend is the host's own xdg-desktop-portal; recorded as-is).
 
-⚠️ **本批其余没量到的**（不许当成已验）：
-**用户自己那份配置下的观感**（起的是隔离 `XDG`，所以第一次那扇窗是
-**英语界面**——中文那几张帧是另起一扇带 `LANG=zh_CN.UTF-8` 的窗拍的）；
-**菜单里那条「格式 → 超链接」**（⚠️ 它走的是 `ui/useCommandTable.ts` 那条路，与 ⑥ 的
-`Ctrl+K` **同一个 handler**（快捷键那一路本来就从 `menuHandlers` 派发），但**没有单独点过
-菜单项**）；以及**鼠标悬停在那条链接上有没有别的反应**（今天没有 hover 那层）。
+⚠️ **The rest of this batch not measured** (must not be treated as verified):
+**the look under the user's own config** (an isolated `XDG` was launched, so the first window was
+**an English UI** — the Chinese frames were taken in a separate window with `LANG=zh_CN.UTF-8`);
+**the "Format → Hyperlink" menu item** (⚠️ it goes through the `ui/useCommandTable.ts` path, the **same handler** as ⑥'s
+`Ctrl+K` (the shortcut path already dispatches from `menuHandlers`), but **the menu item was never clicked
+separately**); and **whether hovering the mouse over that link has any other reaction** (there is no hover layer today).
 
 ---
 
-### 5.60 交叉编译一次 Windows（第 110 项，2026-10-10，⚠️ **只到 `cargo check`**）
+### 5.60 Cross-compile Windows once (item 110, 2026-10-10, ⚠️ **only up to `cargo check`**)
 
-**为什么有这一节**：用户 2026-10-10 追加了一句「另外，做Windows编译尝试」。这类事情
-**最容易变成"跑一遍、看它红了、然后忘掉"**，所以跑法与当时的下场都记在这儿，
-下次谁再试不必从零查。
+**Why this section exists**: on 2026-10-10 the user added "Also, try a Windows build". This kind of thing
+**most easily becomes "run it once, see it go red, then forget it"**, so the run method and the outcome at the time are recorded here,
+so whoever tries next time need not investigate from scratch.
 
 ```sh
 # ① 目标 ＋ 一个 C 交叉编译器（⚠️ 依赖里有 `ring`，它的构建脚本要 x86_64-w64-mingw32-gcc）
@@ -6324,248 +6324,248 @@ podman exec -u 1000 -e CARGO_TARGET_DIR=/tmp/nota-win-check \
   bash -lc 'cargo check --target x86_64-pc-windows-gnu --message-format short'
 ```
 
-⚠️ **为什么用 `-gnu` 而不是 `-msvc`**：这一步是在 Linux 上做的，而 MSVC 那套要
-`link.exe` 与一堆 Windows SDK 的东西；`-gnu` 只需要 mingw。**这不是"Windows 上真怎么编"的
-答案**——真要出安装包得在 Windows 上跑（或配一套完整的交叉链接环境）。
+⚠️ **Why `-gnu` instead of `-msvc`**: this step was done on Linux, and the MSVC toolchain requires
+`link.exe` and a bunch of Windows SDK stuff; `-gnu` only needs mingw. **This is not the
+answer to "how to really build on Windows"** — to actually produce an installer you must run on Windows (or set up a complete cross-linking environment).
 
-**第一次的下场：17 个编译错，全在 `src-tauri/src` 自己身上**（依赖那层**一个错都没有**，
-也就是说树本身是可移植的）：`diagnostics.rs` 6 个（`gtk::` / `webkit2gtk::` 是
-`[target.'cfg(target_os = "linux")'.dependencies]` 底下的，代码没加 `cfg`）、
-`single_instance.rs` 8 个 ＋ `mcp/mod.rs` 3 个（`std::os::unix` 那一套）、
-`cli.rs` 1 个（`OsString::from_vec`）。
+**First outcome: 17 compile errors, all in `src-tauri/src` itself** (the dependency layer had **not a single error**,
+meaning the tree itself is portable): `diagnostics.rs` 6 (`gtk::` / `webkit2gtk::` are
+under `[target.'cfg(target_os = "linux")'.dependencies]`, the code did not add `cfg`),
+`single_instance.rs` 8 + `mcp/mod.rs` 3 (the `std::os::unix` set),
+`cli.rs` 1 (`OsString::from_vec`).
 
-**修法**：按 `#[cfg(unix)]` / `#[cfg(target_os = "linux")]` 分档，并给别的平台写
-**"这一格明确没做"的桩**（细节与判据见 `docs/07` 第 110 项）。⚠️ **判据是那两条**：
+**Fix**: tier by `#[cfg(unix)]` / `#[cfg(target_os = "linux")]`, and write for other platforms
+**stubs that explicitly say "this cell is not done"** (details and criteria in `docs/07` item 110). ⚠️ **The criteria are those two**:
 `cargo check --target x86_64-pc-windows-gnu` **0 error / 0 warning**，
-而 Linux 上 `cargo test --lib` 仍然 **612 passed / 0 failed**（分档不许弄坏主场）。
-⚠️ **当时没做的**：`cargo build`（真链接）、在 Windows 上跑。📌 **2026-10-10 晚补上了真链接那一半**
-（用户：「尝试编译编写版本exe测试用」）：`cargo build --release --target x86_64-pc-windows-gnu`
-**4 分 39 秒**出了 `nota.exe`（PE32+ GUI x86-64，35 MB）＋ 必须挨着它放的 `WebView2Loader.dll`。
-⚠️⚠️ **别漏了 `--features tauri/custom-protocol`**——这是第一次踩出来的坑：Tauri 判"dev 还是成品"
-的判据是 `tauri` 那个 crate 的 `custom-protocol` 特性（它自己 build.rs 里就一句
-`let dev = !custom_protocol;`），**只加 `--release` 不开它，仍然按 dev 编**：窗口去连
-`tauri.conf.json` 里的 `devUrl`（`http://localhost:5273`），在 Windows 上就是**一打开
-"localhost 拒绝连接"**（用户 2026-10-10 报的那一句）。判据是编完当场能核的一行：
-`target/<三元组>/release/build/tauri-*/output` 里的 `cargo:dev=`——`true` 是错的那版、
-`false` 才是成品（实测：21:36 那次 `true`、22:10 带特性那次 `false`）。
-⚠️ 另外两条：**前端要先在宿主上 `npx vite build`**（它被 `generate_context!` 在编译期嵌进 exe），
-而 `bundle.resources` 那份映射**只有 `tauri build` 的打包器会做**——纯 `cargo build` 出来的
-exe，插件得**手动把 `Nota-plugins/plugins` 拷到 exe 旁边**（运行期按 `resource_dir()` 找）。
+and on Linux `cargo test --lib` still **612 passed / 0 failed** (tiering must not break the home field).
+⚠️ **Not done at the time**: `cargo build` (real linking), running on Windows. 📌 **The real-linking half was added on the evening of 2026-10-10**
+(user: "try compiling a written-version exe for testing"): `cargo build --release --target x86_64-pc-windows-gnu`
+in **4 min 39 s** produced `nota.exe` (PE32+ GUI x86-64, 35 MB) + `WebView2Loader.dll` which must be placed next to it.
+⚠️⚠️ **Don't miss `--features tauri/custom-protocol`** — this is the pit hit the first time: Tauri decides "dev or production"
+by the `custom-protocol` feature of the `tauri` crate (its own build.rs has just one line
+`let dev = !custom_protocol;`), **adding only `--release` without enabling it still builds as dev**: the window connects to
+`devUrl` in `tauri.conf.json` (`http://localhost:5273`), which on Windows is **"localhost refused to connect"
+as soon as it opens** (the line the user reported on 2026-10-10). The criterion is a line you can check right after building:
+`cargo:dev=` in `target/<三元组>/release/build/tauri-*/output` — `true` is the wrong version,
+`false` is the production one (measured: the 21:36 run `true`, the 22:10 run with the feature `false`).
+⚠️ Two more points: **the frontend must first be `npx vite build` on the host** (it is embedded into the exe at compile time by `generate_context!`),
+and that `bundle.resources` mapping **is only done by the `tauri build` bundler** — an exe produced by pure `cargo build`
+requires the plugin to **manually copy `Nota-plugins/plugins` next to the exe** (looked up at runtime by `resource_dir()`).
 
-📌 **2026-11-01 Windows 后台命令必须无窗启动**：GUI 进程启动 `git`、`cmd /C ver`、
-Pandoc、PowerShell 或 `taskkill` 时，Windows 默认会给控制台程序新建一个黑框。所有运行期
-命令现在统一走 `proc::background_command`，Windows 分支设置 `CREATE_NO_WINDOW`；
-`spawn_retrying` 再兜底设置一次。新增运行期进程时**不要直接写 `Command::new`**，
-`tests/windows-process.test.ts` 会拒绝绕过。交叉编译判据：
+📌 **2026-11-01 Windows background commands must start windowless**: when the GUI process starts `git`, `cmd /C ver`,
+Pandoc, PowerShell or `taskkill`, Windows by default creates a new black console window for console programs. All runtime
+commands now uniformly go through `proc::background_command`, and the Windows branch sets `CREATE_NO_WINDOW`;
+`spawn_retrying` sets it once more as a fallback. When adding new runtime processes **do not write `Command::new` directly**,
+`tests/windows-process.test.ts` will refuse to bypass it. Cross-compile criteria:
 `cargo check --target x86_64-pc-windows-gnu --lib` **0 error / 0 warning**。
 
-### 5.61 验「跑着的时候关掉插件栏、再打开」（第 111 项，2026-10-10，⚠️ **一半验成、一半没验成**）
+### 5.61 Verify "close the plugin panel while running, then reopen it" (item 111, 2026-10-10, ⚠️ **half verified, half not verified**)
 
-**要验的是什么**：插件（这里用 AI）的一条命令正在跑的时候关掉右侧插件栏、再打开，
-那一栏**还认不认得出来**（用户原话：「AI插件运行中关掉插件面板再打开就找不到了」）。
+**What is to be verified**: while a command of a plugin (AI here) is running, close the right-side plugin panel and reopen it,
+whether that panel **can still recognize it** (user's words: "if you close the AI plugin panel while it is running and reopen it, it can't be found").
 
-**配方**（都在容器里，⚠️ 隔离 `XDG_*`、按 PID 收工，别碰用户那台）：
+**Recipe** (all in the container, ⚠️ isolated `XDG_*`, clean up by PID, don't touch the user's machine):
 
-1. 造一个**慢慢回话的假 OpenAI 端点**（`/tmp/nota-验111/假API.py`）：**`content-length` ＋
-   一小块一 flush ＋ 每块之间 `sleep 0.7`**，一共 35 块（≈24 秒）。⚠️ **别用 chunked、
-   也别靠"说完关连接"**——那两种写法在应用这边都不是"边到边给"（见末段）。
-2. 配置：`XDG_CONFIG_HOME=/tmp/…/配置` 下 `nota/plugin-settings/nota.ai.toml` 写
+1. Create a **slowly-responding fake OpenAI endpoint** (`/tmp/nota-验111/假API.py`): **`content-length` +
+flush a small chunk + `sleep 0.7` between chunks**, 35 chunks in total (≈24 seconds). ⚠️ **Don't use chunked,
+and don't rely on "close the connection when done"** — neither of those styles is "deliver as it arrives" on the app side (see the last paragraph).
+2. Config: under `XDG_CONFIG_HOME=/tmp/…/配置` write `nota/plugin-settings/nota.ai.toml`
    `base_url = "http://127.0.0.1:8791/v1"` / `model` / `api_key` / **`stream = "0"`**
-   ——关掉流式，让那一轮就是**一个占住十几秒的整段请求**（这一条正是"锁被占着"的现场）。
-3. `Xvfb :99 -screen 0 1600x1000x24` ＋ `./target/debug/nota /tmp/…/文稿.md`（带
+— turn off streaming so that round is **a single whole request occupying a dozen-plus seconds** (this is exactly the "lock is held" scenario).
+3. `Xvfb :99 -screen 0 1600x1000x24` + `./target/debug/nota /tmp/…/文稿.md` (with
    `WEBKIT_DISABLE_COMPOSITING_MODE=1`）。
-4. 点右上角 **Extensions** 开栏 → 点 AI 面板里那颗预设（**Summarize**，坐标当场从
-   `import -window root` 的截图里读，别照抄上一次的：面板一滚，那颗按钮就换位置了）。
-5. **+3 秒**点栏头那颗 **×** 关栏 → **+4 秒**再点 Extensions 开栏 → 立刻截图。
+4. Click **Extensions** at the top right to open the panel → click the preset in the AI panel (**Summarize**, read the coordinates on the spot from
+the `import -window root` screenshot, don't copy the previous ones: once the panel scrolls, that button moves).
+5. **+3 s** click the **×** at the panel header to close the panel → **+4 s** click Extensions again to open the panel → screenshot immediately.
 
-**看到什么**：重开的那一帧里，面板**当场就是原来那份内容**（顶部那排对话标签、`Model:
-fake-slow` 那一行、输入卡片、下面那两句），**不是**一句「Loading…」。
+**What was seen**: in the reopened frame, the panel **is immediately the original content** (the row of conversation tabs at the top, the `Model:
+fake-slow` line, the input card, the two lines below), **not** a "Loading…".
 
-**⚠️ 没验成的那一半**：真·流式（`nota.ui.stream` 推文字）在这个假服务器上三次都没成
-——v1 用 `transfer-encoding: chunked`（curl 收得干干净净，应用那边**一整轮都没结束**）、
-v2 用 HTTP/1.0 ＋ 不发长度 ＋ 说完关连接（应用把**整份正文**当成"不认流式"的响应，
-插件就退到整段那条路去解 JSON，报「did not return JSON」）、v3 用 `content-length`
-＋ 小块 flush（**与宿主单测里那个桩服务器同一套写法**，可那一轮仍然走了"整段"那条路）。
-所以第 111 项里"**拉不回来时也要把正在吐的字画出来**"那一条，判据只有
-`tests/panel-dock-state.test.ts` 的第 ② 组（含一条明写的对照）。⚠️ 要接着查的话从
-`src-tauri/src/lua/api/http.rs::流式` 的 `切出完整段`（什么时候才把一块交给回调）查起。
+**⚠️ The half not verified**: true streaming (`nota.ui.stream` pushing text) failed three times on this fake server
+— v1 used `transfer-encoding: chunked` (curl received it cleanly, but on the app side **the whole round never finished**),
+v2 used HTTP/1.0 + no length + close connection when done (the app treated **the whole body** as a "not streaming" response,
+the plugin fell back to the whole-segment path to parse JSON, reporting "did not return JSON"), v3 used `content-length`
++ small-chunk flush (**the same style as the stub server in the host unit tests**, yet that round still took the "whole segment" path).
+So for the item in 111 "**even when it can't be pulled back, draw the text being emitted**", the criterion is only
+group ② of `tests/panel-dock-state.test.ts` (including an explicitly written control). ⚠️ To investigate further, start from
+`切出完整段` of `src-tauri/src/lua/api/http.rs::流式` (when a chunk is handed to the callback).
 
-**收工时**：测试实例、假端点、Xvfb 都**按 PID** 杀掉（⚠️ 那台机器上还有用户自己的实例，
-`kill` 之前先 `tr '\0' '\n' < /proc/$p/environ | grep DISPLAY` 认一遍）。
+**On cleanup**: the test instance, fake endpoint, and Xvfb are all **killed by PID** (⚠️ there are still the user's own instances on that machine,
+check with `tr '\0' '\n' < /proc/$p/environ | grep DISPLAY` before `kill`).
 
-### 5.62 验「拼写检查：自己画的波浪线 ＋ 错词右键 ＋ 换词典的来源」（2026-10-11，✅ **开窗逐条拍过**）
+### 5.62 Verify "spell check: our own drawn squiggles + right-click on misspelled words + dictionary source switching" (2026-10-11, ✅ **opened a window and photographed each item**)
 
-**要验的是什么**：第 119 项那条链的**收尾**（引擎换成我们自己的之后）：
-① 波浪线还画不画得出来；② 连字符词**不许**被误标；③ 错词上右键弹出来的那段
-（建议 / 加入词典 / 忽略）**真的动了文档与用户词表**；④ 设置页那一格列的是
-**真有的词典**，装词典那两条按钮在。
+**What is to be verified**: the **wrap-up** of the chain in item 119 (after the engine was switched to our own):
+① whether squiggles are still drawn; ② hyphenated words **must not** be falsely flagged; ③ the segment popped up by right-clicking a misspelled word
+(suggestions / add to dictionary / ignore) **really modifies the document and the user word list**; ④ the cell on the settings page lists
+**dictionaries that actually exist**, and the two dictionary-install buttons are present.
 
-**配方**（都在容器里，⚠️ 隔离 `XDG_*`、按 PID 收工，别碰用户那台）：
+**Recipe** (all in the container, ⚠️ isolated `XDG_*`, clean up by PID, don't touch the user's machine):
 
-1. `Xvfb :99 -screen 0 1600x1000x24`（已经有一只长跑的就直接用）。
+1. `Xvfb :99 -screen 0 1600x1000x24` (if there is already a long-running one, just use it).
 2. `XDG_CONFIG_HOME=/tmp/…/cfg XDG_DATA_HOME=… XDG_CACHE_HOME=… XDG_RUNTIME_DIR=…`
    ＋ `DISPLAY=:99`，`./target/debug/nota /tmp/…/spell.md`。
-   ⚠️ 文稿里要**同时**放错词与几类连字符词，一句就够：
+⚠️ The document must contain **both** misspelled words and several kinds of hyphenated words, one line is enough:
    `helllo wrold thiss is a mispelled sentance with state-of-the-art Wi-Fi e-mail words.`
-   ＋ 第二行一句**全对**的（`Hello world, this sentence is fine and well-known too.`）。
-3. 等 8~9 秒（编辑器起来 ＋ 那条 600 ms 去抖），`import -window root` 收第一帧。
-4. `xdotool mousemove <错词中心> click 3` 收第二帧（菜单）；再点其中一条，收第三帧。
++ a second line that is **all correct** (`Hello world, this sentence is fine and well-known too.`).
+3. Wait 8~9 seconds (editor starts + the 600 ms debounce), `import -window root` captures the first frame.
+4. `xdotool mousemove <错词中心> click 3` captures the second frame (menu); then click one of the items, capture the third frame.
 
-**看到了什么**（逐条）：
+**What was seen** (item by item):
 
-* **波浪线**：第一行四个错词（`helllo` / `wrold` / `thiss` / `mispelled`…）都有线，
-  第二行一个都没有。✅
-* ⚠️ **连字符那一条是本批最值钱的判据**：`state-of-the-art` / `Wi-Fi` / `e-mail` /
-  `well-known` **全都没有被标**——而它们整段送去查一定是错的（SCOWL 那份 `.dic` 里
-  一个带 `-` 的词条都没有，`grep -c -- "-" en_US.dic` 是 **0**）。修法在切词那一侧
-  （按 `-` 拆开、段里少于 3 个字母的不查）。
-* **右键**：菜单最前面多出「建议 / Add to dictionary / Ignore」三段，**下面原来那份
-  一个字没动**。点建议 `hello` → 正文里 `helllo` 当场变成 `hello` 且线消失；
-  点「Add to dictionary」→ `wrold` 的线消失，`…/cfg/nota/dictionaries/user-words.txt`
-  里**真多了一行 `wrold`**（`cat` 核过）。✅
-* **设置页**：编辑器页 → 拼写检查 → 语言那一格列出的是**容器里那 25 本系统词典**
-  （`en_AG` … `en_ZW`），底下「Import dictionary (.zip)…」「Show dictionary folder」
-  两颗 ＋ 目录路径 `/tmp/…/cfg/nota/dictionaries` ＋ 那句三条出路的提示。✅
+* **Squiggles**: all four misspelled words in the first line (`helllo` / `wrold` / `thiss` / `mispelled`…) have lines,
+and the second line has none. ✅
+* ⚠️ **The hyphen item is the most valuable criterion in this batch**: `state-of-the-art` / `Wi-Fi` / `e-mail` /
+`well-known` **were all not flagged** — yet sent whole they would certainly be wrong (in the SCOWL `.dic`
+there is not a single entry with `-`, `grep -c -- "-" en_US.dic` is **0**). The fix is on the tokenization side
+(split by `-`, don't check segments with fewer than 3 letters).
+* **Right-click**: the menu now has three extra sections at the front "Suggestions / Add to dictionary / Ignore", and **the original
+part below is untouched**. Clicking the suggestion `hello` → `helllo` in the body immediately becomes `hello` and the line disappears;
+clicking "Add to dictionary" → the line on `wrold` disappears, and `…/cfg/nota/dictionaries/user-words.txt`
+**really has one more line `wrold`** (checked with `cat`). ✅
+* **Settings page**: Editor page → Spell Check → the language cell lists **the 25 system dictionaries in the container**
+(`en_AG` … `en_ZW`), below are "Import dictionary (.zip)…" "Show dictionary folder"
+two buttons + the directory path `/tmp/…/cfg/nota/dictionaries` + the hint about the three options. ✅
 
-**⚠️ 这一路上量出来的两条坑**（都记进了代码的文件头）：
+**⚠️ Two pitfalls measured along the way** (both recorded in the code file headers):
 
-1. **`navigator.language` 不一定是一门语言**：容器里 `LANG=C.UTF-8`，跟随系统那一档
-   发出去的是 `nota_spell_check(lang="C")`，而"没有 `C` 这门语言" ⇒ **一条线都没有**，
-   看着像整个坏了。修法是认不出像语言标签就退到 `en_US`（`当前语言标签`）。
-2. **给 Rust 加了命令之后必须 `cargo build`**（第 119 项那条同款教训，这里是它的第二次）：
-   这一轮 `vite build` 与 `cargo build` 是**并发**跑的，而 debug 构建把 `dist` **编进二进制**
-   ——`vite` 后跑完就会拿到旧前端。所以顺序是**先 `vite build`、再 `cargo build`**，
-   而且改了前端之后要 `touch build.rs` 逼它重编（只改 `dist` 时 `tauri-build` 不认它是变化）。
+1. **`navigator.language` is not necessarily a language**: in the container `LANG=C.UTF-8`, the follow-system option
+sends `nota_spell_check(lang="C")`, and "there is no language `C`" ⇒ **not a single line**,
+looking like the whole thing is broken. The fix is to fall back to `en_US` when it can't be recognized as a language tag (`当前语言标签`).
+2. **After adding a command to Rust you must `cargo build`** (the same lesson as item 119, this is its second occurrence):
+this round `vite build` and `cargo build` ran **concurrently**, and the debug build **compiles `dist` into the binary**
+— `vite` finishing later gets the old frontend. So the order is **`vite build` first, then `cargo build`**,
+and after changing the frontend you must `touch build.rs` to force a rebuild (when only `dist` is changed, `tauri-build` does not recognize it as a change).
 
 
-### 5.63 验「照 Typora 重做的那个拼写菜单」（2026-10-11 收尾，✅ **开窗逐条拍过**）
+### 5.63 Verify "the spell menu redone after Typora" (2026-10-11 wrap-up, ✅ **opened a window and photographed each item**)
 
-**要验的是什么**：用户贴了一张 Typora 的「选择拼写检查语言」截图（还说「学学人家的菜单，
-你也这么做」，收尾时又补「上面还应该有个搜索框」），我们要确认四件事：
-① 菜单的形状对不对；② 顶上那个搜索框**能不能打字、能不能筛**；③ 底部那条
-「全局设置…」是不是**钉着**的；④ 勾一门语言**真写进设置**。
+**What is to be verified**: the user pasted a screenshot of Typora's "Select Spell Check Language" (and also said "learn from their menu,
+do it the same way", and at wrap-up added "there should also be a search box on top"), we need to confirm four things:
+① whether the menu's shape is right; ② whether the search box at the top **can accept typing and filter**; ③ whether the bottom
+"Global settings…" is **pinned**; ④ checking a language **really writes into settings**.
 
-📌 **2026-10-16 后记：这一节里的 ③ 与 "钉住的" 那件事都作废了**——用户当天看截图
-点名「我认为这里不应该有"全局设置"的按钮」，那条出口连同 `MenuPopup::stickyLast`
-一起删了（本节留下的**结论**仍然有效：`position: sticky` 在 WebKit 上钉不住，
-下次要做钉住的东西直接引第 1 条）。⚠️ 这一节**按当时的现场原样保留**（它是那一天
-的读数），只在头上挂这一条后记。
+📌 **2026-10-16 postscript: ③ and the "pinned" matter in this section are both void** — that day the user looked at the screenshot
+and named it "I think there should not be a 'Global settings' button here", that exit along with `MenuPopup::stickyLast`
+was deleted together (the **conclusion** left in this section is still valid: `position: sticky` cannot be pinned on WebKit,
+next time you need to pin something, cite item 1 directly). ⚠️ This section **is kept as-is from the scene at the time** (it is that day's
+reading), only this postscript is attached at the top.
 
-**配方**（都在容器里，⚠️ 隔离 `XDG_*`、按 PID 收工）：`Xvfb :99` ＋
-`./target/debug/nota 一份带错词的 .md`，指针移到状态栏右端、点那颗 `A✓`（坐标从那帧
-`import -window root` 的截图里现读），然后 `import -window root` 逐帧收。
+**Recipe** (all in the container, ⚠️ isolated `XDG_*`, clean up by PID): `Xvfb :99` +
+`./target/debug/nota 一份带错词的 .md`, move the pointer to the right end of the status bar, click that `A✓` (coordinates read on the spot from that frame's
+`import -window root` screenshot), then `import -window root` captures frame by frame.
 
-**看到了什么（逐条）**：小标题那格其实是**搜索框**、下面「✓ 自动检测语言」「不使用拼写
-检查」、一条分隔线、一整列「`English (AG)` … `EN-AG`」（左名字右短码、能滚）、最底下
-**钉住的**「Global settings…」。打字 `de` → 那一列当场筛成「没有匹配的语言」（容器里
-只有 `en_*`）；点「全局设置…」→ 设置窗打开并**落在「编辑器」页**；勾 `English (AG)`
-→ 盘上写成 `spellcheck_langs = ["en_AG"]`。✅
+**What was seen (item by item)**: the subtitle cell is actually a **search box**, below it "✓ Detect language automatically" "Do not use spell
+check", a separator line, a whole column of "`English (AG)` … `EN-AG`" (name on the left, short code on the right, scrollable), at the very bottom
+**pinned** "Global settings…". Typing `de` → that column immediately filters to "No matching languages" (in the container
+there is only `en_*`); clicking "Global settings…" → the settings window opens and **lands on the "Editor" page**; checking `English (AG)`
+→ written to disk as `spellcheck_langs = ["en_AG"]`. ✅
 
-**⚠️⚠️ 这一路上量出来的三件事**（前两件是真缺陷，第三件是教训）：
+**⚠️⚠️ Three things measured along the way** (the first two are real defects, the third is a lesson):
 
-1. **「钉在底部」不能用 `position: sticky`**：`bottom: 0` 与 `bottom: -5px` 都试过，
-   WebKit 上**都不生效**——滚到底也见不到那一行（负值那次还把元素顶到滚动口外面）。
-   改法：`MenuPopup` 在 `stickyLast` 时把**最后一行**摘到 `.menu-body` 外面，
-   弹层变成 `flex` 列、只让中间那块滚（`docs/04` §2.5b）。
-2. **勾一门语言写不进磁盘**：那一层要同时改两样（`spellcheck` ＋ `spellcheck_langs`），
-   而两个回调各拿一份**同一时刻的旧设置快照**拼 patch —— 后一次把前一次抹回去了。
-   症状是"勾了、勾号也动了、重开又是空的"。改法：合并成**一次**
+1. **"Pinned to the bottom" cannot use `position: sticky`**: both `bottom: 0` and `bottom: -5px` were tried,
+**neither works** on WebKit — even scrolling to the bottom you can't see that line (the negative-value attempt even pushed the element outside the scroll port).
+Fix: `MenuPopup`, when `stickyLast`, takes **the last line** out of `.menu-body`,
+the popup becomes a `flex` column, and only the middle part scrolls (`docs/04` §2.5b).
+2. **Checking a language does not write to disk**: that layer needs to change two things at once (`spellcheck` + `spellcheck_langs`),
+and the two callbacks each take a **snapshot of the old settings at the same moment** to compose the patch — the later one wipes out the earlier one.
+The symptom was "it's checked, the checkmark moved too, but reopening shows it empty again." The fix: merge into **one**
    `updateSettings`（`ui/useStatusBar.ts::onChangeSpell`）。
-3. **搜索框抢焦点抢了三轮**：`useEffect` 里 `focus()`、下一帧再 `focus()`、回调 ref 里
-   `focus()`——**全被 `MenuPopup` 那个漫游钩子在 layout 阶段播种的焦点盖掉**
-   （症状：菜单开着、搜索框空的、正文也没变，字全进了那条被选中的条目）。
-   最后是**从源头不播种**（有 `top` 时给钩子 `enabled: false`）才成。
-   ⚠️ 顺带记一条：列表里那圈蓝边是照 `focusedIndex` 画的，**不等于 DOM 焦点在那儿**。
+3. **The search box grabbed focus three times**: in `useEffect`, then `focus()`, then `focus()` on the next frame, then in the callback ref
+`focus()`—**all of them were overridden by the focus that `MenuPopup` roaming hook seeded during the layout phase**
+(symptom: the menu was open, the search box was empty, the body text hadn't changed either, and all the characters went into the selected item).
+In the end it only worked by **not seeding at the source** (giving the hook `enabled: false` when `top` is present).
+⚠️ One more note along the way: that blue ring in the list is drawn according to `focusedIndex`, and **it does not mean DOM focus is there**.
 
-**收工时**：测试实例按 PID 杀掉（⚠️ **不许 `pkill -f`**）。
+**When wrapping up**: kill test instances by PID (⚠️ **`pkill -f` is not allowed**).
 
-### 5.65 验「2026-10-16 第二批：通配符 / INSERT / 打印 / 真隐藏菜单栏 / 深色主题」（✅ 五条开窗验过）
+### 5.65 Verify "2026-10-16 second batch: wildcards / INSERT / print / truly hidden menu bar / dark theme" (✅ all five verified with a window open)
 
-| # | 现象（用户原话） | 怎么修的 | 怎么验的 |
+| # | Symptom (user's own words) | How it was fixed | How it was verified |
 |---|---|---|---|
-| 9 | 「**功能:通配符支持**」 | 查找条多一颗 `✻`：`*` 配任意多、`?` 配恰好一个（`find.ts::通配符转正则`，**先转义再换回通配符**）；⚠️ 与 `.*`（正则）那颗**互斥** | `tests/find.test.ts` 第十七组（5 条）：`a*b` 命中一串、`a?b` 只配一个、不开通配符时是字面量、其它元字符仍是字面量、正则优先 |
-| 12 | 「**INSERT 键无法使用**」 | 那颗键现在切**覆写模式**（`editor/overtype.ts`：新文件，开关住在插件 state 里）；覆写开着时敲一个普通字符**顶掉右边那一个**。⚠️ 组字/多字上屏/行尾一律照常插入 | 无头窗：光标在 `abc\|def` 上按 `Insert` 再打 `X` → 盘上 `abcXef`；再按一次 `Insert`（关掉）打 `Y` → `abcYXef`；状态栏多出一个 `OVR` 小标（截图核过） |
-| 14 | 「『打印』功能**绑定浏览器**而非使用默认打开方式」 | 那条路本来就是"交给默认程序"，而 Windows 上 `.html` 的默认程序就是浏览器 ⇒ 多一个标签页。现在 Windows 走 **`ShellExecuteW(…, "print", …)`**（`commands/export.rs::交给系统打印`）＝**直接把打印对话框叫出来**；动词没注册就退回"打开" | 交叉编 Windows **0 警告**；Linux 上那条 `cfg` 分支恒为 `false`（照旧走默认程序） |
-| — | 「**隐藏菜单栏只能这样，并不是真的隐藏**」（截图：顶上留着一条空壳，只剩「拓展」） | 原来只把 `<MenuBar>` 摘掉、**壳照旧画着**。现在 `TopBar` 在 `hideMenuBar` 时**整条返回 `null`**；⚠️ 那颗「插件栏」开关因此也没了，同一批把它**挪进状态栏**（只在顶栏藏着时才画，判据与 `TopBar` 逐字同一个布尔） | 无头窗（`show_menu_bar = false`）：顶栏**整条不见**、正文升到窗口顶；状态栏左边多出那颗两栏图标（截图核过） |
-| 11 | 「**功能:编辑器暗色/浅色跟随主题**」（截图：深色界面配一整张白纸） | ⚠️ **机制早就有了**（`appearance.dark_theme_separate` ＋ `dark_document_theme`）——**缺的是可选项**：三套内置主题全是浅色。这一批补了 `极简（深色）` / `Adwaita（深色）` / `LaTeX（深色）`（各是一层**颜色补丁**，由 `themes.rs` 把浅色那份 `concat!` 进去）；并让 `生效的文档主题` 在**深色 ＋ 没单独指定**时自动用配对的深色档（只对那三套内置主题生效） | 无头窗（`light_dark = "dark"` ＋ 文档主题 `minimal`）：正文纸面是**深色**、标题是浅色（截图核过）；`cargo test --lib themes` 6 条全过 |
+| 9 | "**Feature: wildcard support**" | The find bar gets one more `✻`: `*` matches any number, `?` matches exactly one (`find.ts::通配符转正则`, **escape first, then convert back to wildcards**); ⚠️ mutually exclusive with the `.*` (regex) one | `tests/find.test.ts` group seventeen (5 cases): `a*b` matches a run, `a?b` matches only one, literal when wildcards are off, other metacharacters remain literal, regex takes priority |
+| 12 | "**The INSERT key doesn't work**" | That key now toggles **overwrite mode** (`editor/overtype.ts`: new file, the switch lives in plugin state); while overwrite is on, typing a normal character **replaces the one to the right**. ⚠️ Composition/multi-character input/end of line always insert as usual | Headless window: with the cursor on `abc\|def`, press `Insert` then type `X` → on disk `abcXef`; press `Insert` again (turn it off) and type `Y` → `abcYXef`; the status bar gains a small `OVR` indicator (checked via screenshot) |
+| 14 | "'Print' is **bound to the browser** instead of using the default open method" | That path was always "hand it to the default program," and on Windows the default program for `.html` is the browser ⇒ one extra tab. Now Windows uses **`ShellExecuteW(…, "print", …)`** (`commands/export.rs::交给系统打印`) = **brings up the print dialog directly**; if the verb isn't registered, it falls back to "open" | Cross-compiled Windows with **0 warnings**; on Linux that `cfg` branch is always `false` (still goes through the default program) |
+| — | "**Hiding the menu bar only works like this, it's not really hidden**" (screenshot: an empty shell remains at the top, with only "Extensions" left) | Previously only `<MenuBar>` was removed and **the shell was still drawn**. Now `TopBar` **returns `null` for the whole bar** when `hideMenuBar`; ⚠️ the "plugin bar" toggle is therefore gone too, and in the same batch it was **moved into the status bar** (drawn only when the top bar is hidden, with the exact same boolean as `TopBar`) | Headless window (`show_menu_bar = false`): the top bar **disappears entirely** and the body rises to the top of the window; the two-column icon appears on the left of the status bar (checked via screenshot) |
+| 11 | "**Feature: editor dark/light follows the theme**" (screenshot: dark UI paired with a full sheet of white paper) | ⚠️ **The mechanism has long existed** (`appearance.dark_theme_separate` + `dark_document_theme`)—**what was missing was the option**: all three built-in themes are light. This batch added `极简（深色）` / `Adwaita（深色）` / `LaTeX（深色）` (each a layer of **color patches**, with `themes.rs` merging the light `concat!` into them); and made `生效的文档主题` automatically use the paired dark variant when **dark + not individually specified** (only effective for those three built-in themes) | Headless window (`light_dark = "dark"` + document theme `minimal`): the body paper is **dark** and the headings are light (checked via screenshot); all 6 `cargo test --lib themes` pass |
 
-**⚠️ 这一批踩到的两个坑（都值得记）**：
+**⚠️ Two pitfalls hit in this batch (both worth recording)**:
 
-1. **签名漏一格 = 界面永远不更新**：`Insert` 只翻插件的 meta、**不改文档**，而
-   `command-state.ts::签名`（"变了没有"的比对）没带上 `overtype`——于是状态栏那个
-   `OVR` 永远不出现。加上之后立刻就好。⚠️ 那条签名自己的注释早就写着"加字段时
-   两边一起加"，这次还是漏了：**加与文档无关的字段时最容易忘了它**。
-2. **dev server 起在哪儿／够不够新**：`npx vite` **必须跑在容器里**（app 的
-   `localhost:5273` 是容器的 loopback）；而且那个跑了好几天没重启的实例会把
-   `?raw` 的转换**缓存住**——"源码明明换了、窗口里还是老图标"就是它。
+1. **One missing field in the signature = the UI never updates**: `Insert` only flips the plugin's meta and **doesn't change the document**, while
+`command-state.ts::签名` (the "did it change" comparison) didn't include `overtype`—so the status bar's
+`OVR` never appears. Adding it fixed it immediately. ⚠️ That signature's own comment already said "when adding fields,
+add them on both sides," and it was still missed this time: **it's easiest to forget when adding fields unrelated to the document**.
+2. **Where the dev server runs / whether it's new enough**: `npx vite` **must run inside the container** (the app's
+`localhost:5273` is the container's loopback); and that instance that had been running for days without a restart **caches**
+the `?raw` conversion—"the source clearly changed but the window still shows the old icon" is because of it.
 
-### 5.64 验「朋友那份清单里的第一批（2026-10-16，✅ 六条开窗验过）」
+### 5.64 Verify "the first batch from the friend's list (2026-10-16, ✅ all six verified with a window open)"
 
-**这一批的来路**：用户把朋友在 **Windows** 上试用的一份清单（十七条）＋ 六张现象截图
-发了过来（`~/下载/Nota 现象截图/`）。这一节只记**当场做完并验过**的那几条，
-其余的按"要动的面"排在 `docs/07` 第 122 项那一行里。
+**Where this batch came from**: the user sent over a list (seventeen items) that a friend had tried out on **Windows** plus six symptom screenshots
+(`~/下载/Nota 现象截图/`). This section only records the few that were **finished and verified on the spot**,
+the rest are queued by "surface area to touch" in the line for item 122 of `docs/07`.
 
-| # | 现象（朋友原话） | 怎么修的 | 怎么验的 |
+| # | Symptom (friend's own words) | How it was fixed | How it was verified |
 |---|---|---|---|
-| 4 | 「按下两次星号键**另一边只补全出了一个**」 | 段首那颗 `*` 是**故意的项目符号**、不配对（`auto-pair.ts` ⑤ 条），于是他打第二颗时现场是 `*\|`，落到"补一对"只补右边一颗 ⇒ 屏幕上留着 `**\|*`。新增一条判据 `前是段首` ＋ 一个动作 **「补齐」**（`*\|` ⇒ `**\|**`） | 无头窗里打 `**bold`，盘上写出来的是 `**bold**`（改之前是 `***bold`）；`tests/auto-pair.test.ts` 58 条全过 |
-| 13 | 「**代码块语言类型重复**」（图里 `arm-asm` 与 `armasm` 挨着） | 真图那张表里**每一组就是同一门语言的几种写法**，于是 `markdown`/`md`、`plaintext`/`plain`/`text`/`txt` 各占一行。新增 `代表语言(id)`（取组里第一个），下拉**一行一族**；搜索仍认别名（打 `armasm` 筛得出那一行） | `tests/lang-icons.test.ts` 第七组（三条）；列表从 93 行降到 70 出头 |
-| 15 | 「我认为在代码块一开始按下 BACKSPACE 应该删掉代码块」 | 那颗键原来**什么都不做**（CM 光标已在 0、没有字可删）。现在：空选区 ＋ 偏移 0 ⇒ 把这**一块**拆成一行一段的**正文段落**（一个字都不丢，**一笔事务**，撤销一次回得来）。⚠️ 缩进那几行存盘会写成 `&#x20;`（序列化器防"4 个空格又变回代码块"，是它对） | 无头窗：点进代码块 → `Ctrl+Home` → `Backspace` → 块没了、三行代码成了三段正文；`Ctrl+Home` 再打 `MARK`，落点在第一段开头 |
-| 10 | 「"本机信息"Windows上面无法显示」（那张图里 OS / 内核 / GTK 全是「—」） | `diagnostics.rs` 原来只有 Linux 那一支（`/etc/os-release` ＋ `uname -r`）。现在按平台分三支：Linux 不变；macOS 走 `sw_vers`；Windows 走 `cmd /C ver`（`wmic` 在 Win11 上已被移除）并从同一个串里抠出内部版本号 | 交叉编 Windows **0 警告**（顺手把那边两条 dead_code 按 `cfg` 收干净） |
-| 2 | 「跟随系统在 win 上面是英文，（第一次打开就是英文）」 | 系统语言原来**只读 `LC_ALL`/`LC_MESSAGES`/`LANG`**，而 Windows 上没有这三个变量 ⇒ 落到 `en`。现在先问 `sys-locale`（各平台走官方接口：Windows `GetUserDefaultLocaleName` / macOS `NSLocale` / Linux 仍是那三个变量），环境变量那条留着当第二道 | 两个平台都编过；`cargo test --lib` 全绿（既有那几条判据吃的是"给进来的语言"，不受影响） |
-| 14 | 「**多次点击工具栏的引用按钮**会导致这种结果」（截图：**左边一排套着的竖线**） | 上游那三条命令（`wrapInBlockquote` / `wrapInBulletList` / `wrapInOrderedList`）底下是 prosemirror 的 `wrapIn`，它**无条件往外面再裹一层**——点五下就长五层。改成**切换**：已在里面就抬出一层（引用用 `lift`、列表用 `liftListItem`），不在就包一层 | 工具栏：引用连点 5 下 → 存盘只有 **一层** `>`；无序列表点两下 → 开、关；有序列表同理 |
-| 1 | 「**图标裁切问题**：没有裁切好透明底」 | 图标 PNG 四角是**不透明的白**（`rgba(254,254,254,255)`）——Chrome/IM 光栅化时铺的白底。`docs/06` §2.4 的配方补了"洪水填充抠白"那一步，全套图标重新出 | 四角 `alpha=0`、卡片 `#f9f8f7` 不透明（`magick -format` 逐点验过）；128/512/ico 三处都查了 |
+| 4 | "Pressing the asterisk key twice **only completes one on the other side**" | That `*` at the start of the paragraph is an **intentional bullet** and doesn't pair (`auto-pair.ts` item ⑤), so when he typed the second one the state was `*\|`, and "complete a pair" only completed the right one ⇒ `**\|*` was left on screen. Added a new criterion `前是段首` + an action **"Complete pair"** (`*\|` ⇒ `**\|**`) | Typing `**bold` in a headless window writes `**bold**` to disk (before the fix it was `***bold`); all 58 `tests/auto-pair.test.ts` pass |
+| 13 | "**Duplicate code block language types**" (in the image `arm-asm` and `armasm` are adjacent) | In that real table **each group is just several spellings of the same language**, so `markdown`/`md`, `plaintext`/`plain`/`text`/`txt` each took a row. Added `代表语言(id)` (takes the first in the group), the dropdown shows **one row per family**; search still recognizes aliases (typing `armasm` filters to that row) | `tests/lang-icons.test.ts` group seven (three cases); the list dropped from 93 rows to just over 70 |
+| 15 | "I think pressing BACKSPACE at the start of a code block should delete the code block" | That key previously **did nothing** (the CM cursor was already at 0, nothing to delete). Now: empty selection + offset 0 ⇒ split **this block** into **body paragraphs**, one per line (not a single character lost, **one transaction**, undoable in one step). ⚠️ Those indented lines are saved as `&#x20;` (the serializer guards against "4 spaces turning back into a code block," and it's right) | Headless window: click into the code block → `Ctrl+Home` → `Backspace` → the block is gone and the three lines of code became three body paragraphs; `Ctrl+Home` then type `MARK`, the caret lands at the start of the first paragraph |
+| 10 | "'System info' can't be displayed on Windows" (in that image OS / kernel / GTK are all "—") | `diagnostics.rs` previously only had the Linux branch (`/etc/os-release` + `uname -r`). Now it's split into three branches by platform: Linux unchanged; macOS uses `sw_vers`; Windows uses `cmd /C ver` (`wmic` has been removed on Win11) and extracts the internal build number from the same string | Cross-compiled Windows with **0 warnings** (also cleaned up the two dead_code warnings there per `cfg`) |
+| 2 | "Follow system is English on win, (English on first open)" | The system language previously **only read `LC_ALL`/`LC_MESSAGES`/`LANG`**, and Windows doesn't have those three variables ⇒ it fell back to `en`. Now it first asks `sys-locale` (each platform uses the official interface: Windows `GetUserDefaultLocaleName` / macOS `NSLocale` / Linux still those three variables), with the environment variable path kept as the second line of defense | Both platforms compiled; `cargo test --lib` all green (the existing criteria consume "the language passed in," so they're unaffected) |
+| 14 | "**Clicking the toolbar's quote button multiple times** causes this result" (screenshot: **a column of nested vertical lines on the left**) | Under those three upstream commands (`wrapInBlockquote` / `wrapInBulletList` / `wrapInOrderedList`) is prosemirror's `wrapIn`, which **unconditionally wraps another layer outside**—five clicks grow five layers. Changed to **toggle**: if already inside, lift one layer out (`lift` for quotes, `liftListItem` for lists), otherwise wrap one layer | Toolbar: click quote 5 times in a row → only **one layer** of `>` is saved; click unordered list twice → on, off; same for ordered list |
+| 1 | "**Icon cropping issue**: the transparent background wasn't cropped properly" | The icon PNG's four corners are **opaque white** (`rgba(254,254,254,255)`)—the white background laid down when Chrome/IM rasterizes. The recipe in `docs/06` §2.4 added the "flood-fill the white out" step, and the whole icon set was regenerated | Four corners `alpha=0`, card `#f9f8f7` opaque (verified point by point with `magick -format`); all three of 128/512/ico checked |
 
-**另外两条是当天新加的（不在那份清单里）**：
+**The other two were added that same day (not in that list)**:
 
-1. **沉浸模式里顶栏与悬停工具栏叠在一起**（用户：「这种时候会有一级标题和引用同时存在」的
-   同一条消息里报的：「有下方工具栏时，操作上方的那个工具栏会有如图所示的问题」）。
-   判据：沉浸模式下主区从**窗口顶**开始，而悬停档的工具栏也钉在主区顶端 ⇒ 两条都占
-   最上面那 38px。修法：沉浸时工具栏整体下移一条顶栏的高度
-   （`styles/bars.css` 的 `.app[data-zen="true"] …`）。
-   ⚠️ 中间试过"把触发带一起下移"（JS 读 `--toolbar-height`），**那一版让工具栏够不着**
-   （指针落在带里了、它却不出来），退回"只挪画笔不挪判据"。
-2. **标题徽标压在引用块的竖线上**（用户：「这种时候会有一级标题和引用同时存在」）：
-   徽标宽约 2.1em、而引用块左内边距只有 1em/1.1em。修法：
-   `blockquote:has(> .nota-srcmark-h)` 那一族的引用块**加宽到 2.6em**
-   （⚠️ 这一条**不包 `:where()`**，它要压过主题的 `padding` —— 修冲突不是排版口味）。
+1. **In immersive mode the top bar and the hover toolbar overlap** (reported by the user in the same message as "at this point a level-one heading and a quote exist at the same time":
+"when there's a bottom toolbar, operating the toolbar above has the problem shown in the image").
+Criterion: in immersive mode the main area starts from **the top of the window**, and the hover-mode toolbar is also pinned to the top of the main area ⇒ both occupy
+the topmost 38px. Fix: in immersive mode shift the whole toolbar down by the height of one top bar
+(`styles/bars.css`'s `.app[data-zen="true"] …`).
+⚠️ In between I tried "shifting the trigger strip down too" (JS reading `--toolbar-height`), and **that version made the toolbar unreachable**
+(the pointer landed in the strip but it didn't come out), so I reverted to "move only the paint, not the criterion."
+2. **The heading badge sits on the quote block's vertical line** (user: "at this point a level-one heading and a quote exist at the same time"):
+the badge is about 2.1em wide, while the quote block's left padding is only 1em/1.1em. Fix:
+the quote blocks in the `blockquote:has(> .nota-srcmark-h)` family **widened to 2.6em**
+(⚠️ this one **doesn't include `:where()`**, it needs to override the theme's `padding`—fixing a conflict isn't a typographic preference).
 
-**收工时**：测试实例按 PID 杀掉（⚠️ **不许 `pkill -f`**——这一批又踩了一次：
-`pkill -f "vite --port 5273"` 把自己那条 shell 一起打死了，退出码 143）。
-⚠️ **另一个坑记在这里**：dev 用的 `npx vite` **必须跑在容器里**（app 的
-`localhost:5273` 是容器的 loopback）——在宿主机上起的那几个，窗口里看到的是
-**Connection refused**；而宿主机上那个"老 vite"进程（2026-10-11 起的）虽然还被
-容器连着，但它对 `?raw` 那道转换**缓存住了旧图标**，于是"源码明明换了、窗口里还是
-老图"，重启那个 dev server 才对上。
+**When wrapping up**: kill test instances by PID (⚠️ **`pkill -f` is not allowed**—this batch hit it again:
+`pkill -f "vite --port 5273"` killed its own shell along with it, exit code 143).
+⚠️ **Another pitfall recorded here**: the `npx vite` used for dev **must run inside the container** (the app's
+`localhost:5273` is the container's loopback)—the ones started on the host showed
+**Connection refused** in the window; and that "old vite" process on the host (started 2026-10-11), although still
+connected by the container, had **cached the old icon** for the `?raw` conversion, so "the source clearly changed but the window still shows
+the old image"—only restarting that dev server made it match.
 
 
-**⚠️️ 收尾之后用户又报了一条（已修、当日重测）**：
-「选择拼写检查语言的列表**无法下滑**，一下滑就直接消失，焦点返回工作区」。
+**⚠️️ After wrapping up the user reported one more (fixed, retested the same day)**:
+"The list for choosing the spell-check language **can't scroll down**; as soon as I scroll it just disappears and focus returns to the workspace."
 
-根因：拼写菜单**自己可以滚**（语言那一长列），而 `StatusBar.tsx` 里那条“弹层开着时滚一下就关掉”的监听
-是 **`window` 捕获相 + 不分谁在滚**，于是：拨一下滚轮 → 滚的是菜单内部 → 事件照样冒上去 → 菜单当场关掉（焦点跟着掉回正文）。
-⚠️ **同一个坑在 `ContextMenu`（那两栏子菜单自己就能滚）与 `TabBar`（今天只有一条）里也有**，三处一起修。
+Root cause: the spell menu **can scroll itself** (that long column of languages), while the listener in `StatusBar.tsx` that says "close on any scroll while the popup is open"
+is **`window` capture phase + doesn't care who's scrolling**, so: nudge the wheel → the menu scrolls internally → the event still bubbles up → the menu closes on the spot (focus drops back to the body along with it).
+⚠️ **The same pitfall also exists in `ContextMenu` (those two-column submenus can scroll themselves) and `TabBar` (only one item today)**, fixed in all three places together.
 
-修法：新文件 `ui/popup-scroll.ts::弹层自己在滚(目标)`——`scroll` 的目标就是**正在滚的那个元素**，
-能在 `.menu-popup` / `.menu-sub` / `[data-context-menu]` 里找到祖先就放行；文档级滚动的目标是 `document`（**没有 `closest`**），照旧关。
-⚠️ 上面那条“`position: sticky` 钉不住”当初没量得更清楚，原因也在这里：指针一离开状态栏，菜单就被这条监听关了，
-看不到滚动后的样子。
+Fix: new file `ui/popup-scroll.ts::弹层自己在滚(目标)`—`scroll`'s target is **the element that's actually scrolling**,
+if an ancestor can be found in `.menu-popup` / `.menu-sub` / `[data-context-menu]`, let it through; the target of document-level scrolling is `document` (**no `closest`**), close as before.
+⚠️ The earlier "`position: sticky` can't be pinned down" wasn't measured more clearly at the time, and the reason is here too: as soon as the pointer leaves the status bar, the menu is closed by this listener,
+so you can't see what it looks like after scrolling.
 
-判据（无头 `:99`）：菜单开着，指针停在那一列语言上**连续下滚 14 格**：菜单不关、列表一路滚到底（最后一条 `English (ZW)`）、
-搜索框与「Global settings…」两头**照旧钉着**。单元测试在 `tests/context-menu.test.ts` 第十一组（四条）。
+Criterion (headless `:99`): with the menu open, keep the pointer on that column of languages and **scroll down 14 notches in a row**: the menu doesn't close, the list scrolls all the way to the bottom (the last item `English (ZW)`),
+and the search box and "Global settings…" stay **pinned at both ends** as before. Unit tests are in `tests/context-menu.test.ts` group eleven (four cases).
 
-### 5.66 验「退出前那一问」＋ 顺手撞出来的 BUG-74（2026-10-16，✅ 开窗走完全程）
+### 5.66 Verify "the question before quitting" + BUG-74 stumbled upon along the way (2026-10-16, ✅ walked through the whole flow with a window open)
 
-**要验的是什么**（用户朋友清单第 7／16 条「退出软件时对更改进行保存/弹窗」）：
-点窗口的叉之后**不许直接退**——要先问、按答案存盘、存不上就不退。
+**What needs verifying** (user's friend's list items 7/16 "save changes/pop up a dialog when quitting the software"):
+after clicking the window's X it **must not quit directly**—it must ask first, save according to the answer, and not quit if saving fails.
 
-#### ① 怎么把"点叉"这一下在无头窗口里造出来
+#### ① How to produce the "click the X" action in a headless window
 
-`Xvfb :99` 里**没有窗口管理器**，所以既没有标题栏的叉、`Alt+F4` 也没人接。
-`xdotool` 的 `windowclose` 走的是 `XDestroyWindow`（**绕过** `WM_DELETE_WINDOW`，
-也就绕过 Tauri 的 `CloseRequested`），**验不了这一条**。
+`Xvfb :99` has **no window manager**, so there's no title-bar X, and nobody handles `Alt+F4` either.
+`xdotool`'s `windowclose` goes through `XDestroyWindow` (**bypassing** `WM_DELETE_WINDOW`,
+and thus bypassing Tauri's `CloseRequested`), so **this one can't be verified**.
 
-能用的那条路是**自己发一条 `WM_DELETE_WINDOW` 客户端消息**（就是窗口管理器点叉时
-做的事）。容器里没有 `python3-xlib`，用 `ctypes` 直接调 `libX11` 二十来行就够：
+The usable path is to **send a `WM_DELETE_WINDOW` client message yourself** (which is what the window manager does
+when you click the X). The container has no `python3-xlib`, so using `ctypes` to call `libX11` directly takes about twenty lines:
 
 ```python
 class ClientMessage(ctypes.Structure):        # XClientMessageEvent（64 位下 96 字节）
@@ -6579,48 +6579,48 @@ ev.data[0] = XInternAtom(dpy, b"WM_DELETE_WINDOW", 0)
 XSendEvent(dpy, wid, 0, 0, byref(缓冲))
 ```
 
-⚠️ `XSendEvent` 那个 `XEvent*` 按 192 字节申请一块缓冲再 `memmove` 进去（那条联合体
-比 `XClientMessageEvent` 大），不然会写坏栈。窗口 id 从 `xdotool search --pid <pid>`
-拿，**认名字**：主窗叫 `a — Nota`（脏了会变成 `a • — Nota`）。
+⚠️ That `XEvent*` in `XSendEvent` allocates a buffer of 192 bytes and then `memmove` into it (that union
+is larger than `XClientMessageEvent`), otherwise it corrupts the stack. The window id comes from `xdotool search --pid <pid>`
+Here, **identify the names**: the main window is called `a — Nota` (when dirty it becomes `a • — Nota`).
 
-#### ② 走完的那条路（逐帧）
+#### ② The path that was completed (frame by frame)
 
-1. 启动（隔离 `XDG_*`）→ `xdotool mousemove 800 400 click 1` 把光标点进正文 →
-   `xdotool type "hello world"` → 标题变成 **`a • — Nota`**（有未保存 = 宿主那份
-   镜像也脏了，`关窗前要问` 的第二个条件成立）；
-2. 发 `WM_DELETE_WINDOW` → **窗口没退**，中间弹出一个框：标题 `Has unsaved changes`、
-   正文 `Still unsaved: a. Save before quitting?`、三颗按钮
-   **`Cancel` / `Save All and Quit` / `Discard and Quit`**（截图那一帧）；
-3. 点中间那颗 → 进程退出（`pgrep -x nota` 只剩用户自己那一个），盘上
-   `a.md` 是 **`helloSECOND`**（第一轮敲的 `hello world` ＋ 第二轮追加的 `SECOND`），
-   日志最后一行 `[nota] 退出（前端确认过）`。
+1. Launch (isolated `XDG_*`) → `xdotool mousemove 800 400 click 1` clicks the cursor into the body →
+`xdotool type "hello world"` → the title becomes **`a • — Nota`** (unsaved changes = the host's
+mirror is also dirty, so the second condition of `关窗前要问` holds);
+2. Send `WM_DELETE_WINDOW` → **the window did not exit**; a dialog popped up in the middle: title `Has unsaved changes`,
+body `Still unsaved: a. Save before quitting?`, three buttons
+**`Cancel` / `Save All and Quit` / `Discard and Quit`** (the frame in the screenshot);
+3. Click the middle one → the process exits (`pgrep -x nota` leaves only the user's own), and on disk
+`a.md` is **`helloSECOND`** (the `hello world` typed in the first round + the `SECOND` appended in the second round),
+the last line of the log is `[nota] 退出（前端确认过）`.
 
-⚠️ **判据为什么是这三样一起看**："框弹出来了"只证明拦住了；"进程没了"只证明退了；
-**只有"盘上真是刚敲进去的那几个字"才证明那次退出走的是"全部保存"而不是"丢弃"**。
-⚠️ 反过来那条路（`Discard and Quit`）也点过：进程退出、**盘上仍是旧内容**
-（`a.md` 那一份没被改写）——两条路的差别就在这一处。
+⚠️ **Why the criterion is these three things together**: "the dialog popped up" only proves it was intercepted; "the process is gone" only proves it exited;
+**only "the disk really contains the characters just typed" proves that this exit took "save all" rather than "discard"**.
+⚠️ The reverse path (`Discard and Quit`) was also clicked: the process exits, **the disk still has the old content**
+(the `a.md` copy was not rewritten) — the difference between the two paths is exactly this one point.
 
-#### ③ 顺手撞出来的 BUG-74：只有两颗按钮
+#### ③ BUG-74 stumbled upon along the way: only two buttons
 
-第一轮跑出来的那一帧**只有 `Cancel` 与 `Discard and Quit`**——而代码里明明给了
-`extraLabel`。查下去是 `ui/AppDialogs.tsx` 往 `ConfirmDialog` 上是**逐个字段铺**的，
-`extraLabel` **不在名单上**（`title` / `message` / `confirmLabel` / `danger` /
-`hideCancel` 五个在，第六条漏了）。⚠️ 于是 2026-09-25 那个「保存并关闭」
-**四个星期里一次都没在屏幕上出现过**，而且**它是静默的**：类型不报错（铺字段本来
-就不要求铺全）、界面也看不出少了一颗。补上那一行之后同一帧里三颗都在（见 ② 那帧）。
-⚠️ **这一条给下一轮的教训**：`ConfirmRequest` 加字段就回来补一行；更稳的写法是
-`{...confirmReq}`（两份形状只差一个 `onAnswer`）。
+The frame produced in the first round **had only `Cancel` and `Discard and Quit`** — yet the code clearly provided
+`extraLabel`. Investigating further, `ui/AppDialogs.tsx` lays fields onto `ConfirmDialog` **one by one**,
+and `extraLabel` **is not on the list** (`title` / `message` / `confirmLabel` / `danger` /
+`hideCancel`, five are present, the sixth was missed). ⚠️ So the 2026-09-25 "Save and Close"
+**never appeared on screen once in four weeks**, and **it was silent**: the type does not report an error (laying fields
+never required laying them all), and the UI gives no sign that one is missing. After adding that line, all three are present in the same frame (see the frame in ②).
+⚠️ **The lesson this gives the next round**: when `ConfirmRequest` adds a field, come back and add a line; the more robust approach is
+`{...confirmReq}` (the two shapes differ only by one `onAnswer`).
 
-⚠️ **改前端之后仍必须重新链接**：`npm run build`（或 `npx vite build`）→
-`cargo build --release`。📌 **2026-10-31 起** `build.rs` 已声明
-`cargo:rerun-if-changed=../dist`，不再需要手工 `touch src-tauri/build.rs`；
-此前 `tauri-build` 只看构建脚本是否重跑，光改 `dist` 会继续嵌入旧资源，症状是
-“某个前端改动在、另一个改动没生效”——**两次不同的读数是两套代码**。
+⚠️ **After changing the frontend you must still relink**: `npm run build` (or `npx vite build`) →
+`cargo build --release`. 📌 **As of 2026-10-31** `build.rs` has declared
+`cargo:rerun-if-changed=../dist`, so manual `touch src-tauri/build.rs` is no longer needed;
+previously `tauri-build` only checked whether the build script reran, so merely changing `dist` would keep embedding the old resources, with the symptom being
+"one frontend change is present, another change did not take effect" — **two different readings are two sets of code**.
 
-#### ④ 「打开那一栏」的动效怎么量（2026-10-16 加）
+#### ④ How to measure the animation of "the open column" (added 2026-10-16)
 
-用户要求「拓展界面打开时要求也有一个动画，别硬切」。⚠️ **动画的帧抓不到就要有别的读数**
-——`import` 一次要几十毫秒，所以我们抓的是**栏的左缘落在哪一列**，不是"看着像在动"：
+The user requested "when the extension UI opens there should also be an animation, don't hard-cut". ⚠️ **If the animation frames cannot be captured, there must be another reading**
+— `import` takes tens of milliseconds at a time, so what we capture is **which column the left edge of the column lands on**, not "it looks like it's moving":
 
 ```sh
 xdotool mousemove <右上那颗 Extensions 的根坐标> click 1
@@ -6631,284 +6631,284 @@ magick /tmp/dock$i.png -crop 1100x1+250+520 +repage txt:- |
   awk -F'[,: ]+' 'NR>1 { if ($4 != prev && prev != "") print $1, prev, $4; prev=$4 }' | head -6
 ```
 
-读数（同一次点击的三帧 ＋ 落位帧）：左缘 **866 → 842 → 840 → 840**。⚠️ 判据是
-**"前两帧各不相同、第三帧起不再动"**；三帧一模一样就说明动画没生效（或者压根没点中）。
-⚠️ 别拿"视觉上看着滑了"当判据——192ms 的位移在连拍里只有一两帧，截图反而容易漏。
+readings (three frames of the same click + the landing frame): left edge **866 → 842 → 840 → 840**. ⚠️ The criterion is
+**"the first two frames differ, and from the third frame on it no longer moves"**; if all three frames are identical, the animation did not take effect (or the click missed entirely).
+⚠️ Don't use "it visually looks like it slid" as the criterion — a 192ms displacement is only one or two frames in a burst, and screenshots are actually more likely to miss it.
 
-⚠️ **同族的坑**：`xdotool mousemove X Y click 1` 的坐标是**根窗口坐标**，而
-`import -crop` 出来那张图上是**窗口内坐标**——先 `xdotool getwindowgeometry <id>`
-把偏移（本机 `250,120`）加上去。直接拿裁剪图上的像素当点击坐标，那一下会点进编辑区，
-然后你会以为"动画没触发"。
+⚠️ **A pitfall of the same family**: the coordinates of `xdotool mousemove X Y click 1` are **root window coordinates**, whereas
+the image produced by `import -crop` uses **in-window coordinates** — first use `xdotool getwindowgeometry <id>`
+to add the offset (on this machine `250,120`). If you directly use pixels on the cropped image as click coordinates, that click will land in the editing area,
+and then you will think "the animation was not triggered".
 
-### 5.67 验「HTML 代码块下面的预览」（2026-10-16，✅ 开窗验过）
+### 5.67 Verify "the preview below an HTML code block" (2026-10-16, ✅ verified with the window open)
 
-用户点名：「还有一个小修改：**如果代码框语言是html的话，在下面可以直接显示预览，
-类似流程图那样**」。
+The user specifically requested: "One more small change: **if the code box language is html, show a preview directly below it,
+similar to a flowchart**".
 
-**配方**：隔离 `XDG_*` 的桩文档里放两段围栏——一段 ` ```html ` （一个带内联样式的
-`div` ＋ 一句中文）、一段 ` ```javascript `（对照组，**不该有**预览）。启动、
-`import -window root` 抓帧。
+**Recipe**: in the stub document of isolated `XDG_*`, put two fenced blocks — one ` ```html ` (an inline-styled
+`div` + one Chinese sentence), and one ` ```javascript ` (control group, **should not have** a preview). Launch,
+`import -window root` capture frames.
 
-**看到了什么**：`html` 那块下面是**一张白底的框**（240px 高、圆角、`--border` 描边），
-里面画着预览里的标题（`<h3>`）与那段绿字——**内联样式生效了**，
-说明它是真在 iframe 里渲染，不是把 HTML 当文本显示；`javascript` 那块下面
-**什么都没有**（`.nota-code-preview` 是 `hidden`，一个像素都不占）。
-⚠️ 同帧里还能看到代码块自己那三样挂件**位置没变**（悬停时左下角 `Collapse`/`Copy`、
-右下角 `HTML` 语言框）——那一层 `div.nota-code-wrap` 是 2026-10-16 加 HTML 预览时
-套上去的，最容易的坏法就是把它那三样的落点一起挪走。
+**What was seen**: below the `html` block is **a white-background box** (240px high, rounded corners, `--border` border),
+inside it are drawn the heading from the preview (`<h3>`) and that green text — **the inline style took effect**,
+which shows it is really rendered in an iframe, not displaying the HTML as text; below the `javascript` block
+**there is nothing** (`.nota-code-preview` is `hidden`, occupying not a single pixel).
+⚠️ In the same frame you can also see that the code block's own three widgets **have not moved** (on hover, bottom-left `Collapse`/`Copy`,
+bottom-right `HTML` language box) — that layer `div.nota-code-wrap` was added on 2026-10-16 when the HTML preview was added
+and wrapped around it; the easiest way to break it is to move the landing positions of those three along with it.
 
-**live 更新那一条**（预览会跟着你打字变）：点进那段代码、`End`、敲 `<hr>`，
-等 300ms 以上再抓一帧——预览里**多出一条横线**。⚠️ 判据是"变了"，不是"没崩"：
-不去抖/不重写 `srcdoc` 的坏法正好是"代码改了、框里还是旧的"，而那种静态帧
-（只看一张图）**完全看不出来**。
+**The live update item** (the preview changes as you type): click into that code, `End`, type `<hr>`,
+wait more than 300ms and capture another frame — **an extra horizontal line appears** in the preview. ⚠️ The criterion is "it changed", not "it didn't crash":
+the failure mode of not debouncing / not rewriting `srcdoc` is exactly "the code changed, but the box still shows the old content", and that kind of static frame
+(looking at only one image) **is completely invisible**.
 
-⚠️ **这一条没验的**：`allow-scripts` 那半边（桩文档里没放 `<script>`）——真要验得写一段
-会动的脚本，而且"脚本跑了没有"在静帧上很难判；这里只核了**属性写对了**
-（`sandbox="allow-scripts"` 且**没有** `allow-same-origin`，见 `docs/05` §4.28 ②）。
+⚠️ **What this item did not verify**: the `allow-scripts` half (the stub document did not include `<script>`) — to really verify it you would have to write a piece of
+moving script, and "whether the script ran" is hard to judge on a still frame; here only **the attributes were written correctly** was checked
+(`sandbox="allow-scripts"` and **no** `allow-same-origin`, see `docs/05` §4.28 ②).
 
-### 5.68 验「应用内打印框」（2026-10-17，✅ 开窗走完预览与翻页）
+### 5.68 Verify "the in-app print dialog" (2026-10-17, ✅ preview and paging completed with the window open)
 
-> 📌 **2026-11-01 已改默认路径**：下面的自绘框不再由 `Ctrl+P` 打开；Linux 直接使用
-> GTK 原生打印，Windows 直接使用 WebView2 原生打印。该节保留为自绘打印与 PDF 预览的
-> 历史实测记录；当前入口与代码判据见 `tests/windows-print.test.ts`。
+> 📌 **The default path was changed on 2026-11-01**: the self-drawn dialog below is no longer opened by `Ctrl+P`; Linux directly uses
+> GTK native printing, and Windows directly uses WebView2 native printing. This section is retained as a
+> historical measured record of self-drawn printing and PDF preview; for the current entry point and code criteria see `tests/windows-print.test.ts`.
 
-用户拍板的路：「**你让它做成PDF然后再预览**，这样问题就基本解决了」。
+The path the user decided on: "**Have it make a PDF and then preview it**, that basically solves the problem".
 
-**配方**：容器里 `Xvfb :99` ＋ `npx vite --port 5273`（⚠️ **debug 二进制加载的是
-这个 dev server，不是 `dist/`**——这一条今天又踩了一次：没起 vite 时窗口里只有一行
-`Could not connect to localhost`）＋ 一份制造出多页的 `.md`（8 节、每节一段长文）。
-进窗口 → 点正文 → `Ctrl+P`。
+**Recipe**: in the container `Xvfb :99` + `npx vite --port 5273` (⚠️ **the debug binary loads
+this dev server, not `dist/`** — this was stepped on again today: when vite is not started, the window shows only one line
+`Could not connect to localhost`) + a `.md` that produces multiple pages (8 sections, each with a long paragraph).
+Enter the window → click the body → `Ctrl+P`.
 
-**看到了什么**：
+**What was seen**:
 
-- 左半是一张**真纸**：标题、正文、引用块、第二节全在，排版与编辑器里那份一致
-  （它就是"含样式导出"那条渲染路径出的 HTML 印出来的）。
-- 右下角一行 `↑ 第 1 / 3 页 ↓`；点 `↓` → **第 2 / 3 页**，纸也换了。
-- 右半：标题、打印机（这台机器上 `lpstat` 一个都没有 → 一行
+- The left half is **real paper**: the title, body, blockquote, and second section are all there, with layout consistent with the copy in the editor
+(it is printed from the HTML produced by the "export with styles" rendering path).
+- A line at the bottom right `↑ 第 1 / 3 页 ↓`; click `↓` → **pages 2 / 3**, and the paper changes too.
+- Right half: title, printer (on this machine there is not a single `lpstat` → a line
   "This machine has no printer — export to PDF instead."）、Paper A4、
   Orientation Portrait、Margins 12、Copies 1、Page range。
-- ⚠️ 没有打印机时「打印」是**灰的**（`disabled`），不会假装发出去。
+- ⚠️ When there is no printer, "Print" is **grayed out** (`disabled`), and it will not pretend to send.
 
-**这一路撞到的两件事**（都进代码注释了）：
+**Two things encountered along this path** (both went into code comments):
 
-1. **页码条会被滚出屏幕**：第一版把 `overflow: auto` 挂在整个左半上，而 A4 竖过来
-   比那块区域高 ⇒ 页码条跟着滚走，"第几页"看不见了。改成"纸在自己的 `.print-canvas`
-   里滚、页码条在外面固定"。
-2. **容器里没有 poppler**：`pdfinfo` / `pdftoppm` 都不在，第一次点下去只得到
-   "这台机器上没有 pdfinfo（poppler-utils）"。`dnf install poppler-utils` 之后才通。
-   ⚠️ 这三段里**只有"出 PDF"是我们的代码**，另外两段（数页/出图、投递）都是系统程序
-   ——和 `pandoc`/`git` 同一条先例：只调用、不打包。
+1. **The page number bar scrolls out of the screen**: In the first version, `overflow: auto` was attached to the entire left half, and A4 in portrait orientation
+is taller than that area ⇒ the page number bar scrolls away with it, and "page X" is no longer visible. Changed to "the paper scrolls within its own `.print-canvas`
+while the page number bar stays fixed outside".
+2. **No poppler in the container**: Neither `pdfinfo` nor `pdftoppm` is present; the first click only returns
+"This machine does not have pdfinfo (poppler-utils)". It only worked after `dnf install poppler-utils`.
+⚠️ Of these three segments, **only "produce PDF" is our code**; the other two (count pages/render images, delivery) are system programs
+— the same precedent as `pandoc`/`git`: call only, do not bundle.
 
-**没验的**（如实记）：**真正投给打印机那一步**没走通——这台机器 `lpstat -p -d`
-报的是 `No destinations added`（一台打印机都没配），所以 `lp` 那条只能靠代码判据
-（参数拼法、`request id` 解析）；有打印机的机器上第一次用请看一眼 CUPS 队列。
+**Not verified** (recorded truthfully): **The step that actually submits to the printer** did not go through — on this machine `lpstat -p -d`
+reports `No destinations added` (no printer is configured), so the `lp` item can only rely on code criteria
+(argument construction, `request id` parsing); on a machine with a printer, please check the CUPS queue the first time you use it.
 
-📌 **2026-10-17 后续（CDE 原生控件）**：用户截图指出打印框里纸张/方向仍是
-白底圆角选择框、数字输入仍带白色微调器。原因是 CDE 只改了 `background`，
-没有 `appearance:none`，WebKit 原生皮肤仍盖在上面。现在外置
+📌 **2026-10-17 follow-up (CDE native controls)**: A user screenshot pointed out that in the print dialog, paper/orientation are still
+white rounded selection boxes, and number inputs still have white spinners. The reason is that CDE only changed `background`,
+without `appearance:none`, so the WebKit native skin still covers them. Now the external
 `styles/external-themes/cde/theme.css`
-直接关闭 select/number spinner 原生外观，使用方角凹槽与两段 5px 硬边箭头。
-在 `DISPLAY=:99`、CDE 配置下重新 `Ctrl+P` 开窗确认：纸张、方向都是方角青绿凹槽，
-焦点是点阵虚线框，边距/份数输入不再出现白色 spinner。截图在
+directly disables the native appearance of select/number spinner, using square-cornered grooves and two-segment 5px hard-edged arrows.
+Under `DISPLAY=:99` and the CDE configuration, reopened `Ctrl+P` and confirmed: paper and orientation are both square-cornered teal grooves,
+focus is a dotted dashed frame, and margin/copies inputs no longer show white spinners. The screenshot is in
 `/tmp/nota-cde-print/print.png`。
 
-📌 **同日再补（无 CUPS / 无打印机）**：打印环境现在不是裸数组，而是
-`{ cups_available, cups_client_available, printers }`。CUPS 服务按
-`/run/cups/cups.sock` / `/var/run/cups/cups.sock` 判断，`lpstat` 只表示应用内
-能否枚举；因此“系统有打印机、容器里没 cups-client”不会再被误报成“没有 CUPS”。
-三种提示分别是：服务没有 / 服务在但缺 `lpstat` / 有客户端但没有配置打印机。
-后两种主按钮**可点**并变成「系统打印…」，按钮先建离屏 iframe 调 `print()`，
-失败才退回 WebKitGTK 系统打印对话框命令。实机系统设置列出 L3150 时，
-界面应显示“CUPS 正在运行，但缺少 lpstat 客户端……「系统打印…」仍可显示打印机”，
-而不是“没有检测到 CUPS”。
+📌 **Same-day addendum (no CUPS / no printer)**: The print environment is now not a bare array, but
+`{ cups_available, cups_client_available, printers }`. The CUPS service is determined by
+`/run/cups/cups.sock` / `/var/run/cups/cups.sock`; `lpstat` only indicates whether the app can
+enumerate; therefore "the system has a printer but the container has no cups-client" will no longer be misreported as "no CUPS".
+The three messages are: service absent / service present but missing `lpstat` / client present but no printer configured.
+In the latter two cases the primary button **is clickable** and changes to "System Print…"; the button first creates an offscreen iframe and calls `print()`,
+and only falls back to the WebKitGTK system print dialog command on failure. When the real machine's system settings list the L3150,
+the UI should show "CUPS is running, but the lpstat client is missing… 'System Print…' can still show printers",
+rather than "No CUPS detected".
 
-### 5.69 验「CDE 文档风格 ＋ 首选字体缺失提示」（2026-10-17，✅ 开窗拍到）
+### 5.69 Verify "CDE document style + preferred font missing prompt" (2026-10-17, ✅ window opened and captured)
 
-用户：「还有注意模仿 **CDE 默认的文档风格**，以及**点宋**。你可以选一个点宋软链接。
-加一个修改：**如果主题首选的字体系统中没有，弹窗提示**」。
+User: "Also pay attention to imitating the **CDE default document style**, and **DianSong**. You can choose a DianSong symlink.
+Add a change: **if the theme's preferred font is not in the system, show a popup prompt**".
 
-**配方**：隔离 XDG，`ui_style = "cde"`、`document_theme = "cde"`，一份普通 Markdown。
-容器里 `fc-list | grep -i "bitmap song\|点阵"` **一支都没有**——这正好是缺字体那次
-提示的现场。
+**Recipe**: Isolate XDG, `ui_style = "cde"`, `document_theme = "cde"`, and a plain Markdown file.
+In the container, `fc-list | grep -i "bitmap song\|点阵"` has **not a single one** — this is exactly the scene of the missing-font
+prompt that time.
 
-**看到了什么**：
+**What was seen**:
 
-- 正文那一块是**蓝灰画布**（`#686F82`）、浅色字、方角、标题没有装饰线：
-  和另外三套"白纸"文档主题一眼分得开。
-- 一进来弹一句：**"Missing font — The 'CDE' theme prefers 'WenQuanYi Bitmap Song',
+- The body area is a **blue-gray canvas** (`#686F82`), light-colored text, square corners, headings without decorative lines:
+clearly distinguishable at a glance from the other three "white paper" document themes.
+- On entry, a message pops up: **"Missing font — The 'CDE' theme prefers 'WenQuanYi Bitmap Song',
   which is not installed on this machine. The editor is using a fallback font."**
-  框本身也吃 CDE 那一档（青绿底、桃色 OK 键）。
-- 点掉之后编辑照常，字号/排版是兜底字体（本机是 Noto Sans CJK）——**如实**。
+the box itself also follows the CDE style (teal background, peach OK button).
+- After dismissing it, editing proceeds as usual, with font size/layout using the fallback font (Noto Sans CJK on this machine) — **truthfully**.
 
-**判据落在哪儿**：`ui/font-check.ts` 用**画布量宽度**（同一串中英混排，先用
-`monospace/serif/sans-serif` 各量一次，再拿「候选, 兜底」量一次，差 >0.5px 就算有）；
-⚠️ **不能用 `document.fonts.check()`**——它答的是"这个 `@font-face` 加载没有"，
-对系统已装字体几乎恒真，用它就永远不会提示。⚠️ 提示**一次会话里同一套主题的同一支
-字体只弹一次**（模块级 `Set`，键是 `id|字体`）。
+**Where the criterion lies**: `ui/font-check.ts` uses **canvas width measurement** (for the same mixed Chinese-English string, first measure with
+`monospace/serif/sans-serif` each once, then measure with "candidate, fallback" once; a difference >0.5px counts as present);
+⚠️ **Cannot use `document.fonts.check()`** — it answers "whether this `@font-face` is loaded",
+which is almost always true for system-installed fonts; using it would mean never prompting. ⚠️ The prompt **pops up only once per session for the same font
+of the same theme** (module-level `Set`, keyed by `id|字体`).
 
-⚠️ **今天没做的**：点宋**没有随包分发**（也没有可软链的目标——这台机器上根本没装）。
-主题里点名了三个常见的点宋/像素宋（文泉驿点阵宋、Zpix、Fusion Pixel），
-装上任一之后重新选一次主题就会用上；没装时那条提示就是它存在的理由。
+⚠️ **Not done today**: DianSong **is not distributed with the package** (and there is no symlink target — it is not installed on this machine at all).
+The theme names three common DianSong/pixel Song fonts (WenQuanYi Bitmap Song, Zpix, Fusion Pixel);
+after installing any one of them, reselecting the theme will use it; when none is installed, that prompt is the reason it exists.
 
-📌 **2026-10-17 后续：上面“没有随包分发”已经作废。**
-`Nota GB16ST Bitmap` Regular/Bold 两份 TTF 已放进 `src/assets/fonts/`，
-由外置主题的 `@font-face` 加载；许可正文与修改说明与该字体同目录，不进入
-Nota 安装包资源。
-因此 CDE 首次打开**不应再弹缺字体**。`tests/font-bundle.test.ts` 钉住
-“字体文件／CSS 声明／许可映射”三件事同时在。
+📌 **2026-10-17 follow-up: The above "not distributed with the package" is now obsolete.**
+Two TTF files, `Nota GB16ST Bitmap` Regular/Bold, have been placed in `src/assets/fonts/`,
+loaded by the external theme's `@font-face`; the license text and modification notes are in the same directory as the font and do not enter
+the Nota installer resources.
+Therefore, CDE should **no longer pop up a missing-font prompt** on first open. `tests/font-bundle.test.ts` pins down
+that "font file / CSS declaration / license mapping" are all present at the same time.
 
-📌 **同日二次目检（界面偏粗）**：Regular 与 Bold 现在分成两个家族，界面家族
-只有 400；CDE 外壳除正文 `.ProseMirror` 外的所有后代统一 400，文档 `strong`
-才使用 Bold 位图。西文继续回落 Noto Sans / Noto Serif。`font-bundle` 用例同时
-钉住“界面统一 Regular、正文除外”这条选择器，防止以后某个 600 标题又把
-700 位图带回来。
+📌 **Same-day second visual inspection (UI looks too bold)**: Regular and Bold are now split into two families; the UI family
+only has 400; all descendants of the CDE shell except body `.ProseMirror` are uniformly 400, and document `strong`
+only then uses the Bold bitmap. Western text continues to fall back to Noto Sans / Noto Serif. The `font-bundle` test case also
+pins down the selector "UI uniformly Regular, except body", preventing some future 600 heading from bringing back
+the 700 bitmap.
 
-📌 **同日三次目检（以本条为准）：GB16ST 废弃，改用完整 WQY TTF。**
-字体管理器里第一张图对应的文件是
-`WenQuanYi.Bitmap.Song.16px.ttf`；第二张图里那支 `Nota GB16ST Bitmap` 的
-西文半角表本来就是残的。现在仓库直接放完整 TTF
-`src/styles/external-themes/cde/assets/fonts/Nota-WenQuanYi-Bitmap-Song-EBDT-16px.ttf`。该文件由
-完整 16px PCF 生成，ASCII 与 CJK 都带 EBDT/EBLC 位图；CDE 固定原生 16px 网格，
-`font-synthesis:none` 禁止合成粗体。真窗口 `Ctrl+P` 复验：`L3150`、`A4`
-与中文标签都显示为同一套点阵，西文字宽恢复正常。
-字体同目录放 WQY 版权、GPL-2.0 全文与来源说明，安装包 `licenses/` 也复制同一组。
+📌 **Same-day third visual inspection (this item is authoritative): GB16ST is deprecated; switch to the complete WQY TTF.**
+The file corresponding to the first image in the font manager is
+`WenQuanYi.Bitmap.Song.16px.ttf`; the Western half-width table of that `Nota GB16ST Bitmap` in the second image
+was incomplete to begin with. Now the repository directly contains the complete TTF
+`src/styles/external-themes/cde/assets/fonts/Nota-WenQuanYi-Bitmap-Song-EBDT-16px.ttf`. This file is generated from
+the complete 16px PCF; both ASCII and CJK carry EBDT/EBLC bitmaps; CDE fixes the native 16px grid,
+and `font-synthesis:none` prohibits synthetic bold. Re-verified in a real window with `Ctrl+P`: `L3150`, `A4`
+and Chinese labels all display as the same bitmap set, and Western character widths return to normal.
+In the same directory as the font, place the WQY copyright, the full GPL-2.0 text, and source notes; the installer `licenses/` also copies the same set.
 
-📌 **同日 CUPS/IPP 实连（以本条为准）**：打印框不再执行 `lpstat` / `lp`。
-宿主直连 `/run/cups/cups.sock`，实窗已列出系统里的 `L3150`，按钮从
-“系统打印…”切回“打印”。⚠️ 调试时踩到一个协议坑：Rust 发送完请求后若
-`shutdown(Write)`，CUPS 会回 `Content-Length: 95` 但**正文 0 字节**；
-保持写半边打开、用 `Connection: close` 收完整响应后才拿到 95 字节 IPP 正文。
-这行注释和回归判据在 `cups.rs::发请求`。
+📌 **Same-day CUPS/IPP live connection (this item is authoritative)**: The print dialog no longer executes `lpstat` / `lp`.
+The host connects directly to `/run/cups/cups.sock`; the real window has listed the system's `L3150`, and the button switches from
+"System Print…" back to "Print". ⚠️ A protocol pitfall was hit during debugging: after Rust sends the request, if
+`shutdown(Write)`, CUPS returns `Content-Length: 95` but with **0 bytes of body**;
+keeping the write half open and using `Connection: close` to receive the complete response only then yields the 95-byte IPP body.
+This comment and the regression criterion are in `cups.rs::发请求`.
 
-📌 **同日真实打印排障（raw 是错误方向）**：普通 PDF 任务被 CUPS 的 Epson PPD
-过滤链拒绝，`lpstat -l` 为 `Filter failed`；本机 `epson-escpr-wrapper` 的
-`ldd` 显示缺 `libcupsimage.so.2`。IPP 属性同时表明打印机的
-`document-format-preferred = application/pdf`，但 raw PDF 实测被打印机当文本
-直接吐出 `%PDF-1.4` 和乱码，证明这里的“preferred”不能绕过 PPD 光栅化。
-正确修法是安装当前 Debian 包 `libcupsimage2t64`（旧发行版是
-`libcupsimage2`），让 `epson-escpr-wrapper` 的 CUPS raster → ESC/P-R 链恢复；
-`ldd` 后 `not found` 应为空。Nota 继续提交 `application/pdf` 给 CUPS，
-**不要使用 `application/vnd.cups-raw`**。
+📌 **Same-day real printing troubleshooting (raw is the wrong direction)**: A normal PDF job is rejected by CUPS's Epson PPD
+filter chain, with `lpstat -l` being `Filter failed`; on this machine, `epson-escpr-wrapper`'s
+`ldd` shows missing `libcupsimage.so.2`. The IPP attributes also indicate that the printer's
+`document-format-preferred = application/pdf`, but raw PDF was actually treated by the printer as text
+and directly spat out `%PDF-1.4` and garbled characters, proving that "preferred" here cannot bypass PPD rasterization.
+The correct fix is to install the current Debian package `libcupsimage2t64` (older distributions use
+`libcupsimage2`), restoring `epson-escpr-wrapper`'s CUPS raster → ESC/P-R chain;
+after `ldd`, `not found` should be empty. Nota continues to submit `application/pdf` to CUPS,
+**do not use `application/vnd.cups-raw`**.
 
-📌 **同日补记（3D 质感与点宋）**：真机截图放大 6 倍之后，三件事被推翻重做——
-斜面 **2px → 1px**、按钮**去掉外圈黑线**、字**黑 → 白**（菜单栏/按钮/标签全是白字）；
-另外补了菜单栏底下那条 2px 桃色分隔线。字体那头：`xfonts-wqy`（文泉驿点阵宋）是
-**PCF**，fontconfig 默认拒绝点阵字体，WebKit 用不了 ⇒ 装上仍然弹"缺字体"（**判得对**）；
-换成 **Zpix（TTF／OFL，主题栈第二位）** 之后提示消失、正文真的变成点阵宋的样子。
-⚠️ 因此 `font-check` 的判据改成"**这一族里有没有任意一支能用**"，不是只看第一支。
-⚠️ 这两支字体是**装在 `~/.local/share/fonts` 里**的（对这台机器生效），
-**没有**进仓库、也没有随包分发。
+📌 **Same-day addendum (3D texture and DianSong)**: After magnifying a real-machine screenshot 6×, three things were overturned and redone —
+bevel **2px → 1px**, buttons **remove the outer black line**, text **black → white** (menu bar/buttons/labels are all white text);
+additionally added the 2px peach separator line under the menu bar. On the font side: `xfonts-wqy` (WenQuanYi Bitmap Song) is
+**PCF**; fontconfig rejects bitmap fonts by default, so WebKit cannot use it ⇒ even after installing it still pops up "missing font" (**correctly judged**);
+after switching to **Zpix (TTF/OFL, second in the theme stack)**, the prompt disappears and the body really takes on the bitmap Song look.
+⚠️ Therefore `font-check`'s criterion is changed to "**whether any one in this family is usable**", not just looking at the first one.
+⚠️ These two fonts are **installed in `~/.local/share/fonts`** (effective on this machine),
+and are **not** in the repository, nor distributed with the package.
 
-📌 **同日最终目检（真 EBDT 点阵）**：把 HZK16 的 16×16 原始字模写成
-TTF 的 **EBDT/EBLC** 表后，`ftdump` 显示 `EBDT` / `EBLC` 与 `fixed size 16×16`，
-FreeType 对“中 / 文 / A”返回 `pixel_mode=1`（MONO）。无头 `:99` 里用
-`ui_style = "cde"`、`document_theme = "cde"` 开窗，菜单、正文、AI 面板、
-当前页签与标题均显示硬像素；格式栏的 `B` 点下后移到别处仍保持暖灰凹面。
-⚠️ **开发期踩到的一个坑**：新字体名已写进 `shape.css`，但长时间运行的 Vite
-仍持有旧 CSS 模块，fontconfig 调试日志里完全看不到新家族；重启 Vite 后立刻命中。
-因此目检“换字体没生效”时先看 `FC_DEBUG=1` 有没有请求目标家族，再判断字体表。
+📌 **Same-day final visual inspection (real EBDT bitmap)**: After writing HZK16's 16×16 original glyphs into
+the TTF's **EBDT/EBLC** tables, `ftdump` shows `EBDT` / `EBLC` and `fixed size 16×16`,
+and FreeType returns `pixel_mode=1` (MONO) for "中 / 文 / A". In headless `:99`, using
+`ui_style = "cde"`, `document_theme = "cde"` to open the window, the menu, body, AI panel,
+current tab and title all display hard pixels; the format bar's `B`, after being clicked and moved elsewhere, still keeps the warm gray concave surface.
+⚠️ **A pitfall hit during development**: The new font name has been written into `shape.css`, but the long-running Vite
+still holds the old CSS module, and the new family is completely invisible in the fontconfig debug log; after restarting Vite it hits immediately.
+Therefore, when visually inspecting "font change did not take effect", first check whether `FC_DEBUG=1` requests the target family, then judge the font tables.
 
-📌 **同日主题图标目检**：CDE 格式栏换成 22 枚自绘 16 格硬边图标；粗体、斜体、
-下划线、代码、链接、图片、列表、引用、任务与关闭键均在真窗口里看过。
-另做一次反证：在隔离配置的 `themes/ui/` 下新建一个测试风格，把
-`--icon-nota-close-symbolic: url("./shared-assets/custom-close.svg")` 指向
-**与主题 ID 不同名**的共享目录；重启后状态栏关闭键变成方框 + 叉，证明后端确实按
-CSS 文件目录解析相对资源，而不是要求 `<主题id>/icons/`。
+📌 **Same-day theme icon visual inspection**: The CDE format bar has been switched to 22 self-drawn 16-grid hard-edged icons; bold, italic,
+underline, code, link, image, list, quote, task and close button have all been seen in the real window.
+Also did a counter-proof: under the isolated configuration `themes/ui/`, created a new test style and pointed
+`--icon-nota-close-symbolic: url("./shared-assets/custom-close.svg")` to
+a shared directory **with a different name from the theme ID**; after restart, the status bar close button became a square + cross, proving that the backend indeed resolves relative resources by
+the CSS file directory, rather than requiring `<主题id>/icons/`.
 
-### 5.70 验「源码标记 SVG、标题按钮与代码框开头退格」（2026-10-25，✅ 开窗与纯节点测试）
+### 5.70 Verify "source marker SVG, heading buttons and Backspace at the start of a code box" (2026-10-25, ✅ window opened and pure node tests)
 
-**现场**：隔离 XDG、`ui_style = "cde"`、`toolbar = "always"`，无头 `DISPLAY=:99`，
-打开包含标题、引用、段落与 Rust 围栏的同一份 Markdown。
+**Setup**: Isolate XDG, `ui_style = "cde"`, `toolbar = "always"`, headless `DISPLAY=:99`,
+open the same Markdown containing a heading, quote, paragraph and Rust fence.
 
-**看到了什么**：
+**What was seen**:
 
-1. 光标进入引用块后，左侧源码标记不再显示字体字符 `>`，而是 CDE 自绘的
-   双引号像素图标；图形与引用块的纵向中心对齐。默认主题对应使用
-   `nota-source-quote-symbolic.svg`，接口相同、外观不是字体。
-2. 格式工具栏的 H1/H2/H3 已换成自绘路径图标，数字不再随界面字体变形；
-   CDE 提供独立的 16 格硬边版本。
-3. 点进非空 Rust 代码框，`Ctrl+Home` 后按 Backspace：代码框外壳消失，
-   三行代码分别成为正文段落，一个字符未丢；按一次 `Ctrl+Z`，原代码框恢复。
+1. After the cursor enters the quote block, the left source marker no longer shows the font character `>`, but the CDE self-drawn
+double-quote pixel icon; the graphic is vertically centered with the quote block. The default theme correspondingly uses
+`nota-source-quote-symbolic.svg`, with the same interface and an appearance that is not a font.
+2. The format toolbar's H1/H2/H3 have been replaced with self-drawn path icons, and the numbers no longer deform with the UI font;
+CDE provides an independent 16-grid hard-edged version.
+3. Click into a non-empty Rust code box, press Backspace after `Ctrl+Home`: the code box shell disappears,
+and the three lines of code each become body paragraphs, with not a single character lost; press `Ctrl+Z` once, and the original code box is restored.
 
-**判据**：`tests/code-block-lift.test.ts` 4 条（多行、空块、空白行、非代码块），
-`tests/instant-render.test.ts` 3 条，`tests/heading-on-enter.test.ts` 20 条，
-`tests/icon-theme.test.ts` 核对新增图标源与 CDE 映射；`npx tsc --noEmit`、
-`npm run build` 通过。
+**Criteria**: `tests/code-block-lift.test.ts` 4 items (multi-line, empty block, blank line, non-code block),
+`tests/instant-render.test.ts` 3 items, `tests/heading-on-enter.test.ts` 20 items,
+`tests/icon-theme.test.ts` checks the newly added icon sources and CDE mapping; `npx tsc --noEmit`,
+`npm run build` pass.
 
-### 5.71 验「调试终端、灰项接线与图片导出」（2026-10-25）
+### 5.71 Verify "debug terminal, gray item wiring and image export" (2026-10-25)
 
-调试日志窗口用真实前端入口 `windows/debug-log.html` 在 Chromium 中渲染；宿主调用由
-隔离注入返回一份诊断样例。目检结果是固定英文报告、等宽只读区域、顶部
-“Copy All”与“Export .log”两个动作，以及深色界面下可读的滚动区。
+The debug log window is rendered in Chromium using the real frontend entry `windows/debug-log.html`; the host call is
+isolated and injected to return a diagnostic sample. The visual inspection result is a fixed English report, a monospaced read-only area, and at the top
+two actions "Copy All" and "Export .log", plus a scroll area readable under the dark UI.
 
-图片导出没有只看静态代码：在 Chromium 中调用正式 `htmlToPngBase64()`，输入一份
-带标题、段落与表格的导出 HTML，返回 base64 以 PNG 头 `iVBORw0KGgoA` 开始。
-首版使用 blob URL 时 canvas 报 `SecurityError: Tainted canvases may not be exported`，
-改成 SVG data URL 后通过；这是该实现必须保留的细节。
+Image export did not just look at static code: in Chromium, call the official `htmlToPngBase64()`, input an export HTML
+with a heading, paragraph and table, and the returned base64 starts with the PNG header `iVBORw0KGgoA`.
+When the first version used a blob URL, the canvas reported `SecurityError: Tainted canvases may not be exported`;
+after changing to an SVG data URL it passed; this is a detail that this implementation must retain.
 
-**判据**：`tests/menu-features.test.ts` 6 条、`tests/debug-log-window.test.ts`
-8 条与 `tests/diagnostics-text.test.ts` 3 条；全量前端 90 份、至少 1722 条通过。
-`tsc`、生产构建、国际化、
-文档同步与 `cargo check` 通过。实时日志截图见 `/tmp/nota-debug-log.png`；
-`Show Diagnostics` 的 Windows 字段截图见
+**Criteria**: `tests/menu-features.test.ts` 6 items, `tests/debug-log-window.test.ts`
+8 items and `tests/diagnostics-text.test.ts` 3 items; all 90 frontend suites, at least 1722 items pass.
+`tsc`, production build, internationalization,
+documentation sync and `cargo check` pass. See `/tmp/nota-debug-log.png` for the live log screenshot;
+see `Show Diagnostics` for the Windows field screenshot in
 `/tmp/nota-debug-diagnostics-windows.png`。
 
-📌 **2026-11-01 Linux 输入焦点复验**：直接启动隔离的
-`nota --debug-log-window`，窗口出现后按 `Tab`、`Enter` 能从日志页切到诊断页，
-证明键盘事件确实进入 WebView。此前只调用顶层 `set_focus()`，XWayland 下会出现
-窗口标题已激活但 GTK 输入法上下文没有落到子 WebView 的状态；现在与主窗口共用
-`grab_focus()`，并延迟 60ms 再确认一次。
+📌 **2026-11-01 Linux input focus re-verification**: Directly launch the isolated
+`nota --debug-log-window`, after the window appears, pressing `Tab` and `Enter` can switch from the log page to the diagnostics page,
+proving that keyboard events do indeed enter the WebView. Previously only the top-level `set_focus()` was called, and under XWayland there would appear
+a state where the window title is already active but the GTK input method context has not landed on the child WebView; now it shares with the main window
+`grab_focus()`, and confirms once more after a 60ms delay.
 
-**启动门限**：在空 `XDG_*`、`DISPLAY=:98`、无窗口管理器的隔离环境里轮询
-`xwininfo`，只认主窗口几何从 `-10000,-10000` 变成屏幕内坐标的时刻。当前前端
-三测为 **1.769 / 1.790 / 1.840 秒**；已安装 0.9.0 发布版基线为
-**1.497 / 1.504 / 1.518 秒**。窗口就绪事件仍排在
-`handle.focusAtStart()` 之后，前端测试同时钉住“没有加载动画、未等待字体”。
+**Startup threshold**: in an isolated environment with an empty `XDG_*`, `DISPLAY=:98`, and no window manager, poll
+`xwininfo`, recognizing only the moment when the main window geometry changes from `-10000,-10000` to on-screen coordinates. The current frontend
+three runs are **1.769 / 1.790 / 1.840 seconds**; the installed 0.9.0 release baseline is
+**1.497 / 1.504 / 1.518 seconds**. The window-ready event is still queued after
+`handle.focusAtStart()`, and the frontend tests simultaneously pin down "no loading animation, no font waiting".
 
-### 5.72 验「正文闪烁光标」（2026-10-25）
+### 5.72 Verify "body text blinking cursor" (2026-10-25)
 
-WebKitGTK 在部分环境中不保证原生插入光标闪烁。`editor/blink-caret.ts` 现在在
-`.ProseMirror` 之外建 `.nota-blink-caret` 覆盖层，用 `coordsAtPos()` 跟随普通
-文本空选区；`styles/editor.css` 隐藏原生 caret，并用主题 `--accent` 画 2px 光标。
+WebKitGTK does not guarantee native insertion cursor blinking in some environments. `editor/blink-caret.ts` now, outside
+`.ProseMirror`, creates a `.nota-blink-caret` overlay, using `coordsAtPos()` to follow the normal
+text empty selection; `styles/editor.css` hides the native caret, and uses the theme `--accent` to draw a 2px cursor.
 
-⚠️ **第一版把光标做成 `Decoration.widget`，能看见但打不进字**。ProseMirror 会给
-widget 写 `contenteditable=false`，WebKitGTK 在紧邻它的折叠选区上无法接收输入。
-覆盖层必须留在文档 DOM 之外；测试同时禁止 `Decoration.widget` 和 `decorations()`
-重新出现。动画周期 1.06 秒，系统请求减少动态效果时取消动画并保持光标可见。
+⚠️ **The first version made the cursor a `Decoration.widget`; it was visible but could not accept typing**. ProseMirror writes
+`contenteditable=false` to the widget, and WebKitGTK cannot receive input on a collapsed selection immediately adjacent to it.
+The overlay must remain outside the document DOM; the tests simultaneously forbid `Decoration.widget` and `decorations()`
+from reappearing. The animation period is 1.06 seconds; when the system requests reduced motion, the animation is canceled and the cursor remains visible.
 
-代码块、公式块和图表块的父节点分别带 `code` 或 `atom` 规格，因此不显示正文覆盖层，
-内部 CodeMirror / NodeView 的光标不会被覆盖。只读的预览与导出实例不安装该插件。
+The parent nodes of code blocks, formula blocks, and diagram blocks carry the `code` or `atom` specification respectively, so the body overlay is not shown,
+and the cursors of the internal CodeMirror / NodeView are not covered. Read-only preview and export instances do not install this plugin.
 
-**判据**：`tests/blink-caret.test.ts` 9 条，覆盖普通段落与标题、非空选区、代码块、
-公式块、CSS 动画、焦点限制、只读隔离和“不得重新使用 Widget”的回归；全量前端
-**92 份 / 至少 1734 条**通过，`tsc --noEmit` 与 `vite build` 通过。另在
-`DISPLAY=:99` 的无头窗口里实际键入 `INPUT-OK`，文字进入正文；间隔 0.55 秒抓两帧，
-确认覆盖层一帧隐藏、一帧显示。截图保存在本机 `/tmp/nota-input-fixed.png`、
-`/tmp/nota-overlay-a.png` 与 `/tmp/nota-overlay-b.png`，不进入仓库。
+**Criteria**: `tests/blink-caret.test.ts` 9 items, covering normal paragraphs and headings, non-empty selections, code blocks,
+formula blocks, CSS animation, focus restriction, read-only isolation, and the regression of "must not reuse Widget"; the full frontend
+**92 files / at least 1734 items** pass, `tsc --noEmit` and `vite build` pass. Additionally, in
+the headless window of `DISPLAY=:99`, actually typing `INPUT-OK`, the text enters the body; capturing two frames at 0.55-second intervals,
+confirms the overlay is hidden in one frame and shown in the other. Screenshots are saved locally at `/tmp/nota-input-fixed.png`,
+`/tmp/nota-overlay-a.png` and `/tmp/nota-overlay-b.png`, and do not enter the repository.
 
-### 5.73 验「数学围栏空隙、菜单与自定义导出器」（2026-10-25）
+### 5.73 Verify "math fence gap, menu, and custom exporter" (2026-10-25)
 
-数学围栏源码区原先由 `view.hasFocus()` 保持展开；该值只表示正文编辑器有焦点，
-光标移到下方段落后仍会留下隐藏的源码区高度。现在改为检查当前选区是否落在
-`code_block` 的文档区间内。无头窗口里打开只有 ` ```math ` 的文档，点击下方空白
-再键入 `A`，`A` 紧接公式框后的正常段距出现。
+The math fence source area was previously kept expanded by `view.hasFocus()`; that value only indicates that the body editor has focus,
+and after the cursor moves to a paragraph below, a hidden source-area height would still remain. Now it is changed to check whether the current selection falls within
+the document range of `code_block`. In the headless window, open a document containing only ` ```math `, click the blank area below,
+then type `A`, and `A` appears with normal paragraph spacing immediately after the formula box.
 
-菜单侧统一菜单栏弹层、子菜单和侧栏操作弹层的 `--radius-sm` 圆角；侧栏文件页
-改为带“操作”标题、关闭按钮、操作组、列表/树形图标组、当前目录和文件动作的
-Typora 式弹层。导出设置分成固定项与自定义项两段：固定项为通用、PDF、HTML、
-无样式 HTML、图片；下方九种默认导出器可增删、排序和改名，并即时同步到
-「文件 → 导出」。
+On the menu side, unify the `--radius-sm` rounded corners of the menu bar popover, submenus, and sidebar action popover; the sidebar file page
+is changed to a Typora-style popover with an "Actions" title, close button, action group, list/tree icon group, current directory, and file actions.
+Export settings are divided into two sections: fixed items and custom items: fixed items are General, PDF, HTML,
+unstyled HTML, and images; the nine default exporters below can be added, removed, reordered, and renamed, and are synchronized in real time to
+"File → Export".
 
-**判据**：`tests/math-code.test.ts` 6 条、`tests/menu-visual.test.ts` 4 条、
-`tests/export-menu.test.ts` 6 条；全量前端 **94 份 / 至少 1744 条**通过；
-Rust 定向测试 `settings::export::tests` 4 条与 `pandoc_format::tests` 1 条通过；
-`tsc --noEmit`、`cargo check --lib`、生产构建通过。实际窗口截图保存在本机
-`/tmp/nota-math-gap-fixed2-typed.png`、`/tmp/nota-export-settings.png` 与
-`/tmp/nota-export-menu.png`，不进入仓库。
+**Criteria**: `tests/math-code.test.ts` 6 items, `tests/menu-visual.test.ts` 4 items,
+`tests/export-menu.test.ts` 6 items; the full frontend **94 files / at least 1744 items** pass;
+Rust targeted tests `settings::export::tests` 4 items and `pandoc_format::tests` 1 item pass;
+`tsc --noEmit`, `cargo check --lib`, and the production build pass. Actual window screenshots are saved locally at
+`/tmp/nota-math-gap-fixed2-typed.png`, `/tmp/nota-export-settings.png` and
+`/tmp/nota-export-menu.png`, and do not enter the repository.
 
-### 5.74 浏览器 E2E：编辑器边界与原先只有单测的功能（2026-11-02）
+### 5.74 Browser E2E: editor boundaries and features that previously had only unit tests (2026-11-02)
 
-**运行方式**：
+**How to run**:
 
 ```sh
 npm run test:e2e
@@ -6917,11 +6917,11 @@ npm run test:webkit
 npm run test:dom
 ```
 
-`e2e/run.mjs` 先对 `e2e/tsconfig.json` 做类型检查，再用仓库自己的 Vite 构建
-`e2e/` 页面，随后启动系统 Chrome/Chromium、通过 CDP 等待页面主动报告结果。
-页面加载的是真实 `createEditor()`、真实 CSS、ProseMirror、KaTeX、CodeMirror
-与 NodeView；Tauri IPC 只替换到编辑器启动所需的空命令，不复制编辑器逻辑。
-`CHROME_BIN` 可指定浏览器。
+`e2e/run.mjs` first performs type checking on `e2e/tsconfig.json`, then uses the repository's own Vite to build
+the `e2e/` page, then launches the system Chrome/Chromium and waits via CDP for the page to actively report results.
+The page loads the real `createEditor()`, real CSS, ProseMirror, KaTeX, CodeMirror
+and NodeView; Tauri IPC is replaced only with the empty commands required for editor startup, without duplicating editor logic.
+`CHROME_BIN` can specify the browser.
 
 DOM-facing changes must pass both engines. WebKitGTK has different
 contenteditable caret placement, NBSP insertion, `beforeinput` ordering,
@@ -6929,109 +6929,109 @@ selection APIs, and IME composition behavior. Chromium coverage alone is not
 accepted for editor input, caret, selection, clipboard, drag/drop, or inline
 NodeView changes.
 
-本轮已扩到 **51 个场景**。表格保留首批 34 项；新增项覆盖：Vim 空文档插入、空段落 Tab、
-隐藏定界符的外侧停点与编辑后边界保持、起始定界符逐字符导航、左右组 Delete、起始组 Backspace、`*1*` 右侧新增星号、`**1*|*` 字符级光标、
-闭合标记左侧退格只删正文、闭合标记后单星回退、从右组外侧左移不钻入星号、边界 Delete 单星删除、Mermaid 文档字体与长箭头 `Yes`/`No` 标签、外部改动正文内预览等。
+This round has expanded to **51 scenarios**. The table retains the first batch of 34 items; the new items cover: Vim empty-document insertion, empty-paragraph Tab,
+outer stop points of hidden delimiters and boundary preservation after editing, character-by-character navigation of the opening delimiter, left/right group Delete, opening group Backspace, adding an asterisk to the right of `*1*`, character-level cursor in `**1*|*`,
+Backspace to the left of the closing marker deletes only the body text, single-asterisk rollback after the closing marker, moving left from outside the right group without entering the asterisk, boundary Delete single-asterisk deletion, Mermaid document fonts and long-arrow `Yes`/`No` labels, in-body preview of external changes, etc.
 
-| # | 场景 | 判据 |
+| # | Scenario | Criteria |
 |---|---|---|
-| ① | `**1**` 正文起点连续 Left | 先停在 `**|1**`，再跨过两颗真实语法原子；输入后得到 `Z**1**` |
-| ② | `**1**` 中按 Home | 到真正行首，输入后得到 `H**1**` |
-| ③ | 行内公式源码末尾按 Right | 退出公式，后续 `Z` 位于 `$…$` 外 |
-| ④ | 行内公式源码开头按 Left | 退出公式，后续 `Z` 位于 `$…$` 前 |
-| ⑤ | `\(x\)` 与 `\[x\]` 重复左右边界 | 两种分隔符保持原文，退出行为与 `$…$` 一致 |
-| ⑥ | 行内公式末尾输入 `\` | 闭 `$` 与源码至少隔开 1px；输入值和序列化字节都不增加空格 |
-| ⑦ | 输入 `a--b`，另开文档输入 `---` | 前者成为 `a–b`；后者仍生成 `<hr>`，没有被智能标点抢掉 |
-| ⑧ | 输入 `teh` 后按真实空格，再撤销一次 | 自动更正为 `the`，一次撤销恢复 `teh`；NBSP 同样触发 |
-| ⑨ | 输入 `:sm`，按 Down、Enter | 候选面板真实出现，键盘移动高亮并采用候选 |
-| ⑩ | 执行 `footnote` 命令并输入定义 | 角标与定义都进入 DOM，Markdown 往返保留 `[^1]` / `[^1]: 注` |
-| ⑪ | 行内公式源码按 Escape | 退出公式，后续输入落在 `$…$` 外 |
-| ⑫ | `**a$x$b**` 中从公式末尾 Right 后输入 | 得到 `**a$x$Zb**`，加粗与公式都不被截断 |
-| ⑬ | `**a \`code\` b**` 与 `**a [链接](…) b**` 打开 | 行内代码、链接仍在 `strong` 内，Markdown 逐字不变 |
-| ⑭ | 链接文字里的行内公式退出后输入 | 得到 `[$x$Z](…)`，后续文字仍属于链接 |
-| ⑮ | `$a$\(b\)` 两个相邻公式 | 从第一个公式末尾 Right 后输入 `Z`，停在两公式之间 |
-| ⑯ | `**$x$**` 中从公式末尾按 Home | 到段落内容起点，得到 `**Z$x$**` |
-| ⑰ | `### 标题` 内容开头按 Backspace | 一次退回普通段落，输入得到 `Z标题` |
-| ⑱ | `> > 引用` 最开头按空格 | 一次移除全部引用层，空格不写入正文 |
-| ⑲ | 输入 `# 标题` 后按 Enter，再输入 `next` | 回车才成块，并开出独立下一段 |
-| ⑳ | 打开 JavaScript 围栏并聚焦代码块 | 聚焦前后字号/字体不变，出现可见的 2px CodeMirror 光标 |
-| ㉑ | 插入损坏的 data URL 图片 | 媒体下方出现就地加载失败告警，Markdown 源文不变 |
-| ㉒ | 选中图片并点击右上角删除按钮 | 图片节点被删除，序列化结果为空 |
-| ㉓ | 行尾输入 URL 后按 Enter | Enter 前先成为链接，随后正常开出下一段 |
-| ㉔ | 输入邮箱后按 Enter | 生成 `mailto:` 链接，显示文字仍是邮箱 |
-| ㉕ | `www.` 后按空格，再粘贴邮箱 | 两条入口使用同一自动链接规则 |
-| ㉖ | URL 后紧接中文逗号再按 Enter | 逗号留在链接外，Markdown 只出现一次 |
-| ㉗ | 关闭自动链接后输入并粘贴网址 | 普通文字保持普通文字，上游 Markdown 不再补链接 |
-| ㉘ | 输入半角/全角左括号、选区包裹 | 自动补闭符，选区被包住 |
-| ㉙ | 自动补出的空括号按 Backspace | 一次删除左右两侧 |
-| ㉚ | 光标在括号边界按 Tab / Shift+Tab | 只移动光标，不修改文档 |
-| ㉛ | 关闭基础括号配对 | 输入左括号不再自动补右边 |
-| ㉜ | 输入双引号、英文撒号，并在 URL 中输入左括号 | 直引号生成一对弯引号，`don't` 保留撒号，URL 不被配对 |
-| ㉝ | 默认缩进改为 4 后按真实 Tab | 正文插入四个空格，而不是两格 |
-| ㉞ | 通过 composition 事件提交 `（`、中文、`）` | preedit 期间不改文档；上屏后先补 `）`，再输入 `）` 时跨过已有闭符 |
+| ① | Consecutive Left at the start of `**1**` body text | First stops at `**|1**`, then crosses two real syntax atoms; after input, `Z**1**` is obtained |
+| ② | Press Home in `**1**` | Goes to the true line start; after input, `H**1**` is obtained |
+| ③ | Press Right at the end of inline formula source | Exits the formula; the subsequent `Z` is outside `$…$` |
+| ④ | Press Left at the start of inline formula source | Exits the formula; the subsequent `Z` is before `$…$` |
+| ⑤ | `\(x\)` and `\[x\]` repeat left/right boundaries | Both delimiters keep the original text, and the exit behavior is consistent with `$…$` |
+| ⑥ | Type `\` at the end of an inline formula | The closing `$` is at least 1px away from the source; neither the input value nor the serialized bytes add a space |
+| ⑦ | Type `a--b`, open another document and type `---` | The former becomes `a–b`; the latter still generates `<hr>`, not stolen by smart punctuation |
+| ⑧ | Type `teh`, then press a real space, then undo once | Auto-corrects to `the`; one undo restores `teh`; NBSP also triggers it |
+| ⑨ | Type `:sm`, press Down, Enter | The candidate panel actually appears; the keyboard moves the highlight and adopts the candidate |
+| ⑩ | Execute the `footnote` command and type a definition | Both the superscript and the definition enter the DOM; the Markdown round trip preserves `[^1]` / `[^1]: 注` |
+| ⑪ | Press Escape in inline formula source | Exits the formula; subsequent input lands outside `$…$` |
+| ⑫ | In `**a$x$b**`, press Right from the end of the formula and then type | `**a$x$Zb**` is obtained; neither the bold nor the formula is truncated |
+| ⑬ | Open `**a \`code\` b**` and `**a [链接](…) b**` | The inline code and link are still within `strong`, and the Markdown is unchanged character by character |
+| ⑭ | Type after exiting an inline formula in link text | `[$x$Z](…)` is obtained; the subsequent text still belongs to the link |
+| ⑮ | `$a$\(b\)` two adjacent formulas | Press Right from the end of the first formula and then type `Z`; it stops between the two formulas |
+| ⑯ | In `**$x$**`, press Home from the end of the formula | Goes to the start of the paragraph content; `**Z$x$**` is obtained |
+| ⑰ | Press Backspace at the start of `### 标题` content | One press returns to a normal paragraph; input yields `Z标题` |
+| ⑱ | Press Space at the very start of `> > 引用` | Removes all quote levels in one press; the space is not written into the body text |
+| ⑲ | Type `# 标题`, press Enter, then type `next` | Only Enter forms the block, and opens an independent next paragraph |
+| ⑳ | Open a JavaScript fence and focus the code block | Font size/font are unchanged before and after focusing; a visible 2px CodeMirror cursor appears |
+| ㉑ | Insert a corrupted data URL image | An inline load-failure warning appears below the media; the Markdown source is unchanged |
+| ㉒ | Select the image and click the delete button in the upper-right corner | The image node is deleted; the serialized result is empty |
+| ㉓ | Type a URL at the end of a line and press Enter | It becomes a link before Enter, and then a normal next paragraph is opened |
+| ㉔ | Type an email address and press Enter | A `mailto:` link is generated; the displayed text is still the email address |
+| ㉕ | Press Space after `www.`, then paste an email address | Both entry points use the same auto-link rule |
+| ㉖ | Press Enter immediately after a URL followed by a Chinese comma | The comma remains outside the link, and the Markdown contains it only once |
+| ㉗ | Type and paste a URL after disabling auto-linking | Plain text remains plain text, and the upstream Markdown no longer adds a link |
+| ㉘ | Type half-width/full-width left parentheses, wrap a selection | The closing character is auto-completed, and the selection is wrapped |
+| ㉙ | Press Backspace on an auto-completed empty parenthesis pair | Deletes both sides in one press |
+| ㉚ | Press Tab / Shift+Tab when the cursor is at a parenthesis boundary | Only moves the cursor, without modifying the document |
+| ㉛ | Disable basic bracket pairing | Typing a left parenthesis no longer auto-completes the right side |
+| ㉜ | Type double quotes, an English apostrophe, and a left parenthesis in a URL | Straight quotes generate a pair of curly quotes, `don't` preserves the apostrophe, and the URL is not paired |
+| ㉝ | After changing the default indent to 4, press a real Tab | Four spaces are inserted into the body text, not two |
+| ㉞ | Submit `（`, Chinese, `）` via composition events | The document is not modified during preedit; after committing, `）` is completed first, and when `）` is then typed, the existing closing character is skipped |
 
-自动更正这轮 E2E 抓出 **BUG-80** 的两处旧实现错误：规则只认普通空格/Tab，
-而浏览器会生成 NBSP；同时 `InputRule` 的结束坐标被当成“触发字符插入后”，
-导致 `teh` 会被替换成 `theh`。现在规则捕获并保留原空白，`undo` 也先执行
-`undoInputRule`，因此一次撤销不会删除整段刚输入的文字。
+The auto-correct E2E round caught two old implementation errors in **BUG-80**: the rule recognized only normal spaces/Tab,
+while the browser generates NBSP; at the same time, the end coordinate of `InputRule` was treated as "after the trigger character is inserted",
+causing `teh` to be replaced with `theh`. Now the rule captures and preserves the original whitespace, and `undo` also first executes
+`undoInputRule`, so a single undo will not delete the entire just-typed text.
 
-本轮扩展场景又抓到 **BUG-81**：行内标记归一化只检查段落顶层，`strong` 里的公式
-会被原始字符串重建吃掉；公式节点用 `closeNode()` 解析时还会清空 Milkdown 当前
-mark 集，把 `**a$x$b**` 截成 `**a**$x$b`。两处已同批修正，单测与 E2E 均有覆盖。
+This round's extended scenarios caught **BUG-81** again: inline marker normalization only checked the top level of the paragraph, and formulas in `strong`
+would be consumed by raw-string reconstruction; when the formula node is parsed with `closeNode()`, it would also clear Milkdown's current
+mark set, truncating `**a$x$b**` into `**a**$x$b`. Both issues were fixed in the same batch, with coverage in both unit tests and E2E.
 
-⚠️ **边界**：这套 E2E 运行在 Chrome 的普通网页里，不启动 Rust/Tauri，
-也不替代 WebKitGTK 真窗口、系统文件选择器、原生打印、真实输入法候选窗与 OS 快捷键验证。
-它的用途是把“真实 DOM + 真实编辑器装配 + 键盘事件 + 序列化”这一段自动化；
-composition 场景只模拟标准事件序列，平台相关部分仍按 §5 的开窗配方记录。
+⚠️ **Boundary**: this E2E suite runs in an ordinary Chrome web page, does not start Rust/Tauri,
+and does not replace verification of the real WebKitGTK window, system file picker, native printing, real input method candidate window, and OS shortcuts.
+Its purpose is to automate the segment of "real DOM + real editor assembly + keyboard events + serialization";
+the composition scenarios only simulate the standard event sequence, and platform-specific parts are still recorded according to the window-opening recipe in §5.
 
-### 5.75 构建期字体只输出 WOFF2（2026-11-01）
+### 5.75 Build-time fonts output only WOFF2 (2026-11-01)
 
-`vite.config.ts` 挂了 `woff2OnlyFonts()` 构建插件：
+`vite.config.ts` has the `woff2OnlyFonts()` build plugin attached:
 
-1. Vite 生成 bundle 后，把仍被 CSS 引用的 TTF/OTF 转成 WOFF2；
-2. 每个 `@font-face` 的多个 `src` 只保留第一个 WOFF2，删除 WOFF/TTF 回退；
-3. 清除所有未被 CSS 引用的旧字体资产；
-4. 如果处理完仍有 `url(...woff|ttf|otf)`，构建立即失败；
-5. `node tools/check-woff2-assets.mjs` 在构建末尾复核整个 `dist/assets`。
+1. After Vite generates the bundle, convert TTF/OTF still referenced by CSS into WOFF2;
+2. For each `@font-face`, keep only the first WOFF2 among multiple `src`, and delete the WOFF/TTF fallbacks;
+3. Remove all old font assets not referenced by CSS;
+4. If `url(...woff|ttf|otf)` still remains after processing, the build fails immediately;
+5. `node tools/check-woff2-assets.mjs` rechecks the entire `dist/assets` at the end of the build.
 
-源码目录可以保留 TTF/OTF 母版用于许可审计和重新生成，但安装包只带 WOFF2。
-新字体若只有 WOFF、没有 WOFF2 源，构建会报错，不会静默保留旧格式。
+The source directory may retain TTF/OTF masters for license auditing and regeneration, but the installer ships only WOFF2.
+If a new font has only WOFF and no WOFF2 source, the build reports an error and does not silently keep the old format.
 
-### 5.76 2026-11-01 本轮人工验收单（E2E 盖不住的部分）
+### 5.76 Manual acceptance checklist for this round, 2026-11-01 (parts E2E cannot cover)
 
-完整清单单独放在
+The complete checklist is placed separately at
 [manual-test-2026-11-01.md](reference/manual-test-2026-11-01.md)：
-共 **15 项**，预计 **15–20 分钟**，每一项都写了可直接照做的输入、按键和通过标准。
+**15 items** in total, estimated **15–20 minutes**, and each item describes inputs, key presses, and pass criteria that can be followed directly.
 
-`docs/06` 不再内嵌这份清单，避免一份几千行的开发文档把实际只有一页的验收步骤埋掉。
+`docs/06` no longer embeds this checklist, to avoid a development document of several thousand lines burying acceptance steps that actually take only one page.
 
-### 5.77 Typora 原生主题兼容测试（2026-11-01）
+### 5.77 Typora native theme compatibility test (2026-11-01)
 
-测试对象来自本机已解包的 Typora 1.14.9 与下载的 `LatexTypora-2.1.4`，没有把第三方 CSS
-复制进仓库。
+The test subjects come from the locally unpacked Typora 1.14.9 and the downloaded `LatexTypora-2.1.4`; no third-party CSS was
+copied into the repository.
 
-1. 把 Typora 的整个 `resources/style/themes/` 目录作为原生主题文件夹导入。
-   系统识别出 `github`、`newsprint`、`night`、`pixyll`、`whitey` 五套。
-2. 对安装目录与源目录逐个计算 SHA-256：五份 CSS 全部 **BYTE-IDENTICAL**。
-3. 在隔离 Xvfb 窗口中依次切换五套主题并截图。`night` 初次测试发现正文颜色被
-   Nota 基础层压暗；把 Typora 的 `html` / `body` / `#write` / 普通选择器统一提升到
-   `.editor-pane .editor-mount .ProseMirror` 后复测，正文对比度和深色代码块恢复。
-4. 对 `LatexTypora-2.1.4` 整目录执行同样导入。识别 `latex`、`latex-dark`、
-   `latex-dev-dark` 三套；源 CSS 与安装副本同样逐字节一致。三套都实际加载，
-   LaTeX 字体、分节编号、版心、深浅配色和代码块正常。
-   WebKitGTK 的 `document.fonts` 状态逐项确认 `New Computer Modern`、
-   `New Computer Modern Sans` 与 `New Computer Modern Mono` 均为 `loaded`；
-   `pixyll` / `github` / `newsprint` 的 Merriweather / Open Sans / PT Serif 也均为
-   `loaded`，计算样式落在主题声明的首选字体上。
-5. 测试还覆盖 `@import` 链：`latex-dark.css → latex.css → latex_fonts/embedded-fonts.css`。
-   安装目录中的原始 import 语句没有改写；运行期加载时才展开并内联资源。
+1. Import Typora's entire `resources/style/themes/` directory as a native theme folder.
+The system recognized five sets: `github`, `newsprint`, `night`, `pixyll`, `whitey`.
+2. Compute SHA-256 for the install directory and the source directory one by one: all five CSS files are **BYTE-IDENTICAL**.
+3. In an isolated Xvfb window, switch through the five themes in sequence and take screenshots. `night` initial testing found that the body text color was
+darkened by the Nota base layer; after uniformly raising Typora's `html` / `body` / `#write` / normal selectors to
+`.editor-pane .editor-mount .ProseMirror` and retesting, body text contrast and dark code blocks were restored.
+4. Perform the same import for the entire `LatexTypora-2.1.4` directory. Recognized `latex`, `latex-dark`,
+`latex-dev-dark` three sets; the source CSS and installed copies are likewise byte-for-byte identical. All three are actually loaded,
+and the LaTeX fonts, section numbering, text block, light/dark color schemes, and code blocks are normal.
+For WebKitGTK's `document.fonts` state, confirm item by item that `New Computer Modern`,
+`New Computer Modern Sans` and `New Computer Modern Mono` are all `loaded`;
+the Merriweather / Open Sans / PT Serif of `pixyll` / `github` / `newsprint` are also all
+`loaded`, and the computed styles land on the preferred fonts declared by the theme.
+5. The test also covers the `@import` chain: `latex-dark.css → latex.css → latex_fonts/embedded-fonts.css`.
+The original import statements in the install directory are not rewritten; they are expanded and resources inlined only at runtime load.
 
-证据截图在
+Evidence screenshots are at
 [showcase-2026-11-01/typora-themes](../artifacts/showcase-2026-11-01/typora-themes)。
 
-⚠️ **边界**：Typora 自己特有的文件树、megamenu、快速打开等外壳控件不会决定 Nota 外壳；
-导入主题只作用于正文。正文里的 Typora 类名与 `#write` 已映射，但第三方主题若专门依赖
-Typora 编辑器内部 DOM（例如独有的代码框工具栏节点），那部分会保留 Nota 自己的控件。
+⚠️ **Boundary**: Typora's own shell controls such as the file tree, megamenu, and quick open do not determine the Nota shell;
+imported themes affect only the body text. Typora class names and `#write` in the body text have been mapped, but if a third-party theme specifically depends on
+Typora editor internal DOM (for example, unique code frame toolbar nodes), that part will retain Nota's own controls.
 
 ## Release artifact size
 

@@ -1,151 +1,151 @@
-# Nota 2026-11-01 人工验收单
+# Nota 2026-11-01 Manual Acceptance Checklist
 
-共 21 项，预计 21–27 分钟；前 9 项是上一轮核心回归，后 12 项对应本轮反馈与手感收口。
-每项新建一份文档；保存、关闭、重新打开后再核对源码。
+21 items total, estimated 21–27 minutes; the first 9 items are the previous round's core regression, and the last 12 items correspond to this round's feedback and polish closure.
+Create a new document for each item; after saving, closing, and reopening, verify the source code again.
 
 Execution record: 2026-11-28. 19 of 21 items passed. Native printing and
 GBK / GB2312 preservation remain unpassed.
 
 ## Linux / WebKitGTK
 
-- [x] **1. 加粗中的公式**
-  1. 输入 `**a$x$b**`。
-  2. 点击公式，光标放到源码末尾，按两次 `Right`。
-  3. 输入 `Z`。
+- [x] **1. Formula in bold**
+1. Enter `**a$x$b**`.
+2. Click the formula, place the cursor at the end of the source code, and press `Right` twice.
+3. Enter `Z`.
 
-  通过：保存后为 `**a$x$Zb**`，不是 `**a**$x$Zb`。
+Pass: after saving it is `**a$x$Zb**`, not `**a**$x$Zb`.
 
-- [x] **2. 中文输入法**
-  1. 输入 `**甲$x$乙**`。
-  2. 点击公式，源码末尾按 `Right` 退出。
-  3. 用 fcitx5/Rime 输入“中文”并确认候选。
+- [x] **2. Chinese input method**
+1. Enter `**甲$x$乙**`.
+2. Click the formula, and at the end of the source code press `Right` to exit.
+3. Use fcitx5/Rime to input "中文" and confirm the candidate.
 
-  通过：保存后为 `**甲$x$中文乙**`，中文没有进入 `$…$`。
+Pass: after saving it is `**甲$x$中文乙**`, and the Chinese text has not entered `$…$`.
 
-- [x] **3. 链接中的公式**
-  1. 输入 `[$x$](https://example.com)`。
-  2. 点击公式，源码末尾按 `Right`，输入 `Z`。
+- [x] **3. Formula in link**
+1. Enter `[$x$](https://example.com)`.
+2. Click the formula, at the end of the source code press `Right`, and enter `Z`.
 
-  通过：保存后为 `[$x$Z](https://example.com)`，`Z` 仍在链接中。
+Pass: after saving it is `[$x$Z](https://example.com)`, and `Z` is still in the link.
 
-- [x] **4. 键盘连续导航**
-  1. 输入 `**$x$**`。
-  2. 点击公式，源码末尾按 `Right`，再按 `Home`。
-  3. 输入 `Z`。
+- [x] **4. Continuous keyboard navigation**
+1. Enter `**$x$**`.
+2. Click the formula, at the end of the source code press `Right`, then press `Home`.
+3. Enter `Z`.
 
-  通过：保存后为 `**Z$x$**`，光标没有跳进公式，仍可继续输入。
+Pass: after saving it is `**Z$x$**`, the cursor has not jumped into the formula, and input can continue.
 
-- [x] **5. 相邻公式与撤销**
-  1. 输入 `$a$\(b\)`。
-  2. 点击第一个公式，源码末尾按 `Right`，输入 `Z`。
-  3. 按一次 `Ctrl+Z`。
+- [x] **5. Adjacent formulas and undo**
+1. Enter `$a$\(b\)`.
+2. Click the first formula, at the end of the source code press `Right`, and enter `Z`.
+3. Press `Ctrl+Z` once.
 
-  通过：输入后为 `$a$Z\(b\)`；一次撤销只移除 `Z`，两个公式仍完整。
+Pass: after input it is `$a$Z\(b\)`; a single undo removes only `Z`, and both formulas remain intact.
 
 ## Windows / WebView2
 
-- [x] **6. Windows 重复第 1–3 项**
+- [x] **6. Repeat items 1–3 on Windows**
 
-  中文输入法使用微软拼音。
+Use Microsoft Pinyin for the Chinese input method.
 
-  通过：结果与 Linux 相同；保存并重开后不丢公式、加粗或链接。
+Pass: results are the same as on Linux; after saving and reopening, formulas, bold, and links are not lost.
 
-## Linux 与 Windows
+## Linux and Windows
 
-- [x] **7. 加粗中的代码和链接**
-  1. 打开 `**a \`code\` b**`。
-  2. 打开 `**a [链接](https://example.com) b**`。
-  3. 不改内容，保存并重开。
+- [x] **7. Code and links in bold**
+1. Open `**a \`code\` b**`.
+2. Open `**a [链接](https://example.com) b**`.
+3. Without changing the content, save and reopen.
 
-  通过：两份源码逐字不变，代码和链接仍在加粗范围内。
+Pass: both source files are unchanged word for word, and the code and link are still within the bold range.
 
-- [ ] **8. 原生打印**
-  1. 选浅色文档主题。
-  2. 文档包含公式、中文和加粗链接。
-  3. 按 `Ctrl+P`：Linux 应进入 GTK 打印，Windows 应进入 WebView2 打印预览。
+- [ ] **8. Native printing**
+1. Select a light document theme.
+2. The document contains formulas, Chinese text, and a bold link.
+3. Press `Ctrl+P`: Linux should enter GTK printing, and Windows should enter the WebView2 print preview.
 
-  通过：公式、中文和链接正常；深色主题会先被拦下。
+Pass: formulas, Chinese text, and links are normal; dark themes are blocked first.
 
-- [x] **9. 安装包字体**
+- [x] **9. Installer fonts**
 
-  解开本轮 Linux 包和 Windows 包，检查资源目录与 CSS。
+Unpack this round's Linux package and Windows package, and check the resource directory and CSS.
 
-  通过：没有独立的 `.ttf`、`.otf`、`.woff`，公式与界面字体仍正常。
+Pass: there are no standalone `.ttf`, `.otf`, or `.woff`, and the formula and UI fonts are still normal.
 
-## 本轮反馈追加项
+## Additional items from this round's feedback
 
 - [ ] **10. GBK / GB2312**
 
-  用 GBK 保存一份中文 `.md`，用 Nota 打开、改一个字、保存。
+Save a Chinese `.md` using GBK, open it with Nota, change one character, and save.
 
-  通过：中文正常显示；保存后的文件仍是 GBK；状态栏统计悬停显示 `GBK`。
+Pass: Chinese displays normally; the saved file is still GBK; hovering over the status bar statistics shows `GBK`.
 
-- [x] **11. 选区字数**
+- [x] **11. Selection word count**
 
-  选中一句话，再点回空光标。
+Select a sentence, then click back to an empty cursor.
 
-  通过：选中时状态栏显示“已选 N 词”和字符数；点回光标后恢复全文统计。
+Pass: when selected, the status bar shows "已选 N 词" and the character count; after clicking back to the cursor, it restores the full-text statistics.
 
-- [x] **12. 图片失败与删除**
+- [x] **12. Image failure and deletion**
 
-  打开一张不存在的本地图片；再插入一张正常图片并点击右上角 ×。
+Open a local image that does not exist; then insert a normal image and click the × in the upper-right corner.
 
-  通过：坏图下方有错误告警；正常图片点击 × 后被删除。
+Pass: there is an error warning below the broken image; the normal image is deleted after clicking ×.
 
-- [x] **13. 代码块光标和字体**
+- [x] **13. Code block cursor and font**
 
-  分别聚焦普通代码块、HTML 代码块和 `math` 围栏。
+Focus a normal code block, an HTML code block, and a `math` fence respectively.
 
-  通过：光标始终可见；聚焦前后字体、字号、行高不跳变。
+Pass: the cursor is always visible; font, font size, and line height do not jump before and after focusing.
 
-- [x] **14. 列表与引用退出**
+- [x] **14. Exiting lists and quotes**
 
-  在空列表项按 Enter；在引用中的空行按 Backspace。
+Press Enter on an empty list item; press Backspace on an empty line in a quote.
 
-  通过：列表项变成普通段落；空行离开引用，已有引用正文保留。
+Pass: the list item becomes a normal paragraph; the empty line leaves the quote, and the existing quote body is preserved.
 
-- [x] **15. Lua 拓展自刷新**
+- [x] **15. Lua extension auto-refresh**
 
-  打开开发者模式，再开启“Lua 拓展自刷新”；修改一个用户插件的 `.lua` 并保存。
+Open developer mode, then enable "Lua extension auto-refresh"; modify a user plugin's `.lua` and save.
 
-  通过：约 1 秒内面板/命令更新。故意写一个语法错误再保存：旧插件继续可用并出现错误通知。关闭开关后再次改文件不应重载。
+Pass: the panel/commands update within about 1 second. Intentionally write a syntax error and save again: the old plugin remains usable and an error notification appears. After turning off the switch, modifying the file again should not reload.
 
-- [x] **16. 自动链接**
+- [x] **16. Auto-linking**
 
-  输入 `https://example.com`、`www.example.com` 和 `hi@example.com`，分别按空格和 Enter；再粘贴一条网址，并尝试关闭「自动识别链接」。
+Enter `https://example.com`, `www.example.com`, and `hi@example.com`, pressing Space and Enter respectively; then paste a URL, and try turning off "Auto-detect links".
 
-  通过：开启时三者都成为链接，邮箱使用 `mailto:`；中文逗号留在链接外；关闭后输入与粘贴都保持普通文字。
+Pass: when enabled, all three become links, and the email uses `mailto:`; the Chinese comma remains outside the link; when disabled, both input and paste remain plain text.
 
-- [x] **17. 基础括号配对**
+- [x] **17. Basic bracket pairing**
 
-  输入 `(`、`【`、`[` 和 `"`，在空括号中按 Backspace，在括号内侧按 Tab/Shift+Tab，再选中文字输入 `(`；另输入 `don't`。
+Enter `(`, `【`, `[`, and `"`, press Backspace inside empty brackets, press Tab/Shift+Tab inside the brackets, then select text and enter `(`; also enter `don't`.
 
-  通过：自动补闭符、智能引号成对、英文撒号正确、原生闭符不被误吞、空对一次删除、Tab 只移动、选区被包住；关闭「输入时补全括号和引号」后不再自动补。
+Pass: closing symbols are auto-completed, smart quotes are paired, the English apostrophe is correct, native closing symbols are not mistakenly swallowed, an empty pair is deleted in one press, Tab only moves, and the selection is wrapped; after turning off "Complete brackets and quotes while typing", auto-completion no longer occurs.
 
-- [x] **18. 输入法括号上屏**
+- [x] **18. Input method bracket commit**
 
-  用 fcitx5/Rime 依次上屏 `（`、`你好`、`）`，全程观察候选窗。
+Use fcitx5/Rime to commit `（`, `你好`, and `）` in sequence, observing the candidate window throughout.
 
-  通过：候选期间正文不跳；`（` 上屏后补出 `）`；最后上屏 `）` 时越过已有闭符，源码只为 `（你好）`。
+Pass: the body text does not jump during candidate selection; after `（` is committed, `）` is completed; when `）` is finally committed, it skips over the existing closing symbol, and the source code is only `（你好）`.
 
-- [x] **19. 未命名草稿恢复**
+- [x] **19. Unnamed draft recovery**
 
-  新建未命名文档，输入 `draft-probe`，停手 2 秒；直接结束 Nota 进程后重开，进入「设置 → 文件 → 恢复草稿」。
+Create a new unnamed document, enter `draft-probe`, and stop for 2 seconds; directly terminate the Nota process and reopen it, then go to "Settings → Files → Recover Drafts".
 
-  通过：出现一份未命名草稿；恢复后内容是 `draft-probe` 且标签为脏；保存前磁盘上没有新文档。
+Pass: an unnamed draft appears; after recovery, the content is `draft-probe` and the tab is marked dirty; there is no new document on disk before saving.
 
-- [x] **20. 原文件字节稳定**
+- [x] **20. Original file byte stability**
 
-  准备一份含 CRLF、GitHub 表格、front matter 和行尾空格的 `.md`，记录哈希；用 Nota 打开后不编辑，直接 `Ctrl+S`，再比较哈希。
+Prepare a `.md` containing CRLF, a GitHub table, front matter, and trailing spaces, and record the hash; open it with Nota without editing, directly `Ctrl+S`, then compare the hash.
 
-  通过：哈希不变；存盘不应把 CRLF、表格分隔行或行尾空格规范化。
+Pass: the hash is unchanged; saving should not normalize CRLF, table separator rows, or trailing spaces.
 
-- [x] **21. Tab 宽度**
+- [x] **21. Tab width**
 
-  在「设置 → 编辑器 → 默认缩进」改为 4，在普通段落中按 Tab。
+Change "Settings → Editor → Default Indent" to 4, and press Tab in a normal paragraph.
 
-  通过：源码连续出现 4 个空格；改回 2 后新输入的 Tab 恢复为 2 个。
+Pass: 4 consecutive spaces appear in the source code; after changing back to 2, newly entered Tabs return to 2.
 
-## 失败时只需记录
+## On failure, only record
 
-系统、窗口后端（Wayland / X11 / WebView2）、输入法版本、失败项编号、保存后的源码。
+System, window backend (Wayland / X11 / WebView2), input method version, failed item number, and saved source code.

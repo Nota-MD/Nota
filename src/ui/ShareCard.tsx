@@ -197,7 +197,7 @@ export function ShareCardBlock({ spec }: { spec: PanelShare }) {
           {identity.avatar ? (
             <img src={identity.avatar} alt="" />
           ) : (
-            <span>{shareInitials(identity.name || "Nota writer")}</span>
+            <span>{shareInitials(identity.name.trim() || "Nota writer")}</span>
           )}
         </button>
         <input

@@ -171,7 +171,8 @@ function profilePart(
   color: cardColor,
   measure: MeasureWidthDevice,
 ): string {
-  const author = identity.name || t("Nota writer");
+  const typedName = identity.name.trim();
+  const author = typedName || t("Nota writer");
   const avatarX = 64;
   const avatarY = 108;
   const avatarSize = 82;
@@ -196,7 +197,7 @@ function profilePart(
       `<clipPath id="avatar-clip"><circle cx="${avatarX + avatarSize / 2}" cy="${avatarY + avatarSize / 2}" r="${avatarSize / 2}"/></clipPath>`,
       `<image href="${convertMeaning(identity.avatar)}" x="${avatarX}" y="${avatarY}" width="${avatarSize}" height="${avatarSize}" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar-clip)"/>`,
     );
-  } else if (!identity.name) {
+  } else if (!typedName) {
     part.push(markRecognize(avatarX + 16, avatarY + 16, 50, "top"));
   } else {
     part.push(

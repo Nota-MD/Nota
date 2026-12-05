@@ -195,6 +195,13 @@ async function main(): Promise<void> {
     equal(shareInitials("李雷"), "李雷", "中文短名");
   });
 
+  await testCase("用户名输入保留行尾空格，渲染时再清理显示值", () => {
+    const edited = normaliseShareIdentity({ ...identity, name: "Leo Lee  " });
+    equal(edited.name, "Leo Lee  ", "editing identity trims trailing spaces");
+    const svg = render(roundCard(), { identity: edited });
+    assertion(svg.includes(">Leo Lee</text>"), "rendered author retains trailing spaces");
+  });
+
   await testCase("圆形裁切框报告实际保留比例，并限制拖出画布", () => {
     const square = clampAvatarCropOffset(256, 256, 1, { x: 0, y: 0 });
     equal(square.visiblePercent, 79, "正方形头像默认保留约 79%");

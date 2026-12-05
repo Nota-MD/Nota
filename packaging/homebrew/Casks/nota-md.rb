@@ -1,7 +1,7 @@
 cask "nota-md" do
-  version "0.20.0-unstable"
-  sha256 arm:   "7ebcdc11420799e7097dd3937d7959af0c7aa02d198264c4bea5584630f19a50",
-         intel: "c0512df6f8eff4461e37cc1b1f1e7c777473a2b39fa3d6034843df91b68929ce"
+  version "0.20.1-unstable"
+  sha256 arm:   "fcab4c3589f42bca87de75307114be869efb20451828b2a3ae8937b7c52a5d1c",
+         intel: "72ce0e40cc238b6b3858ddd2a3bb4a6d20a6be1c5bba5cf4a587bcab705ccdb5"
 
   on_arm do
     url "https://github.com/Nota-MD/Nota/releases/download/v#{version}/Nota_#{version}_aarch64.dmg"

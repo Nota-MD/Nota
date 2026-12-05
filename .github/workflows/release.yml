@@ -304,11 +304,14 @@ jobs:
           )
 
           {
-            echo "Package metadata validation"
-            echo
             echo "- ${lintian_version}: 0 errors and 0 warnings for ${deb_archs} DEB packages."
             echo "- ${rpmlint_version}: 0 errors and 0 warnings for ${rpm_archs} RPM packages."
-          } | tee dist/package-lint-report.txt >>"$GITHUB_STEP_SUMMARY"
+          } | tee dist/package-lint-report.txt
+          {
+            echo "## Package metadata validation"
+            echo
+            cat dist/package-lint-report.txt
+          } >>"$GITHUB_STEP_SUMMARY"
 
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             body_file=$(mktemp)

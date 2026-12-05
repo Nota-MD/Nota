@@ -33,21 +33,29 @@ console.log("\n【更新器契约】");
 testCase("应用清单覆盖五种安装包，开发构建走重建命令", () => {
   const manifest = JSON.parse(read("update", "latest.json")) as {
     schema: number;
-    version: string;
-    packages: Record<string, { url: string; sha256: string; file: string }>;
+    channel: string;
+    channels: Record<string, {
+      version: string;
+      release_url: string;
+      packages: Record<string, { url: string; sha256: string; file: string }>;
+    } | null>;
    };
   const currentVersionLocal = (
     JSON.parse(read("src-tauri", "tauri.conf.json")) as { version: string }
   ).version;
-  assertValue(manifest.schema === 1, "schema 不是 1");
+  assertValue(manifest.schema === 2, "schema 不是 2");
+  assertValue(manifest.channel === "unstable", "默认清单渠道不是 unstable");
+  assertValue("stable" in manifest.channels && "unstable" in manifest.channels, "缺少 stable/unstable 渠道映射");
+  const unstable = manifest.channels.unstable;
+  assertValue(unstable, "缺少 unstable 清单");
   assertValue(
-    manifest.release_url.endsWith(`/v${manifest.version}`),
+    unstable.release_url.endsWith(`/v${unstable.version}`),
     `清单版本 ${manifest.version} 与 release_url 不一致；当前包版本为 ${currentVersionLocal}`,
   );
   for (const kind of ["deb", "rpm", "appimage", "exe", "exeinstall"]) {
-    assertValue(manifest.packages[`${kind}-x86_64`], `缺少 ${kind}-x86_64`);
+    assertValue(unstable.packages[`${kind}-x86_64`], `缺少 ${kind}-x86_64`);
   }
-  for (const [kind, asset] of Object.entries(manifest.packages)) {
+  for (const [kind, asset] of Object.entries(unstable.packages)) {
     assertValue(
       asset.url.startsWith("https://github.com/Nota-MD/Nota/releases/download/"),
       `${kind} 指向了非官方地址`,

@@ -135,9 +135,6 @@ export interface TreeOptions {
 
 
 
-
-
-
 export interface MeetingSpeech {
 
   open: string[];
@@ -157,6 +154,14 @@ export interface MeetingSpeech {
   workspace: string | null;
 
   file: string | null;
+
+  windows: WindowSnapshot;
+}
+
+export interface WindowSnapshot {
+  settings: boolean;
+  about: boolean;
+  debug_log: boolean;
 }
 
 

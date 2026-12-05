@@ -604,6 +604,9 @@ export const api = {
 
     get: () => invoke<MeetingSpeech>("nota_session_get"),
 
+    setWindows: (windows: { settings: boolean; about: boolean; debug_log: boolean }) =>
+      invoke<void>("nota_session_set_windows", { windows }),
+
 
 
 

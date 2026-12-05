@@ -214,6 +214,13 @@ export function useStartup(w: StartActionWiring): void {
 
 
         await connectAboveMeetingSpeech(alreadyEnableActionTextItem ? startActionTextItem : null, startActionLevel);
+        const standaloneRole = new URLSearchParams(window.location.search).get("settings") === "1" ||
+          new URLSearchParams(window.location.search).get("about") === "1";
+        if (!standaloneRole) {
+          const session = await api.session.get().catch(() => null);
+          if (session?.windows.settings) void api.window.openSettings().catch(() => undefined);
+          if (session?.windows.about) void api.window.openAbout().catch(() => undefined);
+        }
         debugEvent("startup", "session restore finished");
         markStartupReady();
       } catch (e) {

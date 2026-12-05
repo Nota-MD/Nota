@@ -23,6 +23,18 @@ pub struct SessionState {
     pub scroll: BTreeMap<String, f64>,
 
     pub workspace: Option<String>,
+
+    pub windows: WindowSnapshot,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WindowSnapshot {
+    #[serde(default)]
+    pub settings: bool,
+    #[serde(default)]
+    pub about: bool,
+    #[serde(default)]
+    pub debug_log: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -37,6 +49,8 @@ struct SessionArchive {
     scroll: BTreeMap<String, f64>,
     #[serde(default)]
     workspace: Option<String>,
+    #[serde(default)]
+    windows: WindowSnapshot,
 }
 
 const FILE_HEADER: &str = "# Nota session state: open documents, recent files, and scroll positions.\n# Deleting this file resets tabs and recent history but does not modify Markdown files.\n# It stores paths only, not document text.\n";
@@ -99,6 +113,7 @@ fn from_archive(when: SessionArchive) -> SessionState {
             .map(|(k, v)| (k, add_must_inner(v)))
             .collect(),
         workspace: when.workspace.filter(|s| !s.is_empty()),
+        windows: when.windows,
     }
 }
 
@@ -115,6 +130,7 @@ pub fn to_text(session_2: &SessionState) -> Result<String, String> {
         recent: session_2.recent,
         scroll: session_2.scroll,
         workspace: session_2.workspace,
+        windows: session_2.windows,
     };
     let body = toml::to_string_pretty(&when)
         .map_err(|e| format!("Could not serialize the session as TOML (internal error): {e}"))?;
@@ -215,6 +231,12 @@ pub fn save_session(open: Vec<String>, active: Option<String>) -> Result<(), Str
     let mut session_2 = read_2();
     session_2.open = open;
     session_2.active = active;
+    write_2(&session_2)
+}
+
+pub fn save_windows(windows: WindowSnapshot) -> Result<(), String> {
+    let mut session_2 = read_2();
+    session_2.windows = windows;
     write_2(&session_2)
 }
 

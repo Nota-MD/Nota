@@ -41,7 +41,7 @@
     "notice": {}
   },
   "updates": {
-    "manifestUrl": "https://github.com/Nota-MD/Nota/releases/latest/download/latest.json",
+    "manifestUrl": "https://api.github.com/repos/Nota-MD/Nota/releases?per_page=100",
     "releasePrefix": "https://github.com/Nota-MD/Nota/releases/download/",
     "releasePage": "https://github.com/Nota-MD/Nota/releases"
   },

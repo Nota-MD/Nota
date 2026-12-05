@@ -498,6 +498,7 @@ pub fn run() {
 
             commands::session::nota_session_get,
             commands::session::nota_session_set_open,
+            commands::session::nota_session_set_windows,
             commands::session::nota_session_set_scroll,
             commands::session::nota_session_forget_recent,
             commands::session::nota_session_clear,

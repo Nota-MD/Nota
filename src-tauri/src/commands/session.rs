@@ -18,6 +18,8 @@ pub struct SessionView {
     pub workspace: Option<String>,
 
     pub file: Option<String>,
+
+    pub windows: session::WindowSnapshot,
 }
 
 fn is_file_2(p: &str) -> bool {
@@ -40,12 +42,18 @@ pub fn nota_session_get() -> Result<SessionView> {
 
         workspace: session_2.workspace.filter(|p| is_directory(p)),
         file: session::target_3().map(|p| p.to_string_lossy().into_owned()),
+        windows: session_2.windows,
     })
 }
 
 #[tauri::command]
 pub fn nota_session_set_open(open: Vec<String>, active: Option<String>) -> Result<()> {
     session::save_session(open, active).map_err(crate::error::NotaError::other)
+}
+
+#[tauri::command]
+pub fn nota_session_set_windows(windows: session::WindowSnapshot) -> Result<()> {
+    session::save_windows(windows).map_err(crate::error::NotaError::other)
 }
 
 #[tauri::command]

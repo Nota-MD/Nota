@@ -120,9 +120,9 @@ jobs:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Nota {0}', github.ref_name) || '' }}
           releaseDraft: true
-          # GitHub `releases/latest` excludes prereleases. Update clients read
-          # `releases/latest/download/latest.json`, so this must stay false.
-          prerelease: false
+          # Every current Nota build is beta/unstable. Keep the Release out of
+          # the stable channel until a deliberately stable build is published.
+          prerelease: true
           releaseBody: ${{ startsWith(github.ref, 'refs/tags/') && steps.release_notes.outputs.body || '' }}
 
       - name: Repair Linux AppImage runtime hook
@@ -273,4 +273,4 @@ jobs:
           gh release edit "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --draft=false \
-            --prerelease=false
+            --prerelease=true

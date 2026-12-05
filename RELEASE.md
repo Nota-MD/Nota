@@ -9,7 +9,7 @@
 3. Use the same tag shape as the version. For example, source version `0.9.0`
    uses tag `v0.9.0`.
 4. Upload `update/latest.json` with every release. Clients always read
-   `releases/latest/download/latest.json`. The version may contain `beta`, but the
+   GitHub Releases API 发现最新 prerelease 后读取其 `latest.json` 资产. The version may contain `beta`, but the
    GitHub release must be published as latest rather than prerelease, otherwise
    the fixed URL will not point to the new build.
 

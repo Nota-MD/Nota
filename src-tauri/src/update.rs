@@ -45,12 +45,32 @@ impl InstallKind {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct UpdateManifest {
-    schema: u32,
+struct ChannelManifest {
     version: String,
     release_url: String,
     notes: String,
     packages: BTreeMap<String, ReleaseAsset>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct UpdateEnvelope {
+    schema: u32,
+    channels: BTreeMap<String, Option<ChannelManifest>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct GithubRelease {
+    tag_name: String,
+    html_url: String,
+    prerelease: bool,
+    draft: bool,
+    assets: Vec<GithubAsset>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct GithubAsset {
+    name: String,
+    browser_download_url: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -248,13 +268,7 @@ pub fn install(
     only_line(kind_line, package, replacements, enter_read, cancelled)
 }
 
-fn validate_validate_manifest(manifest_2: &UpdateManifest) -> Result<()> {
-    if manifest_2.schema != 1 {
-        return Err(NotaError::other(format!(
-            "Unsupported update manifest version: {}",
-            manifest_2.schema
-        )));
-    }
+fn validate_validate_manifest(manifest_2: &ChannelManifest) -> Result<()> {
     if !half_current_is_and_method(&manifest_2.version) {
         return Err(NotaError::other(
             "The update manifest contains an invalid version",
@@ -271,13 +285,44 @@ fn half_current_is_and_method(half_current: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
 }
 
-fn get_manifest(replacements: &str) -> Result<UpdateManifest> {
+fn get_manifest(replacements: &str) -> Result<ChannelManifest> {
     let manifest_url = crate::distribution_profile::UPDATE_MANIFEST_URL.ok_or_else(|| {
         NotaError::other("This Nota distribution does not provide an update manifest")
     })?;
     let bytes = get_network(manifest_url, replacements, MANIFEST_LIMIT, MANIFEST_TIMEOUT)?;
-    serde_json::from_slice(&bytes)
-        .map_err(|e| NotaError::other(format!("Could not parse the update manifest: {e}")))
+    let releases: Vec<GithubRelease> = serde_json::from_slice(&bytes).map_err(|e| {
+        NotaError::other(format!("Could not parse the update release index: {e}"))
+    })?;
+    let release = releases
+        .into_iter()
+        .filter(|release| !release.draft && release.prerelease)
+        .next()
+        .ok_or_else(|| NotaError::other("No unstable Nota release is available"))?;
+    let manifest_asset = release
+        .assets
+        .iter()
+        .find(|asset| asset.name == "latest.json")
+        .ok_or_else(|| NotaError::other("The latest Nota release has no update manifest"))?;
+    let manifest_bytes = get_network(
+        &manifest_asset.browser_download_url,
+        replacements,
+        MANIFEST_LIMIT,
+        MANIFEST_TIMEOUT,
+    )?;
+    let envelope: UpdateEnvelope = serde_json::from_slice(&manifest_bytes).map_err(|e| {
+        NotaError::other(format!("Could not parse the update manifest: {e}"))
+    })?;
+    if envelope.schema != 2 {
+        return Err(NotaError::other(format!(
+            "Unsupported update manifest version: {}",
+            envelope.schema
+        )));
+    }
+    envelope
+        .channels
+        .get("unstable")
+        .and_then(Clone::clone)
+        .ok_or_else(|| NotaError::other("The update manifest has no unstable channel"))
 }
 
 fn get_network(
@@ -290,7 +335,7 @@ fn get_network(
 }
 
 fn select_package<'a>(
-    manifest_2: &'a UpdateManifest,
+    manifest_2: &'a ChannelManifest,
     kind_line: InstallKind,
 ) -> Option<&'a ReleaseAsset> {
     manifest_2.packages.get(kind_line.id()).or_else(|| {
@@ -758,7 +803,13 @@ mod tests {
     fn emit_not_manifest_can_parse_cut_character_produce_address_all_at_close_method_release() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../update/latest.json");
         let text = fs::read_to_string(path).unwrap();
-        let manifest: UpdateManifest = serde_json::from_str(&text).unwrap();
+        let envelope: UpdateEnvelope = serde_json::from_str(&text).unwrap();
+        assert_eq!(envelope.schema, 2);
+        let manifest = envelope
+            .channels
+            .get("unstable")
+            .and_then(Clone::clone)
+            .expect("unstable channel missing");
         validate_validate_manifest(&manifest).unwrap();
         for (kind, package) in &manifest.packages {
             assert!(

@@ -63,7 +63,7 @@
   只会返回一个少了字段的对象，然后在某个 `.map` 上抛错。
 
 **更新边界**：应用更新清单作为每个 Release 的 `latest.json` 资产发布，宿主固定读取
-`releases/latest/download/latest.json`；前端只能触发“检查”与“安装”，不能传 URL。
+GitHub Releases API 发现最新 prerelease 后读取其 `latest.json` 资产；前端只能触发“检查”与“安装”，不能传 URL。
 安装包只接受 Nota 官方 Release 地址并通过 SHA-256。插件更新地址由插件清单的
 `[update] manifest` 声明，一份清单可描述多个插件；网络读取在 `plugins` 锁之外完成，
 最后的安装仍走 `.nota-plugin` 原有的验签与原子替换。主题不参与在线更新。

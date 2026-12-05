@@ -322,7 +322,7 @@ jobs:
             cat dist/package-lint-report.txt >>"$normalized_body"
             gh release edit "$GITHUB_REF_NAME" \
               --repo "$GITHUB_REPOSITORY" \
-              --body-file "$normalized_body"
+              --notes-file "$normalized_body"
           fi
 
       - uses: actions/upload-artifact@v4

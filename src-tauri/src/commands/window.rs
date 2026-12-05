@@ -121,10 +121,15 @@ pub fn nota_window_request_update_install(app: tauri::AppHandle) -> Result<()> {
             .ok_or_else(|| NotaError::other("The owning editor window is unavailable"))?;
         crate::editor_window_host::request_update(owner_pid)?;
     } else {
-        app.emit(crate::editor_window_host::EVENT_UPDATE_INSTALL_REQUESTED, ())
-            .map_err(|error| {
-                NotaError::other(format!("Could not request the update from the editor: {error}"))
-            })?;
+        app.emit(
+            crate::editor_window_host::EVENT_UPDATE_INSTALL_REQUESTED,
+            (),
+        )
+        .map_err(|error| {
+            NotaError::other(format!(
+                "Could not request the update from the editor: {error}"
+            ))
+        })?;
     }
     Ok(())
 }

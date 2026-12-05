@@ -412,6 +412,8 @@ export interface ExplicitLinkDraft {
   to: number;
   labelFrom: number;
   labelTo: number;
+  hrefFrom: number;
+  hrefTo: number;
 }
 
 function escapedAt(text: string, index: number): boolean {
@@ -457,6 +459,8 @@ export function explicitLinkDrafts(state: EditorState): ExplicitLinkDraft[] {
         to,
         labelFrom: from + 1,
         labelTo: from + 1 + (match[1]?.length ?? 0),
+        hrefFrom: from + 3 + (match[1]?.length ?? 0),
+        hrefTo: from + 3 + (match[1]?.length ?? 0) + (match[2]?.length ?? 0),
       });
     }
     return false;
@@ -530,11 +534,18 @@ export function explicitLinkDraftDecorations(state: EditorState): DecorationSet 
     state.doc,
     explicitLinkDrafts(state)
       .filter((draft) => draftContainsSelection(draft, state.selection))
-      .map((draft) =>
-      Decoration.inline(draft.labelFrom, draft.labelTo, {
-        class: "nota-explicit-link-draft-label",
-      }),
-      ),
+      .flatMap((draft) => [
+        Decoration.inline(draft.labelFrom, draft.labelTo, {
+          class: "nota-explicit-link-draft-label",
+        }),
+        ...(draft.hrefTo > draft.hrefFrom
+          ? [
+              Decoration.inline(draft.hrefFrom, draft.hrefTo, {
+                class: "nota-explicit-link-draft-href",
+              }),
+            ]
+          : []),
+      ]),
   );
 }
 

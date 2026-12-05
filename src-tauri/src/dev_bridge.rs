@@ -582,8 +582,7 @@ fn run_rpc(
             )
         }
         "input.record.start" | "input.record.stop" | "input.record.cancel" => {
-            run_recording_rpc(app.clone(), method, params)
-                .expect("recording method matched above")
+            run_recording_rpc(app.clone(), method, params).expect("recording method matched above")
         }
         "capture.window" => {
             let title = params

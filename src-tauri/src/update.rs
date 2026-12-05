@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::error::{NotaError, Result};
 use crate::remote;
+use crate::settings::updates::ReleaseChannel;
 
 const MANIFEST_LIMIT: u64 = 1024 * 1024;
 const PACKAGE_LIMIT: u64 = 256 * 1024 * 1024;
@@ -60,8 +61,6 @@ struct UpdateEnvelope {
 
 #[derive(Debug, Clone, Deserialize)]
 struct GithubRelease {
-    tag_name: String,
-    html_url: String,
     prerelease: bool,
     draft: bool,
     assets: Vec<GithubAsset>,
@@ -209,8 +208,8 @@ fn name_zero_success_work(program_2: &str, args_2: &[&str]) -> bool {
         .is_ok_and(|status_2| status_2.success())
 }
 
-pub fn check(replacements: &str) -> Result<UpdateStatus> {
-    let manifest_2 = get_manifest(replacements)?;
+pub fn check(replacements: &str, channel: ReleaseChannel) -> Result<UpdateStatus> {
+    let manifest_2 = get_manifest(replacements, channel)?;
     validate_validate_manifest(&manifest_2)?;
     let kind_line = current_install_kind();
     let package = select_package(&manifest_2, kind_line);
@@ -234,13 +233,14 @@ pub fn check(replacements: &str) -> Result<UpdateStatus> {
 
 pub fn install(
     replacements: &str,
+    channel: ReleaseChannel,
     enter_read: impl FnMut(DownloadProgress),
     cancelled: impl Fn() -> bool,
 ) -> Result<InstallResult> {
     if cancelled() {
         return Err(NotaError::other("Update download was cancelled"));
     }
-    let manifest_2 = get_manifest(replacements)?;
+    let manifest_2 = get_manifest(replacements, channel)?;
     if cancelled() {
         return Err(NotaError::other("Update download was cancelled"));
     }
@@ -285,19 +285,29 @@ fn half_current_is_and_method(half_current: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
 }
 
-fn get_manifest(replacements: &str) -> Result<ChannelManifest> {
+fn get_manifest(replacements: &str, channel: ReleaseChannel) -> Result<ChannelManifest> {
     let manifest_url = crate::distribution_profile::UPDATE_MANIFEST_URL.ok_or_else(|| {
         NotaError::other("This Nota distribution does not provide an update manifest")
     })?;
     let bytes = get_network(manifest_url, replacements, MANIFEST_LIMIT, MANIFEST_TIMEOUT)?;
-    let releases: Vec<GithubRelease> = serde_json::from_slice(&bytes).map_err(|e| {
-        NotaError::other(format!("Could not parse the update release index: {e}"))
-    })?;
+    let releases: Vec<GithubRelease> = serde_json::from_slice(&bytes)
+        .map_err(|e| NotaError::other(format!("Could not parse the update release index: {e}")))?;
     let release = releases
         .into_iter()
-        .filter(|release| !release.draft && release.prerelease)
-        .next()
-        .ok_or_else(|| NotaError::other("No unstable Nota release is available"))?;
+        .find(|release| {
+            !release.draft
+                && match channel {
+                    ReleaseChannel::Stable => !release.prerelease,
+                    ReleaseChannel::Prerelease => release.prerelease,
+                }
+        })
+        .ok_or_else(|| {
+            let name = match channel {
+                ReleaseChannel::Stable => "stable",
+                ReleaseChannel::Prerelease => "prerelease",
+            };
+            NotaError::other(format!("No {name} Nota release is available"))
+        })?;
     let manifest_asset = release
         .assets
         .iter()
@@ -309,20 +319,25 @@ fn get_manifest(replacements: &str) -> Result<ChannelManifest> {
         MANIFEST_LIMIT,
         MANIFEST_TIMEOUT,
     )?;
-    let envelope: UpdateEnvelope = serde_json::from_slice(&manifest_bytes).map_err(|e| {
-        NotaError::other(format!("Could not parse the update manifest: {e}"))
-    })?;
+    let envelope: UpdateEnvelope = serde_json::from_slice(&manifest_bytes)
+        .map_err(|e| NotaError::other(format!("Could not parse the update manifest: {e}")))?;
     if envelope.schema != 2 {
         return Err(NotaError::other(format!(
             "Unsupported update manifest version: {}",
             envelope.schema
         )));
     }
+    let channel_name = match channel {
+        ReleaseChannel::Stable => "stable",
+        ReleaseChannel::Prerelease => "unstable",
+    };
     envelope
         .channels
-        .get("unstable")
+        .get(channel_name)
         .and_then(Clone::clone)
-        .ok_or_else(|| NotaError::other("The update manifest has no unstable channel"))
+        .ok_or_else(|| {
+            NotaError::other(format!("The update manifest has no {channel_name} channel"))
+        })
 }
 
 fn get_network(
@@ -830,7 +845,7 @@ mod tests {
 
     #[test]
     fn cancellation_happens_before_network_access() {
-        let result = install("", |_| {}, || true);
+        let result = install("", ReleaseChannel::Prerelease, |_| {}, || true);
         assert!(result.unwrap_err().to_string().contains("cancelled"));
     }
 }

@@ -173,6 +173,16 @@ testCase("the Windows portable build uses an unelevated launcher and keeps updat
   contains(updateManifest, "_x64-portable\\.(?:exe|zip)", "the update manifest does not recognize the portable EXE");
 });
 
+testCase("the Windows installer offers user scope and an install-directory page", () => {
+  const config = JSON.parse(read("src-tauri/tauri.conf.json")) as {
+    bundle?: { windows?: { nsis?: { installMode?: string } } };
+  };
+  assertValue(
+    config.bundle?.windows?.nsis?.installMode === "both",
+    "the NSIS installer does not offer current-user and all-users scope",
+  );
+});
+
 testCase("diagnostic console build tails the shared log from an independent process", () => {
   const cargo = read("src-tauri/Cargo.toml");
   const main = read("src-tauri/src/main.rs");

@@ -30,7 +30,8 @@ impl Drop for SingleFlight<'_> {
 pub async fn nota_update_check(app: tauri::AppHandle) -> crate::error::Result<UpdateStatus> {
     let _flight = SingleFlight::acquire(&CHECKING, "An update check is already running")?;
     let replacements = download_rules(&app);
-    tauri::async_runtime::spawn_blocking(move || update::check(&replacements))
+    let channel = update_channel(&app);
+    tauri::async_runtime::spawn_blocking(move || update::check(&replacements, channel))
         .await
         .map_err(|e| crate::error::NotaError::other(format!("Update check worker failed: {e}")))?
 }
@@ -55,10 +56,12 @@ pub async fn nota_update_install(app: tauri::AppHandle) -> crate::error::Result<
     )?;
     CANCEL_DOWNLOAD.store(false, Ordering::Release);
     let replacements = download_rules(&app);
+    let channel = update_channel(&app);
     let emitter = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         update::install(
             &replacements,
+            channel,
             |progress: DownloadProgress| {
                 let _ = emitter.emit(EVENT_UPDATE_PROGRESS, progress);
             },
@@ -82,5 +85,14 @@ fn download_rules(app: &tauri::AppHandle) -> String {
         .settings
         .lock()
         .map(|s| s.download.replacements.clone())
+        .unwrap_or_default()
+}
+
+fn update_channel(app: &tauri::AppHandle) -> crate::settings::updates::ReleaseChannel {
+    let state = app.state::<crate::state::AppState>();
+    state
+        .settings
+        .lock()
+        .map(|s| s.updates.release_channel)
         .unwrap_or_default()
 }

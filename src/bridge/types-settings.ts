@@ -623,6 +623,8 @@ export type NotificationPosition = "top-center" | "bottom-right";
 
 export interface UpdateSettings {
 
+  release_channel: ReleaseChannel;
+
   check_on_startup: boolean;
 
   notify_when_available: boolean;
@@ -632,3 +634,5 @@ export interface UpdateSettings {
 
   notification_position: NotificationPosition;
 }
+
+export type ReleaseChannel = "stable" | "prerelease";

@@ -6,7 +6,7 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 release=${1:?usage: tools/make-windows-portable.sh <release-dir> <output.exe> [version]}
 out=${2:?usage: tools/make-windows-portable.sh <release-dir> <output.exe> [version]}
-version=${3:-0.19.7-unstable}
+version=${3:-0.20.0-unstable}
 seven_zipr=${NOTA_7ZR_EXE:-/tmp/lzmasdk/bin/7zr.exe}
 numeric_version=${version%%-*}
 IFS=. read -r version_major version_minor version_patch <<<"$numeric_version"

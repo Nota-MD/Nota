@@ -21,6 +21,7 @@ import {
   type EditorState,
   type Transaction,
 } from "@milkdown/kit/prose/state";
+import { splitBlock } from "@milkdown/kit/prose/commands";
 import {
   Decoration,
   DecorationSet,
@@ -47,14 +48,18 @@ export const linkSourceSpec = $nodeSchema(linkSourceName, () => ({
     href: { default: "" },
     title: { default: "" },
     label: { default: "" },
+    color: { default: "" },
   },
   parseDOM: [{ tag: 'span[data-type="nota-link-source"]', preserveWhitespace: "full" }],
-  toDOM: () => [
+  toDOM: (node) => [
     "span",
     {
       "data-type": "nota-link-source",
       class: "nota-link-source",
       spellcheck: "false",
+      style: node.attrs.color
+        ? `--nota-inline-link-color: ${node.attrs.color}`
+        : undefined,
     },
     0,
   ],
@@ -117,6 +122,25 @@ function linkSourceForRun(doc: PMNode, run: LinkRun): string {
   return `[${label}](${href}${quoteTitle(title)})`;
 }
 
+function renderedLinkColor(view: EditorView, run: LinkRun): string {
+  const node = view.nodeDOM(run.from);
+  const element = node instanceof Element ? node : node?.parentElement ?? null;
+  const anchor = element?.closest<HTMLAnchorElement>("a[href]");
+  if (anchor) return getComputedStyle(anchor).color;
+
+  // A newly completed link can be converted before its anchor reaches the DOM.
+  // Probe the same document scope so theme rules still determine the color.
+  const probe = view.dom.ownerDocument.createElement("a");
+  probe.href = "https://nota.invalid/";
+  probe.textContent = "link";
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
+  view.dom.appendChild(probe);
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return color;
+}
+
 function caretInSource(visible: string, source: string, offset: number): number {
   let at = source.startsWith("[") ? 1 : 0;
   for (const character of visible.slice(0, offset)) {
@@ -167,13 +191,14 @@ function revealRun(
   source: string,
   syntaxType: NodeType,
   caretAtSourceEnd = false,
+  color = "",
 ): number {
   const { schema } = tr.doc.type;
   const href = String(run.link.attrs.href ?? "");
   const title = String(run.link.attrs.title ?? "");
   const label = tr.doc.textBetween(run.from, run.to, "");
   const node = syntaxType.create(
-    { href, title, label },
+    { href, title, label, color },
     source ? schema.text(source) : null,
   );
   tr.replaceWith(run.from, run.to, node);
@@ -181,7 +206,7 @@ function revealRun(
     caret <= run.from
       ? run.from
       : caretAtSourceEnd && caret >= run.to
-        ? run.from + node.nodeSize
+        ? run.from + node.nodeSize - 1
         : caret >= run.to
         ? run.from + node.nodeSize
         : run.from + 1 + caretInSource(label, source, caret - run.from);
@@ -258,6 +283,7 @@ function settleLinks(
   caretOverride?: number,
   collapseAll = false,
   allowEndReveal = false,
+  colorForRun?: (run: LinkRun) => string,
 ): SettleResult | null {
   const positions = linkSourceRevealKey.getState(state)?.positions ?? [];
   const tr = state.tr;
@@ -295,6 +321,7 @@ function settleLinks(
         linkSourceForRun(tr.doc, run),
         syntaxType,
         allowEndReveal,
+        colorForRun?.(run) ?? "",
       );
     }
   }
@@ -442,6 +469,8 @@ export const linkSourceReveal = $prose((ctx) => {
         reveal,
         undefined,
         collapseAll,
+        false,
+        (run) => renderedLinkColor(editorView, run),
       );
       if (result) {
         editorView.dispatch(result.tr);
@@ -475,6 +504,7 @@ export const linkSourceReveal = $prose((ctx) => {
       ) {
         return null;
       }
+      const activeView = view;
       const oldLink =
         oldState.selection.empty
           ? linkRunAt(
@@ -494,6 +524,7 @@ export const linkSourceReveal = $prose((ctx) => {
         browserSteppedIntoLink ? oldLink.to : undefined,
         false,
         browserSteppedIntoLink,
+        (run) => renderedLinkColor(activeView, run),
       );
       if (result !== null && result.revealedCaret !== null && view) {
         correctRevealedCaret(view, result.revealedCaret);
@@ -646,6 +677,7 @@ export const linkSourceReveal = $prose((ctx) => {
             clicked,
             false,
             true,
+            (run) => renderedLinkColor(editorView, run),
           );
           if (!result) return true;
           editorView.dispatch(result.tr);
@@ -671,7 +703,7 @@ export const linkSourceReveal = $prose((ctx) => {
           event.ctrlKey ||
           event.metaKey ||
           event.altKey ||
-          (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+          !["ArrowLeft", "ArrowRight", "Enter"].includes(event.key)
         ) {
           return false;
         }
@@ -688,6 +720,7 @@ export const linkSourceReveal = $prose((ctx) => {
               adjacentRun.to,
               false,
               true,
+              (run) => renderedLinkColor(editorView, run),
             );
             if (result) {
               editorView.dispatch(result.tr);
@@ -707,6 +740,7 @@ export const linkSourceReveal = $prose((ctx) => {
               from,
               false,
               true,
+              (run) => renderedLinkColor(editorView, run),
             );
             if (result) {
               editorView.dispatch(result.tr);
@@ -728,6 +762,63 @@ export const linkSourceReveal = $prose((ctx) => {
         const node = editorView.state.doc.nodeAt(start);
         if (!node) return false;
         const end = start + node.nodeSize;
+        if (
+          event.key === "Enter" &&
+          !event.isComposing &&
+          event.keyCode !== 229 &&
+          from >= start &&
+          from <= end
+        ) {
+          event.preventDefault();
+          const collapsed = collapseSource(editorView.state.schema, node);
+          const collapseTransaction = editorView.state.tr.replaceWith(
+            start,
+            end,
+            collapsed,
+          );
+          const caret = start + collapsed.size;
+          collapseTransaction.setSelection(
+            TextSelection.create(collapseTransaction.doc, caret),
+          );
+          const collapsedState = editorView.state.apply(collapseTransaction);
+          let splitTransaction: Transaction | null = null;
+          const split = splitBlock(collapsedState, (transaction) => {
+            splitTransaction = transaction;
+          });
+          const splitResult = splitTransaction as Transaction | null;
+          if (split && splitResult) {
+            const transaction = editorView.state.tr;
+            collapseTransaction.steps.forEach((step) => transaction.step(step));
+            splitResult.steps.forEach((step) => transaction.step(step));
+            transaction
+              .setSelection(
+                TextSelection.create(
+                  transaction.doc,
+                  splitResult.selection.from,
+                  splitResult.selection.to,
+                ),
+              )
+              .setMeta(linkSourceRevealKey, "settle");
+            editorView.dispatch(transaction);
+          } else {
+            editorView.dispatch(
+              collapseTransaction.setMeta(linkSourceRevealKey, "settle"),
+            );
+          }
+          editorView.focus();
+          return true;
+        }
+        const collapseAt = (after: boolean) => {
+          const collapsed = collapseSource(editorView.state.schema, node);
+          const transaction = editorView.state.tr.replaceWith(start, end, collapsed);
+          const caret = after ? start + collapsed.size : start;
+          transaction
+            .setSelection(TextSelection.create(transaction.doc, caret))
+            .setMeta(linkSourceRevealKey, "settle");
+          editorView.dispatch(transaction);
+          editorView.focus();
+          return true;
+        };
         if (event.key === "ArrowLeft" && from === end) {
           event.preventDefault();
           editorView.dispatch(
@@ -740,9 +831,13 @@ export const linkSourceReveal = $prose((ctx) => {
         }
         if (event.key === "ArrowLeft" && from === start + 1) {
           event.preventDefault();
+          return collapseAt(false);
+        }
+        if (event.key === "ArrowRight" && from === start) {
+          event.preventDefault();
           editorView.dispatch(
             editorView.state.tr.setSelection(
-              TextSelection.create(editorView.state.doc, start),
+              TextSelection.create(editorView.state.doc, start + 1),
             ),
           );
           editorView.focus();
@@ -750,13 +845,7 @@ export const linkSourceReveal = $prose((ctx) => {
         }
         if (event.key === "ArrowRight" && from === end - 1) {
           event.preventDefault();
-          editorView.dispatch(
-            editorView.state.tr.setSelection(
-              TextSelection.create(editorView.state.doc, end),
-            ),
-          );
-          editorView.focus();
-          return true;
+          return collapseAt(true);
         }
         return false;
       },

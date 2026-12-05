@@ -273,7 +273,11 @@ testCase("styles reveal both media kinds without touching document text", () => 
     true,
     "source caret escapes the transparent editor caret rule",
   );
-  equal(marks.includes("color: var(--link)"), true, "source label uses link emphasis");
+  equal(
+    marks.includes("--nota-rendered-link-color"),
+    true,
+    "source label uses the rendered link color",
+  );
   equal(marks.includes(".nota-keyboard-link-source-ruler"), true, "pixel-width ruler");
   equal(marks.includes(".nota-keyboard-link-source-mirror"), true, "styled source mirror");
   equal(
@@ -296,6 +300,11 @@ testCase("styles reveal both media kinds without touching document text", () => 
   );
   equal(source3.includes('pendingDirection = "position"'), true, "click uses the link selection");
   equal(source3.includes("focusLatestWhenReady"), true, "focus waits across layout frames");
+  equal(
+    source3.includes("focusLatestWhenReady(view, direction)"),
+    true,
+    "the first Left at a link edge does not focus the new source editor",
+  );
   equal(source3.includes('"nota-focus-link-source"'), true, "direct source focus event");
   equal(
     source3.includes(".setMeta(VIM_INPUT_META, true)"),
@@ -303,8 +312,62 @@ testCase("styles reveal both media kinds without touching document text", () => 
     "source commits survive Vim transaction filtering",
   );
   equal(marks.includes(".nota-keyboard-link-label"), true, "label uses link emphasis");
-  equal(marks.includes(".nota-keyboard-link-href"), true, "href keeps body color with underline");
+  equal(marks.includes(".nota-keyboard-link-href"), true, "href uses the link source style");
   equal(reveal.includes('class: "nota-link-source-href"'), true, "inline destination styling");
+  for (const selector of [
+    ".nota-link-source-href",
+    ".nota-keyboard-link-href",
+    '.nota-keyboard-link-preview::before',
+    '.nota-keyboard-link-preview::after',
+  ]) {
+    const start = selector.startsWith(".nota-keyboard-link-preview")
+      ? marks.indexOf(selector)
+      : marks.lastIndexOf(selector);
+    const open = marks.indexOf("{", start);
+    const close = marks.indexOf("}", open);
+    const style = start >= 0 && open > start && close > open
+      ? marks.slice(open, close)
+      : "";
+    equal(
+      /color:\s*var\(\s*--nota-inline-link-color,\s*var\(\s*--nota-rendered-link-color,\s*var\(\s*--link\s*\)\s*\)\s*\)\s*;/.test(
+        style,
+      ),
+      true,
+      `${selector} does not use the theme link color`,
+    );
+  }
+  const syntaxStart = marks.lastIndexOf(".nota-link-source-syntax");
+  const syntaxOpen = marks.indexOf("{", syntaxStart);
+  const syntaxClose = marks.indexOf("}", syntaxOpen);
+  const syntaxStyle =
+    syntaxStart >= 0 && syntaxOpen > syntaxStart && syntaxClose > syntaxOpen
+      ? marks.slice(syntaxOpen, syntaxClose)
+      : "";
+  equal(
+    /color:\s*var\(--doc-fg,\s*var\(--fg\)\)\s*;/.test(syntaxStyle),
+    true,
+    "Markdown brackets use the normal document text color",
+  );
+  equal(
+    /\.nota-keyboard-link-source-mirror,[\s\S]*?\.nota-keyboard-link-source\s*\{[^}]*--nota-rendered-link-color[\s\S]*?var\(\s*--link\s*\)/s.test(
+      marks,
+    ),
+    true,
+    "the keyboard-link mirror does not inherit the theme link color",
+  );
+  equal(
+    source3.includes("--nota-inline-link-color") &&
+      source3.includes("getComputedStyle(anchor).color"),
+    true,
+    "link source editing does not snapshot the rendered link color",
+  );
+  const docTheme = readFileSync("src/styles/doc-theme.ts", "utf8");
+  equal(
+    docTheme.includes("--nota-rendered-link-color") &&
+      docTheme.includes("https://nota.invalid/"),
+    true,
+    "the document theme does not publish its rendered link color",
+  );
   equal(
     marks.includes(".nota-keyboard-link-editing-block"),
     true,

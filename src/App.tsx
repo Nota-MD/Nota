@@ -129,7 +129,7 @@ export default function App() {
 
   const { toasts, toast, dismiss } = useToasts();
   useSelectableUiText(settings);
-  useImeCursorBridge();
+  useImeCursorBridge(settings?.general.debug_mode ?? false);
   const settingsWindow = useSettingsWindow({ settings, toast });
 
 

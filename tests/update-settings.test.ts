@@ -38,10 +38,18 @@ testCase("update settings are persisted", () => {
   assertValue(rust.includes("check_on_startup"), "Rust lacks the startup-check field");
   assertValue(rust.includes("notify_when_available"), "Rust lacks the update-notification field");
   assertValue(rust.includes("notification_position"), "Rust lacks the notification-position field");
+  assertValue(rust.includes("release_channel"), "Rust lacks the release-channel field");
+  assertValue(rust.includes("ReleaseChannel"), "Rust lacks the release-channel type");
   assertValue(types.includes("export interface UpdateSettings"), "the frontend lacks update-settings types");
   assertValue(!dialog.includes('| "updates"'), "the settings sidebar still has a standalone Updates page");
   assertValue(!dialog.includes("<UpdatePane"), "the standalone Updates page is still wired");
   assertValue(general.includes('title={t("Updates")}'), "the General page lacks the updates group");
+  assertValue(general.includes('label={t("Release channel")}'), "General lacks the release-channel selector");
+  assertValue(
+    general.includes('{ value: "stable", label: t("Stable") }') &&
+      general.includes('{ value: "prerelease", label: t("Prerelease") }'),
+    "General does not expose both release channels",
+  );
   assertValue(
     general.includes("<SoftwareUpdatePane autoCheck={false} />"),
     "the General page lacks the manual update action",

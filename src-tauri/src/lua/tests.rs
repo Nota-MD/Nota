@@ -290,8 +290,14 @@ fn slidev_person_document_need_is_that_theme_package() {
     let each_write_system: String = d.get("detail").unwrap();
 
     assert_eq!(d.get::<bool>("fallback").unwrap(), true);
-    assert!(each_write_render.contains("without a theme"), "theme-less fallback message: {each_write_render}");
-    assert!(each_write_system.contains("--theme=none"), "preview must use Slidev's no-theme override: {each_write_system}");
+    assert!(
+        each_write_render.contains("without a theme"),
+        "theme-less fallback message: {each_write_render}"
+    );
+    assert!(
+        each_write_system.contains("--theme=none"),
+        "preview must use Slidev's no-theme override: {each_write_system}"
+    );
     assert!(
         each_write_system.contains("npm i"),
         "\u{88c5}\u{5305}\u{90a3}\u{6761}\u{8def}\u{4e5f}\u{5f97}\u{5728}\u{ff1a}{each_write_system}"

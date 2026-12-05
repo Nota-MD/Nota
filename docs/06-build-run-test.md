@@ -274,7 +274,7 @@ and crash during startup.
 | `resources` | `{}` | **当前发布策略：安装包不随附插件**。开发态另从同级 `Nota-plugins` 仓库发现；只有重新决定随包时才加目录映射，且键必须是目录、不能带 glob |
 | `icon` | 6 个（见 `icons/`） | Tauri 各平台各取所需：Windows 要 `.ico`、macOS 要 `.icns`、Linux 要 `.png` |
 | `windows.nsis` | `languages: [SimpChinese, English]` + 语言选择器 | 中文用户双击安装看到中文。⚠️ 界面文案一律中文，但**安装器的是语言选择器**，两种都列出来让用户选 |
-| `windows.nsis.installMode` | `currentUser` | 免 UAC 提权。装到用户目录，卸载干净 |
+| `windows.nsis.installMode` | `both` | 安装时选择“当前用户”或“所有用户”；分别在 `%LOCALAPPDATA%` 与 `%ProgramFiles%` 下安装，并保留自定义安装目录页 |
 
 应用内更新调用 NSIS 时使用 `/S /UPDATE /R`。`/UPDATE` 跳过“是否卸载旧版本”
 的交互，`/R` 在静默覆盖完成后启动新版本；外部 PowerShell 先等待当前 Nota

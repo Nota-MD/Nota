@@ -74,6 +74,15 @@ testCase("宿主固定清单地址且不信任前端 URL", () => {
   assertValue(source.includes("Sha256::digest"), "SHA-256 校验缺失");
   const bridge = read("src", "bridge", "ipc.ts");
   assertValue(!bridge.includes('invoke<UpdateStatus>("nota_update_check", { url'), "前端仍可传 URL");
+  assertValue(
+    source.includes("ReleaseChannel::Stable") && source.includes("ReleaseChannel::Prerelease"),
+    "updater does not separate stable and prerelease releases",
+  );
+  const commands = read("src-tauri", "src", "commands", "update.rs");
+  assertValue(
+    commands.includes("s.updates.release_channel"),
+    "update commands do not read the saved release channel",
+  );
 });
 
 testCase("应用更新可终止，并在安装后自动重启", () => {

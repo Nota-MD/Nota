@@ -396,6 +396,36 @@ testCase("Ctrl/Cmd click skips source reveal and reaches the opener path", () =>
   );
 });
 
+testCase("one Left at the rendered link tail enters the editable source", () => {
+  const reveal = readFileSync("src/editor/link-source-reveal.ts", "utf8");
+  assertValue(
+    /caretAtSourceEnd\s*&&\s*caret\s*>=\s*run\.to\s*\?\s*run\.from\s*\+\s*node\.nodeSize\s*-\s*1/s.test(
+      reveal,
+    ),
+    "the first tail Left still parks outside the source node",
+  );
+  assertValue(
+    reveal.includes("getComputedStyle(anchor).color") &&
+      reveal.includes("--nota-inline-link-color"),
+    "the source node does not preserve the rendered link color",
+  );
+  assertValue(
+    reveal.includes("return collapseAt(true)") &&
+      reveal.includes("return collapseAt(false)"),
+    "source edges still depend on a later reconciliation pass",
+  );
+  assertValue(
+    reveal.includes("https://nota.invalid/") &&
+      reveal.includes("getComputedStyle(probe).color"),
+    "newly completed links cannot resolve the document theme link color",
+  );
+  assertValue(
+    reveal.includes('event.key === "Enter"') &&
+      reveal.includes("splitBlock(collapsedState"),
+    "Enter inside a source link does not collapse and split the paragraph",
+  );
+});
+
 /* ── 汇总 ─────────────────────────────────────────────────────────────── */
 
 console.log("\n" + "─".repeat(64));

@@ -131,7 +131,10 @@ mod tests {
             ..Default::default()
         };
         let text = toml::to_string_pretty(&disabled).unwrap();
-        assert!(text.contains("smooth_caret = false"), "unexpected TOML:\n{text}");
+        assert!(
+            text.contains("smooth_caret = false"),
+            "unexpected TOML:\n{text}"
+        );
         assert!(!toml::from_str::<Editor>(&text).unwrap().smooth_caret);
     }
 
@@ -143,7 +146,10 @@ mod tests {
             ..Default::default()
         };
         let text = toml::to_string_pretty(&sentence).unwrap();
-        assert!(text.contains(r#"focus_scope = "sentence""#), "unexpected TOML:\n{text}");
+        assert!(
+            text.contains(r#"focus_scope = "sentence""#),
+            "unexpected TOML:\n{text}"
+        );
         assert_eq!(
             toml::from_str::<Editor>(&text).unwrap().focus_scope,
             FocusScope::Sentence
@@ -157,7 +163,10 @@ mod tests {
             ..Default::default()
         };
         let text = toml::to_string_pretty(&enabled).unwrap();
-        assert!(text.contains("smooth_caret = true"), "unexpected TOML:\n{text}");
+        assert!(
+            text.contains("smooth_caret = true"),
+            "unexpected TOML:\n{text}"
+        );
         assert!(toml::from_str::<Editor>(&text).unwrap().smooth_caret);
     }
 

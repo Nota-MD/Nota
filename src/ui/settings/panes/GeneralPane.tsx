@@ -148,6 +148,21 @@ export function GeneralPane({
 
       <SettingsGroup title={t("Updates")}>
         <SettingRow
+          label={t("Release channel")}
+          description={t(
+            "Stable follows regular releases. Prerelease follows the newest unstable prerelease build.",
+          )}
+        >
+          <Select
+            value={settings.updates.release_channel}
+            options={[
+              { value: "stable", label: t("Stable") },
+              { value: "prerelease", label: t("Prerelease") },
+            ]}
+            onChange={(release_channel) => writeUpdate({ release_channel })}
+          />
+        </SettingRow>
+        <SettingRow
           label={t("Check for updates at startup")}
           description={t(
             "Runs one update check in the background after Nota starts. Nota never downloads or installs an update without confirmation.",

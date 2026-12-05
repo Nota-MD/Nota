@@ -291,6 +291,11 @@ export const uiMessages: Record<string, string> = {
   "Overwrite": "覆盖",
   "Current version": "当前版本",
   "Latest version": "最新版本",
+  "Release channel": "发布渠道",
+  "Stable": "正式版",
+  "Prerelease": "预发布版",
+  "Stable follows regular releases. Prerelease follows the newest unstable prerelease build.":
+    "正式版渠道跟随常规发行版；预发布版渠道跟随最新的不稳定预发布构建。",
   "Installation type": "安装类型",
   "Update method": "更新方式",
   "Nota is up to date.": "Nota 已是最新版本。",

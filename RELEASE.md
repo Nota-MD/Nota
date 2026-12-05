@@ -8,10 +8,11 @@
    tag must equal the source version.
 3. Use the same tag shape as the version. For example, source version `0.9.0`
    uses tag `v0.9.0`.
-4. Upload `update/latest.json` with every release. Clients always read
-   GitHub Releases API 发现最新 prerelease 后读取其 `latest.json` 资产. The version may contain `beta`, but the
-   GitHub release must be published as latest rather than prerelease, otherwise
-   the fixed URL will not point to the new build.
+4. Let the release workflow generate and upload `latest.json` with every
+   release. Clients query the GitHub Releases API, select the newest release
+   matching their stable or prerelease channel, and then read the manifest from
+   that release.
+5. Publish test builds as GitHub prereleases. Do not overwrite a published tag.
 
 ## 2. Verification and build separation
 
@@ -21,8 +22,8 @@ GitHub Actions has four entry points. They do not all run sequentially:
 - `platform.yml`: manually triggered toolchain check for one platform;
 - `build.yml`: manually builds Linux and Windows preview packages and uploads
   artifacts without creating a release;
-- `release.yml`: packages on tags or manual dispatch and does not repeat the full
-  verification suite.
+- `release.yml`: packages on tags or manual dispatch, validates all platform
+  assets, publishes the release, and starts the AUR update.
 
 Full verification includes:
 
@@ -40,8 +41,9 @@ Full verification includes:
 - `BUILD-INFO.json` records the version, tag, commit, workflow run and
   `pluginsBundled=false`.
 - `SHA256SUMS.txt` covers every installer produced for that release.
-- Releases start as drafts. Publish only after manual review so the release
-  becomes `releases/latest`.
+- Releases start as drafts. The final workflow job publishes the release after
+  every platform build and the checksum/manifest job succeeds.
+- Test builds remain marked as prereleases.
 
 ## 4. Manual acceptance before publication
 

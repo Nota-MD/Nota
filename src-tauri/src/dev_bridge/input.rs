@@ -61,7 +61,12 @@ pub fn recording_session_id(params: &Value) -> std::result::Result<String, Strin
         .get("sessionId")
         .and_then(Value::as_str)
         .ok_or_else(|| "input recording requires sessionId".to_string())?;
-    if id.is_empty() || id.len() > 128 || !id.chars().all(|value| value.is_ascii_alphanumeric() || value == '-') {
+    if id.is_empty()
+        || id.len() > 128
+        || !id
+            .chars()
+            .all(|value| value.is_ascii_alphanumeric() || value == '-')
+    {
         return Err("input recording sessionId is invalid".to_string());
     }
     Ok(id.to_string())

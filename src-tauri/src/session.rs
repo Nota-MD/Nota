@@ -261,6 +261,7 @@ mod tests {
             recent: recent.iter().map(|s| s.to_string()).collect(),
             scroll: BTreeMap::new(),
             workspace: None,
+            windows: WindowSnapshot::default(),
         }
     }
 

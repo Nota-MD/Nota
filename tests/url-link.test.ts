@@ -308,6 +308,33 @@ testCase("空地址链接在光标离开后保留为空 href 链接", () => {
   );
 });
 
+testCase("explicit link drafts distinguish label and destination ranges", () => {
+  const schema = new Schema({
+    nodes: {
+      doc: { content: "block+" },
+      paragraph: { content: "inline*", group: "block" },
+      text: { group: "inline" },
+    },
+    marks: {
+      link: { attrs: { href: {} }, inclusive: false },
+    },
+  });
+  const source = "[github.com](github.com)";
+  const doc = schema.node("doc", null, [
+    schema.node("paragraph", null, [schema.text(source)]),
+  ]);
+  const state = EditorState.create({
+    schema,
+    doc,
+    selection: TextSelection.create(doc, 3),
+  });
+  const draft = explicitLinkDrafts(state)[0];
+  equal(draft?.labelFrom, 2, "label start");
+  equal(draft?.labelTo, 12, "label end");
+  equal(draft?.hrefFrom, 14, "destination start");
+  equal(draft?.hrefTo, 24, "destination end");
+});
+
 /* ── 三、切尾标点 ───────────────────────────────────────────────────── */
 
 group("三、切尾标点");

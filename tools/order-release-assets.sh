@@ -43,7 +43,7 @@ for pair in "Windows x64:${#win_x64[@]}:2:required" "Linux x64:${#linux_x64[@]}:
   exit 1
 done
 
-for name in BUILD-INFO.json SHA256SUMS.txt latest.json; do
+for name in BUILD-INFO.json SHA256SUMS.txt package-lint-report.txt latest.json; do
   [[ -f "$dir/$name" ]] || {
     echo "release ordering: missing $dir/$name" >&2
     exit 1
@@ -53,7 +53,8 @@ done
 declare -A expected=()
 for file in "${win_x64[@]}" "${linux_x64[@]}" "${macos_x64[@]}" \
             "${win_arm64[@]}" "${linux_arm64[@]}" "${macos_arm64[@]}" \
-            "$dir/BUILD-INFO.json" "$dir/SHA256SUMS.txt" "$dir/latest.json"; do
+            "$dir/BUILD-INFO.json" "$dir/SHA256SUMS.txt" \
+            "$dir/package-lint-report.txt" "$dir/latest.json"; do
   expected[$(basename "$file")]=1
 done
 
@@ -90,6 +91,7 @@ upload_group "${macos_x64[@]}"
 if (( ${#win_arm64[@]} )); then upload_group "${win_arm64[@]}"; fi
 if (( ${#linux_arm64[@]} )); then upload_group "${linux_arm64[@]}"; fi
 upload_group "${macos_arm64[@]}"
-upload_group "$dir/BUILD-INFO.json" "$dir/SHA256SUMS.txt"
+upload_group "$dir/BUILD-INFO.json" "$dir/SHA256SUMS.txt" \
+  "$dir/package-lint-report.txt"
 # latest.json is deliberately the final asset in the list.
 upload_group "$dir/latest.json"

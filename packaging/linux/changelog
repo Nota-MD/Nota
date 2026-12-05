@@ -1,0 +1,11 @@
+nota (0.20.0-unstable) unstable; urgency=medium
+
+  * Add stable and prerelease update channels.
+  * Improve IME caret anchoring and empty-paragraph candidate placement.
+  * Unify link colors and improve link source editing.
+  * Preserve trailing spaces while editing the share-card creator name.
+  * Widen square scrollbars and improve hover behavior.
+  * Offer current-user and all-users Windows installation modes.
+  * Add Homebrew and Flathub packaging metadata.
+
+ -- Leo Lee <lqy306@users.noreply.github.com>  Sat, 05 Dec 2026 18:00:00 +0800

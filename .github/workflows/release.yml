@@ -71,6 +71,7 @@ jobs:
             librsvg2-dev \
             patchelf \
             libxdo-dev \
+            rpm \
             build-essential \
             curl wget file xdg-utils
 
@@ -160,6 +161,33 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" "$image" --clobber
           fi
 
+      - name: Normalize Linux package metadata
+        if: startsWith(matrix.platform, 'ubuntu')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          mapfile -d '' stale_rpms < <(find "$bundle/rpm" -maxdepth 1 -type f -name '*.rpm' -print0)
+          bash tools/normalize-linux-packages.sh "$bundle" "$version"
+
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            existing=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+            for stale in "${stale_rpms[@]}"; do
+              stale=$(basename "$stale")
+              if grep -Fxq "$stale" <<<"$existing"; then
+                gh release delete-asset "$GITHUB_REF_NAME" "$stale" \
+                  --repo "$GITHUB_REPOSITORY" --yes
+              fi
+            done
+            mapfile -d '' packages < <(
+              find "$bundle" -type f \( -name '*.deb' -o -name '*.rpm' \) -print0
+            )
+            gh release upload "$GITHUB_REF_NAME" "${packages[@]}" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          fi
+
       - name: Create Windows portable ZIP
         if: startsWith(matrix.platform, 'windows')
         shell: pwsh
@@ -205,9 +233,107 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.zip
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
 
+  package-lint:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install package validators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lintian rpm
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Validate DEB and RPM metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          debs=(dist/**/*.deb)
+          rpms=(dist/**/*.rpm)
+          [[ ${#debs[@]} -eq 2 ]] || {
+            echo "expected two DEB packages, found ${#debs[@]}" >&2
+            exit 1
+          }
+          [[ ${#rpms[@]} -eq 2 ]] || {
+            echo "expected two RPM packages, found ${#rpms[@]}" >&2
+            exit 1
+          }
+
+          for package in "${debs[@]}"; do
+            lintian --fail-on error,warning "$package"
+          done
+
+          rpm_lint_container=nota-rpm-lint
+          docker rm -f "$rpm_lint_container" >/dev/null 2>&1 || true
+          docker run -d --name "$rpm_lint_container" \
+            -v "$PWD/dist:/dist:ro" \
+            fedora:44 sleep infinity >/dev/null
+          trap 'docker rm -f "$rpm_lint_container" >/dev/null 2>&1 || true' EXIT
+          docker exec "$rpm_lint_container" \
+            dnf install -y -q rpmlint
+
+          rpm_paths=()
+          for package in "${rpms[@]}"; do
+            rpm_paths+=("/dist/${package#dist/}")
+          done
+          docker exec "$rpm_lint_container" rpmlint "${rpm_paths[@]}"
+
+          lintian_version=$(lintian --version)
+          rpmlint_version=$(
+            docker exec "$rpm_lint_container" rpmlint --version 2>&1 \
+              | awk '/^rpmlint: / { print; exit }'
+          )
+          deb_archs=$(
+            for package in "${debs[@]}"; do
+              dpkg-deb -f "$package" Architecture
+            done | sort -u | paste -sd, -
+          )
+          rpm_archs=$(
+            for package in "${rpms[@]}"; do
+              rpm -qp --qf '%{ARCH}\n' "$package"
+            done | sort -u | paste -sd, -
+          )
+
+          {
+            echo "Package metadata validation"
+            echo
+            echo "- ${lintian_version}: 0 errors and 0 warnings for ${deb_archs} DEB packages."
+            echo "- ${rpmlint_version}: 0 errors and 0 warnings for ${rpm_archs} RPM packages."
+          } | tee dist/package-lint-report.txt >>"$GITHUB_STEP_SUMMARY"
+
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            body_file=$(mktemp)
+            normalized_body=$(mktemp)
+            gh release view "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --json body --jq .body >"$body_file"
+            sed '/^## Package metadata validation$/,$d' \
+              "$body_file" >"$normalized_body"
+            printf '\n\n## Package metadata validation\n\n' >>"$normalized_body"
+            cat dist/package-lint-report.txt >>"$normalized_body"
+            gh release edit "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --body-file "$normalized_body"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-lint-report
+          if-no-files-found: error
+          path: dist/package-lint-report.txt
+
   checksums:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    needs: package-lint
     runs-on: ubuntu-24.04
     permissions:
       contents: write

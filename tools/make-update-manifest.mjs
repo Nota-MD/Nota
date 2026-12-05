@@ -103,8 +103,8 @@ function classify(name, productName) {
   // The token is _x64-portable\.(?:exe|zip) or its ARM counterpart.
   if (new RegExp(`^${escaped}_.*_amd64\\.deb$`).test(name)) return { kind: "deb", arch: "x86_64" };
   if (new RegExp(`^${escaped}_.*_arm64\\.deb$`).test(name)) return { kind: "deb", arch: "aarch64" };
-  if (new RegExp(`^${escaped}-.*\\.x86_64\\.rpm$`).test(name)) return { kind: "rpm", arch: "x86_64" };
-  if (new RegExp(`^${escaped}-.*\\.aarch64\\.rpm$`).test(name)) return { kind: "rpm", arch: "aarch64" };
+  if (/^nota-.*\.x86_64\.rpm$/.test(name)) return { kind: "rpm", arch: "x86_64" };
+  if (/^nota-.*\.aarch64\.rpm$/.test(name)) return { kind: "rpm", arch: "aarch64" };
   if (new RegExp(`^${escaped}_.*_amd64\\.AppImage$`).test(name)) return { kind: "appimage", arch: "x86_64" };
   if (new RegExp(`^${escaped}_.*_aarch64\\.AppImage$`).test(name)) return { kind: "appimage", arch: "aarch64" };
   if (new RegExp(`^${escaped}_.*_x64-portable\\.(?:exe|zip)$`).test(name)) return { kind: "exe", arch: "x86_64" };

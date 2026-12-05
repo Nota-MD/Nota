@@ -1,0 +1,8 @@
+* Sat Dec 05 2026 Leo Lee <lqy306@users.noreply.github.com> - @VERSION@
+- Add stable and prerelease update channels.
+- Improve IME caret anchoring and empty-paragraph candidate placement.
+- Unify link colors and improve link source editing.
+- Preserve trailing spaces while editing the share-card creator name.
+- Widen square scrollbars and improve hover behavior.
+- Offer current-user and all-users Windows installation modes.
+- Add Homebrew and Flathub packaging metadata.

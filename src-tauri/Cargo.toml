@@ -4,9 +4,9 @@ version = "0.20.0-unstable"
 edition = "2021"
 rust-version = "1.85"
 description = "Nota - a WYSIWYG Markdown editor with Lua extensions"
-authors = ["Leo Lee"]
+authors = ["Leo Lee <lqy306@users.noreply.github.com>"]
 license = "BSD-2-Clause"
-repository = "https://github.com/nota/nota"
+repository = "https://github.com/Nota-MD/Nota"
 default-run = "nota"
 
 [features]

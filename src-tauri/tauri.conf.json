@@ -39,6 +39,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Leo Lee",
+    "homepage": "https://nota-md.github.io/",
+    "copyright": "Copyright (c) 2026, Leo Lee",
+    "license": "BSD-2-Clause",
+    "licenseFile": "../LICENSE",
     "resources": {},
     "icon": [
       "icons/32x32.png",
@@ -49,7 +54,7 @@
       "icons/icon.icns"
     ],
     "category": "Productivity",
-    "shortDescription": "A WYSIWYG Markdown editor",
+    "shortDescription": "WYSIWYG Markdown editor with Lua extensions",
     "longDescription": "Nota is a WYSIWYG Markdown editor with Lua extensions.",
     "windows": {
       "nsis": {
@@ -63,10 +68,27 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"]
+        "depends": ["libc6"],
+        "section": "editors",
+        "priority": "optional",
+        "changelog": "../packaging/linux/changelog",
+        "files": {
+          "/usr/share/doc/nota/README.md": "../README.md",
+          "/usr/share/doc/nota/THIRD-PARTY.md": "../THIRD-PARTY.md",
+          "/usr/share/doc/nota/copyright": "../packaging/linux/copyright",
+          "/usr/share/man/man1/nota.1": "../packaging/linux/nota.1",
+          "/usr/share/man/man1/nota-gtk4-dialogs.1": "../packaging/linux/nota-gtk4-dialogs.1"
+        }
       },
       "rpm": {
-        "depends": ["webkit2gtk4.1", "gtk3"]
+        "depends": ["webkit2gtk4.1", "gtk3"],
+        "files": {
+          "/usr/share/doc/nota/README.md": "../README.md",
+          "/usr/share/doc/nota/THIRD-PARTY.md": "../THIRD-PARTY.md",
+          "/usr/share/doc/nota/copyright": "../packaging/linux/copyright",
+          "/usr/share/man/man1/nota.1": "../packaging/linux/nota.1",
+          "/usr/share/man/man1/nota-gtk4-dialogs.1": "../packaging/linux/nota-gtk4-dialogs.1"
+        }
       }
     }
   }

@@ -144,6 +144,7 @@ testCase("主题没有接入自动更新命令", () => {
 testCase("Release 资产按平台分组，latest.json 最后上传", () => {
   const workflow = read(".github", "workflows", "release.yml");
   const order = read("tools", "order-release-assets.sh");
+  const normalizer = read("tools", "normalize-linux-packages.sh");
   assertValue(workflow.includes("order-release-assets.sh"), "Release 工作流没有调用排序脚本");
   const win = order.indexOf('upload_group "${win_x64[@]}"');
   const linux = order.indexOf('upload_group "${linux_x64[@]}"');
@@ -161,6 +162,40 @@ testCase("Release 资产按平台分组，latest.json 最后上传", () => {
   assertValue(
     workflow.includes('"$(basename "$file")"'),
     "校验清单仍使用 CI 内部的目录路径，下载后无法直接校验",
+  );
+  assertValue(workflow.includes("package-lint:"), "the release workflow lacks Linux package validation");
+  assertValue(
+    workflow.includes("lintian --fail-on error,warning"),
+    "lintian does not block publication on warnings",
+  );
+  assertValue(
+    workflow.includes('docker exec "$rpm_lint_container" rpmlint'),
+    "the release workflow does not run rpmlint",
+  );
+  assertValue(
+    workflow.includes("needs: package-lint"),
+    "checksums do not depend on Linux package validation",
+  );
+  assertValue(
+    workflow.includes("## Package metadata validation") &&
+      workflow.includes("gh release edit"),
+    "validated tool versions are not written to the Release notes",
+  );
+  assertValue(
+    order.includes("package-lint-report.txt"),
+    "the package validation report is not published",
+  );
+  assertValue(
+    workflow.includes("fedora:44") && workflow.includes("rpmlint"),
+    "RPM linting does not run under Fedora's packaging policy",
+  );
+  assertValue(
+    normalizer.includes("changelog.Debian.gz"),
+    "the DEB normalizer does not use Debian's changelog filename",
+  );
+  assertValue(
+    normalizer.includes("rpm2archive -n"),
+    "the RPM normalizer is not portable to Ubuntu build hosts",
   );
 });
 

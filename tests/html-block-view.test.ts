@@ -281,7 +281,7 @@ testCase("HTML 链接优先打开，不把点击吞成进入源码编辑", () =>
       links.includes("openUrl(browserUrl)"),
     "外部链接没有先规范化再交给系统浏览器",
   );
-  assertValue(links.includes("openDocument(localLocal)"), "相对链接没有交给文档打开流程");
+  assertValue(links.includes("openDocument(localPath)"), "相对链接没有交给文档打开流程");
 });
 
 testCase("HTML 远程图片加载后缓存为 data URL，返回文档时复用", () => {

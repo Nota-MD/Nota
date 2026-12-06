@@ -119,9 +119,9 @@ testCase("启动揭幕不再把整套字体加载放进必经链", () => {
 });
 
 testCase("启动设置先应用，主题目录等任务继续并行", () => {
-  contains(startup, "const workWorkAreaTaskTask", "工作区任务先启动");
+  contains(startup, "const workspaceRequest", "工作区任务先启动");
   contains(startup, "const themeTask", "主题任务先启动");
-  contains(startup, "const startActionTextItemTaskTask", "启动文件任务先启动");
+  contains(startup, "const startupFileRequest", "启动文件任务先启动");
   contains(startup, "setSettings(s);", "设置一到立即应用");
 });
 

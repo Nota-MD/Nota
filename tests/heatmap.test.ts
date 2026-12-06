@@ -30,7 +30,7 @@
  */
 
 import { setLanguage } from "../src/i18n";
-import { computeHeatmap, readHotForceRecordRecord } from "../src/ui/heatmap";
+import { computeHeatmap, parseWritingActivityRecords } from "../src/ui/heatmap";
 
 /* ── 极小的测试工装（与 `chart-ticks.test.ts` 同一套）── */
 
@@ -77,31 +77,31 @@ function expand(image: ReturnType<typeof computeHeatmap>): string {
 group("读热力记录（宿主定的那个字符串）");
 
 testCase("正常的一串：空格分开，日期在前、值在后", () => {
-  const r = readHotForceRecordRecord("2026-09-27:1284 2026-09-26:0 2026-09-25:120");
+  const r = parseWritingActivityRecords("2026-09-27:1284 2026-09-26:0 2026-09-25:120");
   equal(r.length, 3, "三条");
   equal(r[0].date, "2026-09-27", "第一天");
   equal(r[0].value2, 1284, "第一天那个数");
 });
 
 testCase("坏项丢掉，好的照收（不因为一行坏的就整块不画）", () => {
-  const r = readHotForceRecordRecord("2026-09-27:1284 乱写 2026-9-7:10 2026-09-25:-3 2026-09-24:7:x");
+  const r = parseWritingActivityRecords("2026-09-27:1284 乱写 2026-9-7:10 2026-09-25:-3 2026-09-24:7:x");
   equal(r.length, 1, "只剩一条好的");
   equal(r[0].date, "2026-09-27", "留下的正是那条");
 });
 
 testCase("⚠️ 同一天两行：后写的赢（记账那侧本来就不该重复）", () => {
-  const r = readHotForceRecordRecord("2026-09-27:10 2026-09-27:20");
+  const r = parseWritingActivityRecords("2026-09-27:10 2026-09-27:20");
   equal(r.length, 1, "合成一条");
   equal(r[0].value2, 20, "后写的那个");
 });
 
 testCase("不是字符串就没有记录（插件没写 days / 写成了数组）", () => {
-  equal(readHotForceRecordRecord(undefined).length, 0, "undefined");
-  equal(readHotForceRecordRecord([{ d: "2026-09-27", v: 1 }]).length, 0, "数组也不算");
+  equal(parseWritingActivityRecords(undefined).length, 0, "undefined");
+  equal(parseWritingActivityRecords([{ d: "2026-09-27", v: 1 }]).length, 0, "数组也不算");
 });
 
 testCase("值取整（0.9 字是写不出来的，那只能是算错了）", () => {
-  equal(readHotForceRecordRecord("2026-09-27:12.9")[0].value2, 12, "往下取整");
+  equal(parseWritingActivityRecords("2026-09-27:12.9")[0].value2, 12, "往下取整");
 });
 
 /* ── 铺格子 ───────────────────────────────────────────────────────────── */
@@ -261,8 +261,8 @@ testCase("跨夏令时的那几周照样一天一格（不是加 86400 秒）", 
 });
 
 testCase("溢出的日期当没有（`2026-02-30` 不存在）", () => {
-  equal(readHotForceRecordRecord("2026-02-30:10").length, 0, "2 月没有 30 号");
-  equal(readHotForceRecordRecord("2026-13-01:10").length, 0, "没有 13 月");
+  equal(parseWritingActivityRecords("2026-02-30:10").length, 0, "2 月没有 30 号");
+  equal(parseWritingActivityRecords("2026-13-01:10").length, 0, "没有 13 月");
 });
 
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */

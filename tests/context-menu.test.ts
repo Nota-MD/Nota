@@ -67,7 +67,7 @@ import {
   buildRows,
   type line3,
 } from "@/ui/context-menu";
-import { popupSelfSelfAtRoll } from "@/ui/popup-scroll";
+import { isInsidePopup } from "@/ui/popup-scroll";
 
 /* ── 一支极小的测试工装（与 `bar-close.test.ts` 同一套长相）── */
 
@@ -565,24 +565,24 @@ function fakeElement(matchOfSelectChooseDevice: string[]): Element {
 testCase("⚠️ 菜单内部那一长列语言在滚 → 放行（不许关菜单）", () => {
   // 用户原话：「列表无法下滑，一下滑就直接消失，焦点返回工作区」。
   // 那一列就在 `.menu-popup` 里（`.menu-body` 是它的滚动容器）。
-  assertValue(popupSelfSelfAtRoll(fakeElement([".menu-popup"])), "菜单自己在滚却被判成'底下动了'");
+  assertValue(isInsidePopup(fakeElement([".menu-popup"])), "菜单自己在滚却被判成'底下动了'");
 });
 
 testCase("子菜单（portal 到 body 的 `.menu-sub`）自己在滚 → 也放行", () => {
-  assertValue(popupSelfSelfAtRoll(fakeElement([".menu-sub"])), "子菜单自己在滚");
+  assertValue(isInsidePopup(fakeElement([".menu-sub"])), "子菜单自己在滚");
 });
 
 testCase("右键菜单那一套浮层内部在滚 → 也放行", () => {
-  assertValue(popupSelfSelfAtRoll(fakeElement(["[data-context-menu]"])), "右键菜单自己的浮层");
+  assertValue(isInsidePopup(fakeElement(["[data-context-menu]"])), "右键菜单自己的浮层");
 });
 
 testCase("⚠️ 但**正文/侧栏**滚了还是要关（那是它该管的）", () => {
-  assertValue(!popupSelfSelfAtRoll(fakeElement([])), "普通元素滚了不该放行");
+  assertValue(!isInsidePopup(fakeElement([])), "普通元素滚了不该放行");
   // ⚠️ 文档级滚动的事件目标是 `document`（**没有 `closest`**）——这里用一个
   // 只有 `document` 那个形状的假对象来钉，而不是直接引用 `document`：
   // 这份测试跑在 node 里（**没有 DOM**），`document` 是 undefined。
-  assertValue(!popupSelfSelfAtRoll({ addEventListener: () => {} } as unknown as EventTarget), "没有 closest 的目标");
-  assertValue(!popupSelfSelfAtRoll(null), "null 目标（合成事件）不该放行");
+  assertValue(!isInsidePopup({ addEventListener: () => {} } as unknown as EventTarget), "没有 closest 的目标");
+  assertValue(!isInsidePopup(null), "null 目标（合成事件）不该放行");
 });
 
 /* ── 收尾 ───────────────────────────────────────────────────────────── */

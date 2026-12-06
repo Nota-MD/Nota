@@ -163,6 +163,7 @@ export function LanguageDevLayer({
       const insidePanel =
         event.target instanceof Element &&
         Boolean(event.target.closest(".nota-language-dev-ui"));
+      if (insidePanel) suppressClick.current = false;
       if (
         (editor && !insidePanel) ||
         event.button !== 0 ||
@@ -219,6 +220,8 @@ export function LanguageDevLayer({
     const onBlur = () => cancelHold();
     const onClick = (event: MouseEvent) => {
       if (!suppressClick.current) return;
+      const targetNode = event.target instanceof Node ? event.target : null;
+      if (targetNode && panel.current?.contains(targetNode)) return;
       suppressClick.current = false;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -337,6 +340,10 @@ export function LanguageDevLayer({
             value={editor.value}
             spellCheck={false}
             aria-label={t("Translation")}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              input.current?.focus({ preventScroll: true });
+            }}
             onChange={(event) =>
               setEditor((current) =>
                 current ? { ...current, value: event.target.value } : current,

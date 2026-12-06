@@ -7042,6 +7042,10 @@ Typora editor internal DOM (for example, unique code frame toolbar nodes), that 
 
 ### Language-pack development checks (2026-12-06)
 
+Release `0.20.4-unstable` is the urgent input-focus follow-up to `0.20.3`.
+The focused checks below also cover pointer-down behavior that clears stale
+hold-click suppression and focuses the translation field.
+
 Run the focused frontend test with:
 
 ```sh
@@ -7052,8 +7056,9 @@ It covers external-table installation, dev-overlay fallback, rendered-string
 reverse lookup, dynamic placeholder matching, placeholder validation, the
 quoted English-source/base-pack-original pair in the in-place editor, its
 non-collapsing closing quotes, base-language loading from the dev pack, and the
-presence/order of the General-page language-pack actions. Run the storage tests
-in the development container:
+presence/order of the General-page language-pack actions. The same suite pins
+the explicit translation-input focus path and the panel-click guard. Run the
+storage tests in the development container:
 
 ```sh
 podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev \

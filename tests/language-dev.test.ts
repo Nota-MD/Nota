@@ -228,6 +228,12 @@ testCase("input placeholders are valid language-edit targets", () => {
     true,
     "the English source stays editable after translation",
   );
+  equal(
+    layer.includes("input.current?.focus({ preventScroll: true })") &&
+      layer.includes("panel.current?.contains(targetNode)"),
+    true,
+    "translation input clicks can still be swallowed by hold suppression",
+  );
 });
 
 testCase("menu accelerator suffixes still resolve to interface sources", () => {

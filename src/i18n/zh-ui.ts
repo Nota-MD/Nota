@@ -810,7 +810,7 @@ export const uiMessages: Record<string, string> = {
 
   // ④ 鸣谢里那两条（`ui/credits.ts`）。
   "Spell checking engine": "拼写检查引擎",
-  "Reading the clipboard": "正在读取剪切板",
+  "Reading the clipboard": "读取剪贴板",
   "Could not open the link: {0}": "无法打开链接：{0}",
   "Developer mode enabled.": "开发者模式已启用。",
   "Developer mode disabled.": "开发者模式已关闭。",

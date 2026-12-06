@@ -34,7 +34,9 @@
   border-color: color-mix(in srgb, var(--border) 86%, transparent);
   background: var(--bg-raised);
   background: color-mix(in srgb, var(--bg-raised) 82%, var(--doc-bg));
-  font: inherit;
+  font-family: var(--font-ui, inherit);
+  font-size: min(0.75rem, 1em);
+  font-weight: 400;
   text-align: center;
   text-overflow: ellipsis;
   -webkit-appearance: none;

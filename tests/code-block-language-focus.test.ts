@@ -208,6 +208,23 @@ testCase("language selection has one editable input and one result list", () => 
   assertValue(picker.includes("const popupMostLargeHeight = 360;"), "the language list height is still too short");
 });
 
+testCase("the language placeholder follows UI sizing instead of code text", () => {
+  const css = readFileSync("src/styles/code-block.css", "utf8");
+  const start = css.lastIndexOf(".nota-code-lang-input {");
+  const open = start >= 0 ? css.indexOf("{", start) : -1;
+  const close = open >= 0 ? css.indexOf("}", open) : -1;
+  const input = open >= 0 && close > open ? css.slice(open + 1, close) : "";
+  assertValue(!/\bfont\s*:\s*inherit\s*;/.test(input), "the language input resets its size from code text");
+  assertValue(
+    input.includes("font-family: var(--font-ui, inherit);"),
+    "the language input does not use the interface font",
+  );
+  assertValue(
+    input.includes("font-size: min(0.75rem, 1em);"),
+    "the language input does not cap its size against the code text",
+  );
+});
+
 testCase("language picker follows theme tokens and gfm gets Markdown colors", () => {
   assertValue(picker.includes('"--bg-hover"'), "picker does not inherit hover color");
   assertValue(picker.includes('"--border"'), "picker does not inherit document border");

@@ -3683,6 +3683,8 @@ inside CM uniformly inherit `--font-mono`, `--font-cjk-ui`, font size and line h
 before and after focus, and avoiding Windows falling back to SimSun when the theme monospace font lacks CJK glyphs. Source
 content explicitly allows font-weight and glyph synthesis, so Markdown's `**strong**` body still displays as bold,
 and `*emphasis*` body still displays as italic, even if the chosen monospace font only provides Regular.
+The code-language input is a separate interface control: it uses `--font-ui` and caps its size with
+`min(0.75rem, 1em)`, so it cannot inherit a large code font or overflow its 24px slot.
 - **Cursor during scrolling**: scroll events in the body and CodeMirror switch the shared cursor layer to synchronous-follow
 mode, with position landing directly at the current text coordinates, without cross-line easing; after scrolling stops, normal cursor
 movement animation resumes. When the cursor crosses the top/bottom boundary of the editing area, it's clipped to the viewport and slides out with the text, not clamped to

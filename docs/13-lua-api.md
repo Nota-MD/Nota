@@ -598,7 +598,7 @@ On Windows, all `nota.git` operations are launched windowless by the host, so no
 | # | Content | Where |
 |---|---|---|
 | 1 | **Can only start the single process `git`**, not a general subprocess | `git.rs:18`, `git.rs:166-167` |
-| 2 | **Working directory locked**: prefer the workspace root; if no workspace is open, fall back to **the directory containing the active document** | `挑工作目录()` (`git.rs:230-237`) + `working_dir()` (`git.rs:212-223`) |
+| 2 | **Working directory locked**: prefer the workspace root; if no workspace is open, fall back to **the directory containing the active document** | `working_dir()` (`git.rs:230-237`) + `working_dir()` (`git.rs:212-223`) |
 | 3 | **Reject arguments that redirect the target directory**: `-C` / `--git-dir` / `--work-tree` / `--namespace`, **the equals-sign form is also rejected** | `禁止的参数` (`git.rs:53`), start of `run_git()` (`git.rs:171-186`) |
 
 The necessity of rule 3 is written in `git.rs:22-23`: **locking only the cwd is not enough** —
@@ -650,7 +650,7 @@ The fix is on both ends:
 
 | End | What was done |
 |---|---|
-| **Host** | `挑工作目录()` returns `Err(String)` instead of throwing, and the caller folds it into a result table (`git.rs:225-237`). That test case is called `两个都没有是环境不具备不是插件坏` (`git.rs:301-308`) |
+| **Host** | `working_dir()` returns `Err(String)` instead of throwing, and the caller folds it into a result table (`git.rs:225-237`). That test case is called `missing_directories_is_environment_error` (`git.rs:301-308`) |
 | **Plugin** | `plugins/git/main.lua:189-192` wraps it once more with `pcall` + `nota.log.warn` — the comment states this is **deliberate**: so that "any new kind of environment failure the host adds in the future" will never again turn into a misjudgment |
 
 ### 7.4 The six functions and the **key names of the returned table** (⚠️ there is a pitfall)

@@ -2,7 +2,16 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+
+let ts;
+try {
+  ts = (await import("typescript")).default;
+} catch {
+  console.error(
+    "pinyin identifier audit failed to start: the `typescript` package is missing. Run `npm install` first.",
+  );
+  process.exit(2);
+}
 
 const roots = ["src", "tests", "src-tauri/src"];
 const sourceExtensions = new Set([".rs", ".ts", ".tsx"]);

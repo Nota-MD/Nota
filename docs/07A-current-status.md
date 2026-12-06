@@ -49,7 +49,7 @@ verification is missing.
 | P1 | BUG-31 | Native crash | Unlocated | Reproduce the old glibc `malloc` abort under stress with isolated profiles and native logging | A controlled reproduction exists, or the item is downgraded with a clear evidence boundary |
 | P1 | 125 | Diff rendering | Complete | Passed visual review | Narrow panels, full editor review and light/dark themes passed |
 | P1 | 128 | Code and source appearance | Complete | Passed the current visual acceptance pass | Source/code/Diff metrics, caret alignment, themes, narrow windows and zoom behavior passed |
-| P1 | 134 | Source English and identifier migration | Complete | Keep both zero baselines enforced by `npm run audit:language` and `npm run audit:pinyin` | Chinese production-source baseline and pinyin identifier baseline both remain at zero |
+| P1 | 134 | Source English and identifier migration | In progress | Finish the semantic identifier review module by module; `npm run audit:language`, `npm run audit:pinyin` and `npm run audit:pseudo-english` block new regressions | `focus/mod.rs` and the first high-confidence module batch are complete; the pseudo-English baseline still records legacy debt that must be paid down |
 | P1 | 135 | Documentation English migration | In progress | Translate `docs/01` through `docs/13`, `THIRD-PARTY.md` and reference archives in focused batches | Maintainer documentation is concise English except explicit translations and test content |
 | P1 | 136 | Settings/update ownership | Implemented; manual retest pending | Verify separate Settings with dirty documents, closing the editor first, and update restart on Linux and Windows | Settings never starts without a live editor; update asks to save in that editor; restart opens the editor only |
 | P1 | BUG-56 | Editing behavior | Needs clarification | Reconfirm the exact user-visible behavior before changing code | The reported sequence is reproduced or the item is closed as invalid |
@@ -87,7 +87,7 @@ no installer is produced by that command.
 1. Re-run the complete Windows update flow on a real device; keep 132 open for title-bar flicker verification.
 2. Reconfirm BUG-31, BUG-56 and BUG-72 with current builds.
 3. Finish settings and startup changes in 127 and 133.
-4. Continue the behavior-neutral documentation migration in 135.
+4. Continue the behavior-neutral identifier and documentation migration in 134 and 135.
 5. Confirm the remaining macOS runtime half before calling macOS a supported release.
 
 ## Needs evidence before implementation

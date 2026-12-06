@@ -313,6 +313,11 @@ whereas `⬜ 未修`'s BUGs are "it is wrong right now."
 > and item 124 (application update) have already been implemented; the current status is based on `docs/07A-current-status.md`'s
 > execution queue table, not on the ⬜ markers in the historical creation text below.
 
+⚠️ **Identifier migration debt (2026-12-06)**: `focus/mod.rs`, `commands/focus.rs`, and the first high-confidence module batch were
+cleaned with behavior-neutral renames. `tools/pseudo-english-baseline.json` still records the remaining legacy pseudo-English identifiers
+and must not be used as proof that the migration is complete. Remove them module by module. `npm run audit:pseudo-english`
+blocks new pseudo-English identifiers. Migration batch prepared by lqy306.
+
 📌 **On the evening of 2026-09-23, the user pointed out two things, both recorded here, both to be done tomorrow**:
 **Item 45** (another round of preferences following VMark's **window version**; the user provided screenshots, original words "That's how theirs is. Note it down today, do it tomorrow.")
 and **Item 46** (Slidev preview "doesn't work"; the user also reminded "**it is an extension, not the program itself**",

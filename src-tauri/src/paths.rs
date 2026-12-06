@@ -92,59 +92,63 @@ mod tests {
     use super::*;
 
     #[test]
-    fn start_emit_platform_thread_see_replace_static_edit_two_at_see_same_record_plugin_store_store_at_see_old_target(
-    ) {
-        let character_source = Path::new("/\u{5047}\u{8d44}\u{6e90}\u{76ee}\u{5f55}");
-        let main_store_store = Path::new(env!("CARGO_MANIFEST_DIR"))
+    fn plugin_dir_candidates_prefers_sibling_repository() {
+        let resource_dir = Path::new("/资源目录");
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
-            .expect("src-tauri \u{7684}\u{4e0a}\u{4e00}\u{7ea7}");
-        let sibling_base = main_store_store
+            .expect("src-tauri must have a parent");
+        let sibling_base = manifest_dir
             .parent()
-            .expect("\u{5de5}\u{4f5c}\u{533a}\u{90a3}\u{4e00}\u{7ea7}")
+            .expect("workspace must have a parent")
             .join("Nota-plugins")
             .join("plugins");
-        let old_target = main_store_store.join("plugins");
+        let old_target = manifest_dir.join("plugins");
 
-        let mut directory_list = start_emit_platform_candidates(None, main_store_store);
-        directory_list.push(character_source.join("plugins"));
-        let i_sibling_base = directory_list
+        let mut directories = plugin_dir_candidates(None, manifest_dir);
+        directories.push(resource_dir.join("plugins"));
+        let sibling_index = directories
             .iter()
             .position(|p| p == &sibling_base)
-            .expect(
-                "\u{540c}\u{7ea7}\u{63d2}\u{4ef6}\u{4ed3}\u{5e93}\u{90a3}\u{4e00}\u{6863}\u{5728}",
-            );
-        let i_old = directory_list
+            .expect("sibling plugin repository must be present");
+        let legacy_index = directories
             .iter()
             .position(|p| p == &old_target)
-            .expect("\u{8001}\u{843d}\u{70b9}\u{90a3}\u{4e00}\u{6863}\u{5728}");
-        assert!(i_sibling_base < i_old, "\u{540c}\u{7ea7}\u{63d2}\u{4ef6}\u{4ed3}\u{5e93}\u{5fc5}\u{987b}\u{6392}\u{5728}\u{8fd9}\u{4e2a}\u{4e4b}\u{524d}\u{ff1a}{directory_list:?}");
+            .expect("legacy plugin directory must be present");
+        assert!(
+            sibling_index < legacy_index,
+            "sibling plugin repository must come first: {directories:?}"
+        );
         assert_eq!(
-            directory_list.last(),
-            Some(&character_source.join("plugins")),
-            "\u{8d44}\u{6e90}\u{5feb}\u{7167}\u{6c38}\u{8fdc}\u{57ab}\u{5e95}"
+            directories.last(),
+            Some(&resource_dir.join("plugins")),
+            "the resource snapshot must always come last"
         );
 
-        let candidates_2 = start_emit_platform_candidates(None, main_store_store);
-        assert_eq!(candidates_2.first(), Some(&sibling_base), "\u{540c}\u{7ea7}\u{63d2}\u{4ef6}\u{4ed3}\u{5e93}\u{5fc5}\u{987b}\u{662f}\u{7b2c}\u{4e00}\u{4e2a}\u{ff1a}{candidates_2:?}");
+        let candidates = plugin_dir_candidates(None, manifest_dir);
         assert_eq!(
-            candidates_2.last(),
+            candidates.first(),
+            Some(&sibling_base),
+            "sibling plugin repository must be first: {candidates:?}"
+        );
+        assert_eq!(
+            candidates.last(),
             Some(&old_target),
-            "\u{8001}\u{843d}\u{70b9}\u{57ab}\u{5e95}"
+            "the legacy plugin directory must come last"
         );
 
-        let candidates_2 = start_emit_platform_candidates(
+        let candidates = plugin_dir_candidates(
             Some(PathBuf::from("/\u{522b}\u{5904}/plugins")),
-            main_store_store,
+            manifest_dir,
         );
         assert_eq!(
-            candidates_2,
+            candidates,
             vec![PathBuf::from("/\u{522b}\u{5904}/plugins")],
-            "\u{8bbe}\u{4e86}\u{5c31}\u{4e0d}\u{8bb8}\u{518d}\u{515c}\u{5e95}"
+            "an explicit directory must not be extended"
         );
     }
 
     #[test]
-    fn plugin_id_inner_path_part_service_out_not_filename() {
+    fn safe_filename_strips_path_separators() {
         for id in [
             "nota/../../etc/passwd",
             "../../x",
@@ -159,27 +163,24 @@ mod tests {
             let name = safe_filename(id);
             assert!(
                 !name.contains('/') && !name.contains('\\'),
-                "`{id}` \u{53d8}\u{6210} `{name}`\u{ff0c}\u{91cc}\u{9762}\u{8fd8}\u{6709}\u{8def}\u{5f84}\u{5206}\u{9694}\u{7b26}\u{2014}\u{2014}\u{90a3}\u{5c31}\u{80fd}\u{5199}\u{5230}\u{522b}\u{7684}\u{76ee}\u{5f55}\u{53bb}"
+                "`{id}` became `{name}`, which still contains a path separator and could escape the directory"
             );
-            assert!(
-                !name.is_empty(),
-                "`{id}` \u{53d8}\u{6210}\u{4e86}\u{7a7a}\u{6587}\u{4ef6}\u{540d}"
-            );
+            assert!(!name.is_empty(), "`{id}` became an empty filename");
             assert!(
                 !name.chars().all(|c| c == '.'),
-                "`{id}` \u{53d8}\u{6210} `{name}`\u{ff0c}\u{8fd8}\u{662f}\u{4e2a}\u{7eaf}\u{70b9}\u{7684}\u{540d}\u{5b57}\u{ff08}`..` \u{6307}\u{5411}\u{4e0a}\u{7ea7}\u{76ee}\u{5f55}\u{ff09}"
+                "`{id}` became `{name}`, which is all dots and can point to a parent directory"
             );
         }
     }
 
     #[test]
-    fn validate_long_plugin_id_source_sample_package_stream() {
+    fn safe_filename_keeps_valid_ids() {
         assert_eq!(safe_filename("nota.ai"), "nota.ai");
         assert_eq!(safe_filename("nota_git-2"), "nota_git-2");
     }
 
     #[test]
-    fn old_theme_package_service_only_to_new_directory_cut_not_service_change_one_has_content() {
+    fn theme_migration_does_not_overwrite_existing_themes() {
         let root = std::env::temp_dir().join(format!(
             "nota-theme-migrate-{}-{}",
             std::process::id(),
@@ -203,7 +204,7 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(current.join("cde/theme.css")).unwrap(),
             "keep",
-            "\u{89c4}\u{8303}\u{76ee}\u{5f55}\u{5df2}\u{6709}\u{4e3b}\u{9898}\u{65f6}\u{4e0d}\u{80fd}\u{8986}\u{76d6}"
+            "an existing theme in the target directory must not be overwritten"
         );
         assert_eq!(
             std::fs::read_to_string(current.join("latex/theme.css")).unwrap(),
@@ -306,15 +307,15 @@ fn remove_tree(path: &Path) -> std::io::Result<()> {
     }
 }
 
-fn start_emit_platform_candidates(env: Option<PathBuf>, main_store_store: &Path) -> Vec<PathBuf> {
+fn plugin_dir_candidates(env: Option<PathBuf>, manifest_dir: &Path) -> Vec<PathBuf> {
     if let Some(e) = env {
         return vec![e];
     }
     let mut out = Vec::new();
-    if let Some(workspace_2) = main_store_store.parent() {
-        out.push(workspace_2.join("Nota-plugins").join("plugins"));
+    if let Some(workspace) = manifest_dir.parent() {
+        out.push(workspace.join("Nota-plugins").join("plugins"));
     }
-    out.push(main_store_store.join("plugins"));
+    out.push(manifest_dir.join("plugins"));
     out
 }
 
@@ -322,9 +323,9 @@ pub fn builtin_plugins_dirs(resource_dir: Option<&Path>) -> Vec<PathBuf> {
     let mut out = Vec::new();
 
     if cfg!(debug_assertions) {
-        if let Some(main_store_store) = Path::new(env!("CARGO_MANIFEST_DIR")).parent() {
+        if let Some(manifest_dir) = Path::new(env!("CARGO_MANIFEST_DIR")).parent() {
             let env = std::env::var_os("NOTA_PLUGINS_DIR").map(PathBuf::from);
-            out.extend(start_emit_platform_candidates(env, main_store_store));
+            out.extend(plugin_dir_candidates(env, manifest_dir));
         }
     }
 

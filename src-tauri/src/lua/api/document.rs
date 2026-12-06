@@ -84,7 +84,7 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> Result<Table,
                 )?;
                 t.set("revision", half_current)?;
                 t.set("path", path_3)?;
-                t.set("clock_ms", single_drop_number_description())?;
+                t.set("clock_ms", monotonic_clock_ms())?;
                 Ok(t)
             })
             .map_err(mlua_to_nota)?;
@@ -174,7 +174,7 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> Result<Table,
     Ok(t)
 }
 
-fn single_drop_number_description() -> u64 {
+fn monotonic_clock_ms() -> u64 {
     static START_POINT: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
     START_POINT

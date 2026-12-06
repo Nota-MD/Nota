@@ -114,7 +114,7 @@ Two other disciplines directly related to "adding something":
 **the code prevails and the documentation must be corrected immediately** (`AGENTS.md` §0.4).
 2. **Do not write security boundaries inside `HostContext`.** It requires a real `AppHandle`, which cannot be constructed,
 so the part written inside **can never be tested**. To write a boundary, write it as a pure function and unit-test it—
-`resolve_in()` in `fs.rs` and `挑工作目录()` in `git.rs` both do this (`AGENTS.md` §4).
+`resolve_in()` in `fs.rs` and `working_dir()` in `git.rs` both do this (`AGENTS.md` §4).
 
 ### 1.3 Style: expository writing, not an essay
 

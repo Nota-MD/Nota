@@ -477,7 +477,7 @@ mod tests {
     }
 
     #[test]
-    fn old_settings_file_inner_each_has_convert_main_press_by_that_one_page_can_read() {
+    fn legacy_settings_file_is_readable() {
         let old_table = "zoom = 120\nfocus_mode_dim = \"strong\"\n";
         let a: Appearance = toml::from_str("zoom = 120\n")
             .expect("\u{8001}\u{8868}\u{5fc5}\u{987b}\u{4ecd}\u{7136}\u{80fd}\u{89e3}\u{6790}");

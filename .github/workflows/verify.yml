@@ -43,10 +43,40 @@ jobs:
         env:
           LANGUAGE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
+          set +e
           npm run audit:language
+          code=$?
+          if [ "$code" -eq 2 ]; then
+            echo "::error::source language audit tool failed to start"
+            exit 2
+          fi
+          if [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
           if [ -n "$LANGUAGE_BASE_SHA" ]; then
             node tools/source-language-audit.mjs --check-diff "$LANGUAGE_BASE_SHA"
+            code=$?
+            if [ "$code" -eq 2 ]; then
+              echo "::error::source language diff audit tool failed to start"
+              exit 2
+            fi
+            exit "$code"
           fi
+
+      - name: Reject new pinyin and pseudo-English identifiers
+        run: |
+          set +e
+          for script in audit:pinyin audit:pseudo-english; do
+            npm run "$script"
+            code=$?
+            if [ "$code" -eq 2 ]; then
+              echo "::error::$script failed to start"
+              exit 2
+            fi
+            if [ "$code" -ne 0 ]; then
+              exit "$code"
+            fi
+          done
 
       - name: Run focused frontend tests
         run: npm run test:smoke

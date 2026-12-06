@@ -214,7 +214,15 @@ if (update) {
 }
 
 if (check) {
-  const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+  let baseline;
+  try {
+    baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+  } catch {
+    console.error(
+      `Source language audit failed to start: cannot read ${baselinePath}. Run the audit without --check to create the baseline.`,
+    );
+    process.exit(2);
+  }
   const regressions = [];
   for (const [file, count] of Object.entries(counts)) {
     const allowed = baseline.files?.[file] ?? 0;

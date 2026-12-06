@@ -1972,7 +1972,7 @@ WebView2 losing the initial fragment attached by the host when creating the wind
 | Whole red screen · large text | "Come back to writing right now" (⚠️ the original text in the code is exactly `Back to Writing` — the user wanted the English original; translation is only "allowed"; **before** the 2026-09-28 language flip it was written in Chinese first and put into the English table; now the Chinese is in `zh-ui.ts`) | None | ✅ |
 | Subtitle | "The account balance has been deducted to zero." / On the Nth time: "This is alarm number N this round." | None | ✅ |
 | Hint line | "Click the button below to go back to writing; the balance starts accumulating from zero again." | None | ✅ |
-| Button | "I'm back" → after clicking becomes "Going back now…" and locks | `nota_focus_ack` → host `focus::确认`: **phase returns to focus, balance stays at 0, with cooldown** | ✅ |
+| Button | "I'm back" → after clicking becomes "Going back now…" and locks | `nota_focus_ack` → host `focus::acknowledge_alarm`: **phase returns to focus, balance stays at 0, with cooldown** | ✅ |
 
 ⚠️ **It is labeled "I'm back" rather than "Got it"**: it is not "dismiss a hint", it is **claiming that you have returned to the editor**.
 ⚠️ **Clicking does not top up the balance**, and this fact **is written on the window** (that's what the hint line is for) — if it weren't written clearly,

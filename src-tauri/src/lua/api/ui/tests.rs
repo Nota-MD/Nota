@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn same_only_layer_record_normalize_one_render() {
+fn same_layer_record_normalizes_render() {
     assert_eq!(normalise_level(None), "info");
     assert_eq!(normalise_level(Some("warn")), "warn");
     assert_eq!(normalise_level(Some("warning")), "warn");

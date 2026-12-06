@@ -3383,7 +3383,7 @@ pub struct HostContext {
 ⚠️ The file header again states the lock-order invariant: the lock acquisition order can only be `plugins → documents → settings`.
 
 ⚠️ **`HostContext` must be truly `AppHandle` and cannot be constructed**—so **the safety boundary cannot be written inside it**
-(if written inside, it cannot be unit tested). `fs.rs`'s `resolve_in()` and `git.rs`'s `挑工作目录()` are both
+(if written inside, it cannot be unit tested). `fs.rs`'s `resolve_in()` and `git.rs`'s `working_dir()` are both
 stripped down to pure functions precisely for this reason.
 
 ### `pub struct LuaPlugin`
@@ -3988,14 +3988,13 @@ What we hit was exactly the second: `working_dir()` used to `Err` directly on "n
 `on_load` ends by refreshing status once — so **"the user has not opened a folder yet" became "this plugin failed to load"**,
 with a glaring "Failed" line in the sidebar, while the plugin itself had not a single character wrong. See `docs/07` BUG-2.
 
-### `const 禁止的参数: &[&str]`
+### `const ENTER_ONLY_ARGS: &[&str]`
 
 ```rust
-const 禁止的参数: &[&str] = &["-C", "--git-dir", "--work-tree", "--namespace"];
+const ENTER_ONLY_ARGS: &[&str] = &["-C", "--git-dir", "--work-tree", "--namespace"];
 ```
 
-⚠️ Using Chinese identifiers is the only exception in this repo (three in `git.rs`: this constant, `没有工作目录的结果`,
-`挑工作目录`). When following along, they should not be changed to English.
+⚠️ This module uses English identifiers. The old Chinese names are migration debt and must not be reintroduced.
 
 ### `pub fn build(lua: &Lua, ctx: &HostContext) -> NotaResult<Table>`
 
@@ -4081,7 +4080,7 @@ so it **passes the fence** and is handed to git for execution. ⚠️ This is a 
 
 ### `fn working_dir(ctx: &HostContext) -> Result<PathBuf, String>` (private)
 
-Takes two candidate directories from shared state and hands them to `挑工作目录` for the decision:
+Takes two candidate directories from shared state and hands them to `working_dir` for the decision:
 
 - the current value of `ctx.workspace.lock()` (`Option<PathBuf>`)
 - `ctx.documents.lock().active()` → `.path` → `.parent()` (the active document's directory)
@@ -4091,10 +4090,10 @@ so this is not a violation; but the `documents` lock is taken while "already hol
 route), which still follows the `plugins → documents` direction. Before changing the locking order here,
 recall `docs/03`'s lock order table.
 
-### `fn 挑工作目录(workspace: Option<PathBuf>, doc_dir: Option<PathBuf>) -> Result<PathBuf, String>` (private)
+### `fn resolve_working_directory(workspace: Option<PathBuf>, doc_dir: Option<PathBuf>) -> Result<PathBuf, String>` (private)
 
 The **pure decision** for the working directory: `workspace.or(doc_dir)`, and when neither exists
-`Err("没有工作区、当前文档也没存过盘，不知道要在哪个目录跑 git")`.
+`Err("Cannot determine a Git directory because there is no workspace and the document has not been saved")`.
 
 Extracted into a pure function for the same reason as `fs.rs`'s `resolve_in()`: this is the only place that can say "why the plugin gets a
 failed result table", and it must be pinned by unit tests — **especially the third branch** (neither exists),
@@ -4106,7 +4105,7 @@ wants to **fold it into a single result table** rather than throw an error, and 
 ### `fn table_to_argv(args: &Table) -> mlua::Result<Vec<String>>` (private)
 
 Lua array → `Vec<String>`. Use `sequence_values::<Value>()` to walk only the sequence part (keys `1..n`),
-on encountering a non-`String` → `RuntimeError("nota.git.run 的参数只能是字符串，收到 {}")`.
+on encountering a non-`String` → `RuntimeError("nota.git.run arguments must be strings, received {}")`.
 
 **Parameters accept only strings**—accepting numbers/tables would make command-line concatenation behavior unpredictable, and this is where the security boundary lies,
 so it is better to be strict. ⚠️ Side effect: `git log -n 5` must be written as `{"log", "-n", "5"}` (the string `"5"`),
@@ -4118,16 +4117,16 @@ writing the number `5` will be rejected.
 
 | Test name | What it pins down |
 |---|---|
-| `重定向目标目录的参数要拒` | `["-C", "/tmp", "status"]` is rejected by the fence (assert that the error message contains "不接受", using the helper function `被围栏拒了`) |
-| `等号写法的重定向同样要拒` | Both `--git-dir=/tmp/x` and `--work-tree=/tmp/x` are rejected |
-| `普通参数不该被围栏误伤` | `["status", "--porcelain=v1"]` is **not** rejected by the fence (git itself may fail, that's fine). Comment: the cost of a false positive from the fence is that the plugin inexplicably stops working |
-| `开了工作区就用工作区` | `挑工作目录(Some("/工作区"), Some("/文稿"))` → `/工作区` |
-| `没工作区就退到文档所在目录` | `挑工作目录(None, Some("/文稿"))` → `/文稿` |
-| `两个都没有是环境不具备不是插件坏` | `挑工作目录(None, None)` returns `Err` and the message contains "不知道要在哪个目录跑 git". The comment states that this is the scene of BUG-2, and that it **must be a `Err` string** (folded into a table by the caller) rather than "thrown directly" |
+| `rejects_arguments_that_redirect_the_directory` | `["-C", "/tmp", "status"]` is rejected by the fence (assert that the error message contains "does not accept", using the helper function `is_rejected_by_fence`) |
+| `rejects_equals_form_directory_redirection` | Both `--git-dir=/tmp/x` and `--work-tree=/tmp/x` are rejected |
+| `ordinary_arguments_are_not_rejected_by_the_fence` | `["status", "--porcelain=v1"]` is **not** rejected by the fence (git itself may fail, that's fine). Comment: the cost of a false positive from the fence is that the plugin inexplicably stops working |
+| `prefers_workspace_root` | `resolve_working_directory(Some("/工作区"), Some("/文稿"))` → `/工作区` |
+| `falls_back_to_document_directory` | `resolve_working_directory(None, Some("/文稿"))` → `/文稿` |
+| `missing_directories_is_environment_error` | `resolve_working_directory(None, None)` returns `Err` and the message contains "Cannot determine a Git directory". The comment states that this is the scene of BUG-2, and that it **must be a `Err` string** (folded into a table by the caller) rather than "thrown directly" |
 
 ⚠️ The first three tests **actually spawn a git process** (`run_git` unconditionally `Command::new("git")`).
 The first two return at the fence step and do not spawn a process; the third one does. So **these tests require `git` on the container/machine**,
-and without it the `!被围栏拒了` assertion in the third test **will still pass** (because in `NotFound`'s error message
+and without it the `!is_rejected_by_fence` assertion in the third test **will still pass** (because in `NotFound`'s error message
 there is no "不接受")—the test will not falsely report a failure, but it also will not really verify anything.
 
 ---
@@ -4549,7 +4548,7 @@ after poisoning, the data in that lock may be **half-written**, and "the setting
 
 ---
 
-## `src-tauri/src/focus/mod.rs` (657 lines)
+## `src-tauri/src/focus/mod.rs` (529 lines)
 
 **The forced-focus ledger** (2026-09-26). ⚠️ **This is a core feature, not a plugin** — the user's exact words
 "Careful, this is not a plugin. This is a core feature", and the reason is in the file header: it needs **window focus**, it needs to **open an always-on-top window**,
@@ -4570,21 +4569,21 @@ keep piling up, and finally show up as "the balance displays 0:00 but it just wo
 | **The ledger freezes during an alert** | When the phase is `警报`, **neither reward nor penalty** | The alert window grabs focus itself ⇒ the main window "loses focus" ⇒ deduct again ⇒ ring again, collapsing all the way down |
 | **Cooldown must accumulate back to the revive line** | After ringing once, `复活线` (10s–60s) must pass before it may ring again | Dismiss the alert and it rings immediately again; the user can never finish dismissing |
 
-### `pub enum 阶段` and `名字()`
+### `pub enum FocusStage` and `as_str()`
 
-Three levels: `专注` / `走神 { 起于: Instant }` / `警报`, and `Copy` (passed out by value on every tick).
-`名字()` provides `"focusing"` / `"away"` / `"alarm"` — ⚠️ **those are strings for the frontend to branch on,
-not UI copy**; the UI copy is i18n'd by the frontend itself. ⚠️ **It is the single source of truth**: that one cell in `装快照`
-goes through `名字()`; don't compare strings again anywhere else.
+Three variants: `Focusing` / `Away { started_at: Instant }` / `Alarm`, and `Copy` (passed out by value on every tick).
+`as_str()` provides `"focusing"` / `"away"` / `"alarm"` — ⚠️ **those are strings for the frontend to branch on,
+not UI copy**; the UI copy is i18n'd by the frontend itself. ⚠️ **It is the single source of truth**: `build_snapshot`
+goes through `as_str()`; do not compare strings again anywhere else.
 
-### `pub struct 快照` (the copy that crosses the boundary)
+### `pub struct FocusSnapshot` (the copy that crosses the boundary)
 
 | Field | What it is |
 |---|---|
 | `running` | Whether it is running. ⚠️ This is **not the same thing** as "`state` is `null`"; the frontend needs both |
 | `balance_ms` | Balance (milliseconds, may be 0) |
 | `cap_ms` | Cap (`total_minutes` × 60000) |
-| `phase` | One of the three `名字()` levels |
+| `phase` | One of the three `as_str()` levels |
 | `away_ms` | How long focus has been lost **this round** |
 | `grace_ms` | Grace period (so the frontend can compute "how long until deduction starts") |
 | `elapsed_ms` / `focused_ms` / `away_total_ms` | Session timing and two cumulative totals |
@@ -4594,46 +4593,46 @@ goes through `名字()`; don't compare strings again anywhere else.
 
 | Function | What it does |
 |---|---|
-| `pub fn 开始(状态, 设置) -> 快照` | Start. ⚠️ **Starting again does not reset the balance** (a test case pins this) — otherwise double-clicking would refresh a whole bar of quota for free |
-| `pub fn 停下(状态) -> 快照` | Shut down; the snapshot goes back to empty |
-| `pub fn 现在(状态) -> 快照` | Read-only copy; does not touch the ledger |
-| `pub fn 窗口焦点(状态, 有焦点: bool)` | The main window's `Focused` event is fed to it. ⚠️ Gaining focus sets `走神` back to `专注`; ⚠️ **losing focus during `警报` does not change the phase** (that invariant) |
-| `pub fn 确认(状态) -> 快照` | "I'm back": phase returns to `专注`, balance is cleared, **cooldown is applied**, snapshot is recomputed |
-| `pub fn 起(app)` | Starts that **bare one-tick-per-second thread** (`std::thread`, not `tokio::time` — there is not a single tokio timer anywhere in this repo) |
+| `pub fn start_session(state, settings) -> FocusSnapshot` | Start. ⚠️ **Starting again does not reset the balance** (a test case pins this) — otherwise double-clicking would refresh a whole bar of quota for free |
+| `pub fn stop_session(state) -> FocusSnapshot` | Stop; the snapshot goes back to empty |
+| `pub fn snapshot(state) -> FocusSnapshot` | Read-only copy; does not touch the ledger |
+| `pub fn set_window_focused(state, focused: bool)` | The main window's `Focused` event is fed to it. ⚠️ Gaining focus sets `Away` back to `Focusing`; ⚠️ **losing focus during `Alarm` does not change the phase** (that invariant) |
+| `pub fn acknowledge_alarm(state) -> FocusSnapshot` | "I'm back": phase returns to `Focusing`, balance is cleared, **cooldown is applied**, snapshot is recomputed |
+| `pub fn start(app)` | Starts the **bare one-tick-per-second thread** (`std::thread`, not `tokio::time` — there is not a single tokio timer anywhere in this repo) |
 
 ### ⚠️ Three pitfalls you must remember
 
 1. **Events and window opening both happen after the lock is released**. The order within one tick is: take the lock and compute this tick → release the lock → `emit(EVENT_FOCUS)`
-→ `如果响了 alarm::响` → **`alarm::对账(阶段)`**. Running frontend code while holding the lock is a lock-ordering problem.
-2. ⚠️⚠️ **The alert window's `Focused` must never count as "the user is back"**. That shot is dispatched by `lib.rs`, and the criterion is pinned to
+→ `sound_alarm` when the tick expired → **`alarm::reconcile(phase)`**. Running frontend code while holding the lock is a lock-ordering problem.
+2. ⚠️⚠️ **The alert window's `Focused` must never count as "the user is back"**. That event is dispatched by `lib.rs`, and the criterion is pinned to
 `window.label() == "main"`: the alert window grabbing focus also emits a `Focused(true)`, and if that were counted in,
 "what should be punished becomes what should be rewarded", the alert would clear itself on the next tick, and **the whole feature would fail on the spot**.
-3. **There is no edge to wait on for opening/closing the window**, so every tick **reconciles** against the phase (`alarm::对账`) — see `BUG-41`.
+3. **There is no edge to wait on for opening/closing the window**, so every tick **reconciles** against the phase (`alarm::reconcile`) — see `BUG-41`.
 
 ### Tests (13)
 
 | Test name | What it pins down |
 |---|---|
-| `一直专注会攒到上限就停` | Capping; you can't bank two hours first |
-| `一直走神到归零才响一次` | When it rings |
-| `宽限期内不扣钱` | Invariant ① |
-| `走神超过宽限才开始扣` | The second half of invariant ① (deduction only starts at second `grace+1`) |
-| `切回来一下刷不出额度` | That "switch back for 3 seconds every 19 minutes" hole |
-| `警报中账本冻结` | Invariant ② |
-| `冷却要攒回复活线才解除` | Invariant ③ |
-| `确认之后余额归零且带冷却` | The three things of `确认` together |
-| `没在跑的时候一切都是空的` | The `running: false` level |
-| `重复开始不会重置余额` | Double-clicking must not refresh quota |
-| `停下之后快照是空的` | Same as above |
-| `得焦会把走神改回专注` | `窗口焦点` |
-| `警报中失焦不会改阶段` | ⚠️ The entry side of invariant ② — the **control group** for that label criterion in `lib.rs` |
+| `focusing_restores_balance_up_to_cap` | Capping; you can't bank two hours first |
+| `away_past_grace_triggers_one_alarm_and_keeps_cooldown` | When it rings |
+| `no_drain_within_grace_period` | Invariant ① |
+| `drains_balance_after_grace_period` | The second half of invariant ① (deduction only starts at second `grace+1`) |
+| `returning_to_focus_stops_drain_and_refills_balance` | That "switch back for 3 seconds every 19 minutes" hole |
+| `alarm_stage_does_not_retrigger` | Invariant ② |
+| `cooldown_clears_after_revival_threshold` | Invariant ③ |
+| `acknowledge_resets_balance_and_starts_cooldown` | The three effects of `acknowledge_alarm` together |
+| `snapshot_is_empty_before_start` | The `running: false` level |
+| `starting_existing_session_preserves_balance` | Double-clicking must not refresh quota |
+| `stop_clears_session` | Same as above |
+| `window_focus_updates_phase` | `set_window_focused` |
+| `window_focus_change_does_not_override_alarm_stage` | ⚠️ The entry side of invariant ② — the **control group** for that label criterion in `lib.rs` |
 
 ⚠️ These are all pure ledger test cases that **need no window** (injecting `Instant` to drive the tick), so whether this feature "computes correctly"
 can be run every day; only opening a window tells you whether "it can pop up" (`docs/06` §5.28).
 
 ---
 
-## `src-tauri/src/focus/alarm.rs` (191 lines)
+## `src-tauri/src/focus/alarm.rs` (115 lines)
 
 **The alert window and that one sound** (2026-09-26). Three things in the file header, each more important than the last.
 
@@ -4648,17 +4647,17 @@ branches after reading the root element's `data-window="focus-alarm"`).
 
 ⚠️ **No close button, no minimize**: leaving a "later" is the same as leaving a back door.
 
-### Both opening and closing recognize `阶段` as the single source of truth
+### Both opening and closing recognize `FocusStage` as the single source of truth
 
-The timing thread calls **`对账`** once per tick: if the phase is `警报` and the window is not open, open it; if not and the window is open, close it.
-So **there is no second piece of "when to close the window" logic** — `确认` only changes the phase, and the window disappears by itself on the next tick.
+The timing thread calls **`reconcile`** once per tick: if the phase is `Alarm` and the window is not open, open it; if not and the window is open, close it.
+So **there is no second piece of "when to close the window" logic** — `acknowledge_alarm` only changes the phase, and the window disappears by itself on the next tick.
 ⚠️ The cost is up to one tick of delay (1 second); the benefit is that "who is responsible for closing the window" exists in only one place.
-⚠️ **Don't call `关窗` again inside `确认`**: that would give "who is responsible for closing the window" two places, and missing one means "the window is still there after clicking the button".
+⚠️ **Don't call `close_window` again inside `acknowledge_alarm`**: that would give "who is responsible for closing the window" two places, and missing one means "the window is still there after clicking the button".
 
 ### Both ways of closing must count
 
 1. The "I'm back" button in the window → the frontend calls `nota_focus_ack`;
-2. ⚠️ **Alt+F4 / the window manager closing it directly** → also call `确认` in `lib.rs`'s `Destroyed` dispatch.
+2. ⚠️ **Alt+F4 / the window manager closing it directly** → also call `acknowledge_alarm` in `lib.rs`'s `Destroyed` dispatch.
 Without item 2 you get the most unpleasant kind of failure: the window is closed, the phase is still `alarm`, and the next tick **opens another one**
 — every time the user presses Alt+F4, another window pops up.
 
@@ -4666,15 +4665,15 @@ Without item 2 you get the most unpleasant kind of failure: the window is closed
 
 | Item | What it is |
 |---|---|
-| `pub const 窗_LABEL` | `"focus-alarm"`. ⚠️ The two dispatch sites of `lib.rs` rely on it |
+| `pub const ALARM_LABEL` | `"focus-alarm"`. ⚠️ The two dispatch sites of `lib.rs` rely on it |
 | `pub const EVENT_BEEP` | `"nota:focus-beep"`; the frontend makes the sound on receiving it (**the timbre belongs to the frontend**) |
-| `pub fn 响(app, 设置)` | Make the sound (only `设置.sound` fires that shot) + open the window. ⚠️ It runs on the **timing thread**, so nothing blocking is allowed inside |
-| `pub fn 开窗(app)` | If it already exists, **just raise it again** (the user may have switched away again; "the window exists but is buried" and "the window doesn't exist" are the same to him). When it can't be opened, **only log + fall back to the system beep** — no toast (the main window that could show a toast is behind the user, which is the same as not showing it) |
-| `pub fn 关窗(app)` | If it doesn't exist, do nothing. ⚠️ Normally called by `对账` |
-| `pub fn 对账(app, 阶段)` | **The fix for BUG-41**: actually wire "the design written in the file header" into the timing thread |
-| `pub fn 系统提示音()` | Fallback sound: `canberra-gtk-play -i alarm-clock-elapsed` → `dialog-warning` → `aplay …/Front_Center.wav`; if all three fail to start, just log. ⚠️ **It does not synthesize sound itself** (that would require writing a WAV first and then finding a player); whether the timbre sounds good is not the fallback's concern |
+| `pub fn sound_alarm(app, settings)` | Make the sound (only `settings.sound` fires that shot) + open the window. ⚠️ It runs on the **timing thread**, so nothing blocking is allowed inside |
+| `pub fn open_window(app)` | If it already exists, **just raise it again** (the user may have switched away again; "the window exists but is buried" and "the window doesn't exist" are the same to him). When it can't be opened, **only log + fall back to the system beep** — no toast (the main window that could show a toast is behind the user, which is the same as not showing it) |
+| `pub fn close_window(app)` | If it doesn't exist, do nothing. ⚠️ Normally called by `reconcile` |
+| `pub(super) fn reconcile(app, phase)` | **The fix for BUG-41**: actually wire "the design written in the file header" into the timing thread |
+| `pub fn system_beep()` | Fallback sound: `canberra-gtk-play -i alarm-clock-elapsed` → `dialog-warning` → `aplay …/Front_Center.wav`; if all three fail to start, just log. ⚠️ **It does not synthesize sound itself** (that would require writing a WAV first and then finding a player); whether the timbre sounds good is not the fallback's concern |
 
-⚠️ The parameter takes the `阶段` enum rather than `&str`: comparing `"alarm"` again inside `对账` would be **a second source of truth**.
+⚠️ The parameter takes the `FocusStage` enum rather than `&str`: comparing `"alarm"` again inside `reconcile` would be **a second source of truth**.
 
 ---
 
@@ -4715,18 +4714,18 @@ so there is no such thing as "the heartbeat dragging in some slow plugin's `rend
 
 ---
 
-## `src-tauri/src/commands/focus.rs` (95 lines)
+## `src-tauri/src/commands/focus.rs` (62 lines)
 
-The six forced-focus commands. ⚠️ **This layer has no criteria** — it only forwards requests to `focus::*` and `广播`s the result back;
+The six forced-focus commands. ⚠️ **This layer has no criteria** — it only forwards requests to `focus::*` and `broadcast`s the result back;
 not a single rule lives here (consistent with the other `commands/*`).
 
 | Command | What it does |
 |---|---|
 | `nota_focus_get` | Read a snapshot |
-| `nota_focus_start` | Start (reads the settings in `AppState` and hands them to `focus::开始`) |
+| `nota_focus_start` | Start (reads the settings in `AppState` and hands them to `focus::start_session`) |
 | `nota_focus_stop` | Stop |
 | `nota_focus_ack` | "I'm back" |
-| `nota_focus_beep` | When the frontend can't play the sound, forward to the host fallback (`alarm::系统提示音`) |
+| `nota_focus_beep` | When the frontend can't play the sound, forward to the host fallback (`alarm::system_beep`) |
 | `nota_focus_close_alarm` | Close the alert window. ⚠️ **The frontend has no call site for it** — it is for debugging and shutdown |
 
 ⚠️ It operates on **two** pieces of managed state, `FocusState` and `AppState`: the ledger is in the former, the settings in the latter.
@@ -9263,7 +9262,7 @@ renders only when `running`, precisely for this reason.
 a full red screen ＋ large white text ＋ `I'm Back`.
 
 ⚠️ **It does not `close()` itself**: the file header says "this window **waits for the host to close it**; nothing is done here, and in particular **do not**
-`close()` yourself". Closing is in `focus/alarm.rs::对账`—**both sides waiting for the other** is exactly the shape of BUG-41,
+`close()` yourself". Closing is in `focus/alarm.rs::reconcile`—**both sides waiting for the other** is exactly the shape of BUG-41,
 so this comment and the implementation over there must be read together.
 ⚠️ Esc and the button go through the **same** `ack`; ⚠️ once pressed, the button locks to "Heading back…" (to prevent double-clicks, and also to prevent the illusion of "I pressed it
 but it didn't actually take effect").
@@ -9280,7 +9279,7 @@ with Web Audio it's a few lines, and the timbre can be tuned on the spot. What t
 jumping every 0.22 seconds, 11 jumps total ≈ 2.4 seconds—the rhythm of European-style building alarms, ⚠️ **not a single "beep"**.
 Volume capped at **0.28**: any louder and it will **clip** on laptop built-in speakers, sounding distorted rather than louder.
 - ⚠️ **WebKit may suppress `AudioContext` without a user gesture**: so when starting focus, first call `预热音频()`
-(that's a real gesture); if it still can't play, `响警报` returns `false`, and the caller falls back to calling `nota_focus_beep`.
+(that's a real gesture); if it still can't play, `sound_alarm` returns `false`, and the caller falls back to calling `nota_focus_beep`.
 - ⚠️ **Only mounted in the main window**: that `emit` is sent to all windows; mounting it in the alert window too would play the same alarm twice.
 - ⚠️ **On this machine (Xvfb without a sound card) "is there sound" cannot be verified**—what is verified is only "this path ran and threw no exception".
 
@@ -9370,7 +9369,7 @@ The **34** test cases are in `tests/focus-summary.test.ts` (⚠️ running them 
 and at the moment `running` drops from true to false, creates `总结` and hands it to the upper layer.
 
 ⭐ **Why it must be accumulated in the frontend**: the host's `nota_focus_stop` **clears the ledger into an empty snapshot**
-(`focus::停下` → `快照::空()`), so "how this round actually went" can only be kept **before** it ends.
+(`focus::stop_session` → `FocusSnapshot::empty()`), so "how this round actually went" can only be kept **before** it ends.
 
 ⚠️ Three pitfalls are written in the file header: **store the curve in `useRef`** (otherwise `setState` runs in vain every second, and `setState` entering the dependencies will
 **turn into an infinite loop**—`记一笔` returns a new array for the same second) · **the `在跑` ref is a patch for "the empty snapshot

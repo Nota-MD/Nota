@@ -268,7 +268,7 @@ That callback used to be "window destroyed → `unload_all()`", while `unload_al
 Once there are multiple windows, this pattern becomes "**closing the preview window = unloading all plugins**"—
 and **with no prompt at all** (unloading only writes logs); it is the kind of silent failure that "looks like only the plugin panel became empty".
 ⚠️ **Since 2026-09-26 there is a second window**: the focus alert window (`focus-alarm`) is also dispatched here, and its branch
-**is treated as "I'm back"** (calls `focus::确认` once)—without it, the most unpleasant failure occurs: the window is closed with Alt+F4,
+**is treated as "I'm back"** (calls `focus::acknowledge_alarm` once)—without it, the most unpleasant failure occurs: the window is closed with Alt+F4,
 the phase is still at `alarm`, and on the next tick **another one opens**; press it a few times and several windows pop up.
 ⚠️ Therefore today the `_ => {}` branch is still "other windows, do nothing", while that `match` **really does have a second executable branch**.
 ⚠️ **Do not simplify it away just because it "looks redundant"**: the `main` branch is the **only** place for "unload plugins when the window closes",

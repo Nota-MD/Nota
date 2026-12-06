@@ -29,7 +29,7 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
     small_validate(settings_2, is_network_2)?;
 
     let address_2 = settings_2.url.trim().to_string();
-    let method_method = match settings_2.method {
+    let method = match settings_2.method {
         UploadMethod::Post => "POST",
         UploadMethod::Put => "PUT",
     };
@@ -98,7 +98,7 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
         .build();
 
     let mut construct_create = ureq::http::Request::builder()
-        .method(method_method)
+        .method(method)
         .uri(&address_2)
         .header("user-agent", ua);
     for (name, value_2) in start_it_header {

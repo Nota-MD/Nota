@@ -686,10 +686,10 @@ pub fn run() {
 
 
 
-            if let tauri::WindowEvent::Focused(has_call_point) = event {
+            if let tauri::WindowEvent::Focused(focused) = event {
                 if window.label() == "main" {
-                    if let Some(status_2) = window.try_state::<focus::FocusState>() {
-                        focus::window_port_call_point(&status_2, *has_call_point);
+                    if let Some(focus_state) = window.try_state::<focus::FocusState>() {
+                        focus::set_window_focused(&focus_state, *focused);
                     }
                 }
             }
@@ -733,8 +733,8 @@ pub fn run() {
 
 
                     l if l == focus::alarm::ALARM_LABEL => {
-                        if let Some(status_2) = window.try_state::<focus::FocusState>() {
-                            focus::confirm(&status_2);
+                        if let Some(focus_state) = window.try_state::<focus::FocusState>() {
+                            focus::acknowledge_alarm(&focus_state);
                         }
                     }
 

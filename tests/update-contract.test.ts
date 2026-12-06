@@ -202,6 +202,12 @@ testCase("Release 资产按平台分组，latest.json 最后上传", () => {
     aur.includes("startsWith(github.event.release.tag_name, 'v')"),
     "the AUR workflow still runs for non-version placeholder releases",
   );
+  const verify = read(".github", "workflows", "verify.yml");
+  assertValue(
+    verify.includes("repository: Nota-MD/Nota-plugins") &&
+      verify.includes("ref: main"),
+    "cross-repository metadata checkout can fall back to the stale default branch",
+  );
 });
 
 if (fail > 0) {

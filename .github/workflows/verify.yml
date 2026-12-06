@@ -40,6 +40,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Nota-MD/Nota-plugins
+          ref: main
           path: .nota-plugins
           persist-credentials: false
 

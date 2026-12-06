@@ -23,7 +23,7 @@ import type {
   VimInputStatus,
   VimMode,
 } from "./plugin-vim-types";
-import { atReferenceUseMostOpenHead } from "./block-keys";
+import { isInsideBlockquoteBoundary } from "./block-keys";
 import { debugEvent } from "@/ui/debug-log";
 
 interface VimInputState {
@@ -149,7 +149,7 @@ export function vimInputPlugin(
             if (!state) return false;
             if (event.key === "Backspace") {
               debugEvent("editor", "vim backspace probe", {
-                at_head: atReferenceUseMostOpenHead(view.state),
+                at_head: isInsideBlockquoteBoundary(view.state),
                 mode: state.mode,
                 depth: view.state.selection.$from.depth,
                 offset: view.state.selection.$from.parentOffset,
@@ -160,7 +160,7 @@ export function vimInputPlugin(
 
 
             if (
-              atReferenceUseMostOpenHead(view.state) &&
+              isInsideBlockquoteBoundary(view.state) &&
               (event.key === "Backspace" || (event.key === " " && !event.shiftKey))
             ) {
               return false;

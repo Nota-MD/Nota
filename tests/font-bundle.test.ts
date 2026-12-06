@@ -11,9 +11,9 @@ import { createHash } from "node:crypto";
 let pass = 0;
 let fail = 0;
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -23,12 +23,12 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
-function contains(text4: string, slice: string, description: string): void {
-  assertValue(text4.includes(slice), `${description}：缺少 ${JSON.stringify(slice)}`);
+function contains(text: string, slice: string, description: string): void {
+  assertValue(text.includes(slice), `${description}：缺少 ${JSON.stringify(slice)}`);
 }
 
 const root = process.cwd();
@@ -39,11 +39,11 @@ const characterBodyRoot = `${themeRoot}/assets/fonts`;
 console.log("\n【外部 CDE 主题的文泉驿点阵宋】");
 
 testCase("完整文泉驿点阵宋 EBDT TTF 源文件与 WOFF2 运行时文件都在仓库里", () => {
-  const name3 = "Nota-WenQuanYi-Bitmap-Song-EBDT-16px.ttf";
-  const sourceSize = statSync(`${root}/${characterBodyRoot}/${name3}`).size;
+  const name = "Nota-WenQuanYi-Bitmap-Song-EBDT-16px.ttf";
+  const sourceSize = statSync(`${root}/${characterBodyRoot}/${name}`).size;
   const moveLineTime = "Nota-WenQuanYi-Bitmap-Song-EBDT-16px.woff2";
   const moveLineTimeLargeSmall = statSync(`${root}/${characterBodyRoot}/${moveLineTime}`).size;
-  assertValue(sourceSize > 1_000_000, `${name3} 只有 ${sourceSize} 字节`);
+  assertValue(sourceSize > 1_000_000, `${name} 只有 ${sourceSize} 字节`);
   assertValue(moveLineTimeLargeSmall > 500_000 && moveLineTimeLargeSmall < sourceSize / 3, `${moveLineTime} 体积异常：${moveLineTimeLargeSmall}`);
 });
 
@@ -118,13 +118,13 @@ testCase("第三方清单登记 CDE 主题字体，根许可证仍是 BSD-2-Clau
 
 testCase("安装包唯一主题字体 Adwaita Sans / Mono 与 OFL 随包存在", () => {
   const characterRoot = "src/assets/fonts/adwaita";
-  for (const name3 of [
+  for (const name of [
     "AdwaitaSans-Regular.woff2",
     "AdwaitaSans-Italic.woff2",
     "AdwaitaMono-Regular.woff2",
     "AdwaitaMono-Italic.woff2",
   ]) {
-    assertValue(statSync(`${root}/${characterRoot}/${name3}`).size > 250_000, `${name3} 缺失或体积异常`);
+    assertValue(statSync(`${root}/${characterRoot}/${name}`).size > 250_000, `${name} 缺失或体积异常`);
   }
   contains(read(`${characterRoot}/LICENSE.txt`), "SIL OPEN FONT LICENSE", "Adwaita 字体许可");
   contains(read("src/styles/theme/adwaita-fonts.css"), '"Adwaita Sans"', "界面字体声明");
@@ -133,8 +133,8 @@ testCase("安装包唯一主题字体 Adwaita Sans / Mono 与 OFL 随包存在",
 
 testCase("主题字体鸣谢留在字体包内，不进入关于页鸣谢窗口", () => {
   const notifyThanks = read("src/ui/credits.ts");
-  for (const name3 of ["Adwaita Sans", "Adwaita Mono", "Ubuntu Mono", "New Computer Modern"]) {
-    assertValue(!notifyThanks.includes(name3), `关于页不应列出主题字体 ${name3}`);
+  for (const name of ["Adwaita Sans", "Adwaita Mono", "Ubuntu Mono", "New Computer Modern"]) {
+    assertValue(!notifyThanks.includes(name), `关于页不应列出主题字体 ${name}`);
   }
 });
 

@@ -68,14 +68,14 @@ function determine(condition: boolean, description: string) {
  * 而 `ui/accel.ts` 把 `Cmd` / `Meta` / `Super` **一律归到 `ctrl` 这一维**，
  * 所以这里一视同仁——两边同一个约定。
  */
-function codeMirrorKeyPositionKeyName(text2: string): string | null {
-  const paragraph2 = text2.split("-");
-  const name3 = paragraph2.pop();
-  if (!name3) return null;
+function codeMirrorKeyPositionKeyName(text: string): string | null {
+  const paragraph = text.split("-");
+  const name = paragraph.pop();
+  if (!name) return null;
   let ctrl = false;
   let shift = false;
   let alt = false;
-  for (const value of paragraph2) {
+  for (const value of paragraph) {
     switch (value.toLowerCase()) {
       case "mod":
       case "ctrl":
@@ -94,35 +94,35 @@ function codeMirrorKeyPositionKeyName(text2: string): string | null {
         return null;
     }
   }
-  return `${ctrl ? "c" : "-"}${shift ? "s" : "-"}${alt ? "a" : "-"}:${name3.toLowerCase()}`;
+  return `${ctrl ? "c" : "-"}${shift ? "s" : "-"}${alt ? "a" : "-"}:${name.toLowerCase()}`;
 }
 
 /** CodeMirror 那两张表里的全部键位（只取 Linux 上生效的那一支）。 */
 function codeMirrorKeyPosition(): string[] {
-  const output2: string[] = [];
+  const output: string[] = [];
   for (const item4 of [...defaultKeymap, ...historyKeymap] as Array<{
     key?: string;
     linux?: string;
     mac?: string;
   }>) {
-    if (item4.key) output2.push(item4.key);
+    if (item4.key) output.push(item4.key);
     // ⚠️ `linux:` 那一条**替代** `key`（`historyKeymap` 的 `Ctrl-Shift-z` 就是
     // 这种），要一起收——不收的话它在 Linux 上的那一次覆盖就漏掉了。
-    if (item4.linux) output2.push(item4.linux);
+    if (item4.linux) output.push(item4.linux);
   }
-  return output2;
+  return output;
 }
 
 /** 菜单上真正绑着的键位（含子菜单、含插件那一栏不在此列——那是运行时的）。 */
 function menuKeyPosition(): Map<string, string> {
-  const output2 = new Map<string, string>();
+  const output = new Map<string, string>();
   walkMenuItems(MENUS, (item5) => {
     if (!item5.accel) return;
     const a = parseAccel(item5.accel);
     if (!a) return;
-    if (!output2.has(accelSig(a))) output2.set(accelSig(a), item5.id);
+    if (!output.has(accelSig(a))) output.set(accelSig(a), item5.id);
   });
-  return output2;
+  return output;
 }
 
 // ── 一、承重的那条：撞了就必须在名单里 ────────────────────────────────────

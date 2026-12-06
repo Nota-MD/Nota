@@ -114,7 +114,7 @@ testCase("图片右键复制直接使用命中的图片，并有原生剪贴板�
   const app = read("src/App.tsx");
   const capability = read("src-tauri/capabilities/default.json");
   contains(menu, 'const contextImage = el.closest("img")', "右键图片没有保存命中元素");
-  contains(menu, "copyImage(thisOneDocument.image)", "复制命令仍从 DOM 选区重新猜图片");
+  contains(menu, "copyImage(currentMenuScene.image)", "复制命令仍从 DOM 选区重新猜图片");
   contains(app, "copyImage: cutPasteBoard.copyImageSlice", "右键菜单没有拿到复制图片实现");
   contains(clipboard, "writeImageNative", "没有 Tauri 原生图片剪贴板兜底");
   contains(clipboard, "writeImage(imageResource)", "没有调用原生图片剪贴板写入");

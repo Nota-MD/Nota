@@ -56,9 +56,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -69,8 +69,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -106,11 +106,11 @@ const schema = new Schema({
 
 const linkType = schema.marks.link!;
 
-function paragraph2(...content: PMNode[]): PMNode {
+function paragraph(...content: PMNode[]): PMNode {
   return schema.node("paragraph", null, content);
 }
 
-function text4(character2: string, mark: readonly import("@milkdown/kit/prose/model").Mark[] = []): PMNode {
+function text(character2: string, mark: readonly import("@milkdown/kit/prose/model").Mark[] = []): PMNode {
   return schema.text(character2, mark);
 }
 
@@ -194,11 +194,11 @@ testCase("摘源文链接：一对中括号与圆括号连同地址一起摘掉�
 
 group("二、源文链接区间：光标在哪一段里算「在这条链接里」");
 
-const source3 = "见 [Nota](https://a.b) 首页";
+const source = "见 [Nota](https://a.b) 首页";
 //  `见 ` = 0..1，`[Nota](https://a.b)` = **[2, 21)**，` 首页` = [21, 24)
 
 testCase("光标在 `[名称](地址)` 里面 → 就是它", () => {
-  const area = sourceLinkRange(source3, 8);
+  const area = sourceLinkRange(source, 8);
   equal(area?.from, 2, "起点");
   equal(area?.to, 21, "终点");
   equal(area?.label, "Nota", "名称");
@@ -209,29 +209,29 @@ testCase("两端都算（`from` 那一格与 `to` 那一格都算在里面）", 
   // ⚠️ 半开区间 `[from, to)` 里 `to` 那一格**不在**区间内，这里是**故意**放宽的：
   //    光标贴着链接尾巴、或者落在它开头那一个字符上，都是"在这条链接里"——
   //    与 `select.ts::挑词` 那条"贴着词尾也算"同一个理由。
-  equal(sourceLinkRange(source3, 2)?.label, "Nota", "起点那一格");
-  equal(sourceLinkRange(source3, 21)?.label, "Nota", "终点那一格（紧随其后的那个空格上）");
+  equal(sourceLinkRange(source, 2)?.label, "Nota", "起点那一格");
+  equal(sourceLinkRange(source, 21)?.label, "Nota", "终点那一格（紧随其后的那个空格上）");
 });
 
 testCase("不在任何链接里 → null", () => {
-  equal(sourceLinkRange(source3, 0), null, "`见` 上");
-  equal(sourceLinkRange(source3, 1), null, "空格上");
-  equal(sourceLinkRange(source3, 22), null, "`首` 上");
-  equal(sourceLinkRange(source3, 23), null, "`页` 上");
-  equal(sourceLinkRange(source3, 999), null, "越界（夹到末尾，那里也不是链接）");
+  equal(sourceLinkRange(source, 0), null, "`见` 上");
+  equal(sourceLinkRange(source, 1), null, "空格上");
+  equal(sourceLinkRange(source, 22), null, "`首` 上");
+  equal(sourceLinkRange(source, 23), null, "`页` 上");
+  equal(sourceLinkRange(source, 999), null, "越界（夹到末尾，那里也不是链接）");
 });
 
 testCase("位置越界不抛（夹回两端）", () => {
-  equal(sourceLinkRange(source3, -5), null, "负数夹到 0");
+  equal(sourceLinkRange(source, -5), null, "负数夹到 0");
   equal(sourceLinkRange("[甲](u)", 999)?.label, "甲", "超出长度夹到末尾");
 });
 
 testCase("一句话里两条 → 各回各的", () => {
-  const text4 = "[甲](u1) 与 [乙](u2)";
+  const text = "[甲](u1) 与 [乙](u2)";
   //  `[甲](u1)` = 0..7、` 与 ` = 8..10、`[乙](u2)` = 11..18
-  equal(sourceLinkRange(text4, 3)?.label, "甲", "第一条");
-  equal(sourceLinkRange(text4, 14)?.label, "乙", "第二条");
-  equal(sourceLinkRange(text4, 9), null, "中间的空隙");
+  equal(sourceLinkRange(text, 3)?.label, "甲", "第一条");
+  equal(sourceLinkRange(text, 14)?.label, "乙", "第二条");
+  equal(sourceLinkRange(text, 9), null, "中间的空隙");
 });
 
 testCase("认不出来的一律当普通文字（嵌套 / 地址里带空格 / 跨行）", () => {
@@ -250,7 +250,7 @@ testCase("空文 / 光秃秃的文字 → null", () => {
 group("三、链接区间：块内偏移 → 文档位置");
 
 testCase("光标在那条链接里 → 整条（含它显示的那几个字）", () => {
-  const doc = document(paragraph2(text4("见 "), chain("Nota", "https://a.b"), text4(" 首页")));
+  const doc = document(paragraph(text("见 "), chain("Nota", "https://a.b"), text(" 首页")));
   //  段落内容从位置 1 起：`见 ` = 1..2、链接 = 3..7、` 首页` = 7..9
   const area = linkRange(doc, 5);
   equal(area?.from, 3, "起点");
@@ -260,19 +260,19 @@ testCase("光标在那条链接里 → 整条（含它显示的那几个字）",
 });
 
 testCase("两端都算（起点那一格、终点那一格）", () => {
-  const doc = document(paragraph2(chain("Nota", "https://a.b")));
+  const doc = document(paragraph(chain("Nota", "https://a.b")));
   equal(linkRange(doc, 1)?.label, "Nota", "起点");
   equal(linkRange(doc, 5)?.label, "Nota", "终点（段落末尾那一格）");
 });
 
 testCase("不在链接里 → null", () => {
-  const doc = document(paragraph2(text4("看这里")));
+  const doc = document(paragraph(text("看这里")));
   equal(linkRange(doc, 2), null, "普通文字上");
   equal(linkRange(doc, 0), null, "doc 那一层（不是文本块）");
 });
 
 testCase("空段落 / 空文档 → null", () => {
-  equal(linkRange(document(paragraph2()), 1), null, "空段落");
+  equal(linkRange(document(paragraph()), 1), null, "空段落");
 });
 
 testCase("代码块 → null（那一段的光标归块里那颗 CodeMirror）", () => {
@@ -283,7 +283,7 @@ testCase("代码块 → null（那一段的光标归块里那颗 CodeMirror）",
 testCase("一条链接被别的标记切成两个文本节点时**合并成一条**（否则只改掉半截）", () => {
   // 段落 = [「No」带着 链接+加粗][「ta」带着 链接]：文档里是两个节点、
   // 屏幕上是一条链接。
-  const doc = document(paragraph2(text4("No", [linkType.create({ href: "https://a.b" }), schema.marks.strong!.create()]), chain("ta", "https://a.b")));
+  const doc = document(paragraph(text("No", [linkType.create({ href: "https://a.b" }), schema.marks.strong!.create()]), chain("ta", "https://a.b")));
   const area = linkRange(doc, 3);
   equal(area?.from, 1, "起点");
   equal(area?.to, 5, "终点（两个节点一起）");
@@ -291,7 +291,7 @@ testCase("一条链接被别的标记切成两个文本节点时**合并成一�
 });
 
 testCase("两条地址不同的链接挨着：光标落在交界那一格 → 算**前一条**（两端都算的左端优先）", () => {
-  const doc = document(paragraph2(chain("甲", "u1"), chain("乙", "u2")));
+  const doc = document(paragraph(chain("甲", "u1"), chain("乙", "u2")));
   //  `[甲]` = 1..2、`[乙]` = 2..3
   equal(linkRange(doc, 1)?.href, "u1", "第一条里");
   equal(linkRange(doc, 3)?.href, "u2", "第二条里");
@@ -300,7 +300,7 @@ testCase("两条地址不同的链接挨着：光标落在交界那一格 → �
 
 testCase("行内原子占一个位置，不许把偏移算错", () => {
   // 段落 = [atom][链接「Nota」]：原子占位置 1，链接从位置 2 起。
-  const doc = document(paragraph2(schema.node("atom"), chain("Nota", "https://a.b")));
+  const doc = document(paragraph(schema.node("atom"), chain("Nota", "https://a.b")));
   equal(linkRange(doc, 3)?.from, 2, "起点（若原子少算一个位置，这里会偏一格）");
   equal(linkRange(doc, 3)?.to, 6, "终点");
 });
@@ -310,7 +310,7 @@ testCase("行内原子占一个位置，不许把偏移算错", () => {
 group("四、建链接事务 / 摘链接事务：派完那棵树长什么样");
 
 testCase("把一段普通文字换成一条链接", () => {
-  const tr = createLinkTransaction(state(document(paragraph2(text4("点这里")))), { from: 1, to: 4 }, "Nota", "https://a.b");
+  const tr = createLinkTransaction(state(document(paragraph(text("点这里")))), { from: 1, to: 4 }, "Nota", "https://a.b");
   assertValue(tr !== null, "该派得出事务");
   const child3 = tr!.doc.firstChild!.firstChild!;
   equal(child3.text, "Nota", "文字换成了显示名称");
@@ -318,7 +318,7 @@ testCase("把一段普通文字换成一条链接", () => {
 });
 
 testCase("空光标处插一条新的（一个字都还没有的时候）", () => {
-  const tr = createLinkTransaction(state(document(paragraph2())), { from: 1, to: 1 }, "Nota", "https://a.b");
+  const tr = createLinkTransaction(state(document(paragraph())), { from: 1, to: 1 }, "Nota", "https://a.b");
   assertValue(tr !== null, "该派得出事务");
   const child3 = tr!.doc.firstChild!.firstChild!;
   equal(child3.text, "Nota", "插进去的是显示名称");
@@ -326,7 +326,7 @@ testCase("空光标处插一条新的（一个字都还没有的时候）", () =
 });
 
 testCase("链接完成后再输入：新字符留在链接外，既有文字一个字节不动", () => {
-  let next = state(document(paragraph2()));
+  let next = state(document(paragraph()));
   const tr = createLinkTransaction(next, { from: 1, to: 1 }, "Nota", "https://a.b");
   assertValue(tr !== null, "该派得出链接事务");
   next = next.apply(tr!);
@@ -341,13 +341,13 @@ testCase("链接完成后再输入：新字符留在链接外，既有文字一�
 });
 
 testCase("派完不留**存储标记**（不然紧接着敲的下一个字也带链接）", () => {
-  const tr = createLinkTransaction(state(document(paragraph2())), { from: 1, to: 1 }, "Nota", "https://a.b");
+  const tr = createLinkTransaction(state(document(paragraph())), { from: 1, to: 1 }, "Nota", "https://a.b");
   const keepOf = tr!.storedMarks ?? [];
   assertValue(!keepOf.some((m) => m.type === linkType), "存储标记里不许有链接");
 });
 
 testCase("地址危险 → **落纯文字**（用户填的字一个字不丢，链接一个都不写）", () => {
-  const tr = createLinkTransaction(state(document(paragraph2())), { from: 1, to: 1 }, "点我", "javascript:alert(1)");
+  const tr = createLinkTransaction(state(document(paragraph())), { from: 1, to: 1 }, "点我", "javascript:alert(1)");
   assertValue(tr !== null, "该派得出事务");
   const child3 = tr!.doc.firstChild!.firstChild!;
   equal(child3.text, "点我", "文字照落");
@@ -355,23 +355,23 @@ testCase("地址危险 → **落纯文字**（用户填的字一个字不丢，�
 });
 
 testCase("地址为空 → 同上（纯文字）", () => {
-  const tr = createLinkTransaction(state(document(paragraph2())), { from: 1, to: 1 }, "点我", "  ");
+  const tr = createLinkTransaction(state(document(paragraph())), { from: 1, to: 1 }, "点我", "  ");
   const child3 = tr!.doc.firstChild!.firstChild!;
   equal(child3.text, "点我", "文字");
   equal(child3.marks.length, 0, "标记");
 });
 
 testCase("两头都空 → 不派事务（`null`）", () => {
-  equal(createLinkTransaction(state(document(paragraph2())), { from: 1, to: 1 }, "  ", "  "), null, "没什么可落的");
+  equal(createLinkTransaction(state(document(paragraph())), { from: 1, to: 1 }, "  ", "  "), null, "没什么可落的");
 });
 
 testCase("名称空时地址顶上去（写进去的就是地址那几个字）", () => {
-  const tr = createLinkTransaction(state(document(paragraph2())), { from: 1, to: 1 }, "", "https://a.b");
+  const tr = createLinkTransaction(state(document(paragraph())), { from: 1, to: 1 }, "", "https://a.b");
   equal(tr!.doc.firstChild!.firstChild!.text, "https://a.b", "名字");
 });
 
 testCase("摘链接事务：**文字一个字节不动**，掉的只有标记", () => {
-  const doc = document(paragraph2(chain("Nota", "https://a.b")));
+  const doc = document(paragraph(chain("Nota", "https://a.b")));
   const tr = removeLinkTransaction(state(doc), { from: 1, to: 5 });
   assertValue(tr !== null, "该派得出事务");
   const child3 = tr!.doc.firstChild!.firstChild!;
@@ -380,7 +380,7 @@ testCase("摘链接事务：**文字一个字节不动**，掉的只有标记", 
 });
 
 testCase("摘链接事务：空区间 → 不派事务", () => {
-  equal(removeLinkTransaction(state(document(paragraph2(chain("Nota", "u")))), { from: 1, to: 1 }), null, "空区间");
+  equal(removeLinkTransaction(state(document(paragraph(chain("Nota", "u")))), { from: 1, to: 1 }), null, "空区间");
 });
 
 testCase("Ctrl/Cmd click skips source reveal and reaches the opener path", () => {

@@ -198,7 +198,7 @@ export function blockHTMLConvertReplace(tree: MarkdownNode): void {
 }
 
 
-type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"nota HTML block", undefined>>[1];
+type RemarkPluginFactory = Parameters<typeof $remark<"nota HTML block", undefined>>[1];
 
 
 
@@ -212,7 +212,7 @@ type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"nota HTML bloc
 
 export function blockHTMLParse() {
   let alreadyReport = false;
-  const convertReplaceDevicePlugin: ReturnType<ConvertReplaceDeviceWorkFactory> = () => (tree) => {
+  const remarkPlugin: ReturnType<RemarkPluginFactory> = () => (tree) => {
     const rootTypes =
       Array.isArray((tree as MarkdownNode).children)
         ? ((tree as MarkdownNode).children as MarkdownNode[])
@@ -241,8 +241,8 @@ export function blockHTMLParse() {
       });
     }
   };
-  const workFactory: ConvertReplaceDeviceWorkFactory = () => convertReplaceDevicePlugin;
-  return $remark("nota HTML block", workFactory);
+  const pluginFactory: RemarkPluginFactory = () => remarkPlugin;
+  return $remark("nota HTML block", pluginFactory);
 }
 
 

@@ -9,30 +9,30 @@ use crate::proc::{run_capture, Ran, RunOpts};
 pub mod native;
 pub mod store;
 
-const OVERFLOW_IS: Duration = Duration::from_secs(10);
+const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub const MAX_WORDS: usize = 2000;
 
 pub trait Backend: Send + Sync {
-    fn name_2(&self) -> &'static str;
+    fn backend_name(&self) -> &'static str;
 
-    fn available_2(&self) -> bool;
+    fn is_available(&self) -> bool;
 
-    fn check_2(&self, language_2: &str, word_list: &[String]) -> Option<Vec<usize>>;
+    fn check_words(&self, language: &str, word_list: &[String]) -> Option<Vec<usize>>;
 
-    fn check_one(&self, language_2: &str, word: &str) -> Vec<String>;
+    fn check_one(&self, language: &str, word: &str) -> Vec<String>;
 }
 
-static USE_CALL_WORD: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+static USER_DICTIONARY: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
-static CALL_IGNORE_WORD: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+static IGNORED_WORDS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
 fn user_dictionary() -> &'static Mutex<HashSet<String>> {
-    USE_CALL_WORD.get_or_init(|| Mutex::new(read_user_dictionary()))
+    USER_DICTIONARY.get_or_init(|| Mutex::new(read_user_dictionary()))
 }
 
-fn call_ignore_word_table() -> &'static Mutex<HashSet<String>> {
-    CALL_IGNORE_WORD.get_or_init(|| Mutex::new(HashSet::new()))
+fn ignored_word_table() -> &'static Mutex<HashSet<String>> {
+    IGNORED_WORDS.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
 fn normalize_dictionary_name(word: &str) -> String {
@@ -40,10 +40,10 @@ fn normalize_dictionary_name(word: &str) -> String {
 }
 
 fn read_user_dictionary() -> HashSet<String> {
-    let Ok(path_3) = store::user_dictionary_file() else {
+    let Ok(path) = store::user_dictionary_file() else {
         return HashSet::new();
     };
-    let Ok(text) = std::fs::read_to_string(path_3) else {
+    let Ok(text) = std::fs::read_to_string(path) else {
         return HashSet::new();
     };
     text.lines()
@@ -53,112 +53,112 @@ fn read_user_dictionary() -> HashSet<String> {
         .collect()
 }
 
-pub fn add_into_use_call_word(word: &str) -> Result<String> {
+pub fn add_user_dictionary_word(word: &str) -> Result<String> {
     let normalized = normalize_dictionary_name(word);
     if normalized.is_empty() {
         return Err(NotaError::other(
             "An empty word cannot be added".to_string(),
         ));
     }
-    if let Ok(mut table_2) = user_dictionary().lock() {
-        if !table_2.insert(normalized.clone()) {
+    if let Ok(mut table) = user_dictionary().lock() {
+        if !table.insert(normalized.clone()) {
             return Ok(normalized);
         }
     }
-    if let Ok(mut table_2) = call_ignore_word_table().lock() {
-        table_2.remove(&normalized);
+    if let Ok(mut table) = ignored_word_table().lock() {
+        table.remove(&normalized);
     }
-    let path_3 = store::user_dictionary_file()?;
-    if let Some(service) = path_3.parent() {
-        std::fs::create_dir_all(service).map_err(|e| {
+    let path = store::user_dictionary_file()?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| {
             NotaError::other(format!("Could not create the dictionary directory: {e}"))
         })?;
     }
     use std::io::Write as _;
-    let mut file_3 = std::fs::OpenOptions::new()
+    let mut file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&path_3)
+        .open(&path)
         .map_err(|e| NotaError::other(format!("Could not write the user word list: {e}")))?;
-    writeln!(file_3, "{normalized}")
+    writeln!(file, "{normalized}")
         .map_err(|e| NotaError::other(format!("Could not write the user word list: {e}")))?;
     Ok(normalized)
 }
 
-pub fn call_ignore_one_word(word: &str) -> String {
+pub fn ignore_word(word: &str) -> String {
     let normalized = normalize_dictionary_name(word);
     if normalized.is_empty() {
         return normalized;
     }
-    if let Ok(mut table_2) = call_ignore_word_table().lock() {
-        table_2.insert(normalized.clone());
+    if let Ok(mut table) = ignored_word_table().lock() {
+        table.insert(normalized.clone());
     }
-    if let Ok(mut table_2) = user_dictionary().lock() {
-        table_2.remove(&normalized);
+    if let Ok(mut table) = user_dictionary().lock() {
+        table.remove(&normalized);
     }
     normalized
 }
 
-pub(crate) fn need_real_check<'a>(
+pub(crate) fn words_to_check<'a>(
     word_list: &'a [String],
-    use_call: &HashSet<String>,
-    call_ignore: &HashSet<String>,
+    user_words: &HashSet<String>,
+    ignored_words: &HashSet<String>,
 ) -> Vec<(usize, &'a str)> {
     word_list
         .iter()
         .enumerate()
         .filter(|(_, word)| {
             let normalized = normalize_dictionary_name(word);
-            !use_call.contains(&normalized) && !call_ignore.contains(&normalized)
+            !user_words.contains(&normalized) && !ignored_words.contains(&normalized)
         })
         .map(|(i, word)| (i, word.as_str()))
         .collect()
 }
 
-fn pending_candidates(word_list: &[String]) -> Vec<(usize, String)> {
-    let use_call = user_dictionary()
+fn unresolved_words(word_list: &[String]) -> Vec<(usize, String)> {
+    let user_words = user_dictionary()
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
-    let call_ignore = call_ignore_word_table()
+    let ignored_words = ignored_word_table()
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
-    need_real_check(word_list, &use_call, &call_ignore)
+    words_to_check(word_list, &user_words, &ignored_words)
         .into_iter()
         .map(|(i, word)| (i, word.to_string()))
         .collect()
 }
 
 pub struct CompositeBackend {
-    source_generate: native::NativeRustBackend,
-    name_zero_line: Option<CommandLineBackend>,
+    native_backend: native::NativeRustBackend,
+    command_backend: Option<CommandLineBackend>,
 }
 
 impl Backend for CompositeBackend {
-    fn name_2(&self) -> &'static str {
+    fn backend_name(&self) -> &'static str {
         "zspell / enchant / hunspell"
     }
 
-    fn available_2(&self) -> bool {
+    fn is_available(&self) -> bool {
         true
     }
 
-    fn check_2(&self, language_2: &str, word_list: &[String]) -> Option<Vec<usize>> {
-        let pending_check = pending_candidates(word_list);
+    fn check_words(&self, language: &str, word_list: &[String]) -> Option<Vec<usize>> {
+        let pending_check = unresolved_words(word_list);
         if pending_check.is_empty() {
             return Some(Vec::new());
         }
-        let only_has_word: Vec<String> =
+        let words_to_validate: Vec<String> =
             pending_check.iter().map(|(_, word)| word.clone()).collect();
-        let result_3 = if self.source_generate.has_word_point(language_2) {
-            self.source_generate.check_2(language_2, &only_has_word)
-        } else if let Some(name_zero_line) = &self.name_zero_line {
-            name_zero_line.check_2(language_2, &only_has_word)
+        let result = if self.native_backend.has_dictionary(language) {
+            self.native_backend.check_words(language, &words_to_validate)
+        } else if let Some(command_backend) = &self.command_backend {
+            command_backend.check_words(language, &words_to_validate)
         } else {
             None
         };
-        let error_lower_table = result_3?;
+        let error_lower_table = result?;
 
         Some(
             error_lower_table
@@ -168,73 +168,73 @@ impl Backend for CompositeBackend {
         )
     }
 
-    fn check_one(&self, language_2: &str, word: &str) -> Vec<String> {
-        if self.source_generate.has_word_point(language_2) {
-            return self.source_generate.check_one(language_2, word);
+    fn check_one(&self, language: &str, word: &str) -> Vec<String> {
+        if self.native_backend.has_dictionary(language) {
+            return self.native_backend.check_one(language, word);
         }
-        self.name_zero_line
+        self.command_backend
             .as_ref()
-            .map(|after_segment| after_segment.check_one(language_2, word))
+            .map(|backend| backend.check_one(language, word))
             .unwrap_or_default()
     }
 }
 
-pub fn item_after_segment() -> Option<Box<dyn Backend>> {
-    let source_generate = native::NativeRustBackend::create_2();
-    let name_zero_line = candidates_program()
+pub fn create_backend() -> Option<Box<dyn Backend>> {
+    let native_backend = native::NativeRustBackend::create();
+    let command_backend = command_candidates()
         .iter()
         .copied()
-        .find(|program_2| at_path_inner(program_2))
-        .map(|program_2| CommandLineBackend {
-            program_2,
+        .find(|program| command_in_path(program))
+        .map(|program| CommandLineBackend {
+            program,
             dictionaries_directory: store::dictionaries_directory().ok(),
         });
 
     Some(Box::new(CompositeBackend {
-        source_generate,
-        name_zero_line,
+        native_backend,
+        command_backend,
     }))
 }
 
-fn candidates_program() -> &'static [&'static str] {
+fn command_candidates() -> &'static [&'static str] {
     &["enchant-2", "hunspell"]
 }
 
-fn at_path_inner(name_2: &str) -> bool {
+fn command_in_path(name: &str) -> bool {
     let Some(path) = std::env::var_os("PATH") else {
         return false;
     };
-    std::env::split_paths(&path).any(|d| d.join(name_2).is_file())
+    std::env::split_paths(&path).any(|d| d.join(name).is_file())
 }
 
 pub struct CommandLineBackend {
-    pub program_2: &'static str,
+    pub program: &'static str,
 
     pub dictionaries_directory: Option<PathBuf>,
 }
 
 impl CommandLineBackend {
-    fn word_point_args(&self, language_2: &str) -> String {
-        if let Some(directory_2) = &self.dictionaries_directory {
-            let candidates_2 = directory_2.join(format!("{language_2}.dic"));
-            if candidates_2.is_file() {
-                return directory_2.join(language_2).display().to_string();
+    fn dictionary_argument(&self, language: &str) -> String {
+        if let Some(directory) = &self.dictionaries_directory {
+            let dictionary = directory.join(format!("{language}.dic"));
+            if dictionary.is_file() {
+                return directory.join(language).display().to_string();
             }
         }
-        language_2.to_string()
+        language.to_string()
     }
 }
 
 impl Backend for CommandLineBackend {
-    fn name_2(&self) -> &'static str {
-        self.program_2
+    fn backend_name(&self) -> &'static str {
+        self.program
     }
 
-    fn available_2(&self) -> bool {
-        at_path_inner(self.program_2)
+    fn is_available(&self) -> bool {
+        command_in_path(self.program)
     }
 
-    fn check_2(&self, language_2: &str, word_list: &[String]) -> Option<Vec<usize>> {
+    fn check_words(&self, language: &str, word_list: &[String]) -> Option<Vec<usize>> {
         if word_list.is_empty() {
             return Some(Vec::new());
         }
@@ -247,16 +247,16 @@ impl Backend for CommandLineBackend {
             }
             s
         };
-        let word_point = self.word_point_args(language_2);
-        let args_2: Vec<String> = spell_args(self.program_2, &word_point)
+        let dictionary = self.dictionary_argument(language);
+        let args: Vec<String> = spell_args(self.program, &dictionary)
             .into_iter()
             .map(str::to_string)
             .collect();
-        let opts = RunOpts::timeout(OVERFLOW_IS)
+        let opts = RunOpts::timeout(CHECK_TIMEOUT)
             .stdin(data_into)
             .env("NO_COLOR", "1")
             .env("LC_ALL", "C.UTF-8");
-        match run_capture(self.program_2, &args_2, opts) {
+        match run_capture(self.program, &args, opts) {
             Ran::Done {
                 ok: true, stdout, ..
             } => Some(pair_return_lower_table(&one_batch, &stdout)),
@@ -265,38 +265,38 @@ impl Backend for CommandLineBackend {
         }
     }
 
-    fn check_one(&self, language_2: &str, word: &str) -> Vec<String> {
+    fn check_one(&self, language: &str, word: &str) -> Vec<String> {
         let data_into = format!("{word}\n");
-        let word_point = self.word_point_args(language_2);
-        let args_2: Vec<String> = check_one_args(self.program_2, &word_point)
+        let dictionary = self.dictionary_argument(language);
+        let args: Vec<String> = check_one_args(self.program, &dictionary)
             .into_iter()
             .map(str::to_string)
             .collect();
-        let opts = RunOpts::timeout(OVERFLOW_IS)
+        let opts = RunOpts::timeout(CHECK_TIMEOUT)
             .stdin(data_into)
             .env("NO_COLOR", "1")
             .env("LC_ALL", "C.UTF-8");
         let Ran::Done {
             ok: true, stdout, ..
-        } = run_capture(self.program_2, &args_2, opts)
+        } = run_capture(self.program, &args, opts)
         else {
             return Vec::new();
         };
-        from_check_one_data_out_inner_port(&stdout)
+        parse_hunspell_suggestions(&stdout)
     }
 }
 
-fn spell_args<'a>(program_2: &str, language_2: &'a str) -> Vec<&'a str> {
-    match program_2 {
-        "enchant-2" => vec!["-d", language_2, "-l"],
-        _ => vec!["-d", language_2, "-l"],
+fn spell_args<'a>(program: &str, language: &'a str) -> Vec<&'a str> {
+    match program {
+        "enchant-2" => vec!["-d", language, "-l"],
+        _ => vec!["-d", language, "-l"],
     }
 }
 
-fn check_one_args<'a>(program_2: &str, language_2: &'a str) -> Vec<&'a str> {
-    match program_2 {
-        "enchant-2" => vec!["-d", language_2, "-a"],
-        _ => vec!["-d", language_2, "-a"],
+fn check_one_args<'a>(program: &str, language: &'a str) -> Vec<&'a str> {
+    match program {
+        "enchant-2" => vec!["-d", language, "-a"],
+        _ => vec!["-d", language, "-a"],
     }
 }
 
@@ -322,16 +322,16 @@ pub(crate) fn pair_return_lower_table(word_list: &[String], data_out: &str) -> V
     out
 }
 
-pub(crate) fn from_check_one_data_out_inner_port(data_out: &str) -> Vec<String> {
-    for line in data_out.lines() {
-        let Some(question) = line.strip_prefix("& ") else {
+pub(crate) fn parse_hunspell_suggestions(output: &str) -> Vec<String> {
+    for line in output.lines() {
+        let Some(suggestion_line) = line.strip_prefix("& ") else {
             continue;
         };
 
-        let Some((_, check_one_segment)) = question.split_once(':') else {
+        let Some((_, suggestions)) = suggestion_line.split_once(':') else {
             continue;
         };
-        return check_one_segment
+        return suggestions
             .split(',')
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
@@ -346,24 +346,24 @@ mod tests;
 #[tauri::command]
 pub async fn nota_spell_check(language: String, words: Vec<String>) -> Result<Vec<usize>> {
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(after_segment) = item_after_segment() else {
+        let Some(backend) = create_backend() else {
             return Err(NotaError::other(missing_engine_message()));
         };
-        after_segment
-            .check_2(&language, &words)
-            .ok_or_else(|| NotaError::other(each_has_current_word_point_render(&language)))
+        backend
+            .check_words(&language, &words)
+            .ok_or_else(|| NotaError::other(missing_dictionary_message(&language)))
     })
     .await
-    .map_err(|e| NotaError::other(format!("拼写检查的线程挂了：{e}")))?
+    .map_err(|e| NotaError::other(format!("The spelling check task failed: {e}")))?
 }
 
 #[tauri::command]
 pub async fn nota_spell_suggest(language: String, word: String) -> Result<Vec<String>> {
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(after_segment) = item_after_segment() else {
+        let Some(backend) = create_backend() else {
             return Ok(Vec::new());
         };
-        Ok(after_segment.check_one(&language, &word))
+        Ok(backend.check_one(&language, &word))
     })
     .await
     .map_err(|e| NotaError::other(format!("The spelling suggestion task failed: {e}")))?
@@ -412,21 +412,21 @@ pub async fn nota_spell_dict_import(path: String) -> Result<String> {
 
 #[tauri::command]
 pub async fn nota_spell_word_add(word: String) -> Result<String> {
-    tauri::async_runtime::spawn_blocking(move || add_into_use_call_word(&word))
+    tauri::async_runtime::spawn_blocking(move || add_user_dictionary_word(&word))
         .await
         .map_err(|e| NotaError::other(format!("The user word list task failed: {e}")))?
 }
 
 #[tauri::command]
 pub async fn nota_spell_word_ignore(word: String) -> Result<String> {
-    Ok(call_ignore_one_word(&word))
+    Ok(ignore_word(&word))
 }
 
 fn missing_engine_message() -> String {
     "The spell-check engine could not start. This is an internal bug, not a missing system dependency.".to_string()
 }
 
-pub fn each_has_current_word_point_render(language: &str) -> String {
+pub fn missing_dictionary_message(language: &str) -> String {
     let directory_2 = store::dictionaries_directory()
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| "<config-dir>/nota/dictionaries".to_string());

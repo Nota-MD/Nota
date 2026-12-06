@@ -233,7 +233,7 @@ export function imageTableConvertReplace(tree: MarkdownNode): void {
 }
 
 
-type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"nota diagram", undefined>>[1];
+type RemarkPluginFactory = Parameters<typeof $remark<"nota diagram", undefined>>[1];
 
 
 
@@ -245,11 +245,11 @@ type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"nota diagram",
 
 
 export function imageTableParse() {
-  const convertReplaceDevicePlugin: ReturnType<ConvertReplaceDeviceWorkFactory> = () => (tree) => {
+  const remarkPlugin: ReturnType<RemarkPluginFactory> = () => (tree) => {
     imageTableConvertReplace(tree as MarkdownNode);
   };
-  const workFactory: ConvertReplaceDeviceWorkFactory = () => convertReplaceDevicePlugin;
-  return $remark("nota diagram", workFactory);
+  const pluginFactory: RemarkPluginFactory = () => remarkPlugin;
+  return $remark("nota diagram", pluginFactory);
 }
 
 
@@ -356,23 +356,23 @@ export const imageTableSpecPlugin: MilkdownPlugin[] = [
 
 
 
-export const mermaidCodeBlockConvertReplace = $prose(
+export const mermaidCodeBlockConversionPlugin = $prose(
   () =>
     new Plugin({
       key: new PluginKey("nota-mermaid-code-block"),
       view: (view) => {
-        const tr = codeBlockConvertImageTable(view.state);
+        const tr = convertCodeBlocksToImageTables(view.state);
         if (tr) queueMicrotask(() => view.dispatch(tr));
         return {};
       },
       appendTransaction: (transactions, _OldValue, newValue) => {
         if (!transactions.some((tr) => tr.docChanged)) return null;
-        return codeBlockConvertImageTable(newValue);
+        return convertCodeBlocksToImageTables(newValue);
       },
     }),
 );
 
-function codeBlockConvertImageTable(state: EditorState): Transaction | null {
+function convertCodeBlocksToImageTables(state: EditorState): Transaction | null {
   const imageTable = state.schema.nodes[imageTableNodeName];
   if (!imageTable) return null;
   const pendingReplace: { pos: number; end: number; node: PMNode }[] = [];

@@ -12,8 +12,8 @@ import { tableNodes } from "@milkdown/kit/prose/tables";
 import { readFileSync } from "node:fs";
 
 import {
-  getClearAllReferenceUse,
-  atReferenceUseMostOpenHead,
+  exitEmptyBlockquoteAtStart,
+  isInsideBlockquoteBoundary,
   atEmptyTableCellOpenHead,
   deleteEmptyTable,
   exitEmptyListItem,
@@ -24,20 +24,20 @@ import { VIM_ALLOW_STRUCTURE_META } from "../src/editor/plugin-vim-ops";
 let pass = 0;
 let fail = 0;
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass += 1;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (error) {
     fail += 1;
-    console.log(`  ✘ ${name3}`);
+    console.log(`  ✘ ${name}`);
     console.log(`      ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
 const tableSpec = tableNodes({
@@ -61,17 +61,17 @@ const schema = new Schema({
   marks: {},
 });
 
-const paragraph2 = (text = ""): PMNode =>
+const paragraph = (text = ""): PMNode =>
   schema.nodes.paragraph.create(null, text ? schema.text(text) : null);
 const referenceUse = (...blocks: PMNode[]): PMNode => schema.nodes.blockquote.create(null, blocks);
 const headerCell = (text = ""): PMNode =>
-  schema.nodes.table_header.create(null, paragraph2(text));
-const cell2 = (text = ""): PMNode => schema.nodes.table_cell.create(null, paragraph2(text));
-const line3 = (...cells: PMNode[]): PMNode => schema.nodes.table_row.create(null, cells);
+  schema.nodes.table_header.create(null, paragraph(text));
+const cell = (text = ""): PMNode => schema.nodes.table_cell.create(null, paragraph(text));
+const line = (...cells: PMNode[]): PMNode => schema.nodes.table_row.create(null, cells);
 const table2 = (): PMNode =>
   schema.nodes.table.create(null, [
     schema.nodes.table_header_row.create(null, [headerCell(), headerCell()]),
-    line3(cell2(), cell2()),
+    line(cell(), cell()),
   ]);
 const document = (...blocks: PMNode[]): PMNode => schema.nodes.doc.create(null, blocks);
 
@@ -107,7 +107,10 @@ function stateAt(doc: PMNode, pos: number): EditorState {
   });
 }
 
-function transactionShouldUseTo(state: EditorState, command: typeof getClearAllReferenceUse): EditorState {
+function transactionShouldUseTo(
+  state: EditorState,
+  command: typeof exitEmptyBlockquoteAtStart,
+): EditorState {
   let current = state;
   let structurallyAllowed = false;
   const accepted = command(state, (tr) => {
@@ -119,7 +122,7 @@ function transactionShouldUseTo(state: EditorState, command: typeof getClearAllR
   return current;
 }
 
-function hasReferenceUseNode(node: PMNode): boolean {
+function containsBlockquoteNode(node: PMNode): boolean {
   let found = false;
   node.descendants((child) => {
     if (child.type.name === "blockquote") found = true;
@@ -130,24 +133,24 @@ function hasReferenceUseNode(node: PMNode): boolean {
 console.log("\n【块容器开场键】");
 
 testCase("嵌套引用最开头可一次退出全部引用", () => {
-  const doc = document(referenceUse(referenceUse(paragraph2("正文"))));
+  const doc = document(referenceUse(referenceUse(paragraph("正文"))));
   const state = stateAt(doc, 3);
-  assertValue(atReferenceUseMostOpenHead(state), "应识别为引用最开头");
-  const after = transactionShouldUseTo(state, getClearAllReferenceUse);
-  assertValue(!hasReferenceUseNode(after.doc), "引用层应全部消失");
+  assertValue(isInsideBlockquoteBoundary(state), "应识别为引用最开头");
+  const after = transactionShouldUseTo(state, exitEmptyBlockquoteAtStart);
+  assertValue(!containsBlockquoteNode(after.doc), "引用层应全部消失");
   assertValue(after.doc.textContent === "正文", "正文应原样保留");
 });
 
 testCase("引用最开头按退格同样拆掉全部引用层", () => {
-  const doc = document(referenceUse(referenceUse(paragraph2("正文"))));
+  const doc = document(referenceUse(referenceUse(paragraph("正文"))));
   const state = stateAt(doc, 3);
-  const after = transactionShouldUseTo(state, getClearAllReferenceUse);
-  assertValue(!hasReferenceUseNode(after.doc), "退格命令应拆掉引用层");
+  const after = transactionShouldUseTo(state, exitEmptyBlockquoteAtStart);
+  assertValue(!containsBlockquoteNode(after.doc), "退格命令应拆掉引用层");
   assertValue(after.doc.textContent === "正文", "正文应原样保留");
   const keys = readFileSync("src/editor/block-keys.ts", "utf8");
   assertValue(
-    keys.includes("if (atReferenceUseMostOpenHead(view.state))") &&
-      keys.includes("getClearAllReferenceUse(view.state"),
+    keys.includes("if (isInsideBlockquoteBoundary(view.state))") &&
+      keys.includes("exitEmptyBlockquoteAtStart(view.state"),
     "Backspace 分支没有接到取消引用命令",
   );
   const assembly = readFileSync("src/editor/assemble.ts", "utf8");
@@ -159,7 +162,7 @@ testCase("引用最开头按退格同样拆掉全部引用层", () => {
   );
   assertValue(
     readFileSync("src/editor/plugin-vim-input.ts", "utf8").includes(
-      "atReferenceUseMostOpenHead(view.state)",
+      "isInsideBlockquoteBoundary(view.state)",
     ),
     "Vim 适配器没有在引用框开头让出 Backspace",
   );
@@ -172,22 +175,22 @@ testCase("引用最开头按退格同样拆掉全部引用层", () => {
 });
 
 testCase("引用中间或非开头不消费空格", () => {
-  const doc = document(referenceUse(paragraph2("前文")));
+  const doc = document(referenceUse(paragraph("前文")));
   const state = EditorState.create({
     schema,
     doc,
     selection: TextSelection.create(doc, 4),
   });
-  assertValue(!atReferenceUseMostOpenHead(state), "非绝对开头不应命中");
-  assertValue(!getClearAllReferenceUse(state, () => {}), "命令应放行");
+  assertValue(!isInsideBlockquoteBoundary(state), "非绝对开头不应命中");
+  assertValue(!exitEmptyBlockquoteAtStart(state, () => {}), "命令应放行");
 });
 
 testCase("Backspace on a later empty quote line exits every quote layer", () => {
-  const doc = document(referenceUse(paragraph2("前文"), paragraph2()));
+  const doc = document(referenceUse(paragraph("前文"), paragraph()));
   const pos = firstEmptyParagraphPosition(doc);
   const state = stateAt(doc, pos);
-  assertValue(atReferenceUseMostOpenHead(state), "empty line should be an exit point");
-  const after = transactionShouldUseTo(state, getClearAllReferenceUse);
+  assertValue(isInsideBlockquoteBoundary(state), "empty line should be an exit point");
+  const after = transactionShouldUseTo(state, exitEmptyBlockquoteAtStart);
   assertValue(after.doc.childCount === 2, "empty line should become a paragraph outside the quote");
   assertValue(after.doc.child(0).type.name === "blockquote", "existing quote content should remain");
   assertValue(after.doc.child(0).textContent === "前文", "existing quote text should remain");
@@ -195,25 +198,25 @@ testCase("Backspace on a later empty quote line exits every quote layer", () => 
 });
 
 testCase("Backspace on an empty-only quote removes the quote", () => {
-  const doc = document(referenceUse(paragraph2()));
+  const doc = document(referenceUse(paragraph()));
   const pos = firstEmptyParagraphPosition(doc);
-  const after = transactionShouldUseTo(stateAt(doc, pos), getClearAllReferenceUse);
-  assertValue(!hasReferenceUseNode(after.doc), "empty quote should disappear");
+  const after = transactionShouldUseTo(stateAt(doc, pos), exitEmptyBlockquoteAtStart);
+  assertValue(!containsBlockquoteNode(after.doc), "empty quote should disappear");
   assertValue(after.doc.firstChild?.type.name === "paragraph", "a paragraph should remain");
 });
 
 testCase("Backspace removes an inserted Alert with an empty body", () => {
   const doc = document(
-    referenceUse(paragraph2("[!NOTE]"), paragraph2()),
+    referenceUse(paragraph("[!NOTE]"), paragraph()),
   );
   const pos = firstEmptyParagraphPosition(doc);
-  const after = transactionShouldUseTo(stateAt(doc, pos), getClearAllReferenceUse);
-  assertValue(!hasReferenceUseNode(after.doc), "empty Alert should disappear");
+  const after = transactionShouldUseTo(stateAt(doc, pos), exitEmptyBlockquoteAtStart);
+  assertValue(!containsBlockquoteNode(after.doc), "empty Alert should disappear");
   assertValue(after.doc.firstChild?.type.name === "paragraph", "a plain paragraph should remain");
 });
 
 testCase("A typed Markdown quote prefix opens a blockquote", () => {
-  const doc = document(paragraph2(">"));
+  const doc = document(paragraph(">"));
   const state = stateAt(doc, 2);
   let after = state;
   const accepted = quoteFromTypedPrefix(state, (tr) => {
@@ -261,7 +264,7 @@ testCase("有文字的表格不被退格整表删除", () => {
   const doc = document(
     schema.nodes.table.create(null, [
       schema.nodes.table_header_row.create(null, [headerCell("甲"), headerCell()]),
-      line3(cell2(), cell2()),
+      line(cell(), cell()),
     ]),
   );
   const state = stateAt(doc, 3);

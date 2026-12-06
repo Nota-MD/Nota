@@ -63,12 +63,12 @@ import remarkMath from "remark-math";
 import {
   commonStyleInput,
   commonStyleCommit,
-  commonStyleBlockReturnCar,
+  mathBlockOnEnter,
   singleDollarPattern,
   doubleDollarPattern,
   shouldChangeCommonStyle,
   mathSourceAroundCursor,
-  returnCarBecomeCommonStyleBlock,
+  replaceEmptyMathBlockOnEnter,
   emptyBlockHeader,
   completeInlineMathAtCursor,
 } from "../src/editor/math-input";
@@ -85,9 +85,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -98,8 +98,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -168,7 +168,7 @@ for (const plugin of commonStyleInput) {
  */
 let blockPluginFailed: unknown = null;
 try {
-  await commonStyleBlockReturnCar(ctx)();
+  await mathBlockOnEnter(ctx)();
 } catch (e) {
   blockPluginFailed = e;
 }
@@ -211,34 +211,34 @@ function typeValueBelow(state: EditorState, character: string): EditorState {
 }
 
 /** 一个字一个字敲完一整串。 */
-function typed(text2: string, alreadyHas?: PMNode): EditorState {
+function typed(text: string, alreadyHas?: PMNode): EditorState {
   const emptyParagraph = schema.nodes.paragraph.create(null, alreadyHas ? alreadyHas : null);
   let state = EditorState.create({ schema, doc: schema.nodes.doc.create(null, emptyParagraph) });
-  for (const character of text2) state = typeValueBelow(state, character);
+  for (const character of text) state = typeValueBelow(state, character);
   return state;
 }
 
 /** 第一段的子节点，写成好读的样子：`文(A)` / `math_inline(bb)`。 */
 function appearance(state: EditorState): string[] {
-  const paragraph2 = state.doc.firstChild;
-  if (!paragraph2) throw new Error("文档里没有第一段？");
-  return paragraph2.content.content.map((n) =>
+  const paragraph = state.doc.firstChild;
+  if (!paragraph) throw new Error("文档里没有第一段？");
+  return paragraph.content.content.map((n) =>
     n.isText ? `文(${JSON.stringify(n.text)})` : `${n.type.name}(${JSON.stringify(n.textContent)})`,
   );
 }
 
 /** 第一段里那颗公式节点的源码（没有就抛）。 */
 function commonStyleSource(state: EditorState): string {
-  const paragraph2 = state.doc.firstChild;
-  const find = paragraph2?.content.content.find((n) => n.type.name === "math_inline");
+  const paragraph = state.doc.firstChild;
+  const find = paragraph?.content.content.find((n) => n.type.name === "math_inline");
   if (!find) throw new Error(`第一段里没有 math_inline：${JSON.stringify(appearance(state))}`);
   return find.textContent;
 }
 
 /** 第一段里那颗公式**节点**（没有就 `null`）——`dollars` 那个属性在它身上。 */
 function headOneTokenCommonStyle(state: EditorState): PMNode | null {
-  const paragraph2 = state.doc.firstChild;
-  return paragraph2?.content.content.find((n) => n.type.name === "math_inline") ?? null;
+  const paragraph = state.doc.firstChild;
+  return paragraph?.content.content.find((n) => n.type.name === "math_inline") ?? null;
 }
 
 /**
@@ -250,20 +250,20 @@ function headOneTokenCommonStyle(state: EditorState): PMNode | null {
  * 就是这么写的，于是"`$$` 保留"那条一直失败，看着像产品没改。
  */
 function saveToDisk(state: EditorState): string {
-  const paragraph2 = { type: "paragraph", children: saveAsMdast(state) };
+  const paragraph = { type: "paragraph", children: saveAsMdast(state) };
   return unified()
     .use(remarkStringify, { handlers: { inlineMath: inlineMathHandler() } })
     .use(remarkMath)
-    .stringify({ type: "root", children: [paragraph2] } as never)
+    .stringify({ type: "root", children: [paragraph] } as never)
     .trim();
 }
 
 /** 把一段文档按**真规格的 `toMarkdown.runner`** 翻译成 mdast 的 `children`。 */
 function saveAsMdast(state: EditorState): Record<string, unknown>[] {
-  const paragraph2 = state.doc.firstChild;
-  if (!paragraph2) throw new Error("文档里没有第一段？");
+  const paragraph = state.doc.firstChild;
+  if (!paragraph) throw new Error("文档里没有第一段？");
   const child3: Record<string, unknown>[] = [];
-  for (const n of paragraph2.content.content) {
+  for (const n of paragraph.content.content) {
     if (n.isText) {
       child3.push({ type: "text", value: n.text ?? "" });
       continue;
@@ -278,8 +278,8 @@ function saveAsMdast(state: EditorState): Record<string, unknown>[] {
       // mdast 节点上的（`#createMarkdownNode(element)` 摊 `element.props`）。
       // 第一版这个假工装只收前三个参数，于是 `dollars` **静默丢掉**——测试看
       // 着"跑了真 runner"，其实那一步的信息根本没出来。
-      addNode(name3: string, _Child2: unknown, value2?: string, attribute?: Record<string, unknown>) {
-        const node: Record<string, unknown> = { type: name3, value: value2 ?? "" };
+      addNode(name: string, _Child2: unknown, value?: string, attribute?: Record<string, unknown>) {
+        const node: Record<string, unknown> = { type: name, value: value ?? "" };
         if (attribute) Object.assign(node, attribute);
         child3.push(node);
         return state2;
@@ -488,8 +488,8 @@ testCase("`\\(\\LaTeX\\)` 立即成为公式，并记住圆括号分隔符", () 
 });
 
 testCase("输入法或粘贴形成完整美元段时，appendTransaction 会补齐公式提交", () => {
-  const paragraph2 = schema.nodes.paragraph.create(null, schema.text("$\\LaTeX$"));
-  const doc = schema.nodes.doc.create(null, paragraph2);
+  const paragraph = schema.nodes.paragraph.create(null, schema.text("$\\LaTeX$"));
+  const doc = schema.nodes.doc.create(null, paragraph);
   let state = EditorState.create({
     schema,
     doc,
@@ -502,8 +502,8 @@ testCase("输入法或粘贴形成完整美元段时，appendTransaction 会补�
 });
 
 testCase("输入法或粘贴形成完整 `\\[\\LaTeX\\]` 时也会补齐提交", () => {
-  const paragraph2 = schema.nodes.paragraph.create(null, schema.text("\\[\\LaTeX\\]"));
-  const doc = schema.nodes.doc.create(null, paragraph2);
+  const paragraph = schema.nodes.paragraph.create(null, schema.text("\\[\\LaTeX\\]"));
+  const doc = schema.nodes.doc.create(null, paragraph);
   let state = EditorState.create({
     schema,
     doc,
@@ -580,8 +580,8 @@ testCase("值里有孤立 `$` 时照旧升到 2（`mdast-util-math` 自己那圈
   // ⚠️ 这一条走的**不是**我们的处理器（直接 `remarkStringify` ＋ `remarkMath`），
   // 量的是上游那圈 `while (…'\\$'.repeat(size)…') size++`。留在这里是为了说明
   // "值里有 `$`"与"用户敲了几个 `$`"**是两件事**，别把前者当成后者的判据。
-  const paragraph2 = { type: "paragraph", children: [{ type: "inlineMath", value: "a$b" }] };
-  const textItem = unified().use(remarkStringify).use(remarkMath).stringify({ type: "root", children: [paragraph2] } as never);
+  const paragraph = { type: "paragraph", children: [{ type: "inlineMath", value: "a$b" }] };
+  const textItem = unified().use(remarkStringify).use(remarkMath).stringify({ type: "root", children: [paragraph] } as never);
   equal(textItem.trim(), "$$a$b$$", "存盘结果");
 });
 
@@ -628,7 +628,7 @@ function paragraphTail(text: string, editable = true) {
 
 testCase("`$$` ＋回车 ⇒ 这一段**变成**一块空的 `math_block`，值空着", () => {
   const view = paragraphTail("$$");
-  equal(returnCarBecomeCommonStyleBlock(view, schema.nodes.math_block), true, "认了这一下回车");
+  equal(replaceEmptyMathBlockOnEnter(view, schema.nodes.math_block), true, "认了这一下回车");
   const block = view.state.doc.firstChild;
   equal(block?.type.name, "math_block", "块类型");
   equal(block?.attrs.value, "", "值是空的（等用户敲）");
@@ -639,7 +639,7 @@ testCase("⚠️ 建完块当场**整块选中**（`math-view.ts` 判「要不�
   // 不设 NodeSelection 的话，选中的是"块里那个空位置"，那块装饰挂不上，
   // 用户按下回车之后源码框**不开**——屏幕上就是一块空白，正是用户报的那个现象。
   const view = paragraphTail("$$");
-  returnCarBecomeCommonStyleBlock(view, schema.nodes.math_block);
+  replaceEmptyMathBlockOnEnter(view, schema.nodes.math_block);
   const select = view.state.selection;
   assertion(select instanceof NodeSelection, `选区该是 NodeSelection，实际是 ${select.constructor.name}`);
   equal((select as NodeSelection).node.type.name, "math_block", "选中的就是那一块");
@@ -647,7 +647,7 @@ testCase("⚠️ 建完块当场**整块选中**（`math-view.ts` 判「要不�
 
 testCase("`$$ `（尾上多一颗空格）也认——顺着老写法的肌肉记忆", () => {
   const view = paragraphTail("$$ ");
-  equal(returnCarBecomeCommonStyleBlock(view, schema.nodes.math_block), true, "认");
+  equal(replaceEmptyMathBlockOnEnter(view, schema.nodes.math_block), true, "认");
   equal(view.state.doc.firstChild?.type.name, "math_block", "块类型");
 });
 
@@ -662,16 +662,16 @@ testCase("自动补全把光标留在 `$$` 中间时，回车仍进入显示公�
     selection: TextSelection.create(document, 2),
   });
   const view = FakeView(state);
-  equal(returnCarBecomeCommonStyleBlock(view, schema.nodes.math_block), true, "中间光标没有建块");
+  equal(replaceEmptyMathBlockOnEnter(view, schema.nodes.math_block), true, "中间光标没有建块");
   equal(view.state.doc.firstChild?.type.name, "math_block", "显示公式被回车拆成了两段");
 });
 
 testCase("⚠️ 不该抢的那几种：一段里还有别的字、光标不在行尾、只读", () => {
-  equal(returnCarBecomeCommonStyleBlock(paragraphTail("$$abc"), schema.nodes.math_block), false, "`$$abc` 不是空块头");
-  equal(returnCarBecomeCommonStyleBlock(paragraphTail("甲$$"), schema.nodes.math_block), false, "前面还有字");
-  equal(returnCarBecomeCommonStyleBlock(paragraphTail("$"), schema.nodes.math_block), false, "一颗 `$` 不算（行内那条管）");
+  equal(replaceEmptyMathBlockOnEnter(paragraphTail("$$abc"), schema.nodes.math_block), false, "`$$abc` 不是空块头");
+  equal(replaceEmptyMathBlockOnEnter(paragraphTail("甲$$"), schema.nodes.math_block), false, "前面还有字");
+  equal(replaceEmptyMathBlockOnEnter(paragraphTail("$"), schema.nodes.math_block), false, "一颗 `$` 不算（行内那条管）");
   equal(
-    returnCarBecomeCommonStyleBlock(paragraphTail("$$", false), schema.nodes.math_block),
+    replaceEmptyMathBlockOnEnter(paragraphTail("$$", false), schema.nodes.math_block),
     false,
     "⚠️ 只读实例（分屏右边那个预览格）不许动文档",
   );
@@ -683,7 +683,7 @@ testCase("⚠️ 不该抢的那几种：一段里还有别的字、光标不在
     doc: document,
     selection: TextSelection.near(document.resolve(1)),
   });
-  equal(returnCarBecomeCommonStyleBlock(FakeView(stopAtOpenHead), schema.nodes.math_block), false, "光标在段首");
+  equal(replaceEmptyMathBlockOnEnter(FakeView(stopAtOpenHead), schema.nodes.math_block), false, "光标在段首");
 });
 
 testCase("⚠️ 框选着东西按回车：不建块", () => {
@@ -693,7 +693,7 @@ testCase("⚠️ 框选着东西按回车：不建块", () => {
     doc: document,
     selection: TextSelection.create(document, 1, 3),
   });
-  equal(returnCarBecomeCommonStyleBlock(FakeView(selected), schema.nodes.math_block), false, "非空选区");
+  equal(replaceEmptyMathBlockOnEnter(FakeView(selected), schema.nodes.math_block), false, "非空选区");
 });
 
 testCase("`空块头` 的正则：`$$` ＋任意空白（含没有、含制表符）", () => {
@@ -710,7 +710,7 @@ testCase("⚠️ 回车那条插件真的建得起来，PluginKey 就是那一�
   if (blockPluginFailed) throw new Error(`建插件时报错：${String(blockPluginFailed)}`);
   // ⚠️ 尾巴上那颗 `$` 是 ProseMirror 自己加的（`new PluginKey(name)` 里
   // `this.key = name + "$"`），不是笔误。
-  equal(commonStyleBlockReturnCar.key().key, "nota-math-block-on-enter$", "PluginKey（改名会撞上上游，这里守住）");
+  equal(mathBlockOnEnter.key().key, "nota-math-block-on-enter$", "PluginKey（改名会撞上上游，这里守住）");
 });
 
 testCase("⚠️ 我们滤的两条**真的在 `math` 里**（上游改名的话这里会红，不是静默失效）", () => {
@@ -727,6 +727,6 @@ testCase("⚠️ 我们滤的两条**真的在 `math` 里**（上游改名的话
 console.log(`\n${pass} 过 / ${fail} 败`);
 if (failed.length > 0) {
   console.log("败的：");
-  for (const name3 of failed) console.log(`  - ${name3}`);
+  for (const name of failed) console.log(`  - ${name}`);
   process.exit(1);
 }

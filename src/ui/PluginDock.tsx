@@ -20,7 +20,7 @@ import {
 } from "@/ui/panel-dock-state";
 
 import { normalise } from "@/ui/panel-nodes";
-import { positionName, ableForceName, comeSourceDescription, languageTag, languageMismatch, languageHint } from "@/ui/pluginText";
+import { positionName, ableForceName, pluginOriginDescription, languageTag, languageMismatch, languageHint } from "@/ui/pluginText";
 import type { PromptRequest } from "@/ui/useDialogs";
 import type { PluginPanelFocus, pluginAction } from "@/ui/usePlugins";
 import { reorderTabs, usePointerTabReorder } from "@/ui/tab-order";
@@ -340,7 +340,7 @@ export function PluginDock({
                 {p.id}
 
 
-                <span className="plugin-origin">{comeSourceDescription(p)}</span>
+                <span className="plugin-origin">{pluginOriginDescription(p)}</span>
               </div>
               {p.description && <p className="plugin-desc">{p.description}</p>}
 

@@ -41,14 +41,14 @@ pub fn compute_record_render(
     )?;
 
     let Some(directory_2) = target_2 else {
-        let address_2 = match source_2 {
+        let source_address = match source_2 {
             ImageSource::NetworkAddress(u) => render_markdown_address(u, true, rule),
             ImageSource::LocalFile(p) => render_provided_path(p, document_directory, rule)?,
             ImageSource::Clipboard { .. } => {
                 unreachable!("Clipboard images are always written to disk")
             }
         };
-        return Ok(PlacementPlan::KeepInPlace { address_2 });
+        return Ok(PlacementPlan::KeepInPlace { source_address });
     };
 
     Ok(match source_2 {
@@ -57,7 +57,7 @@ pub fn compute_record_render(
             to: directory_2,
         },
         ImageSource::NetworkAddress(u) => PlacementPlan::Download {
-            address_2: u.clone(),
+            source_address: u.clone(),
             to: directory_2,
         },
         ImageSource::Clipboard { bytes, extension_2 } => {
@@ -70,7 +70,7 @@ pub fn compute_record_render(
             PlacementPlan::WriteToDisk {
                 bytes: bytes.clone(),
                 to: directory_2,
-                name_2: format!("image-{}.{extension_2}", content_segment_name(bytes)),
+                destination_name: format!("image-{}.{extension_2}", content_segment_name(bytes)),
             }
         }
     })
@@ -138,10 +138,10 @@ pub fn land_base(
     get_network: &dyn Fn(&str) -> Result<Vec<u8>>,
 ) -> Result<PlacementOutcome> {
     match record_render {
-        PlacementPlan::KeepInPlace { address_2 } => Ok(PlacementOutcome {
-            src: address_2.clone(),
+        PlacementPlan::KeepInPlace { source_address } => Ok(PlacementOutcome {
+            src: source_address.clone(),
             saved_to: None,
-            operation_2: PlacementOperation::KeepInPlace,
+            operation: PlacementOperation::KeepInPlace,
         }),
         PlacementPlan::Copy { from, to } => {
             let bytes = std::fs::read(from).map_err(|e| NotaError::Read {
@@ -157,35 +157,35 @@ pub fn land_base(
             Ok(PlacementOutcome {
                 src,
                 saved_to: Some(path_3.to_string_lossy().to_string()),
-                operation_2: if need_write {
+                operation: if need_write {
                     PlacementOperation::Copy
                 } else {
                     PlacementOperation::AlreadyExists
                 },
             })
         }
-        PlacementPlan::Download { address_2, to } => {
-            let bytes = get_network(address_2)?;
-            let name = extract_name_from_address(address_2);
+        PlacementPlan::Download { source_address, to } => {
+            let bytes = get_network(source_address)?;
+            let name = extract_name_from_address(source_address);
             let (path_3, need_write) = write_placement_file(to, &name, &bytes)?;
             let src = render_placement_source(&path_3, document_directory, rule);
             Ok(PlacementOutcome {
                 src,
                 saved_to: Some(path_3.to_string_lossy().to_string()),
-                operation_2: if need_write {
+                operation: if need_write {
                     PlacementOperation::Download
                 } else {
                     PlacementOperation::AlreadyExists
                 },
             })
         }
-        PlacementPlan::WriteToDisk { bytes, to, name_2 } => {
-            let (path_3, need_write) = write_placement_file(to, name_2, bytes)?;
+        PlacementPlan::WriteToDisk { bytes, to, destination_name } => {
+            let (path_3, need_write) = write_placement_file(to, destination_name, bytes)?;
             let src = render_placement_source(&path_3, document_directory, rule);
             Ok(PlacementOutcome {
                 src,
                 saved_to: Some(path_3.to_string_lossy().to_string()),
-                operation_2: if need_write {
+                operation: if need_write {
                     PlacementOperation::WriteToDisk
                 } else {
                     PlacementOperation::AlreadyExists
@@ -195,12 +195,12 @@ pub fn land_base(
     }
 }
 
-fn write_placement_file(directory_2: &Path, name_2: &str, bytes: &[u8]) -> Result<(PathBuf, bool)> {
+fn write_placement_file(directory_2: &Path, destination_name: &str, bytes: &[u8]) -> Result<(PathBuf, bool)> {
     std::fs::create_dir_all(directory_2).map_err(|e| NotaError::Write {
         path: directory_2.to_path_buf(),
         source: e,
     })?;
-    let (path_3, need_write) = define_name(directory_2, name_2, Some(bytes));
+    let (path_3, need_write) = define_name(directory_2, destination_name, Some(bytes));
     if need_write {
         std::fs::write(&path_3, bytes).map_err(|e| NotaError::Write {
             path: path_3.clone(),
@@ -210,7 +210,7 @@ fn write_placement_file(directory_2: &Path, name_2: &str, bytes: &[u8]) -> Resul
     Ok((path_3, need_write))
 }
 
-fn get_network_character_boundary(address_2: &str) -> Result<Vec<u8>> {
+fn fetch_remote_image(source_address: &str) -> Result<Vec<u8>> {
     let match_only = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .max_redirects(5)
@@ -219,19 +219,19 @@ fn get_network_character_boundary(address_2: &str) -> Result<Vec<u8>> {
         .build();
     let request_data = ureq::http::Request::builder()
         .method("GET")
-        .uri(address_2)
+        .uri(source_address)
         .header("user-agent", format!("Nota/{}", env!("CARGO_PKG_VERSION")))
         .body(Vec::new())
         .map_err(|e| NotaError::other(format!("Could not build the request: {e}")))?;
 
     let mut resp = ureq::Agent::new_with_config(match_only)
         .run(request_data)
-        .map_err(|e| NotaError::other(format!("Download failed ({address_2}): {e}")))?;
+        .map_err(|e| NotaError::other(format!("Download failed ({source_address}): {e}")))?;
 
     let code = resp.status().as_u16();
     if !(200..300).contains(&code) {
         return Err(NotaError::other(format!(
-            "Download failed ({address_2}): server returned {code}"
+            "Download failed ({source_address}): server returned {code}"
         )));
     }
     let bytes = resp
@@ -241,7 +241,7 @@ fn get_network_character_boundary(address_2: &str) -> Result<Vec<u8>> {
         .read_to_vec()
         .map_err(|e| {
             NotaError::other(format!(
-                "Download failed ({address_2}) while reading the response (limit {MAX_DOWNLOAD_BYTES} bytes): {e}"
+                "Download failed ({source_address}) while reading the response (limit {MAX_DOWNLOAD_BYTES} bytes): {e}"
             ))
         })?;
     Ok(bytes)
@@ -258,6 +258,6 @@ pub fn place(
         &record_render,
         document_directory,
         rule,
-        &get_network_character_boundary,
+        &fetch_remote_image,
     )
 }

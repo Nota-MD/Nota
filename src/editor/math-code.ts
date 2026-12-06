@@ -70,17 +70,17 @@ export function createNumberLearnCodeOutput(options: KatexOptions = {}): NumberL
 
 
 
-export function numberLearnCodeBlockConvertCommonStyle(markdown: string): string {
+export function convertMathCodeBlocks(markdown: string): string {
   const rows = markdown.split("\n");
   const output: string[] = [];
 
   for (let i = 0; i < rows.length; i += 1) {
-    const line3 = rows[i] ?? "";
-    const open2 = line3.match(/^\s*(`{3,}|~{3,})\s*([^\s{]+)?/);
-    const fence = open2?.[1];
-    const language = open2?.[2] ?? "";
+    const line = rows[i] ?? "";
+    const openingFence = line.match(/^\s*(`{3,}|~{3,})\s*([^\s{]+)?/);
+    const fence = openingFence?.[1];
+    const language = openingFence?.[2] ?? "";
     if (!fence || !isMathCodeLanguage(language)) {
-      output.push(line3);
+      output.push(line);
       continue;
     }
 
@@ -89,7 +89,7 @@ export function numberLearnCodeBlockConvertCommonStyle(markdown: string): string
     let end = i + 1;
     while (end < rows.length && !close.test(rows[end] ?? "")) end += 1;
     if (end >= rows.length) {
-      output.push(line3);
+      output.push(line);
       continue;
     }
 

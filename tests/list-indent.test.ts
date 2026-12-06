@@ -106,9 +106,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -119,13 +119,15 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
   if (actual !== expected) {
-    throw new Error(`${description}：期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(actual)}`);
+    throw new Error(
+      `${description}：期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(actual)}`,
+    );
   }
 }
 
@@ -187,7 +189,8 @@ const schema = new Schema({
       },
       toMarkdown: {
         match: (node) => node.type.name === "text",
-        runner: (state, node) => state.addNode("text", undefined, node.text as string),
+        runner: (state, node) =>
+          state.addNode("text", undefined, node.text as string),
       },
     },
     bullet_list: {
@@ -205,7 +208,10 @@ const schema = new Schema({
       toMarkdown: {
         match: (node) => node.type.name === "bullet_list",
         runner: (state, node) => {
-          state.openNode("list", undefined, { ordered: false, spread: node.attrs.spread });
+          state.openNode("list", undefined, {
+            ordered: false,
+            spread: node.attrs.spread,
+          });
           state.next(node.content);
           state.closeNode();
         },
@@ -280,26 +286,33 @@ const schema = new Schema({
  */
 const stringConvert = { bullet: "-" as const, rule: "-" as const };
 
-const placeManageMachine = unified().use(remarkParse).use(remarkGfm).use(remarkStringify, stringConvert);
+const placeManageMachine = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkStringify, stringConvert);
 
 const parse = ParserState.create(schema, placeManageMachine);
 const serialize = SerializerState.create(schema, placeManageMachine);
 
 /** 一份源码 → 文档树 → 再序列化出去的字节。 */
-const roundtrip = (source3: string): string => serialize(parse(source3));
+const roundtrip = (source: string): string => serialize(parse(source));
 
 /** 把那棵树画成缩进文本，用来**逐字**钉结构（比一串下标好读、也好改）。 */
 function treeShape(node: PMNode, dark2 = 0): string {
   const head2 = `${"  ".repeat(dark2)}${node.type.name}`;
-  const rendered = node.isText ? `${head2}(${JSON.stringify(node.text)})` : head2;
+  const rendered = node.isText
+    ? `${head2}(${JSON.stringify(node.text)})`
+    : head2;
   const children: string[] = [];
-  for (let i = 0; i < node.childCount; i++) children.push(treeShape(node.child(i), dark2 + 1));
+  for (let i = 0; i < node.childCount; i++)
+    children.push(treeShape(node.child(i), dark2 + 1));
   return [rendered, ...children].join("\n");
 }
 
 /** 顶层那一颗列表节点（本文件每个形状都只有一颗顶层块）。 */
 function firstBlock(doc: PMNode): PMNode {
-  if (doc.childCount !== 1) throw new Error(`顶层块数不是 1，是 ${doc.childCount}`);
+  if (doc.childCount !== 1)
+    throw new Error(`顶层块数不是 1，是 ${doc.childCount}`);
   return doc.child(0);
 }
 
@@ -346,18 +359,36 @@ testCase("接 **4 格** ⇒ **是子列表**（4 = `10. ` 的内容首列）", (
   equal(firstBlock(doc).childCount, 1, "同级项数");
 });
 
-testCase("无序列表同理：`- ` 的内容首列是 2，**2 格**算子列表、**1 格**不算", () => {
-  const twoCells = parse("- aaa\n  - bbb");
-  equal(firstBlock(twoCells).childCount, 1, "2 格：一个项");
-  equal(firstBlock(twoCells).child(0).childCount, 2, "2 格：项里两块（正文 ＋ 子列表）");
-  const valueCell = parse("- aaa\n - bbb");
-  equal(firstBlock(valueCell).childCount, 2, "1 格：两个同级项");
-  equal(firstBlock(valueCell).child(0).childCount, 1, "1 格：第一项里只有正文");
-});
+testCase(
+  "无序列表同理：`- ` 的内容首列是 2，**2 格**算子列表、**1 格**不算",
+  () => {
+    const twoCells = parse("- aaa\n  - bbb");
+    equal(firstBlock(twoCells).childCount, 1, "2 格：一个项");
+    equal(
+      firstBlock(twoCells).child(0).childCount,
+      2,
+      "2 格：项里两块（正文 ＋ 子列表）",
+    );
+    const valueCell = parse("- aaa\n - bbb");
+    equal(firstBlock(valueCell).childCount, 2, "1 格：两个同级项");
+    equal(
+      firstBlock(valueCell).child(0).childCount,
+      1,
+      "1 格：第一项里只有正文",
+    );
+  },
+);
 
-testCase("⚠️ 那一格不够时**不只是「不成列表」**：编号会被重排（`1.` → `11.`）", () => {
-  equal(roundtrip("10. aaa\n  1. ccc"), "10. aaa\n11. ccc\n", "同级项按 start 顺排");
-});
+testCase(
+  "⚠️ 那一格不够时**不只是「不成列表」**：编号会被重排（`1.` → `11.`）",
+  () => {
+    equal(
+      roundtrip("10. aaa\n  1. ccc"),
+      "10. aaa\n11. ccc\n",
+      "同级项按 start 顺排",
+    );
+  },
+);
 
 /* ── 二、缩进**不在文档树里**（所以"改 content 表达式"这条路够不着）──── */
 
@@ -381,17 +412,32 @@ testCase("`1. aaa` 接 2 格与接 3 格的 **`bbb` 解析出同一棵树**", ()
 });
 
 testCase("`list_item` 的 content 表达式里没有「缩到第几格」这个量", () => {
-  equal(schema.nodes.list_item.spec.content, "paragraph block*", "照 `preset-commonmark` 抄的那一句");
-  equal(schema.nodes.list_item.spec.attrs?.indent, undefined, "没有 `indent` 这个属性");
+  equal(
+    schema.nodes.list_item.spec.content,
+    "paragraph block*",
+    "照 `preset-commonmark` 抄的那一句",
+  );
+  equal(
+    schema.nodes.list_item.spec.attrs?.indent,
+    undefined,
+    "没有 `indent` 这个属性",
+  );
   equal(schema.nodes.doc.spec.content, "block+", "文档那一层也没有");
 });
 
-testCase("⚠️ 所以 Nota 在「续行」这一例上比 Typora 严格档**宽松**：`bbb` 不掉出列表", () => {
-  // Typora 严格档说 2 格的那一行"不在同一列表里"；Nota 这里是同一段落的一部分
-  // （CommonMark 的 lazy continuation）。事实如实钉住，**不修**——理由在文件头。
-  equal(firstBlock(parse("1. aaa\n  bbb")).childCount, 1, "还是一个项");
-  equal(firstBlock(parse("1. aaa\n  bbb")).child(0).childCount, 1, "项里还只有一块");
-});
+testCase(
+  "⚠️ 所以 Nota 在「续行」这一例上比 Typora 严格档**宽松**：`bbb` 不掉出列表",
+  () => {
+    // Typora 严格档说 2 格的那一行"不在同一列表里"；Nota 这里是同一段落的一部分
+    // （CommonMark 的 lazy continuation）。事实如实钉住，**不修**——理由在文件头。
+    equal(firstBlock(parse("1. aaa\n  bbb")).childCount, 1, "还是一个项");
+    equal(
+      firstBlock(parse("1. aaa\n  bbb")).child(0).childCount,
+      1,
+      "项里还只有一块",
+    );
+  },
+);
 
 /* ── 三、序列化：缩进 = **内容首列**，不是标记宽度 ──────────────────── */
 
@@ -401,28 +447,46 @@ group("三、序列化那一侧：子块缩到**内容首列**（标记宽度 �
 function create2(order: number): PMNode {
   return schema.node("doc", null, [
     schema.node("ordered_list", { order, spread: false }, [
-      schema.node("list_item", { spread: false, listType: "ordered", label: `${order}.` }, [
-        schema.node("paragraph", null, [schema.text("aaa")]),
-        schema.node("ordered_list", { order: 1, spread: false }, [
-          schema.node("list_item", { spread: false, listType: "ordered", label: "1." }, [
-            schema.node("paragraph", null, [schema.text("ccc")]),
+      schema.node(
+        "list_item",
+        { spread: false, listType: "ordered", label: `${order}.` },
+        [
+          schema.node("paragraph", null, [schema.text("aaa")]),
+          schema.node("ordered_list", { order: 1, spread: false }, [
+            schema.node(
+              "list_item",
+              { spread: false, listType: "ordered", label: "1." },
+              [schema.node("paragraph", null, [schema.text("ccc")])],
+            ),
           ]),
-        ]),
-      ]),
+        ],
+      ),
     ]),
   ]);
 }
 
 testCase("`1.` 那一档：标记 2 格宽，子块缩 **3** 格", () => {
-  equal(serialize(create2(1)), "1. aaa\n   1. ccc\n", "3 = 「1. 」那一列的下一格");
+  equal(
+    serialize(create2(1)),
+    "1. aaa\n   1. ccc\n",
+    "3 = 「1. 」那一列的下一格",
+  );
 });
 
 testCase("`10.` 那一档：标记 3 格宽，子块缩 **4** 格（⚠️ 不是 3）", () => {
-  equal(serialize(create2(10)), "10. aaa\n    1. ccc\n", "4 = 「10. 」的内容首列");
+  equal(
+    serialize(create2(10)),
+    "10. aaa\n    1. ccc\n",
+    "4 = 「10. 」的内容首列",
+  );
 });
 
 testCase("`100.` 那一档：标记 4 格宽，子块缩 **5** 格（⚠️ 不是 4）", () => {
-  equal(serialize(create2(100)), "100. aaa\n     1. ccc\n", "5 = 「100. 」的内容首列");
+  equal(
+    serialize(create2(100)),
+    "100. aaa\n     1. ccc\n",
+    "5 = 「100. 」的内容首列",
+  );
 });
 
 /* ── 四、往返：逐字节不变的那两条 ＋ 改字的那三条（第 56 项那一族）──── */
@@ -430,16 +494,28 @@ testCase("`100.` 那一档：标记 4 格宽，子块缩 **5** 格（⚠️ 不�
 group("四、打开再存：哪些逐字节不变、哪些会改字");
 
 testCase("✅ 对齐到内容首列的那两条：**逐字节不变**", () => {
-  equal(roundtrip("10. aaa\n    1. ccc\n"), "10. aaa\n    1. ccc\n", "4 格进、4 格出");
+  equal(
+    roundtrip("10. aaa\n    1. ccc\n"),
+    "10. aaa\n    1. ccc\n",
+    "4 格进、4 格出",
+  );
   equal(roundtrip("- aaa\n  - bbb\n"), "- aaa\n  - bbb\n", "2 格进、2 格出");
 });
 
 testCase("⚠️ 改字①：`1. aaa` ＋ 2 格续行 ⇒ 出 3 格", () => {
-  equal(roundtrip("1. aaa\n  bbb\n"), "1. aaa\n   bbb\n", "对齐到内容首列（3）");
+  equal(
+    roundtrip("1. aaa\n  bbb\n"),
+    "1. aaa\n   bbb\n",
+    "对齐到内容首列（3）",
+  );
 });
 
 testCase("⚠️ 改字②：`10. aaa` ＋ 2 格续行 ⇒ 出 4 格", () => {
-  equal(roundtrip("10. aaa\n  正文\n"), "10. aaa\n    正文\n", "对齐到内容首列（4）");
+  equal(
+    roundtrip("10. aaa\n  正文\n"),
+    "10. aaa\n    正文\n",
+    "对齐到内容首列（4）",
+  );
 });
 
 testCase("⚠️ 改字③：`10. aaa` ＋ 2 格 `1. ccc` ⇒ 那一行成了 `11. ccc`", () => {
@@ -461,38 +537,48 @@ group("五、为什么没有第二个开关：`assemble.ts` 里 `strict` 就没�
  */
 // ⚠️ 2026-10-07：读的文件从 `create.ts` 换成了 `assemble.ts`——`.use(标题回车成块(strict))`
 //    那一整段装配搬去了那边（`docs/07` 第 89 项），判据跟着它走。
-const createSource = readFileSync(resolve(process.cwd(), "src/editor/assemble.ts"), "utf8");
+const createSource = readFileSync(
+  resolve(process.cwd(), "src/editor/assemble.ts"),
+  "utf8",
+);
 const containsstrictOfLine = createSource
   .split("\n")
-  .map((line3, i) => [i + 1, line3] as const)
-  .filter(([, line3]) => /strict/i.test(line3));
+  .map((line, i) => [i + 1, line] as const)
+  .filter(([, line]) => /strict/i.test(line));
 
 testCase("`strict` 确实在 `assemble.ts` 里被用着（不然这一组就是空转）", () => {
-  const hasMarkTitleOf = containsstrictOfLine.filter(([, line3]) =>
-    line3.includes("markTitleReturnCarBecomeBlock"),
+  const hasMarkTitleOf = containsstrictOfLine.filter(([, line]) =>
+    line.includes("commitPendingHeadingOnEnter"),
   );
   if (hasMarkTitleOf.length === 0) {
-    throw new Error("没找到 `.use(markTitleReturnCarBecomeBlock(strict))`——这一组的判据失效了");
+    throw new Error(
+      "没找到 `.use(commitPendingHeadingOnEnter(strict))`——这一组的判据失效了",
+    );
   }
 });
 
-testCase("⚠️ 没有一行同时提到 `strict` 与列表 / 缩进（所以没有「第二个开关」）", () => {
-  const wiring = containsstrictOfLine.filter(([, line3]) =>
-    /(indent|list_item|bullet_list|ordered_list)/.test(line3),
-  );
-  // ⚠️ 数组不能直接喂 `等`（两个空数组也不 `===`），比 JSON 串。
-  equal(
-    JSON.stringify(wiring.map(([number, line3]) => `${number}: ${line3.trim()}`)),
-    "[]",
-    "`strict` 的落点只该有标题那几处",
-  );
-});
+testCase(
+  "⚠️ 没有一行同时提到 `strict` 与列表 / 缩进（所以没有「第二个开关」）",
+  () => {
+    const wiring = containsstrictOfLine.filter(([, line]) =>
+      /(indent|list_item|bullet_list|ordered_list)/.test(line),
+    );
+    // ⚠️ 数组不能直接喂 `等`（两个空数组也不 `===`），比 JSON 串。
+    equal(
+      JSON.stringify(
+        wiring.map(([number, line]) => `${number}: ${line.trim()}`),
+      ),
+      "[]",
+      "`strict` 的落点只该有标题那几处",
+    );
+  },
+);
 
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */
 
 console.log(`\n${pass} 过 / ${fail} 败`);
 if (fail > 0) {
   console.log("不过的：");
-  for (const name3 of failed) console.log(`  - ${name3}`);
+  for (const name of failed) console.log(`  - ${name}`);
   process.exit(1);
 }

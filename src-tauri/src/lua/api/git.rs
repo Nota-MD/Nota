@@ -18,7 +18,7 @@ pub fn build(lua: &Lua, ctx: &HostContext) -> NotaResult<Table> {
 
             let cwd = match working_dir(&ctx2) {
                 Ok(cwd) => cwd,
-                Err(msg) => return each_has_work_left_directory_result(lua, "stdout", msg),
+                Err(msg) => return git_failure_result(lua, "stdout", msg),
             };
             let out = run_git(&cwd, &argv).map_err(lua_err)?;
 
@@ -63,7 +63,7 @@ pub fn build(lua: &Lua, ctx: &HostContext) -> NotaResult<Table> {
         .create_function(move |lua, n: Option<i64>| -> mlua::Result<Table> {
             let cwd = match working_dir(&ctx2) {
                 Ok(cwd) => cwd,
-                Err(msg) => return each_has_work_left_directory_result(lua, "rows", msg),
+                Err(msg) => return git_failure_result(lua, "rows", msg),
             };
 
             let n = n.unwrap_or(60).clamp(1, 200).to_string();
@@ -108,7 +108,7 @@ pub fn build(lua: &Lua, ctx: &HostContext) -> NotaResult<Table> {
         .create_function(move |lua, ()| -> mlua::Result<Table> {
             let cwd = match working_dir(&ctx2) {
                 Ok(cwd) => cwd,
-                Err(msg) => return each_has_work_left_directory_result(lua, "raw", msg),
+                Err(msg) => return git_failure_result(lua, "raw", msg),
             };
 
             let out = run_git(&cwd, &["status", "--porcelain=v1", "-z", "-b"]).map_err(lua_err)?;
@@ -126,7 +126,7 @@ pub fn build(lua: &Lua, ctx: &HostContext) -> NotaResult<Table> {
         .create_function(move |lua, staged: Option<bool>| -> mlua::Result<Table> {
             let cwd = match working_dir(&ctx2) {
                 Ok(cwd) => cwd,
-                Err(msg) => return each_has_work_left_directory_result(lua, "text", msg),
+                Err(msg) => return git_failure_result(lua, "text", msg),
             };
             let mut argv = vec!["diff", "--no-color"];
             if staged.unwrap_or(false) {
@@ -160,7 +160,7 @@ pub fn build(lua: &Lua, ctx: &HostContext) -> NotaResult<Table> {
     Ok(t)
 }
 
-fn each_has_work_left_directory_result(
+fn git_failure_result(
     lua: &Lua,
     text_key: &str,
     msg: String,

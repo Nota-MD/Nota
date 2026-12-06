@@ -676,24 +676,28 @@ const drawDistributeHeight = 30;
 
 
 function PanelHeatmapBlock({ spec }: { spec: PanelHeatmap }) {
-  if (spec.grid.column.length === 0) return null;
+  if (spec.grid.columns.length === 0) return null;
   return (
     <div className="panel-heat">
       {spec.title && <div className="panel-heat-title">{spec.title}</div>}
       <div className="panel-heat-grid" aria-hidden="true">
-        {spec.grid.column.map((column, i) => (
+        {spec.grid.columns.map((column, index) => (
 
-          <div key={i} className="heat-col">
+          <div key={index} className="heat-col">
 
 
             <div className="heat-month">{column.month}</div>
-            {column.cell2.map((cell2) => (
+            {column.cells.map((cell) => (
               <span
-                key={cell2.date}
-                className={`heat-cell heat-${cell2.level}`}
+                key={cell.date}
+                className={`heat-cell heat-${cell.level}`}
 
 
-                title={cell2.value2 > 0 ? `${cell2.date} / ${cell2.value2} ${spec.unit}` : cell2.date}
+                title={
+                  cell.value > 0
+                    ? `${cell.date} / ${cell.value} ${spec.unit}`
+                    : cell.date
+                }
               />
             ))}
           </div>

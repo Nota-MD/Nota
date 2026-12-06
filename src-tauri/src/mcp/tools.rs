@@ -4,28 +4,28 @@ use super::host::Host;
 
 pub struct ToolSpec {
     pub name: &'static str,
-    pub say_name: &'static str,
-    pub args_2: fn() -> Value,
+    pub description: &'static str,
+    pub arguments_schema: fn() -> Value,
     pub run: fn(&dyn Host, &Value) -> Result<Value, String>,
 }
 
 pub const WORK_SENTENCE_TABLE: &[ToolSpec] = &[
     ToolSpec {
         name: "nota_info",
-        say_name: "Show the connected Nota version, open document count, and active document without reading content or changing state.",
-        args_2: || json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+        description: "Show the connected Nota version, open document count, and active document without reading content or changing state.",
+        arguments_schema: || json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         run: run_info,
     },
     ToolSpec {
         name: "nota_documents",
-        say_name: "List the documents currently open in Nota, including unsaved documents. This is not a filesystem listing.",
-        args_2: || json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+        description: "List the documents currently open in Nota, including unsaved documents. This is not a filesystem listing.",
+        arguments_schema: || json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         run: run_documents,
     },
     ToolSpec {
         name: "nota_read",
-        say_name: "Read the current Markdown source of a document, including unsaved edits visible in the window.",
-        args_2: || {
+        description: "Read the current Markdown source of a document, including unsaved edits visible in the window.",
+        arguments_schema: || {
             json!({
                 "type": "object",
                 "properties": {
@@ -38,8 +38,8 @@ pub const WORK_SENTENCE_TABLE: &[ToolSpec] = &[
     },
     ToolSpec {
         name: "nota_write",
-        say_name: "Replace the entire Markdown source of a document. The user can undo the change with Ctrl+Z. Read the current source before replacing it.",
-        args_2: || {
+        description: "Replace the entire Markdown source of a document. The user can undo the change with Ctrl+Z. Read the current source before replacing it.",
+        arguments_schema: || {
             json!({
                 "type": "object",
                 "properties": {
@@ -54,8 +54,8 @@ pub const WORK_SENTENCE_TABLE: &[ToolSpec] = &[
     },
     ToolSpec {
         name: "nota_open",
-        say_name: "Ask Nota to open a file in a new tab. A `requested` result only means the request was sent; errors appear in Nota.",
-        args_2: || {
+        description: "Ask Nota to open a file in a new tab. A `requested` result only means the request was sent; errors appear in Nota.",
+        arguments_schema: || {
             json!({
                 "type": "object",
                 "properties": {
@@ -69,14 +69,14 @@ pub const WORK_SENTENCE_TABLE: &[ToolSpec] = &[
     },
 ];
 
-pub fn manifest_2() -> Value {
+pub fn tool_manifest() -> Value {
     json!({
         "tools": WORK_SENTENCE_TABLE
             .iter()
             .map(|t| json!({
                 "name": t.name,
-                "description": t.say_name,
-                "inputSchema": (t.args_2)(),
+                "description": t.description,
+                "inputSchema": (t.arguments_schema)(),
             }))
             .collect::<Vec<_>>()
     })
@@ -145,7 +145,7 @@ fn run_info(speed_main: &dyn Host, _can: &Value) -> Result<Value, String> {
     let active_dynamic = overview_list.iter().find(|g| g.active);
     Ok(json!({
         "app": "Nota",
-        "version": speed_main.app_half_current(),
+        "version": speed_main.app_version(),
         "protocol_versions": super::MCP_PROTOCOL_VERSIONS,
         "open_documents": overview_list.len(),
         "active": active_dynamic,
@@ -179,10 +179,10 @@ fn run_write(speed_main: &dyn Host, arguments_value: &Value) -> Result<Value, St
         None => return Err("Missing text: the complete new source is required".to_string()),
     };
     let id = get_can_select_id(arguments_value)?;
-    let (document_number, half_current) = speed_main.write_2(id, &body_2)?;
+    let (document_number, revision) = speed_main.write_2(id, &body_2)?;
     Ok(json!({
         "id": document_number,
-        "revision": half_current,
+        "revision": revision,
         "chars": body_2.chars().count(),
         "note": "Written to Nota. The user can undo the change with Ctrl+Z.",
     }))
@@ -212,7 +212,7 @@ mod tests {
     struct TestAppHost {
         document_2: Mutex<Vec<(u64, String, Option<String>, String)>>,
         active_dynamic: Mutex<Option<u64>>,
-        half_current: Mutex<u64>,
+        revision: Mutex<u64>,
         open_passed: Mutex<Vec<String>>,
     }
 
@@ -230,13 +230,13 @@ mod tests {
                 .unwrap()
                 .push((2, "乙".into(), None, "".into()));
             *zhe.active_dynamic.lock().unwrap() = Some(2);
-            *zhe.half_current.lock().unwrap() = 7;
+            *zhe.revision.lock().unwrap() = 7;
             zhe
         }
     }
 
     impl Host for TestAppHost {
-        fn app_half_current(&self) -> String {
+        fn app_version(&self) -> String {
             "0.0.0-假".into()
         }
         fn overview_list(&self) -> Vec<HostOverview> {
@@ -250,7 +250,7 @@ mod tests {
                     title: table_question.clone(),
                     path: path_3.clone(),
                     dirty: *id == 2,
-                    revision: *self.half_current.lock().unwrap(),
+                    revision: *self.revision.lock().unwrap(),
                     active: active_dynamic == Some(*id),
                 })
                 .collect()
@@ -285,9 +285,9 @@ mod tests {
                 .ok_or_else(|| format!("没有 id 为 {need} 的文档"))?;
             one_part.3 = body_2.to_string();
             drop(document_2);
-            let mut half_current = self.half_current.lock().unwrap();
-            *half_current += 1;
-            Ok((need, *half_current))
+            let mut revision = self.revision.lock().unwrap();
+            *revision += 1;
+            Ok((need, *revision))
         }
         fn request_open_document(&self, path_3: &str) -> Result<(), String> {
             if path_3 == "/不存在" {
@@ -307,15 +307,15 @@ mod tests {
 
     #[test]
     fn manifest_contains_required_tools() {
-        let name_side = manifest_2();
-        let work_sentence_list = name_side["tools"].as_array().unwrap();
-        assert_eq!(work_sentence_list.len(), 5);
-        let mut name_list: Vec<&str> = work_sentence_list
+        let manifest = tool_manifest();
+        let tools = manifest["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 5);
+        let mut names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert_eq!(
-            name_list,
+            names,
             vec![
                 "nota_info",
                 "nota_documents",
@@ -324,24 +324,33 @@ mod tests {
                 "nota_open"
             ]
         );
-        name_list.sort_unstable();
-        let get_middle = {
-            let mut a = name_list.clone();
-            a.dedup();
-            a
+        names.sort_unstable();
+        let unique_names = {
+            let mut deduplicated = names.clone();
+            deduplicated.dedup();
+            deduplicated
         };
-        assert_eq!(name_list, get_middle, "工具名不许重");
-        for t in work_sentence_list {
+        assert_eq!(names, unique_names, "tool names must be unique");
+        for t in tools {
             assert!(
                 !t["description"].as_str().unwrap().is_empty(),
-                "{}没有说明",
-                t["name"]
+                "{} has no description",
+                t["name"],
             );
-            let args_2 = &t["inputSchema"];
-            assert_eq!(args_2["type"], "object", "{}", t["name"]);
-            assert!(args_2["properties"].is_object(), "{}", t["name"]);
+            let arguments_schema = &t["inputSchema"];
+            assert_eq!(arguments_schema["type"], "object", "{}", t["name"]);
+            assert!(
+                arguments_schema["properties"].is_object(),
+                "{}",
+                t["name"],
+            );
 
-            assert_eq!(args_2["additionalProperties"], false, "{}", t["name"]);
+            assert_eq!(
+                arguments_schema["additionalProperties"],
+                false,
+                "{}",
+                t["name"],
+            );
         }
     }
 
@@ -449,7 +458,7 @@ mod tests {
     }
 
     #[test]
-    fn write_few_text_is_work_sentence_error() {
+    fn write_without_text_is_error() {
         let zhe = TestAppHost::check_two_part();
         let value_2 = run_one("nota_write", &json!({}), &zhe).unwrap();
         assert_eq!(value_2["isError"], true);
@@ -483,7 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn open_empty_path_and_missing_path_all_when_lower() {
+    fn open_rejects_invalid_paths() {
         let zhe = TestAppHost::check_two_part();
         for broken in [json!({ "path": "   " }), json!({}), json!({ "path": 7 })] {
             let value_2 = run_one("nota_open", &broken, &zhe).unwrap();

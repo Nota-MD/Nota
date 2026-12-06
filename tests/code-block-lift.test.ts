@@ -21,9 +21,9 @@ const schema = new Schema({
 let pass = 0;
 let fail = 0;
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (error) {
@@ -46,24 +46,24 @@ function codeBlock(text3: string) {
 console.log("\n【代码块拆回正文】");
 
 testCase("非空代码块按行拆成段落，内容逐字保留", () => {
-  const result2 = liftCodeBlockToParagraphs(codeBlock("fn main() {\n    println!(\"hi\");\n}"), schema);
-  if (!result2) throw new Error("应当能拆");
-  equal(result2.length, 3, "段落数");
-  equal(result2.map((node) => node.type.name).join(","), "paragraph,paragraph,paragraph", "节点类型");
-  equal(result2.map((node) => node.textContent).join("\n"), "fn main() {\n    println!(\"hi\");\n}", "内容");
+  const result = liftCodeBlockToParagraphs(codeBlock("fn main() {\n    println!(\"hi\");\n}"), schema);
+  if (!result) throw new Error("应当能拆");
+  equal(result.length, 3, "段落数");
+  equal(result.map((node) => node.type.name).join(","), "paragraph,paragraph,paragraph", "节点类型");
+  equal(result.map((node) => node.textContent).join("\n"), "fn main() {\n    println!(\"hi\");\n}", "内容");
 });
 
 testCase("空代码块变成一个空段落", () => {
-  const result2 = liftCodeBlockToParagraphs(codeBlock(""), schema);
-  if (!result2) throw new Error("应当能拆");
-  equal(result2.length, 1, "段落数");
-  equal(result2[0]?.content.size, 0, "空段落");
+  const result = liftCodeBlockToParagraphs(codeBlock(""), schema);
+  if (!result) throw new Error("应当能拆");
+  equal(result.length, 1, "段落数");
+  equal(result[0]?.content.size, 0, "空段落");
 });
 
 testCase("空白行保留，不把相邻代码行粘起来", () => {
-  const result2 = liftCodeBlockToParagraphs(codeBlock("a\n\nb"), schema);
-  if (!result2) throw new Error("应当能拆");
-  equal(result2.map((node) => node.textContent).join("|"), "a||b", "段落内容");
+  const result = liftCodeBlockToParagraphs(codeBlock("a\n\nb"), schema);
+  if (!result) throw new Error("应当能拆");
+  equal(result.map((node) => node.textContent).join("|"), "a||b", "段落内容");
 });
 
 testCase("不是代码块时不做转换", () => {

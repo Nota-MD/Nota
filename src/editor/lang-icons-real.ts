@@ -249,7 +249,7 @@ function allSource(): Record<string, string> {
 
 
 
-let reportPassMissingTextItem = false;
+let hasWarnedAboutMissingLanguageIcon = false;
 
 
 
@@ -265,12 +265,12 @@ export function assertValueIconURI(language: string): string | null {
   const source = allSource();
   let image = source[`../assets/lang-icons/file_type_${name3}.svg`];
 
-  if (image === undefined && !reportPassMissingTextItem) {
+  if (image === undefined && !hasWarnedAboutMissingLanguageIcon) {
 
 
 
 
-    reportPassMissingTextItem = true;
+    hasWarnedAboutMissingLanguageIcon = true;
     console.warn(
       `[nota] Language icon entry \`${name3}\` (id: ${findLanguage(name3) ?? "?"}) has no ` +
         `src/assets/lang-icons/file_type_${name3}.svg; using the letter badge fallback. ` +

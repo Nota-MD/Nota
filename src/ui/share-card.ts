@@ -377,8 +377,8 @@ function curvePart(
 function heatPart(card: PanelShare, color: cardColor, measure: MeasureWidthDevice): string {
   const image = card.heat;
   const part = [chartTitle(color)];
-  if (!image || image.column.length === 0) return part.join("");
-  const columns = image.column;
+  if (!image || image.columns.length === 0) return part.join("");
+  const columns = image.columns;
   const seam = columns.length > 30 ? 3 : 5;
   const availableWidth = chartRight - chartLeft;
   const availableHeight = chartBottom - chartTop - 26;
@@ -400,8 +400,8 @@ function heatPart(card: PanelShare, color: cardColor, measure: MeasureWidthDevic
         lastMonth = month;
       }
     }
-    for (let row = 0; row < column.cell2.length; row++) {
-      const level = column.cell2[row]?.level ?? 0;
+    for (let row = 0; row < column.cells.length; row++) {
+      const level = column.cells[row]?.level ?? 0;
       const x = (left + columnIndex * (cell + seam)).toFixed(1);
       const y = (top + row * (cell + seam)).toFixed(1);
       const fill = level === 0 ? color.line2 : color.main;

@@ -33,10 +33,13 @@
 import { useCallback, useMemo } from "react";
 
 import type { Settings } from "@/bridge/types";
-import type { TotalJoin } from "@/ui/focus-summary";
+import type { FocusSummary } from "@/ui/focus-summary";
 import type { ConfirmAnswer, ConfirmRequest } from "@/ui/useDialogs";
-import { useFocusAlarmSound, preHotSoundFrequency } from "@/ui/useFocusAlarmSound";
-import { useForceFocus, type StrongMakeDedicatedNoteOutputMouth } from "@/ui/useForceFocus";
+import {
+  primeFocusAlarmAudio,
+  useFocusAlarmSound,
+} from "@/ui/useFocusAlarmSound";
+import { useForceFocus, type ForceFocusOutput } from "@/ui/useForceFocus";
 import { useFocusIntro } from "@/ui/useFocusIntro";
 import { useFocusTrace } from "@/ui/useFocusTrace";
 
@@ -47,22 +50,22 @@ import { useFocusTrace } from "@/ui/useFocusTrace";
 
 
 
-export interface DedicatedNoteTotalJoinValue {
-  total: TotalJoin;
+export interface FocusSummaryValue {
+  total: FocusSummary;
   now: Date;
 }
 
-export interface DedicatedNoteMeetingSpeechOutputMouth {
+export interface FocusSessionOutput {
 
-  dedicatedNoteState: StrongMakeDedicatedNoteOutputMouth["state"];
+  focusState: ForceFocusOutput["state"];
 
-  dedicatedNoteMoveLineMiddle: boolean;
+  focusRunning: boolean;
 
-  splitReplaceStrongMakeDedicatedNote: () => void;
+  toggleFocusSession: () => void;
 
-  dedicatedNoteTotalJoin: DedicatedNoteTotalJoinValue | null;
+  focusSummary: FocusSummaryValue | null;
 
-  closeDedicatedNoteTotalJoin: () => void;
+  closeFocusSummary: () => void;
 }
 
 export function useFocusSession({
@@ -73,20 +76,27 @@ export function useFocusSession({
   askConfirm: (req: ConfirmRequest) => Promise<ConfirmAnswer>;
   settings: Settings | null;
   updateSettings: (patch: Partial<Settings>) => void;
-}): DedicatedNoteMeetingSpeechOutputMouth {
-  const { state: dedicatedNoteState, start: startFocus, stop: stopEndDedicatedNote } = useForceFocus();
+}): FocusSessionOutput {
+  const { state: focusState, start: startFocus, stop: stopFocus } =
+    useForceFocus();
   useFocusAlarmSound();
-  const firstDescriptionAgainDedicatedNote = useFocusIntro(askConfirm, settings, updateSettings);
+  const runFocusIntro = useFocusIntro(askConfirm, settings, updateSettings);
 
 
 
 
-  const { joinCompute: dedicatedNoteJoinCompute, joinComputeAt: dedicatedNoteJoinComputeAt, collapse: collapseFocusSummary } =
-    useFocusTrace(dedicatedNoteState);
+  const {
+    summary: accumulatedFocus,
+    measuredAt,
+    clear: clearFocusSummary,
+  } = useFocusTrace(focusState);
 
-  const dedicatedNoteTotalJoin = useMemo(
-    () => (dedicatedNoteJoinCompute && dedicatedNoteJoinComputeAt ? { total: dedicatedNoteJoinCompute, now: dedicatedNoteJoinComputeAt } : null),
-    [dedicatedNoteJoinCompute, dedicatedNoteJoinComputeAt],
+  const focusSummary = useMemo(
+    () =>
+      accumulatedFocus && measuredAt
+        ? { total: accumulatedFocus, now: measuredAt }
+        : null,
+    [accumulatedFocus, measuredAt],
   );
 
 
@@ -100,10 +110,10 @@ export function useFocusSession({
 
 
 
-  const dedicatedNoteMoveLineMiddle = dedicatedNoteState?.running ?? false;
-  const splitReplaceStrongMakeDedicatedNote = useCallback(() => {
-    if (dedicatedNoteMoveLineMiddle) {
-      void stopEndDedicatedNote();
+  const focusRunning = focusState?.running ?? false;
+  const toggleFocusSession = useCallback(() => {
+    if (focusRunning) {
+      void stopFocus();
       return;
     }
 
@@ -114,17 +124,17 @@ export function useFocusSession({
 
 
 
-    preHotSoundFrequency();
-    void firstDescriptionAgainDedicatedNote(async () => {
+    primeFocusAlarmAudio();
+    void runFocusIntro(async () => {
       await startFocus();
     });
-  }, [dedicatedNoteMoveLineMiddle, stopEndDedicatedNote, startFocus, firstDescriptionAgainDedicatedNote]);
+  }, [focusRunning, stopFocus, startFocus, runFocusIntro]);
 
   return {
-    dedicatedNoteState,
-    dedicatedNoteMoveLineMiddle,
-    splitReplaceStrongMakeDedicatedNote,
-    dedicatedNoteTotalJoin,
-    closeDedicatedNoteTotalJoin: collapseFocusSummary,
+    focusState,
+    focusRunning,
+    toggleFocusSession,
+    focusSummary,
+    closeFocusSummary: clearFocusSummary,
   };
 }

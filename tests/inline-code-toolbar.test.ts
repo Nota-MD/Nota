@@ -8,20 +8,20 @@ import { splitReplaceInlineCode, toggleMarkAtSelection } from "../src/editor/com
 let pass = 0;
 let fail = 0;
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass += 1;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (error) {
     fail += 1;
-    console.log(`  ✘ ${name3}`);
+    console.log(`  ✘ ${name}`);
     console.log(`      ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -43,8 +43,8 @@ const schema = new Schema({
   },
 });
 
-function has(state: EditorState, name3: string): boolean {
-  return (state.storedMarks ?? []).some((m) => m.type.name === name3);
+function has(state: EditorState, name: string): boolean {
+  return (state.storedMarks ?? []).some((m) => m.type.name === name);
 }
 
 console.log("\n【行内代码工具栏】");

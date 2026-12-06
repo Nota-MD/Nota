@@ -405,10 +405,11 @@ export function installStrictDollarDelimiterPlugin(this: unknown): void {
 }
 
 
-type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"strict dollar delimiters", undefined>>[1];
+type RemarkPluginFactory = Parameters<typeof $remark<"strict dollar delimiters", undefined>>[1];
 
 
-const createStrictDollarDelimiterPlugin: ConvertReplaceDeviceWorkFactory = () => installStrictDollarDelimiterPlugin;
+const createStrictDollarDelimiterPlugin: RemarkPluginFactory = () =>
+  installStrictDollarDelimiterPlugin;
 
 
 export const strictDollarDelimiterPlugin = $remark("strict dollar delimiters", createStrictDollarDelimiterPlugin);

@@ -509,16 +509,16 @@ function notice(v: unknown): PluginPrompt | null {
 
   const secondArg = text2(v.secondArg);
   const secondLabel = text2(v.secondLabel);
-  const twoAllGive = Boolean(secondArg && secondLabel);
+  const hasSecondField = Boolean(secondArg && secondLabel);
   return {
     arg,
     label: text2(v.label) || t("Enter a value"),
     placeholder: text2(v.placeholder),
     hint: text2(v.hint),
     secret: v.secret === true,
-    secondArg: twoAllGive ? secondArg : "",
-    secondLabel: twoAllGive ? secondLabel : "",
-    secondPlaceholder: twoAllGive ? text2(v.secondPlaceholder) : "",
+    secondArg: hasSecondField ? secondArg : "",
+    secondLabel: hasSecondField ? secondLabel : "",
+    secondPlaceholder: hasSecondField ? text2(v.secondPlaceholder) : "",
   };
 }
 

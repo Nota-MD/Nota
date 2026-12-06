@@ -34,7 +34,7 @@ import { useMemo } from "react";
 import type { CustomExporter } from "@/bridge/ipc";
 import { ApplyKeyOverrides, type MenuSpec } from "@/ui/commands";
 import { injectExporter } from "@/ui/export-menu";
-import { noteEnterRecentTextItem } from "@/ui/recentMenu";
+import { insertRecentItems } from "@/ui/recentMenu";
 
 export interface menuTableInput {
 
@@ -61,7 +61,7 @@ export function useMenuTable({
   return useMemo(
     () =>
       ApplyKeyOverrides(
-        noteEnterRecentTextItem(injectExporter(allMenus, exporter), recent),
+        insertRecentItems(injectExporter(allMenus, exporter), recent),
         keyOverrides ?? {},
       ),
     [allMenus, recent, keyOverrides, exporter],

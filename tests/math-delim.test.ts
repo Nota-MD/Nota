@@ -69,7 +69,7 @@ import remarkMath from "remark-math";
 import {
   dollarDelimiterLength,
   annotateDollarDelimiterPlugin,
-  notConvertMeaningDollarDollar,
+  preserveEscapedDollar,
   dollarCountAttribute,
   countDollars,
   inlineMathHandler,
@@ -86,9 +86,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -99,8 +99,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -142,7 +142,7 @@ const getNameSingle = (): string[] => (ctx.get(nodesCtx) as [string, unknown][])
 
 let runOfBefore: string[] = [];
 let runOfAfter: string[] = [];
-let replacePassOfThatPart: unknown = null;
+let upstreamMathSchema: unknown = null;
 let pluginRunFailed = "";
 try {
   const upstreamPlugin = (mathInlineSchema as unknown as { node: (c: Ctx) => () => Promise<void> }).node;
@@ -152,7 +152,7 @@ try {
   const builtinPlugin = (inlineMathSpec as unknown as { node: (c: Ctx) => () => Promise<void> }).node;
   await builtinPlugin(ctx)();
   runOfAfter = getNameSingle();
-  replacePassOfThatPart = (ctx.get(nodesCtx) as [string, unknown][]).find(([id]) => id === "math_inline")?.[1];
+  upstreamMathSchema = (ctx.get(nodesCtx) as [string, unknown][]).find(([id]) => id === "math_inline")?.[1];
 } catch (e) {
   pluginRunFailed = e instanceof Error ? e.message : String(e);
 }
@@ -256,7 +256,7 @@ const parse = ParserState.create(schema, placeManageMachine);
 const serialize = SerializerState.create(schema, placeManageMachine);
 
 /** 一整趟：markdown → 文档 → markdown。**两个方向都是真代码**。 */
-const roundtrip = (source3: string): string => serialize(parse(source3));
+const roundtrip = (source: string): string => serialize(parse(source));
 
 /** 文档里第一颗 `math_inline`（没有就 `null`）。 */
 function headOneTokenInline(doc: PMNode): PMNode | null {
@@ -329,7 +329,7 @@ testCase("⚠️⚠️ 替换是**就地**的：`math_inline` 在名单里的位
 });
 
 testCase("替换之后 `nodesCtx` 里那一份**就是本仓这份**（带 `dollars`、带我们的 runner）", () => {
-  const replacePassOf = replacePassOfThatPart as { attrs?: Record<string, { default?: unknown }> } | null;
+  const replacePassOf = upstreamMathSchema as { attrs?: Record<string, { default?: unknown }> } | null;
   equal(replacePassOf?.attrs?.[dollarCountAttribute]?.default, 1, "dollars 默认 1");
 });
 
@@ -360,12 +360,12 @@ testCase("两个 runner 还在，而且**源码那条没写错**：行内的源�
 group("三、解析（真 `remark-parse` ＋ `remark-math` ＋ 真 `ParserState`）");
 
 testCase("已有文件里的 `\\[\\LaTeX\\]` 解析成带分隔符信息的公式", () => {
-  const source3 = "甲 \\[\\LaTeX\\] 乙";
-  const tree = unified().use(remarkParse).parse(source3) as {
+  const source = "甲 \\[\\LaTeX\\] 乙";
+  const tree = unified().use(remarkParse).parse(source) as {
     children: Array<{ children?: Array<Record<string, unknown>> }>;
   };
-  latexMathDelimiterPlugin()(tree as never, { value: source3 });
-  annotateDollarDelimiterPlugin(tree as never, { value: source3 });
+  latexMathDelimiterPlugin()(tree as never, { value: source });
+  annotateDollarDelimiterPlugin(tree as never, { value: source });
   const children = tree.children[0]?.children ?? [];
   equal(children[1]?.type, "inlineMath", "中间那颗是公式");
   equal(children[1]?.value, "\\LaTeX", "公式源码");
@@ -377,8 +377,8 @@ testCase("已有文件里的 `\\[\\LaTeX\\]` 解析成带分隔符信息的公�
 });
 
 testCase("empty bracket and parenthesis math delimiters parse without empty text nodes", () => {
-  for (const source3 of ["甲 \\[\\] 乙\n", "甲 \\(\\) 乙\n"]) {
-    const result = roundtrip(source3);
+  for (const source of ["甲 \\[\\] 乙\n", "甲 \\(\\) 乙\n"]) {
+    const result = roundtrip(source);
     if (!result.includes("甲") || !result.includes("乙")) {
       throw new Error(`empty delimiter lost surrounding text: ${JSON.stringify(result)}`);
     }
@@ -473,8 +473,8 @@ testCase("用户举的那个例子（`docs/07` 第 53 项）：一整句夹着�
   // ⚠️ 这里**没写**用户原话里的 `**粗体**`——粗体不在本文件这份最小 schema 里，
   // 它会被当成两个字面 `*`。那是"最小 schema 少了个节点"，不是公式的事；
   // 所以源码里去掉它，剩下的部分要求一字不差。
-  const source3 = "牛顿-莱布尼茨公式是这样的：$$\\int_a^b f(x)dx=F(x)\\big|_a^b$$ 也是可以的。";
-  equal(roundtrip(source3).trim(), source3, "带反斜杠命令的长行内公式");
+  const source = "牛顿-莱布尼茨公式是这样的：$$\\int_a^b f(x)dx=F(x)\\big|_a^b$$ 也是可以的。";
+  equal(roundtrip(source).trim(), source, "带反斜杠命令的长行内公式");
 });
 
 testCase("行内 `$$x$$` / `$x$` / 夹在文字里：三种都一字不差", () => {
@@ -537,22 +537,22 @@ group("七、`不转义美元`（判据 1 ＋ 判据 2）");
 const fakeSource = (node: { value?: string }): string => (node.value ?? "").replace(/\$/g, "\\$");
 
 /** 跑一趟这一层：`父` 不给就是"认不出父节点"那一档。 */
-const runDollarUnescape = (value2: string, parent?: unknown): string =>
-  notConvertMeaningDollarDollar(fakeSource)(
-    { type: "text", value: value2 } as never,
+const runDollarUnescape = (value: string, parent?: unknown): string =>
+  preserveEscapedDollar(fakeSource)(
+    { type: "text", value: value } as never,
     parent as never,
     {} as never,
     {} as never,
   );
 
-const paragraph2 = (...children: unknown[]) => ({ type: "paragraph", children });
+const paragraph = (...children: unknown[]) => ({ type: "paragraph", children });
 
 testCase("一对 ⇒ 放回 `$`（用户打它就是想写公式）", () => {
-  equal(runDollarUnescape("$ 你好 $", paragraph2({ type: "text", value: "$ 你好 $" })), "$ 你好 $", "段落里的一对");
+  equal(runDollarUnescape("$ 你好 $", paragraph({ type: "text", value: "$ 你好 $" })), "$ 你好 $", "段落里的一对");
 });
 
 testCase("一颗孤立 ⇒ **也**放回（一颗拼不成公式，字节守恒）", () => {
-  equal(runDollarUnescape("价格 100$ 起", paragraph2({ type: "text", value: "价格 100$ 起" })), "价格 100$ 起", "一颗");
+  equal(runDollarUnescape("价格 100$ 起", paragraph({ type: "text", value: "价格 100$ 起" })), "价格 100$ 起", "一颗");
 });
 
 testCase("判据 1：标题、表格格子也算认得的父", () => {
@@ -571,7 +571,7 @@ testCase("判据 1：`parent` 没到手 ⇒ 不动", () => {
 
 testCase("⚠️ 判据 2：兄弟里还有带 `$` 的文本 ⇒ 不动（看不清就别替用户改）", () => {
   equal(
-    runDollarUnescape("甲 $ 乙", paragraph2({ type: "text", value: "甲 $ 乙" }, { type: "text", value: "丙 $ 丁" })),
+    runDollarUnescape("甲 $ 乙", paragraph({ type: "text", value: "甲 $ 乙" }, { type: "text", value: "丙 $ 丁" })),
     "甲 \\$ 乙",
     "兄弟里还有一颗",
   );
@@ -579,31 +579,31 @@ testCase("⚠️ 判据 2：兄弟里还有带 `$` 的文本 ⇒ 不动（看不
 
 testCase("⚠️ 判据 2：兄弟是一颗公式 ⇒ 不动（那两颗由 `dollars` 补回来，别数漏）", () => {
   equal(
-    runDollarUnescape("甲 $ 乙", paragraph2({ type: "text", value: "甲 $ 乙" }, { type: "inlineMath", value: "x" })),
+    runDollarUnescape("甲 $ 乙", paragraph({ type: "text", value: "甲 $ 乙" }, { type: "inlineMath", value: "x" })),
     "甲 \\$ 乙",
     "公式也算 `$`",
   );
 });
 
 testCase("输出里没有 `\\$` ⇒ 原样（顺带：`$` 由上一层的产物决定，本层不加）", () => {
-  equal(runDollarUnescape("甲 乙", paragraph2({ type: "text", value: "甲 乙" })), "甲 乙", "没有美元");
+  equal(runDollarUnescape("甲 乙", paragraph({ type: "text", value: "甲 乙" })), "甲 乙", "没有美元");
 });
 
 testCase("⚠️ 前面已经是反斜杠的不碰（`\\\\$` 那种是文件里本来就有的字节）", () => {
   // 真字节：`甲 \ \ $ 乙` —— 那颗 `$` 前面紧挨着反斜杠，正则不认它。
   const withReverseSlantBar = (): string => "甲\\\\$乙";
-  const output2 = notConvertMeaningDollarDollar(withReverseSlantBar as never)(
+  const output = preserveEscapedDollar(withReverseSlantBar as never)(
     { type: "text", value: "" } as never,
-    paragraph2() as never,
+    paragraph() as never,
     {} as never,
     {} as never,
   );
-  equal(output2, "甲\\\\$乙", "不重复处理");
+  equal(output, "甲\\\\$乙", "不重复处理");
 });
 
 testCase("没有原文 ⇒ 交节点原值（本仓惯例）", () => {
   equal(
-    notConvertMeaningDollarDollar()({ type: "text", value: "$ 甲 $" } as never, undefined as never, {} as never, {} as never),
+    preserveEscapedDollar()({ type: "text", value: "$ 甲 $" } as never, undefined as never, {} as never, {} as never),
     "$ 甲 $",
     "原值",
   );
@@ -622,12 +622,12 @@ const placeManageMachineWithTextLayer = unified()
   .use(remarkMath)
   .use(annotateDollarDelimiterPlugin)
   .use(remarkStringify, {
-    handlers: { inlineMath: inlineMathHandler(), text: notConvertMeaningDollarDollar(defaultHandlers.text) },
+    handlers: { inlineMath: inlineMathHandler(), text: preserveEscapedDollar(defaultHandlers.text) },
   });
 
 const parseWith = ParserState.create(schema, placeManageMachineWithTextLayer);
 const serializeWith = SerializerState.create(schema, placeManageMachineWithTextLayer);
-const roundtripWith = (source3: string): string => serializeWith(parseWith(source3));
+const roundtripWith = (source: string): string => serializeWith(parseWith(source));
 
 testCase("⚠️ 对照：**没有**这一层时，一颗孤立的 `$` 真的会被写成 `\\$`", () => {
   equal(roundtrip("商品 100$ 起\n").trim(), "商品 100\\$ 起", "上游那条 unsafe 的原样");
@@ -688,11 +688,11 @@ group("九、第五格已撤回：贴空格的 `$…$` 照旧是公式");
 // 那里写着当天为什么加、为什么撤、以及再想加得先解决什么。
 
 testCase("⚠️ 解析那一趟：`$ 你好 $` 与 `$ \\LaTeX $` **都是**公式节点", () => {
-  for (const [source3, value2] of [
+  for (const [source, value] of [
     ["$ 你好 $", "你好"],
     ["$ \\LaTeX $", "\\LaTeX"],
   ] as const) {
-    const document = parse(source3);
+    const document = parse(source);
     let commonStyle = 0;
     let takeTo = "";
     document.descendants((node) => {
@@ -702,8 +702,8 @@ testCase("⚠️ 解析那一趟：`$ 你好 $` 与 `$ \\LaTeX $` **都是**公�
       }
       return true;
     });
-    equal(commonStyle, 1, `${JSON.stringify(source3)} 该是一颗公式（撤回之后就是它了）`);
-    equal(takeTo, value2, `${JSON.stringify(source3)} 的值——两端空白被**上游** trim 掉，不是本仓干的`);
+    equal(commonStyle, 1, `${JSON.stringify(source)} 该是一颗公式（撤回之后就是它了）`);
+    equal(takeTo, value, `${JSON.stringify(source)} 的值——两端空白被**上游** trim 掉，不是本仓干的`);
   }
 });
 
@@ -717,8 +717,8 @@ testCase("⚠️ 代价（已知差别）：存盘会把值两端那两颗空格
 });
 
 testCase("本来就贴着实心的那些，一个字都不动", () => {
-  for (const source3 of ["$x$", "$E=mc^2$", "$\\LaTeX$", "甲 $E=mc^2$ 乙", "$$x$$"]) {
-    equal(roundtripWith(`${source3}\n`), `${source3}\n`, `往返：${JSON.stringify(source3)}`);
+  for (const source of ["$x$", "$E=mc^2$", "$\\LaTeX$", "甲 $E=mc^2$ 乙", "$$x$$"]) {
+    equal(roundtripWith(`${source}\n`), `${source}\n`, `往返：${JSON.stringify(source)}`);
   }
 });
 

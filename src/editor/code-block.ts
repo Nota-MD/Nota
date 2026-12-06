@@ -35,12 +35,12 @@ import type { KatexOptions } from "katex";
 import { refractor } from "refractor";
 import { t } from "@/i18n";
 
-import { computeMostSmallChangeAction } from "./code-block-change";
+import { smallestReplacement } from "./code-block-change";
 import type { codeBlockEditor } from "./code-block-cm";
 import { liftCodeBlockToParagraphs } from "./code-block-lift";
 import {
   bootstrapCodeBlockExit,
-  codeBlockKeyboardEntryPosition,
+  keyboardEntryPosition,
   codeBlockExitTransaction,
   moveBootstrapCodeBlockCaret,
   type CodeBlockExitSide,
@@ -101,7 +101,7 @@ export const codeBlockKeyboardEntry = $prose(
           ) {
             return;
           }
-          const position = codeBlockKeyboardEntryPosition(editorView.state, event.key);
+          const position = keyboardEntryPosition(editorView.state, event.key);
           if (position === null || !requestCodeBlockFocus(editorView, position)) return;
           event.preventDefault();
           event.stopPropagation();
@@ -115,7 +115,7 @@ export const codeBlockKeyboardEntry = $prose(
 );
 
 
-const numberLearnLanguageDistinguishName = "math";
+const MATH_LANGUAGE_ID = "math";
 
 
 let sortedLanguages: string[] | null = null;
@@ -177,12 +177,12 @@ export function allLanguages(): string[] {
   if (sortedLanguages === null) {
     const languages = refractor.listLanguages();
     if (!languageIconsReady()) {
-      return [...new Set([...languages.filter((name3) => name3.trim() !== ""), numberLearnLanguageDistinguishName])].sort(
+      return [...new Set([...languages.filter((name) => name.trim() !== ""), MATH_LANGUAGE_ID])].sort(
         (a, b) => a.localeCompare(b),
       );
     }
     sortedLanguages = languages
-      .filter((name3) => hasDedicatedBelongIcon(name3) || name3 === numberLearnLanguageDistinguishName)
+      .filter((name) => hasDedicatedBelongIcon(name) || name === MATH_LANGUAGE_ID)
 
 
 
@@ -500,7 +500,7 @@ export const codeBlockView = $view(
         const oldText = liveNode.textContent;
         if (oldText === newText) return;
 
-        const { deleteStart, deleteEnd, insert } = computeMostSmallChangeAction(oldText, newText);
+        const { deleteStart, deleteEnd, insert } = smallestReplacement(oldText, newText);
         if (deleteStart === deleteEnd && !insert) return;
 
         const base = pos + 1;
@@ -783,11 +783,11 @@ export const codeBlockView = $view(
 
 
 
-        languagePicker?.setLanguage2(lang);
+        languagePicker?.setLanguage(lang);
 
 
 
-        codeEditor?.setLanguage2(lang);
+        codeEditor?.setLanguage(lang);
         const isMath = isMathCodeLanguage(lang);
         wrap.classList.toggle("nota-code-math", isMath);
         numberLearn.element.hidden = !isMath || !heavyPreviewStarted;
@@ -872,14 +872,14 @@ export const codeBlockView = $view(
 
 
 
-        setSelection: (anchor2, head2) => {
+        setSelection: (anchorPosition, headPosition) => {
           startHeavyContent();
           ensureCodeBlockEditor();
           setMathEditingState(true);
           const length = codeEditor?.getText().length ?? currentNode.textContent.length;
           const clamp = (n: number) => Math.max(0, Math.min(length, n - 1));
-          const anchor = clamp(anchor2);
-          const head = clamp(head2);
+          const anchor = clamp(anchorPosition);
+          const head = clamp(headPosition);
           waitingSelection = [anchor, head];
           if (codeEditor) {
             codeEditor.setSelection(anchor, head);

@@ -29,23 +29,23 @@ export const linkBoundarySpec = linkSchema.extendSchema(
 const dangerousProtocolTable = ["javascript:", "vbscript:", "data:", "file:", "blob:"] as const;
 
 
-export function DangerousProtocol(address: string): boolean {
+export function hasDangerousProtocol(address: string): boolean {
   const doValue = address.replace(/[\s\u0000-\u001f\u007f]/g, "").toLowerCase();
   return dangerousProtocolTable.some((broken) => doValue.startsWith(broken));
 }
 
 
-function isLikeMainMachineName(mainMachine: string): boolean {
-  if (mainMachine === "localhost") return true;
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(mainMachine)) return true;
-  return /^[^.\s/]+(\.[^.\s/]+)*\.[a-z]{2,}$/i.test(mainMachine);
+function looksLikeHostname(hostname: string): boolean {
+  if (hostname === "localhost") return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) return true;
+  return /^[^.\s/]+(\.[^.\s/]+)*\.[a-z]{2,}$/i.test(hostname);
 }
 
 
-export function NormalizeUrl(candidate: string): string | null {
+export function normalizeUrl(candidate: string): string | null {
   const text4 = candidate.trim();
   if (text4 === "" || /\s/.test(text4)) return null;
-  if (DangerousProtocol(text4)) return null;
+  if (hasDangerousProtocol(text4)) return null;
   let address: string;
   if (/^https?:\/\//i.test(text4)) {
     address = text4;
@@ -63,20 +63,20 @@ export function NormalizeUrl(candidate: string): string | null {
     return null;
   }
   if (parse.protocol !== "http:" && parse.protocol !== "https:") return null;
-  if (!isLikeMainMachineName(parse.hostname)) return null;
+  if (!looksLikeHostname(parse.hostname)) return null;
   return address;
 }
 
 export function NormalizeBrowserUrl(candidate: string): string | null {
   const source = candidate.trim();
-  if (source === "" || /\s/.test(source) || DangerousProtocol(source)) return null;
-  if (source.startsWith("//")) return NormalizeUrl(`https:${source}`);
-  if (/^https?:\/\//i.test(source)) return NormalizeUrl(source);
+  if (source === "" || /\s/.test(source) || hasDangerousProtocol(source)) return null;
+  if (source.startsWith("//")) return normalizeUrl(`https:${source}`);
+  if (/^https?:\/\//i.test(source)) return normalizeUrl(source);
   if (/^(?:mailto:|tel:)/i.test(source)) return source;
   const email = NormalizeLink(source);
   if (email) return email.href;
   const host = source.split(/[/?#]/, 1)[0] ?? "";
-  return isLikeMainMachineName(host) ? NormalizeUrl(`https://${source}`) : null;
+  return looksLikeHostname(host) ? normalizeUrl(`https://${source}`) : null;
 }
 
 
@@ -91,9 +91,9 @@ const emailAddressPattern =
 
 export function NormalizeLink(candidate: string): NormalizedLink | null {
   const text4 = candidate.trim();
-  const url = NormalizeUrl(text4);
+  const url = normalizeUrl(text4);
   if (url) return { text: text4, href: url };
-  if (text4 === "" || /\s/.test(text4) || DangerousProtocol(text4)) return null;
+  if (text4 === "" || /\s/.test(text4) || hasDangerousProtocol(text4)) return null;
   const email = emailAddressPattern.exec(text4);
   if (!email) return null;
   return { text: text4, href: /^mailto:/i.test(text4) ? text4 : `mailto:${text4}` };
@@ -101,25 +101,25 @@ export function NormalizeLink(candidate: string): NormalizedLink | null {
 
 
 export function isBareURL(candidate: string): boolean {
-  return NormalizeUrl(candidate) !== null;
+  return normalizeUrl(candidate) !== null;
 }
 
 
 export function normalizeExplicitLinkDestination(candidate: string): string | null {
   const text4 = candidate.trim();
-  if (text4 === "" || /\s/.test(text4) || DangerousProtocol(text4)) return null;
+  if (text4 === "" || /\s/.test(text4) || hasDangerousProtocol(text4)) return null;
   const normalized = NormalizeLink(text4);
   if (normalized) return normalized.href;
   if (/^(?:#|\/|\.{1,2}\/)/.test(text4)) return text4;
   const host = text4.split(/[/?#]/, 1)[0] ?? "";
-  return isLikeMainMachineName(host) ? `https://${text4}` : text4;
+  return looksLikeHostname(host) ? `https://${text4}` : text4;
 }
 
 export function validateExplicitLinkDestination(
   candidate: string,
 ): string | null {
   const text4 = candidate.trim();
-  if (text4 === "" || /\s/.test(text4) || DangerousProtocol(text4)) return null;
+  if (text4 === "" || /\s/.test(text4) || hasDangerousProtocol(text4)) return null;
   return text4;
 }
 
@@ -268,7 +268,7 @@ function explicitLinkTransaction(
     !parsed ||
     !parsed.label ||
     (parsed.href === "" && !allowEmpty) ||
-    DangerousProtocol(parsed.href) ||
+    hasDangerousProtocol(parsed.href) ||
     !link
   ) {
     return null;
@@ -438,7 +438,7 @@ export function explicitLinkDrafts(state: EditorState): ExplicitLinkDraft[] {
         continue;
       }
       const parsed = parseExplicitLinkMarkdown(match[0] ?? "");
-      if (!parsed || DangerousProtocol(parsed.href)) continue;
+      if (!parsed || hasDangerousProtocol(parsed.href)) continue;
       const from = position + 1 + index;
       const to = from + (match[0]?.length ?? 0);
       let marked = false;

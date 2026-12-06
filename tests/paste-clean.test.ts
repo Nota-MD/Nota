@@ -48,9 +48,9 @@ let fail = 0;
 const failed: string[] = [];
 const read = (path: string) => readFileSync(path, "utf8");
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -61,8 +61,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -103,9 +103,9 @@ testCase("`<script>` / `<style>` / `<head>` 整块删掉（连内容一起）", 
 });
 
 testCase("Word 的条件注释整块删掉", () => {
-  const text4 = "<!--[if !supportLists]--><p>甲</p><!--[endif]-->";
-  notContains(clean2(text4), "supportLists", "条件注释");
-  contains(clean2(text4), "<p>甲</p>", "正文留下");
+  const text = "<!--[if !supportLists]--><p>甲</p><!--[endif]-->";
+  notContains(clean2(text), "supportLists", "条件注释");
+  contains(clean2(text), "<p>甲</p>", "正文留下");
 });
 
 testCase("普通 HTML 注释也删掉", () => {
@@ -265,7 +265,7 @@ testCase("⚠️ `语言名表` 只能换名字，不能引进别处不认的语
   const recognizeObtainOf = new Set(Object.values(extensionExtendNameTable));
   const bad = Object.entries(languageNameTable)
     .filter(([, language]) => !recognizeObtainOf.has(language))
-    .map(([name3, language]) => `${name3} → ${language}`);
+    .map(([name, language]) => `${name} → ${language}`);
   if (bad.length) throw new Error(`有 ${bad.length} 条指向别处没有的 id：${bad.join("、")}`);
 });
 
@@ -332,20 +332,20 @@ testCase("GFM Markdown 表格直接识别为表格并保留列对齐", () => {
 });
 
 testCase("表格单元格再走行内解析，不把 `*周期*` 存成 `\\*周期\\*`", () => {
-  const source3 = read("src/editor/paste.ts");
-  contains(source3, "const inlineCell = (text4: string)", "单元格没有行内解析入口");
+  const source = read("src/editor/paste.ts");
+  contains(source, "const inlineCell = (text: string)", "单元格没有行内解析入口");
   contains(
-    source3,
-    'if (first2?.type.name === "paragraph") return first2.content',
+    source,
+    'if (first?.type.name === "paragraph") return first.content',
     "没有取回单元格的行内标记",
   );
   contains(
-    source3,
+    source,
     "pasteBecomeMarkdown(view, ctx.get(parserCtx), plainText)",
     "Markdown 表格没有整表交给真实解析器",
   );
   contains(
-    source3,
+    source,
     "pasteBecomeTable(view, pasted, ctx.get(parserCtx))",
     "TSV/CSV 表格没有接真实解析器",
   );
@@ -369,22 +369,22 @@ testCase("Markdown 源码优先交给上游解析", () => {
 });
 
 testCase("粘贴分流顺序：Markdown 表格 → 其他 Markdown → 代码", () => {
-  const source3 = read("src/editor/paste.ts");
-  const table = source3.indexOf('markdownTable?.delimiter === "markdown"');
-  const markdown = source3.indexOf("pasteBecomeMarkdown(view, ctx.get(parserCtx)");
-  const code = source3.indexOf("looksLikeCode(plainText)");
+  const source = read("src/editor/paste.ts");
+  const table = source.indexOf('markdownTable?.delimiter === "markdown"');
+  const markdown = source.indexOf("pasteBecomeMarkdown(view, ctx.get(parserCtx)");
+  const code = source.indexOf("looksLikeCode(plainText)");
   if (!(table >= 0 && table < markdown && markdown < code)) {
     throw new Error(`分流顺序不对：${markdown}, ${table}, ${code}`);
   }
-  if (source3.includes("html.length === 0 && looksLikeMarkdownSource(plainText)")) {
+  if (source.includes("html.length === 0 && looksLikeMarkdownSource(plainText)")) {
     throw new Error("Markdown 仍被限制为只能在没有 text/html 时生效");
   }
 });
 
 testCase("custom paste transforms enter ProseMirror paste history", () => {
-  const source3 = read("src/editor/paste.ts");
-  contains(source3, 'transaction.setMeta("paste", true)', "paste transaction marker");
-  const dispatchCount = (source3.match(/dispatchPaste\(view/g) ?? []).length;
+  const source = read("src/editor/paste.ts");
+  contains(source, 'transaction.setMeta("paste", true)', "paste transaction marker");
+  const dispatchCount = (source.match(/dispatchPaste\(view/g) ?? []).length;
   if (dispatchCount < 7) {
     throw new Error(`only ${dispatchCount} custom paste paths are marked as paste history`);
   }

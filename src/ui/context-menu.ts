@@ -71,22 +71,22 @@ import {
 export type DropPoint = "editor" | "Input" | "shell" | "no menu";
 
 
-export interface DropPointLineSearch {
+export interface MenuLocation {
 
   isInputBox: boolean;
 
-  atEditorInside: boolean;
+  inEditor: boolean;
 
-  alreadyIsRecognizeLead: boolean;
+  claimed: boolean;
 }
 
 
 
 
-export function determineDropPoint(lineSearch: DropPointLineSearch): DropPoint {
-  if (lineSearch.alreadyIsRecognizeLead) return "no menu";
+export function determineDropPoint(lineSearch: MenuLocation): DropPoint {
+  if (lineSearch.claimed) return "no menu";
   if (lineSearch.isInputBox) return "Input";
-  if (lineSearch.atEditorInside) return "editor";
+  if (lineSearch.inEditor) return "editor";
   return "shell";
 }
 
@@ -253,8 +253,8 @@ export type line3 =
 
 
 
-export const combineWriteAddWordDictionary = "spell.add";
-export const combineWriteIgnoreOmit = "spell.ignore";
+export const ADD_TO_DICTIONARY_COMMAND = "spell.add";
+export const IGNORE_WORD_COMMAND = "spell.ignore";
 export const spellReplaceCommandPrefix = "spell.replace:";
 
 
@@ -267,7 +267,7 @@ export const spellReplaceCommandPrefix = "spell.replace:";
 
 
 
-export interface CombineWriteLineSearch {
+export interface spellActions {
   createProposalPlural: readonly string[];
   addWordDictionary: string;
   ignoreOmit: string;
@@ -284,7 +284,7 @@ export interface CombineWriteLineSearch {
 
 
 
-export function combineWriteLine(lineSearch: CombineWriteLineSearch): line3[] {
+export function combineWriteLine(lineSearch: spellActions): line3[] {
   const rows: line3[] = lineSearch.createProposalPlural.map((createProposal, i) => ({
     kind: "spell",
     key: `spell-${i}`,
@@ -292,8 +292,18 @@ export function combineWriteLine(lineSearch: CombineWriteLineSearch): line3[] {
     label: createProposal,
   }));
   if (rows.length > 0) rows.push({ kind: "sep", key: "spell-sep-1" });
-  rows.push({ kind: "spell", key: "spell-add", id: combineWriteAddWordDictionary, label: lineSearch.addWordDictionary });
-  rows.push({ kind: "spell", key: "spell-ignore", id: combineWriteIgnoreOmit, label: lineSearch.ignoreOmit });
+  rows.push({
+    kind: "spell",
+    key: "spell-add",
+    id: ADD_TO_DICTIONARY_COMMAND,
+    label: lineSearch.addWordDictionary,
+  });
+  rows.push({
+    kind: "spell",
+    key: "spell-ignore",
+    id: IGNORE_WORD_COMMAND,
+    label: lineSearch.ignoreOmit,
+  });
   rows.push({ kind: "sep", key: "spell-sep-2" });
   return rows;
 }
@@ -320,7 +330,7 @@ export function buildRows(
 
 
 
-  combineWrite: CombineWriteLineSearch | null = null,
+  combineWrite: spellActions | null = null,
 
   onImage = false,
 

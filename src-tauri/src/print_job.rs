@@ -52,14 +52,14 @@ pub struct PrintPreview {
 const MAX_PREVIEW_PAGES: usize = 40;
 
 #[cfg(target_os = "linux")]
-const AND_PANEL_PART_EDIT_LV: &str = "72";
+const PREVIEW_DPI: &str = "72";
 
 #[cfg(target_os = "linux")]
-fn work_left_directory() -> Result<PathBuf> {
-    let root_2 = crate::paths::cache_dir()?.join("print");
-    crate::paths::ensure_dir(&root_2)?;
+fn create_preview_directory() -> Result<PathBuf> {
+    let cache_root = crate::paths::cache_dir()?.join("print");
+    crate::paths::ensure_dir(&cache_root)?;
 
-    request_old(&root_2);
+    request_old(&cache_root);
     let name = format!(
         "{}",
         std::time::SystemTime::now()
@@ -67,9 +67,9 @@ fn work_left_directory() -> Result<PathBuf> {
             .map(|d| d.as_millis())
             .unwrap_or(0)
     );
-    let directory_2 = root_2.join(name);
-    crate::paths::ensure_dir(&directory_2)?;
-    Ok(directory_2)
+    let preview_directory = cache_root.join(name);
+    crate::paths::ensure_dir(&preview_directory)?;
+    Ok(preview_directory)
 }
 
 #[cfg(target_os = "linux")]
@@ -102,9 +102,9 @@ pub fn list_printers() -> PrintEnvironment {
         let result_3 = crate::cups::list_printers();
         PrintEnvironment {
             cups_available: result_3.available,
-            problem: result_3.text_question,
+            problem: result_3.error_message,
             printers: result_3
-                .print_record
+                .printers
                 .into_iter()
                 .map(|p| PrinterInfo {
                     name: p.name,
@@ -133,8 +133,8 @@ pub fn ready_passive(
     #[cfg(target_os = "linux")]
     {
         let (width, height) = resolve_paper_size(&layout_2.paper);
-        let directory_2 = work_left_directory()?;
-        let pdf = directory_2.join("print.pdf");
+        let preview_directory = create_preview_directory()?;
+        let pdf = preview_directory.join("print.pdf");
         let engine = crate::pdf_render::render_2(
             app,
             html,
@@ -149,7 +149,8 @@ pub fn ready_passive(
         )?;
 
         let page_data = data_page(&pdf)?;
-        let (pages, truncated) = out_lock_ignore_image(&pdf, &directory_2, page_data)?;
+        let (pages, truncated) =
+            out_lock_ignore_image(&pdf, &preview_directory, page_data)?;
 
         Ok(PrintPreview {
             pdf: pdf.to_string_lossy().to_string(),
@@ -243,15 +244,15 @@ fn data_page(pdf: &Path) -> Result<usize> {
 #[cfg(target_os = "linux")]
 fn out_lock_ignore_image(
     pdf: &Path,
-    directory_2: &Path,
+    preview_directory: &Path,
     page_data: usize,
 ) -> Result<(Vec<String>, bool)> {
     let need_out = page_data.min(MAX_PREVIEW_PAGES);
-    let before_append = directory_2.join("page");
+    let before_append = preview_directory.join("page");
     let arguments_value = vec![
         "-png".to_string(),
         "-r".to_string(),
-        AND_PANEL_PART_EDIT_LV.to_string(),
+        PREVIEW_DPI.to_string(),
         "-f".to_string(),
         "1".to_string(),
         "-l".to_string(),
@@ -286,7 +287,7 @@ fn out_lock_ignore_image(
         Ran::Failed(e) => return Err(NotaError::other(format!("Could not start pdftoppm: {e}"))),
     }
 
-    let mut file_3: Vec<(usize, PathBuf)> = std::fs::read_dir(directory_2)
+    let mut file_3: Vec<(usize, PathBuf)> = std::fs::read_dir(preview_directory)
         .map_err(|e| NotaError::other(format!("Could not read the preview directory: {e}")))?
         .flatten()
         .filter_map(|item| {

@@ -35,32 +35,32 @@ pub(crate) struct Printer {
 #[derive(Debug)]
 pub(crate) struct PrinterList {
     pub available: bool,
-    pub print_record: Vec<Printer>,
-    pub text_question: Option<String>,
+    pub printers: Vec<Printer>,
+    pub error_message: Option<String>,
 }
 
-fn escape_boundary_character_path() -> Option<PathBuf> {
+fn find_cups_socket() -> Option<PathBuf> {
     [
         PathBuf::from("/run/cups/cups.sock"),
         PathBuf::from("/var/run/cups/cups.sock"),
     ]
     .into_iter()
-    .find(|path_3| {
-        std::fs::metadata(path_3)
-            .map(|metadata_2| {
+    .find(|path| {
+        std::fs::metadata(path)
+            .map(|metadata| {
                 use std::os::unix::fs::FileTypeExt;
-                metadata_2.file_type().is_socket()
+                metadata.file_type().is_socket()
             })
             .unwrap_or(false)
     })
 }
 
 pub(crate) fn list_printers() -> PrinterList {
-    let Some(socket) = escape_boundary_character_path() else {
+    let Some(socket) = find_cups_socket() else {
         return PrinterList {
             available: false,
-            print_record: Vec::new(),
-            text_question: None,
+            printers: Vec::new(),
+            error_message: None,
         };
     };
     match check_search_print_record(&socket) {
@@ -72,14 +72,14 @@ pub(crate) fn list_printers() -> PrinterList {
             }
             PrinterList {
                 available: true,
-                print_record: out,
-                text_question: None,
+                printers: out,
+                error_message: None,
             }
         }
         Err(e) => PrinterList {
             available: true,
-            print_record: Vec::new(),
-            text_question: Some(e.to_string()),
+            printers: Vec::new(),
+            error_message: Some(e.to_string()),
         },
     }
 }
@@ -94,7 +94,7 @@ pub(crate) fn submit(
     if name.is_empty() {
         return Err(NotaError::other("No printer was selected"));
     }
-    let socket = escape_boundary_character_path().ok_or_else(|| {
+    let socket = find_cups_socket().ok_or_else(|| {
         NotaError::other("Could not find the CUPS Unix socket (/run/cups/cups.sock)")
     })?;
     let uri = print_record_uri(name);
@@ -125,8 +125,8 @@ pub(crate) fn submit(
         add_validate_data(&mut request_data, "copies", copies);
     }
     if let Some(reverse_position) = ranges.map(str::trim).filter(|s| !s.is_empty()) {
-        let get_segment = parse_page_reverse_position(reverse_position)?;
-        add_get_check_data_line(&mut request_data, "page-ranges", &get_segment);
+        let page_ranges = parse_page_ranges(reverse_position)?;
+        add_range_attribute(&mut request_data, "page-ranges", &page_ranges);
     }
     request_data.push(IPP_END);
 
@@ -134,7 +134,7 @@ pub(crate) fn submit(
         .strip_prefix("ipp://localhost")
         .filter(|p| p.starts_with('/'))
         .unwrap_or("/");
-    let item_should = send_ipp_request(
+    let response_bytes = send_ipp_request(
         &socket,
         path_3,
         &request_data,
@@ -142,17 +142,17 @@ pub(crate) fn submit(
         Duration::from_secs(90),
     )
     .map_err(|e| NotaError::other(format!("CUPS request failed: {e}")))?;
-    let document_2 = parse_ipp_response(&item_should)
+    let response_document = parse_ipp_response(&response_bytes)
         .map_err(|e| NotaError::other(format!("CUPS returned an invalid response: {e}")))?;
-    confirm_success_work(document_2.status_2)?;
+    ensure_ipp_success(response_document.status)?;
 
     if let Some(id) =
-        find_ipp_attribute(&document_2.data_line, "job-id").and_then(read_validate_data)
+        find_ipp_attribute(&response_document.attributes, "job-id").and_then(read_ipp_integer)
     {
         return Ok(format!("{name}-{id}"));
     }
     if let Some(uri) =
-        find_ipp_attribute(&document_2.data_line, "job-uri").and_then(read_character_service_stream)
+        find_ipp_attribute(&response_document.attributes, "job-uri").and_then(read_ipp_string)
     {
         return Ok(uri.rsplit('/').next().unwrap_or(&uri).to_string());
     }
@@ -176,36 +176,37 @@ fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
         );
     }
     request_data.push(IPP_END);
-    let item_should = send_ipp_request(socket, "/", &request_data, None, Duration::from_secs(15))
+    let response_bytes =
+        send_ipp_request(socket, "/", &request_data, None, Duration::from_secs(15))
         .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
-    let document_2 = parse_ipp_response(&item_should)
+    let response_document = parse_ipp_response(&response_bytes)
         .map_err(|e| NotaError::other(format!("CUPS returned an invalid response: {e}")))?;
-    confirm_success_work(document_2.status_2)?;
+    ensure_ipp_success(response_document.status)?;
 
     let mut out = Vec::new();
-    for group in by_group(&document_2.data_line, IPP_PRINTER_ATTRIBUTES) {
-        let Some(name) = group_character_service_stream(&group, "printer-name") else {
+    for group in by_group(&response_document.attributes, IPP_PRINTER_ATTRIBUTES) {
+        let Some(name) = ipp_string_attribute(&group, "printer-name") else {
             continue;
         };
-        let info = group_character_service_stream(&group, "printer-info").unwrap_or_default();
+        let info = ipp_string_attribute(&group, "printer-info").unwrap_or_default();
         let state = group
             .get("printer-state")
             .and_then(|v| v.first())
-            .and_then(|v| read_validate_data(v));
+            .and_then(|v| read_ipp_integer(v));
         let accepting = group
             .get("printer-is-accepting-jobs")
             .and_then(|v| v.first())
             .and_then(|v| read_boolean(v));
-        let status_2 = match state {
+        let state_label = match state {
             Some(3) => "idle",
             Some(4) => "processing",
             Some(5) => "stopped",
             _ => "unknown",
         };
         let mut description_data = if info.is_empty() {
-            status_2.to_string()
+            state_label.to_string()
         } else {
-            format!("{status_2} \u{b7} {info}")
+            format!("{state_label} \u{b7} {info}")
         };
         if accepting == Some(false) {
             description_data.push_str(" \u{b7} not accepting jobs");
@@ -230,17 +231,18 @@ fn check_search_default(socket: &Path) -> Result<Option<String>> {
         );
     }
     request_data.push(IPP_END);
-    let item_should = send_ipp_request(socket, "/", &request_data, None, Duration::from_secs(15))
+    let response_bytes =
+        send_ipp_request(socket, "/", &request_data, None, Duration::from_secs(15))
         .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
-    let document_2 = parse_ipp_response(&item_should)
+    let response_document = parse_ipp_response(&response_bytes)
         .map_err(|e| NotaError::other(format!("CUPS returned an invalid response: {e}")))?;
-    if document_2.status_2 == IPP_STATUS_CLIENT_NOT_FOUND {
+    if response_document.status == IPP_STATUS_CLIENT_NOT_FOUND {
         return Ok(None);
     }
-    confirm_success_work(document_2.status_2)?;
-    Ok(by_group(&document_2.data_line, IPP_PRINTER_ATTRIBUTES)
+    ensure_ipp_success(response_document.status)?;
+    Ok(by_group(&response_document.attributes, IPP_PRINTER_ATTRIBUTES)
         .first()
-        .and_then(|group| group_character_service_stream(group, "printer-name")))
+        .and_then(|group| ipp_string_attribute(group, "printer-name")))
 }
 
 fn build_ipp_header(operation: u16, request_id: u32) -> Vec<u8> {
@@ -282,24 +284,24 @@ fn add_value(out: &mut Vec<u8>, tag: u8, name: &str, value: &[u8]) {
     out.extend_from_slice(value);
 }
 
-fn add_get_check_data_line(out: &mut Vec<u8>, name: &str, ranges: &[(u32, u32)]) {
-    for (i, (start, only)) in ranges.iter().enumerate() {
+fn add_range_attribute(out: &mut Vec<u8>, name: &str, ranges: &[(u32, u32)]) {
+    for (i, (start, end)) in ranges.iter().enumerate() {
         let name = if i == 0 { name } else { "" };
-        let mut value_2 = Vec::with_capacity(8);
-        value_2.extend_from_slice(&start.to_be_bytes());
-        value_2.extend_from_slice(&only.to_be_bytes());
-        add_value(out, IPP_RANGE, name, &value_2);
+        let mut value = Vec::with_capacity(8);
+        value.extend_from_slice(&start.to_be_bytes());
+        value.extend_from_slice(&end.to_be_bytes());
+        add_value(out, IPP_RANGE, name, &value);
     }
 }
 
-fn parse_page_reverse_position(text_2: &str) -> Result<Vec<(u32, u32)>> {
+fn parse_page_ranges(text: &str) -> Result<Vec<(u32, u32)>> {
     let mut out = Vec::new();
-    for range_item in text_2.split(',') {
+    for range_item in text.split(',') {
         let range_item = range_item.trim();
         if range_item.is_empty() {
             return Err(NotaError::other("The page range contains an empty item"));
         }
-        let (start, only) = match range_item.split_once('-') {
+        let (start, end) = match range_item.split_once('-') {
             Some((a, b)) => (a.trim().parse::<u32>(), b.trim().parse::<u32>()),
             None => {
                 let n = range_item.parse::<u32>().map_err(|_| {
@@ -313,17 +315,17 @@ fn parse_page_reverse_position(text_2: &str) -> Result<Vec<(u32, u32)>> {
                 "The start of page range \"{range_item}\" is not a number"
             ))
         })?;
-        let only = only.map_err(|_| {
+        let end = end.map_err(|_| {
             NotaError::other(format!(
                 "The end of page range \"{range_item}\" is not a number"
             ))
         })?;
-        if start == 0 || only < start {
+        if start == 0 || end < start {
             return Err(NotaError::other(format!(
                 "Invalid page range: \"{range_item}\""
             )));
         }
-        out.push((start, only));
+        out.push((start, end));
     }
     Ok(out)
 }
@@ -332,14 +334,15 @@ fn print_record_uri(name: &str) -> String {
     format!("ipp://localhost/printers/{}", encoding_path_segment(name))
 }
 
-fn encoding_path_segment(value_2: &str) -> String {
+fn encoding_path_segment(value: &str) -> String {
     let mut out = String::new();
-    for b in value_2.as_bytes() {
-        let url_safe = b.is_ascii_alphanumeric() || matches!(*b, b'-' | b'.' | b'_' | b'~');
+    for byte in value.as_bytes() {
+        let url_safe =
+            byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'.' | b'_' | b'~');
         if url_safe {
-            out.push(*b as char);
+            out.push(*byte as char);
         } else {
-            out.push_str(&format!("%{b:02X}"));
+            out.push_str(&format!("%{byte:02X}"));
         }
     }
     out
@@ -378,14 +381,14 @@ fn send_ipp_request(
     }
     stream.flush()?;
 
-    let mut item_should = Vec::new();
-    stream.read_to_end(&mut item_should)?;
-    crate::debug_log!("[cups] response body: {} bytes", item_should.len());
-    http_body(item_should)
+    let mut response_bytes = Vec::new();
+    stream.read_to_end(&mut response_bytes)?;
+    crate::debug_log!("[cups] response body: {} bytes", response_bytes.len());
+    http_body(response_bytes)
 }
 
-fn http_body(item_should: Vec<u8>) -> io::Result<Vec<u8>> {
-    let part = item_should
+fn http_body(response_bytes: Vec<u8>) -> io::Result<Vec<u8>> {
+    let part = response_bytes
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
         .ok_or_else(|| {
@@ -394,29 +397,29 @@ fn http_body(item_should: Vec<u8>) -> io::Result<Vec<u8>> {
                 "The HTTP response is missing the end of its headers",
             )
         })?;
-    let header = std::str::from_utf8(&item_should[..part]).map_err(|_| {
+    let header = std::str::from_utf8(&response_bytes[..part]).map_err(|_| {
         io::Error::new(io::ErrorKind::InvalidData, "The HTTP headers are not UTF-8")
     })?;
-    let status_2 = header
+    let http_status = header
         .lines()
         .next()
         .and_then(|l| l.split_whitespace().nth(1))
         .and_then(|s| s.parse::<u16>().ok())
         .unwrap_or(0);
-    if !(200..300).contains(&status_2) {
+    if !(200..300).contains(&http_status) {
         return Err(io::Error::new(
             io::ErrorKind::Other,
-            format!("CUPS HTTP status {status_2}"),
+            format!("CUPS HTTP status {http_status}"),
         ));
     }
-    let question = &item_should[part + 4..];
+    let body = &response_bytes[part + 4..];
     crate::debug_log!(
         "[cups] HTTP header {} bytes, body {} bytes, total {} bytes",
         part,
-        question.len(),
-        item_should.len()
+        body.len(),
+        response_bytes.len()
     );
-    let value_2 = header.lines().any(|l| {
+    let chunked = header.lines().any(|l| {
         l.split_once(':')
             .map(|(k, v)| {
                 k.eq_ignore_ascii_case("transfer-encoding")
@@ -424,35 +427,35 @@ fn http_body(item_should: Vec<u8>) -> io::Result<Vec<u8>> {
             })
             .unwrap_or(false)
     });
-    if value_2 {
-        return boundary_block(question);
+    if chunked {
+        return decode_chunked_body(body);
     }
-    let length_read = header.lines().find_map(|l| {
+    let content_length = header.lines().find_map(|l| {
         let (k, v) = l.split_once(':')?;
         k.eq_ignore_ascii_case("content-length")
             .then(|| v.trim().parse::<usize>().ok())
             .flatten()
     });
-    if let Some(n) = length_read {
-        if question.len() < n {
+    if let Some(expected) = content_length {
+        if body.len() < expected {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
                 format!(
-                    "Truncated IPP body: expected {n} bytes, received {}",
-                    question.len()
+                    "Truncated IPP body: expected {expected} bytes, received {}",
+                    body.len()
                 ),
             ));
         }
-        return Ok(question[..n].to_vec());
+        return Ok(body[..expected].to_vec());
     }
-    Ok(question.to_vec())
+    Ok(body.to_vec())
 }
 
-fn boundary_block(question: &[u8]) -> io::Result<Vec<u8>> {
-    let mut read_2 = 0;
+fn decode_chunked_body(body: &[u8]) -> io::Result<Vec<u8>> {
+    let mut offset = 0;
     let mut out = Vec::new();
     loop {
-        let line_position = question[read_2..]
+        let line_position = body[offset..]
             .windows(2)
             .position(|w| w == b"\r\n")
             .ok_or_else(|| {
@@ -461,8 +464,8 @@ fn boundary_block(question: &[u8]) -> io::Result<Vec<u8>> {
                     "A chunk is missing its line ending",
                 )
             })?
-            + read_2;
-        let length_text = std::str::from_utf8(&question[read_2..line_position]).map_err(|_| {
+            + offset;
+        let length_text = std::str::from_utf8(&body[offset..line_position]).map_err(|_| {
             io::Error::new(io::ErrorKind::InvalidData, "The chunk length is not ASCII")
         })?;
         let length_text = length_text.split(';').next().unwrap_or("").trim();
@@ -472,18 +475,18 @@ fn boundary_block(question: &[u8]) -> io::Result<Vec<u8>> {
                 "The chunk length is not hexadecimal",
             )
         })?;
-        read_2 = line_position + 2;
+        offset = line_position + 2;
         if length == 0 {
             return Ok(out);
         }
-        if question.len() < read_2 + length + 2 {
+        if body.len() < offset + length + 2 {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
                 "A chunk body is truncated",
             ));
         }
-        out.extend_from_slice(&question[read_2..read_2 + length]);
-        read_2 += length + 2;
+        out.extend_from_slice(&body[offset..offset + length]);
+        offset += length + 2;
     }
 }
 
@@ -496,122 +499,121 @@ struct IppAttribute {
 
 #[derive(Debug)]
 struct IppDocument {
-    status_2: u16,
-    data_line: Vec<IppAttribute>,
+    status: u16,
+    attributes: Vec<IppAttribute>,
 }
 
-fn parse_ipp_response(data_value: &[u8]) -> std::result::Result<IppDocument, String> {
-    if data_value.len() < 8 {
+fn parse_ipp_response(data: &[u8]) -> std::result::Result<IppDocument, String> {
+    if data.len() < 8 {
         return Err("The IPP header is shorter than 8 bytes".into());
     }
-    let status_2 = u16::from_be_bytes([data_value[2], data_value[3]]);
+    let status = u16::from_be_bytes([data[2], data[3]]);
     let mut i = 8;
     let mut group = 0;
-    let mut upper_one_item_name = String::new();
-    let mut data_line = Vec::new();
-    while i < data_value.len() {
-        let tag = data_value[i];
+    let mut previous_name = String::new();
+    let mut attributes = Vec::new();
+    while i < data.len() {
+        let tag = data[i];
         i += 1;
         if tag == IPP_END {
             break;
         }
         if matches!(tag, 0x01..=0x05) {
             group = tag;
-            upper_one_item_name.clear();
+            previous_name.clear();
             continue;
         }
-        let name_2 =
-            read_u16(data_value, &mut i).ok_or("An attribute name length is missing")? as usize;
-        if i + name_2 > data_value.len() {
+        let name_length =
+            read_u16(data, &mut i).ok_or("An attribute name length is missing")? as usize;
+        if i + name_length > data.len() {
             return Err("An attribute name is out of bounds".into());
         }
-        let name = if name_2 == 0 {
-            upper_one_item_name.clone()
+        let name = if name_length == 0 {
+            previous_name.clone()
         } else {
-            let s = std::str::from_utf8(&data_value[i..i + name_2])
+            let parsed = std::str::from_utf8(&data[i..i + name_length])
                 .map_err(|_| "An attribute name is not UTF-8")?
                 .to_string();
-            upper_one_item_name = s.clone();
-            s
+            previous_name = parsed.clone();
+            parsed
         };
-        i += name_2;
+        i += name_length;
         let length =
-            read_u16(data_value, &mut i).ok_or("An attribute value length is missing")? as usize;
-        if i + length > data_value.len() {
+            read_u16(data, &mut i).ok_or("An attribute value length is missing")? as usize;
+        if i + length > data.len() {
             return Err("An attribute value is out of bounds".into());
         }
-        data_line.push(IppAttribute {
+        attributes.push(IppAttribute {
             group,
             name,
-            value: data_value[i..i + length].to_vec(),
+            value: data[i..i + length].to_vec(),
         });
         i += length;
     }
     Ok(IppDocument {
-        status_2,
-        data_line,
+        status,
+        attributes,
     })
 }
 
-fn read_u16(data_value: &[u8], i: &mut usize) -> Option<u16> {
-    if *i + 2 > data_value.len() {
+fn read_u16(data: &[u8], i: &mut usize) -> Option<u16> {
+    if *i + 2 > data.len() {
         return None;
     }
-    let out = u16::from_be_bytes([data_value[*i], data_value[*i + 1]]);
+    let out = u16::from_be_bytes([data[*i], data[*i + 1]]);
     *i += 2;
     Some(out)
 }
 
-fn by_group(data_line: &[IppAttribute], group: u8) -> Vec<HashMap<String, Vec<Vec<u8>>>> {
+fn by_group(attributes: &[IppAttribute], group: u8) -> Vec<HashMap<String, Vec<Vec<u8>>>> {
     let mut out: Vec<HashMap<String, Vec<Vec<u8>>>> = Vec::new();
-    for a in data_line.iter().filter(|a| a.group == group) {
-        if a.name == "printer-name" || out.is_empty() {
+    for attribute in attributes.iter().filter(|item| item.group == group) {
+        if attribute.name == "printer-name" || out.is_empty() {
             out.push(HashMap::new());
         }
         if let Some(last) = out.last_mut() {
-            last.entry(a.name.clone())
+            last.entry(attribute.name.clone())
                 .or_default()
-                .push(a.value.clone());
+                .push(attribute.value.clone());
         }
     }
     out
 }
 
-fn group_character_service_stream(
+fn ipp_string_attribute(
     group: &HashMap<String, Vec<Vec<u8>>>,
     name: &str,
 ) -> Option<String> {
     group
         .get(name)?
         .first()
-        .and_then(|v| read_character_service_stream(v))
+        .and_then(|value| read_ipp_string(value))
 }
 
-fn find_ipp_attribute<'a>(data_line: &'a [IppAttribute], name: &str) -> Option<&'a [u8]> {
-    data_line
+fn find_ipp_attribute<'a>(attributes: &'a [IppAttribute], name: &str) -> Option<&'a [u8]> {
+    attributes
         .iter()
-        .find(|a| a.name == name)
-        .map(|a| a.value.as_slice())
+        .find(|attribute| attribute.name == name)
+        .map(|attribute| attribute.value.as_slice())
 }
 
-fn read_character_service_stream(value_2: &[u8]) -> Option<String> {
-    std::str::from_utf8(value_2).ok().map(ToString::to_string)
+fn read_ipp_string(value: &[u8]) -> Option<String> {
+    std::str::from_utf8(value).ok().map(ToString::to_string)
 }
 
-fn read_validate_data(value_2: &[u8]) -> Option<u32> {
-    (value_2.len() == 4)
-        .then(|| u32::from_be_bytes([value_2[0], value_2[1], value_2[2], value_2[3]]))
+fn read_ipp_integer(value: &[u8]) -> Option<u32> {
+    (value.len() == 4).then(|| u32::from_be_bytes([value[0], value[1], value[2], value[3]]))
 }
 
-fn read_boolean(value_2: &[u8]) -> Option<bool> {
-    (value_2.len() == 1).then(|| value_2[0] != 0)
+fn read_boolean(value: &[u8]) -> Option<bool> {
+    (value.len() == 1).then(|| value[0] != 0)
 }
 
-fn confirm_success_work(status_2: u16) -> Result<()> {
-    if status_2 <= 0x00ff {
+fn ensure_ipp_success(status: u16) -> Result<()> {
+    if status <= 0x00ff {
         return Ok(());
     }
-    let name = match status_2 {
+    let name = match status {
         0x0400 => "client-error-bad-request",
         0x0401 => "client-error-forbidden",
         0x0402 => "client-error-not-authenticated",
@@ -627,7 +629,7 @@ fn confirm_success_work(status_2: u16) -> Result<()> {
         _ => "unknown-ipp-error",
     };
     Err(NotaError::other(format!(
-        "CUPS rejected the request: {name} (0x{status_2:04X})"
+        "CUPS rejected the request: {name} (0x{status:04X})"
     )))
 }
 
@@ -642,12 +644,12 @@ mod tests {
     #[test]
     fn parses_single_page_and_range() {
         assert_eq!(
-            parse_page_reverse_position("1-3, 5").unwrap(),
+            parse_page_ranges("1-3, 5").unwrap(),
             vec![(1, 3), (5, 5)]
         );
-        assert!(parse_page_reverse_position("0-2").is_err());
-        assert!(parse_page_reverse_position("4-2").is_err());
-        assert!(parse_page_reverse_position("1,,2").is_err());
+        assert!(parse_page_ranges("0-2").is_err());
+        assert!(parse_page_ranges("4-2").is_err());
+        assert!(parse_page_ranges("1,,2").is_err());
     }
 
     #[test]
@@ -676,18 +678,18 @@ mod tests {
             &3u32.to_be_bytes(),
         );
         data_value.push(IPP_END);
-        let document_2 = parse_ipp_response(&data_value).unwrap();
-        assert_eq!(document_2.status_2, 0);
-        let group = by_group(&document_2.data_line, IPP_PRINTER_ATTRIBUTES);
+        let response_document = parse_ipp_response(&data_value).unwrap();
+        assert_eq!(response_document.status, 0);
+        let group = by_group(&response_document.attributes, IPP_PRINTER_ATTRIBUTES);
         assert_eq!(group.len(), 1);
         assert_eq!(
-            group_character_service_stream(&group[0], "printer-name").as_deref(),
+            ipp_string_attribute(&group[0], "printer-name").as_deref(),
             Some("L3150")
         );
         assert_eq!(
             group[0]["printer-state"]
                 .first()
-                .and_then(|v| read_validate_data(v)),
+                .and_then(|v| read_ipp_integer(v)),
             Some(3)
         );
     }
@@ -712,8 +714,8 @@ mod tests {
     fn parses_boolean_and_integer_attributes() {
         assert_eq!(read_boolean(&[1]), Some(true));
         assert_eq!(read_boolean(&[1, 0]), None);
-        assert_eq!(read_validate_data(&[0, 0, 0, 7]), Some(7));
-        assert_eq!(read_validate_data(&[7]), None);
+        assert_eq!(read_ipp_integer(&[0, 0, 0, 7]), Some(7));
+        assert_eq!(read_ipp_integer(&[7]), None);
     }
 
     #[test]
@@ -721,9 +723,9 @@ mod tests {
         let mut data_value = vec![1, 1, 0, 0, 0, 0, 0, 2, IPP_JOB_ATTRIBUTES];
         add_validate_data(&mut data_value, "job-id", 42);
         data_value.push(IPP_END);
-        let document_2 = parse_ipp_response(&data_value).unwrap();
+        let response_document = parse_ipp_response(&data_value).unwrap();
         assert_eq!(
-            find_ipp_attribute(&document_2.data_line, "job-id").and_then(read_validate_data),
+            find_ipp_attribute(&response_document.attributes, "job-id").and_then(read_ipp_integer),
             Some(42)
         );
     }

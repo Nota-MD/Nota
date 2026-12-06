@@ -1,16 +1,5 @@
 
 
-
-
-
-
-
-
-
-
-
-
-
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -90,30 +79,11 @@ export default function App() {
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [tree, setTree] = useState<TreeNode[]>([]);
 
-
-
-
-
-
-
-
-
   const [dockOpen, setDockOpen] = useState(false);
-
-
-
-
-
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("tree");
   const [typewriter, setTypewriter] = useState(false);
-
-
-
-
-
-
 
   const [commandState, setCommandState] = useState<CommandState | null>(null);
   const [selectionSnapshot, setSelectionSnapshot] = useLiveSelection(activeId);
@@ -132,20 +102,11 @@ export default function App() {
   useImeCursorBridge(settings?.general.debug_mode ?? false);
   const settingsWindow = useSettingsWindow({ settings, toast });
 
-
-
-
   const t = useT();
-
-
-
 
   //
 
-
-
-
-  const TextItemType = useFileKind({ docs, activeId, toast, t });
+  const fileKindMode = useFileKind({ docs, activeId, toast, t });
 
   const refreshDocs = useCallback(async () => {
     const list = await api.doc.list();
@@ -154,40 +115,22 @@ export default function App() {
     return localized;
   }, []);
 
-
   //
 
-
-
   //
-
-
 
   const getEditorMarkdown = useCallback(() => editorRef.current?.getMarkdown(), []);
 
-
-
-
   //
 
-
-
   const dialog = useDialogs();
-
 
   const { confirmReq, promptReq, windowPickReq, imageReq, linkReq, emojiOpen } = dialog;
   const { askConfirm, askPrompt, askLink, askImage, askEmoji, askWindowPick } = dialog;
 
-
-
-
   //
 
-
-
   const plugin = usePlugins({ toast, askPrompt, askConfirm, setDockOpen, extensionsEnabled });
-
-
 
   const {
     plugins, panels, panelFocus, openPanelFull, messageTask: trustTable, pluginUpdate,
@@ -197,18 +140,11 @@ export default function App() {
 
   //
 
-
-
-  const previewOutputMouth = useReviewView({
+  const reviewView = useReviewView({
     preview,
     invokePlugin,
     receivePreview,
   });
-
-
-
-
-
 
   const treePointTexture = optionKey(readMouthPath(settings));
   const refreshTree = useCallback(async () => {
@@ -222,15 +158,9 @@ export default function App() {
       toast(String(e), "error");
     }
 
-
   }, [workspace, toast, treePointTexture]);
 
-
-
-
   //
-
-
 
   const documentApi = useDocuments({
     docs,
@@ -243,7 +173,7 @@ export default function App() {
     editorRef,
     settings,
 
-    modePreference: TextItemType.preference,
+    modePreference: fileKindMode.preference,
     toast,
     askConfirm,
     askPrompt,
@@ -253,7 +183,7 @@ export default function App() {
     newDoc,
     newDocWithText,
     newFolder,
-    connectAboveCurrentHas,
+    connectToLastOpenDocument,
     openViaDialog,
     openFolder,
     loadDir, deletePath,
@@ -266,66 +196,34 @@ export default function App() {
     transferDocToWindow,
   } = documentApi;
 
-
   //
 
+  const externalChanges = useExternalChanges({
+    docs,
+    activeIdRef,
+    editorRef,
+    reloadDoc,
+    toast,
+  });
 
+  const { comparison: externalComparison } = externalChanges;
 
-  const changeActionOutputMouth = useExternalChanges({ docs, activeIdRef, editorRef, reloadDoc, toast });
+  const previewMiddle = preview !== null || externalComparison !== null;
 
-
-
-
-  const { correctAccording: ExternalPartCorrectAccording } = changeActionOutputMouth;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  const previewMiddle = preview !== null || ExternalPartCorrectAccording !== null;
-
-
-
-
-
-
-
-
-  const MeetingSpeechOutputMouth = useSession({
+  const session = useSession({
     docs,
     activeId,
     openPath,
 
-
     newDocument: newDoc,
-    connectAboveCurrentHas,
-
-
+    connectToLastOpenDocument,
 
     setWorkspace,
     toast,
   });
 
-
-
-
-
-  const { recent, connectAboveMeetingSpeech, openRecent, clearEmptyRecent } = MeetingSpeechOutputMouth;
+  const { recent, restoreSession, openRecent, clearSession } = session;
   const customExporter = settings?.export.custom_exporters ?? defaultExporter;
-
-
-
 
   const menu = useMenuTable({
     allMenus,
@@ -334,16 +232,17 @@ export default function App() {
     exporter: customExporter,
   });
 
-
-
-
-
   //
 
-
-
-
-  useStartup({ setSettings, setWorkspace, setThemes, openPath, connectAboveMeetingSpeech, toast, showFirstRun: dialog.openFirstRun });
+  useStartup({
+    setSettings,
+    setWorkspace,
+    setThemes,
+    openPath,
+    restoreSession,
+    toast,
+    showFirstRun: dialog.openFirstRun,
+  });
   useAppEvents({
     toast,
     refreshDocs,
@@ -354,17 +253,10 @@ export default function App() {
     setSettings,
   });
 
-
-
-
-
-
   useEffect(() => {
     void refreshTree();
 
   }, [refreshTree]);
-
-
 
   const updateSettings = useCallback(
     async (patch: Partial<Settings>) => {
@@ -376,8 +268,6 @@ export default function App() {
         const saved = await api.settings.patch(patch);
         setSettings(saved);
 
-
-
         void refreshDocs();
       } catch (e) {
         setSettings(previous);
@@ -387,34 +277,17 @@ export default function App() {
     [settings, toast, refreshDocs],
   );
 
-
   //
-
-
-
-
 
   //
 
   const slot = useDocThemeSlot(settings, updateSettings);
 
-
-
-
-  const ShrinkReleaseAction = useAppearance(settings, updateSettings);
-
-
-
-
+  const zoomActions = useAppearance(settings, updateSettings);
 
   useCodeBlockPrefs(settings);
 
-
-
-
-
   useFocusDim(settings);
-
 
   const { export: exportAction, exportImage, print, exportAs, exportCustom, guideEnterAs,
     pandocGate, pandocGateActions } = useExportFeature({
@@ -428,36 +301,32 @@ export default function App() {
     openImported: newDocWithText,
   });
 
-
-
-
-
-
   //
-
-
 
   const mainRef = useRef<HTMLElement | null>(null);
   const formatBarRef = useRef<HTMLDivElement | null>(null);
   const { statusBarOpen, formatBarOpen, menuBarOpen, toolbarMode, setChrome } =
     useChromeVisibility(settings, updateSettings, { mainArea: mainRef, workToolBar: formatBarRef, toast });
 
+  //
+
+  const {
+    focusState,
+    focusRunning,
+    toggleFocusSession,
+    focusSummary,
+    closeFocusSummary,
+  } = useFocusSession({ askConfirm, settings, updateSettings });
 
   //
 
-
-
-
-  const { dedicatedNoteState, dedicatedNoteMoveLineMiddle, splitReplaceStrongMakeDedicatedNote, dedicatedNoteTotalJoin, closeDedicatedNoteTotalJoin } =
-    useFocusSession({ askConfirm, settings, updateSettings });
-
-
-
-  //
-
-
-
-  const { focusMode, splitReplaceDedicatedNote, fullscreen, maximized, toggleFullscreen } = useImmersive({
+  const {
+    focusMode,
+    toggleFocusMode,
+    fullscreen,
+    maximized,
+    toggleFullscreen,
+  } = useImmersive({
     hasFloatingLayer:
       settingsWindow.open ||
       confirmReq !== null ||
@@ -468,11 +337,9 @@ export default function App() {
       emojiOpen ||
       dialog.commandPaletteOpen ||
       dialog.aboutOpen ||
-      pandocGate !== null || dedicatedNoteTotalJoin !== null,
+      pandocGate !== null || focusSummary !== null,
     toast,
   });
-
-
 
   const { alwaysOnTop, toggleAlwaysOnTop, openDevTools, openNewWindow } = useWindowControls({ toast });
   const activeDoc = docs.find((d) => d.id === activeId) ?? null;
@@ -480,69 +347,42 @@ export default function App() {
   const menuFeatures = useMenuFeatures({ docs, activeDoc, activeId, workspace, setActiveId, setSidebarOpen, setSidebarTab, refreshDocs, saveDoc, openFolder, openViaDialog, openNewWindow, windowRegistry, askConfirm, toast });
   useDevBridgePreview({ markdown: getEditorMarkdown, themeId: slot.id, title: activeDoc?.title ?? "Nota", editorRef });
 
-
-
-
   //
-
-
 
   const { pickTheme, openThemesDir } = useDocTheme({
     themeId: slot.id,
     writeTheme: slot.write,
     themes,
 
-
     heavyScan: () => void api.theme.list().then(setThemes),
     toast,
     askConfirm: dialog.askConfirm,
   });
 
-
-
-
   const { styles: uiStyles, openStylesDir, refreshStyles, importTheme, importTyporaTheme } = useUiStyles(settings, toast, refreshThemes, !settingsOnly);
-
-
 
   const showAbout = dialog.openAbout;
 
-
-
-
   //
 
-
   const { run, insertLink } = useEditorCommands({ editorRef, askLink, toast });
-
-
-
 
   const { insertImageLike, dropOneImage, pasteClipboardImage } = useImageInsert({
     run,
     docId: activeId,
-
 
     docSaved: (docs.find((d) => d.id === activeId)?.path ?? null) !== null,
     askImage,
     toast,
   });
 
-
-
-
   useSpellcheck({
 
     open2: settings?.editor.spellcheck ?? null,
 
-
-
     language: settings === null ? null : settings.editor.spellcheck_langs,
     toast,
   });
-
-
-
 
   useFileDrop({
     openPath,
@@ -553,23 +393,12 @@ export default function App() {
     toast,
   });
 
-
-
-
-
-
-
-
-
-
   const insertEmoji = useCallback(async () => {
     const character = await askEmoji();
     if (character !== null) run("insertText", { text: character });
   }, [askEmoji, run]);
 
-
   const cutPasteBoard = useClipboard({ editorRef, run, toast, pasteImage: pasteClipboardImage });
-
 
   const findBar = useFindBar({
     editorRef,
@@ -577,26 +406,9 @@ export default function App() {
     t,
   });
 
-
   const { splitCheckFind } = findBar; const checkDocument = useDocumentCheck(editorRef, activeDoc, askConfirm);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   const menuHandlers = useCommandTable({
-
-
 
     previewMiddle: preview !== null,
     pluginHandler,
@@ -605,11 +417,9 @@ export default function App() {
     openCommandPalette: dialog.openCommandPalette,
     openFolder: openFolder,
 
-
-
     recent,
     openRecent,
-    clearEmptyRecent,
+    clearSession,
     reloadDocument: reloadDoc,
     renameDocument: renameDoc,
     moveDocument: moveDoc,
@@ -631,7 +441,6 @@ export default function App() {
     insertImageLike,
     insertEmoji,
 
-
     cutPasteBoardCutSplit: cutPasteBoard.cutSplit,
     cutPasteBoardCopy: cutPasteBoard.copy,
     cutPasteBoardPastePaste: cutPasteBoard.pasteFromClipboard,
@@ -639,7 +448,7 @@ export default function App() {
     cutPasteBoardCopyAsPlainText: cutPasteBoard.copyAsPlainText,
     cutPasteBoardCopyAsHTML: cutPasteBoard.copyAsHTML,
     cutPasteBoardCopyImageSlice: cutPasteBoard.copyImageSlice,
-    ShrinkReleaseAction,
+    zoomActions,
     setSideBarOpen: setSidebarOpen,
     setSideBarPage: setSidebarTab,
     setRightBarOpen: setDockOpen,
@@ -648,31 +457,18 @@ export default function App() {
     stateBarOpen: statusBarOpen,
     menuBarOpen: menuBarOpen,
     strictCellMode: settings?.strict_markdown ?? false,
-    splitReplaceDedicatedNote,
-    splitReplaceStrongMakeDedicatedNote,
+    toggleFocusMode,
+    toggleFocusSession,
     toggleFullscreen,
     showWindowId: windowRegistry.showWindowId,
     toggleAlwaysOnTop,
     openDevTools,
-    setMode: TextItemType.setMode,
+    setMode: fileKindMode.setMode,
     about: showAbout,
     menuFeatures,
   });
 
-
-
-
-
-
-
-  const viewMode = TextItemType.mode2;
-
-
-
-
-
-
-
+  const viewMode = fileKindMode.mode;
 
   const onNativePick = useCallback(
     (id: string) => {
@@ -683,9 +479,6 @@ export default function App() {
     },
     [menuHandlers, pickTheme, openThemesDir],
   );
-
-
-
 
   const configuredMenuRenderer = settings?.appearance.menu_renderer ?? "nota";
   const forceNotaWhenExpanded = settings?.appearance.force_nota_menu_when_expanded ?? true;
@@ -698,9 +491,6 @@ export default function App() {
   const zenChrome = zenChromeActive(focusMode, fullscreen, forcingNotaMenu);
 
   const { disabledCommands, menuChecks, usingNativeMenu } = useMenus({
-
-
-
 
     menus: menu,
     menuHandlers,
@@ -716,19 +506,15 @@ export default function App() {
       viewMode,
       focusMode,
 
-
-      forceFocus: dedicatedNoteMoveLineMiddle,
+      forceFocus: focusRunning,
       typewriter,
       readOnly: menuFeatures.readOnly,
 
-
       fullscreen,
-
 
       alwaysOnTop: alwaysOnTop,
     },
     themes,
-
 
     documentTheme: slot.id,
     menuRenderer: effectiveMenuRenderer(
@@ -741,21 +527,15 @@ export default function App() {
     webviewDefaultShortcuts: settings?.general.webview_default_shortcuts ?? false,
   });
 
-
-
-
-
   const stateBarWiring = useStatusBar({
     settings,
     updateSettings,
     viewMode,
-    setMode: TextItemType.setMode,
+    setMode: fileKindMode.setMode,
     doc: activeDoc,
     sidebarOpen,
     setSidebarOpen,
-    focus: dedicatedNoteState,
-
-
+    focus: focusState,
 
     setUi: setChrome,
     cursor: commandState,
@@ -814,16 +594,12 @@ export default function App() {
             onToggleDock={() => setDockOpen((v) => !v)}
             showDock={extensionsEnabled}
 
-
-
-
             hideMenuBar={usingNativeMenu || !menuBarOpen}
           />
         </div>
 
         <div className="app-body" data-sidebar-open={sidebarOpen ? "true" : undefined} data-dock-open={dockOpen ? "true" : undefined}>
           {
-
 
                                        }
           <Sidebar
@@ -836,18 +612,12 @@ export default function App() {
             onTab={setSidebarTab}
             onOpenFile={openPath}
 
-
-
             onJumpOutline={(target) => editorRef.current?.jumpToMarkTitle(target)}
             loadDir={loadDir}
 
-
             optionKey={treePointTexture}
 
-
             collapse2={!sidebarOpen}
-
-
 
             onResize={(width) => {
               if (settings) {
@@ -868,7 +638,6 @@ export default function App() {
           />
 
           {
-
 
                                                   }
           <EditorArea
@@ -894,26 +663,17 @@ export default function App() {
               documentApi,
               onTextCounts: liveTextCounts.report,
               findBar,
-              previewOutputMouth,
-              changeActionOutputMouth,
-              MeetingSpeechOutputMouth,
+              reviewView,
+              externalChanges,
+              session,
               plugin,
               dialog,
               refreshDocs,
               toast,
 
-
-
-
               bottomPart: (
                 <>
                   {
-
-
-
-
-
-
 
                                                }
                   {docs.length >= 2 && (
@@ -921,25 +681,18 @@ export default function App() {
                       docs={docs}
                       activeId={activeId}
 
-
                       onSelect={(id) => void switchDocument(id)}
                       onClose={closeDoc}
-
 
                       onOpenInNewWindow={(path) => void openNewWindow(path)}
                       onMoveToWindow={(id) => void windowRegistry.moveTabToWindow(id)}
                       onReorder={(source, target, place) => setDocs((items) => reorderTabs(items, source, target, place))}
-
 
                       inert={previewMiddle}
                     />
                   )}
 
                   {statusBarOpen && (
-
-
-
-
 
                     <StatusBar {...stateBarWiring} />
                   )}
@@ -954,13 +707,9 @@ export default function App() {
               plugins={plugins} panels={panels} focusRequest={panelFocus} onOpenFull={openPanelFull}
               messageTask={trustTable} onResize={(width: number) => void updateSettings({ appearance: { ...settings!.appearance, dock_width: width } })} onCollapse={() => setDockOpen(false)}
 
-
-
-
               onCall={invokePlugin}
               askPrompt={askPrompt}
               action={pluginAction}
-
 
               inert={previewMiddle}
             />
@@ -971,7 +720,7 @@ export default function App() {
         <AppSettingsSurface open={(settingsWindow.open || settingsOnly) && !aboutOnly && settings !== null} standalone={settingsOnly} settings={settings!} onChange={updateSettings} onClose={settingsOnly ? () => void api.window.hideSettings() : settingsWindow.close}
           docThemes={themes} onOpenThemesDir={() => void openThemesDir()} onRefreshThemes={() => void refreshThemes()} uiStyles={uiStyles} onOpenStylesDir={() => void openStylesDir()}
           onRefreshUiStyles={() => void refreshStyles()} onImportTheme={() => void importTheme()} onImportTyporaTheme={() => void importTyporaTheme()} onOpenConfigDir={() => void openConfigDir()}
-          onResetSettings={() => void resetSettings()} onClearRecent={() => void clearEmptyRecent()} onRestoreDrafts={() => void documentApi.restoreDrafts()} menus={menu} plugins={plugins}
+          onResetSettings={() => void resetSettings()} onClearRecent={() => void clearSession()} onRestoreDrafts={() => void documentApi.restoreDrafts()} menus={menu} plugins={plugins}
           pluginTrust={trustTable} pluginUpdate={pluginUpdate} pluginAction={pluginAction} debugMode={settings?.general.debug_mode ?? false} initialSection={settingsWindow.initialSection} />
         {aboutOnly && <StandaloneAboutWindow debugMode={settings?.general.debug_mode ?? false} onSetDebugMode={(enabled) => settings && void updateSettings({ general: { ...settings.general, debug_mode: enabled } })} />}
         <ElementInspector enabled={(settings?.general.debug_mode ?? false) && (settings?.general.element_inspector ?? false)} />
@@ -980,8 +729,8 @@ export default function App() {
           dialog={dialog}
           pandocGate={pandocGate}
           pandocGateActions={pandocGateActions}
-          dedicatedNoteTotalJoin={dedicatedNoteTotalJoin}
-          closeDedicatedNoteTotalJoin={closeDedicatedNoteTotalJoin}
+          focusSummary={focusSummary}
+          closeFocusSummary={closeFocusSummary}
           debugMode={settings?.general.debug_mode ?? false}
           windowPresentation={settings?.appearance.settings_window_style ?? "embedded"}
           onSetDebugMode={(enabled) => settings && void updateSettings({ general: { ...settings.general, debug_mode: enabled } })}

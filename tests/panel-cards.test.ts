@@ -92,8 +92,8 @@ function block(spec: Record<string, unknown>) {
 /* ── (2) 五个图标名与那个兜底 ────────────────────────────────────── */
 
 {
-  for (const name3 of ["round", "today", "long", "doc", "record"]) {
-    eq((block({ items: [{ icon: name3 }] }) as any).spec.items[0].icon, name3, `图标 ${name3} 认得`);
+  for (const name of ["round", "today", "long", "doc", "record"]) {
+    eq((block({ items: [{ icon: name }] }) as any).spec.items[0].icon, name, `图标 ${name} 认得`);
   }
   eq((block({ items: [{ icon: "stopwatch" }] }) as any).spec.items[0].icon, "record", "认不出的图标落到秒表");
   eq((block({ items: [{ icon: 7 }] }) as any).spec.items[0].icon, "record", "图标是数也落到秒表");

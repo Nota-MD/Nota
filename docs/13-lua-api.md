@@ -1,6 +1,6 @@
 # 13 · Lua API Reference
 
-> Last synced: 2026-11-14
+> Last synced: 2026-12-06
 >
 > **This is the reference manual**: table by table, function by function—signatures, parameters, return values, and **what actually happens on failure**.
 >
@@ -24,6 +24,17 @@
 ---
 
 ## 0. Before reading: six general rules
+
+### 0.0 Execution budgets
+
+Every plugin state has an independent **64 MiB Lua allocation limit**. Each host entry also starts with a fresh
+**10,000,000 VM-instruction budget**, checked every 10,000 instructions. The entry budget covers `require`, `on_load`,
+command calls, panel rendering and `on_unload`; coroutine threads created through `coroutine.create` or
+`coroutine.wrap` share the same budget.
+
+Exceeding either limit fails the current host call. It does not silently truncate data or reset the plugin.
+An oversized Lua source file is rejected before parsing. The limit for the extension entry and each `require` module is
+1 MiB. See `docs/12-plugin-runtime.md` §6.1 for ownership and reset rules.
 
 ### 0.1 Calling conventions
 

@@ -23,7 +23,7 @@ interface FlatFile {
   parent: string | null;
 }
 
-function getTopLayerTextItem(nodes: TreeNode[]): FlatFile[] {
+function directFileChildren(nodes: TreeNode[]): FlatFile[] {
   return nodes
     .filter((node) => !node.is_dir)
     .map((node) => {
@@ -54,7 +54,9 @@ export function FileList(props: {
   onCreateFile: (name: string) => void;
 }) {
   const t = useT();
-  const [files, setFiles] = useState<FlatFile[]>(() => getTopLayerTextItem(props.nodes));
+  const [files, setFiles] = useState<FlatFile[]>(() =>
+    directFileChildren(props.nodes),
+  );
   const [excerpts, setExcerpts] = useState<Record<string, WorkspaceExcerpt>>({});
   const [loading, setLoading] = useState(false);
   const [partial, setPartial] = useState(false);
@@ -109,9 +111,9 @@ export function FileList(props: {
   }, [files]);
 
   useEffect(() => {
-    let getClear = false;
-    const firstCount = getTopLayerTextItem(props.nodes);
-    setFiles(firstCount);
+    let cancelled = false;
+    const initialFiles = directFileChildren(props.nodes);
+    setFiles(initialFiles);
     setPartial(false);
     if (!props.active) {
       setLoading(false);
@@ -137,15 +139,19 @@ export function FileList(props: {
             }
           }),
         );
-        if (getClear) return;
+        if (cancelled) return;
 
         for (const { children, ok } of result2) {
+          if (cancelled) return;
           if (!ok) setPartial(true);
-          const newTextItem = getTopLayerTextItem(children);
-          if (newTextItem.length) {
+          const loadedFiles = directFileChildren(children);
+          if (loadedFiles.length) {
             setFiles((prev) => {
               const alreadyHas = new Set(prev.map((file) => file.path));
-              return [...prev, ...newTextItem.filter((file) => !alreadyHas.has(file.path))];
+              return [
+                ...prev,
+                ...loadedFiles.filter((file) => !alreadyHas.has(file.path)),
+              ];
             });
           }
           for (const child of children) {
@@ -153,7 +159,7 @@ export function FileList(props: {
           }
         }
       }
-      if (!getClear) {
+      if (!cancelled) {
         if (queueColumn.length) setPartial(true);
         setLoading(false);
       }
@@ -161,7 +167,7 @@ export function FileList(props: {
     void walk();
 
     return () => {
-      getClear = true;
+      cancelled = true;
     };
   }, [props.nodes, props.active]);
 

@@ -15,9 +15,9 @@ import {
   isTwoRowTable,
   isHeaderRow,
   determineSeparatorLine,
-  shrinkEnterPassDark,
+  hasIndentAtLeastFourColumns,
   receiveTailOfSeparatorLine,
-  type cell,
+  type TableCellSlice,
 } from "../src/editor/table-input";
 // 码点只在 `atom-space.ts` 写一次，测试这边同样引名字，不在本文件里手敲那颗字符。
 import { Nbsp } from "../src/editor/atom-space";
@@ -26,30 +26,31 @@ let pass = 0;
 let fail = 0;
 const failure: string[] = [];
 
-function assertion(name3: string, actual2: unknown, period: unknown): void {
+function assertion(name: string, actual2: unknown, period: unknown): void {
   const a = JSON.stringify(actual2);
   const b = JSON.stringify(period);
   if (a === b) {
     pass += 1;
   } else {
     fail += 1;
-    failure.push(`${name3}\n    实际 ${a}\n    期望 ${b}`);
+    failure.push(`${name}\n    实际 ${a}\n    期望 ${b}`);
   }
 }
 
 /** 拆出来的格子只看文字（偏移那一组另有断言）。 */
-const text3 = (cell2: cell[]): string[] => cell2.map((g) => g.text2);
+const cellTexts = (cells: TableCellSlice[]): string[] =>
+  cells.map((cell) => cell.text);
 
 // ── 一、拆单元格 ──────────────────────────────────────────────
-assertion("两侧边框不算格子", text3(splitTableCells("| a | b |")), ["a", "b"]);
-assertion("边框是可选的", text3(splitTableCells("a | b")), ["a", "b"]);
-assertion("末尾那个空格子要留着（`| a ||` 是 2 格）", text3(splitTableCells("| a ||")), ["a", ""]);
-assertion("一根光秃秃的竖线不成行", text3(splitTableCells("|")), []);
-assertion("`\\|` 是内容里的竖线", text3(splitTableCells("| a \\| b | c |")), ["a \\| b", "c"]);
-assertion("格子两侧的空白去掉", text3(splitTableCells("|   a   |  b  |")), ["a", "b"]);
+assertion("两侧边框不算格子", cellTexts(splitTableCells("| a | b |")), ["a", "b"]);
+assertion("边框是可选的", cellTexts(splitTableCells("a | b")), ["a", "b"]);
+assertion("末尾那个空格子要留着（`| a ||` 是 2 格）", cellTexts(splitTableCells("| a ||")), ["a", ""]);
+assertion("一根光秃秃的竖线不成行", cellTexts(splitTableCells("|")), []);
+assertion("`\\|` 是内容里的竖线", cellTexts(splitTableCells("| a \\| b | c |")), ["a \\| b", "c"]);
+assertion("格子两侧的空白去掉", cellTexts(splitTableCells("|   a   |  b  |")), ["a", "b"]);
 assertion("偏移指回原行（含两侧空白）", splitTableCells("| a | b |"), [
-  { text2: "a", start4: 2, endPoint: 3 },
-  { text2: "b", start4: 6, endPoint: 7 },
+  { text: "a", start: 2, end: 3 },
+  { text: "b", start: 6, end: 7 },
 ]);
 
 // ── 二、判分隔行 ──────────────────────────────────────────────
@@ -61,15 +62,23 @@ assertion("格子里有别的字就不算", determineSeparatorLine("| -x | - |")
 assertion("缩进 4 列是代码块", determineSeparatorLine("    | - | - |"), null);
 assertion("空行不算表头行", isHeaderRow(""), null);
 assertion("只有竖线的行不算表头行", isHeaderRow("|"), null);
-assertion("缩进宽度 Tab 算 4", shrinkEnterPassDark("\t| a |"), true);
-assertion("两列空格不算缩进", shrinkEnterPassDark("  | a |"), false);
+assertion(
+  "缩进宽度 Tab 算 4",
+  hasIndentAtLeastFourColumns("\t| a |"),
+  true,
+);
+assertion(
+  "两列空格不算缩进",
+  hasIndentAtLeastFourColumns("  | a |"),
+  false,
+);
 
 // ── 三、判两行 ────────────────────────────────────────────────
 assertion("列数一致才成表", isTwoRowTable("| a | b |", "| - | - |") !== null, true);
 assertion("列数对不上不成表", isTwoRowTable("| a | b |", "| - |"), null);
 assertion("表头搬进来的是格子文字", isTwoRowTable("| a | b |", "| - | - |")?.header, [
-  { text2: "a", start4: 2, endPoint: 3 },
-  { text2: "b", start4: 6, endPoint: 7 },
+  { text: "a", start: 2, end: 3 },
+  { text: "b", start: 6, end: 7 },
 ]);
 
 // ── 四、NBSP（BUG-51 的回归）───────────────────────────────────
@@ -77,15 +86,15 @@ assertion("表头搬进来的是格子文字", isTwoRowTable("| a | b |", "| - |
 const head2 = `|${Nbsp}1${Nbsp}|${Nbsp}2${Nbsp}|${Nbsp}3${Nbsp}|`;
 const separate = `|${Nbsp}---${Nbsp}|${Nbsp}---${Nbsp}|${Nbsp}---${Nbsp}|`;
 
-assertion("NBSP 当空白：格子拆得出来", text3(splitTableCells(separate)), ["---", "---", "---"]);
+assertion("NBSP 当空白：格子拆得出来", cellTexts(splitTableCells(separate)), ["---", "---", "---"]);
 assertion("NBSP 当空白：分隔行认得出", determineSeparatorLine(separate), [null, null, null]);
 assertion("NBSP 当空白：两行成表（BUG-51 本体）", isTwoRowTable(head2, separate) !== null, true);
-assertion("NBSP 当空白：表头文字干净（NBSP 不进格子）", text3(isTwoRowTable(head2, separate)!.header), [
+assertion("NBSP 当空白：表头文字干净（NBSP 不进格子）", cellTexts(isTwoRowTable(head2, separate)!.header), [
   "1",
   "2",
   "3",
 ]);
-assertion("表头格子文字里没有 NBSP（padding 被丢掉）", splitTableCells(head2).some((g) => g.text2.includes(Nbsp)), false);
+assertion("表头格子文字里没有 NBSP（padding 被丢掉）", splitTableCells(head2).some((g) => g.text.includes(Nbsp)), false);
 assertion("旧行为没变：ASCII 空格照样行", isTwoRowTable("| 1 | 2 | 3 |", "| --- | --- | --- |") !== null, true);
 assertion("半 NBSP 半 ASCII 也认（用户打了一半的样子）", isTwoRowTable("| 1 | 2 | 3 |", separate) !== null, true);
 // ⚠️ 三列的表头配两列的分隔行**不该**成表——两列那条是**对**的（`| --- | --- |`

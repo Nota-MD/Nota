@@ -214,15 +214,15 @@ pub fn check(replacements: &str, channel: ReleaseChannel) -> Result<UpdateStatus
     let kind_line = current_install_kind();
     let package = select_package(&manifest_2, kind_line);
     let current_2 = env!("CARGO_PKG_VERSION");
-    let has_new_half = version_greater(&manifest_2.version, current_2);
+    let has_new_version = version_greater(&manifest_2.version, current_2);
     let character_produce_name = package.map(|p| p.file.clone());
     let can_by_install =
-        has_new_half && kind_line.can_install() && character_produce_name.is_some();
+        has_new_version && kind_line.can_install() && character_produce_name.is_some();
     Ok(UpdateStatus {
         current_version: current_2.to_string(),
         latest_version: manifest_2.version,
         package_kind: kind_line,
-        available: has_new_half,
+        available: has_new_version,
         can_install: can_by_install,
         release_url: normalize_release_page_url(&manifest_2.release_url),
         notes: manifest_2.notes,
@@ -269,7 +269,7 @@ pub fn install(
 }
 
 fn validate_channel_manifest(manifest_2: &ChannelManifest) -> Result<()> {
-    if !half_current_is_and_method(&manifest_2.version) {
+    if !is_version_string(&manifest_2.version) {
         return Err(NotaError::other(
             "The update manifest contains an invalid version",
         ));
@@ -277,10 +277,10 @@ fn validate_channel_manifest(manifest_2: &ChannelManifest) -> Result<()> {
     Ok(())
 }
 
-fn half_current_is_and_method(half_current: &str) -> bool {
-    let half_current = half_current.trim_start_matches('v');
-    !half_current.is_empty()
-        && half_current
+fn is_version_string(version: &str) -> bool {
+    let version = version.trim_start_matches('v');
+    !version.is_empty()
+        && version
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
 }
@@ -343,10 +343,10 @@ fn get_manifest(replacements: &str, channel: ReleaseChannel) -> Result<ChannelMa
 fn get_network(
     address_2: &str,
     replacements: &str,
-    upper_thread: u64,
+    fetch_limit: u64,
     overflow_is: Duration,
 ) -> Result<Vec<u8>> {
-    remote::fetch(address_2, replacements, upper_thread, overflow_is)
+    remote::fetch(address_2, replacements, fetch_limit, overflow_is)
 }
 
 fn select_package<'a>(
@@ -445,7 +445,7 @@ where
             "The update package is not hosted on the official Nota release",
         ));
     }
-    let mut upper_word_package_height = 0_u64;
+    let mut last_reported_download = 0_u64;
     let bytes = remote::fetch_with_progress_cancellable(
         &package.url,
         replacements,
@@ -453,8 +453,8 @@ where
         PACKAGE_TIMEOUT,
         || cancelled(),
         |download_2, total_length| {
-            if should_report_progress(download_2, upper_word_package_height, total_length) {
-                upper_word_package_height = download_2;
+            if should_report_progress(download_2, last_reported_download, total_length) {
+                last_reported_download = download_2;
                 enter_read(DownloadProgress {
                     phase: "downloading".to_string(),
                     downloaded: download_2,
@@ -717,30 +717,35 @@ fn normalize_release_page_url(address_2: &str) -> String {
     }
 }
 
-pub fn version_greater(left: &str, has: &str) -> bool {
-    let (left_main, left_and) = split_half_current(left);
-    let (has_main, has_and) = split_half_current(has);
-    if left_main != has_main {
-        return left_main > has_main;
+pub fn version_greater(candidate: &str, current: &str) -> bool {
+    let (candidate_core, candidate_prerelease) = parse_version(candidate);
+    let (current_core, current_prerelease) = parse_version(current);
+    if candidate_core != current_core {
+        return candidate_core > current_core;
     }
-    match (left_and.is_empty(), has_and.is_empty()) {
+    match (
+        candidate_prerelease.is_empty(),
+        current_prerelease.is_empty(),
+    ) {
         (true, true) => false,
         (true, false) => true,
         (false, true) => false,
-        (false, false) => and_emit_not_large_and(&left_and, &has_and),
+        (false, false) => {
+            prerelease_is_greater(&candidate_prerelease, &current_prerelease)
+        }
     }
 }
 
-fn split_half_current(half_current: &str) -> ([u64; 3], Vec<String>) {
-    let half_current = half_current.trim_start_matches('v');
-    let (main, and_2) = half_current.split_once('-').unwrap_or((half_current, ""));
+fn parse_version(version: &str) -> ([u64; 3], Vec<String>) {
+    let version = version.trim_start_matches('v');
+    let (core, prerelease) = version.split_once('-').unwrap_or((version, ""));
     let mut data = [0; 3];
-    for (i, segment) in main.split('.').take(3).enumerate() {
+    for (i, segment) in core.split('.').take(3).enumerate() {
         data[i] = segment.parse().unwrap_or(0);
     }
     (
         data,
-        and_2
+        prerelease
             .split('.')
             .filter(|s| !s.is_empty())
             .map(str::to_string)
@@ -748,20 +753,21 @@ fn split_half_current(half_current: &str) -> ([u64; 3], Vec<String>) {
     )
 }
 
-fn and_emit_not_large_and(left: &[String], has: &[String]) -> bool {
-    for (a, b) in left.iter().zip(has) {
-        let (that, nb) = (a.parse::<u64>().ok(), b.parse::<u64>().ok());
-        let compare = match (that, nb) {
-            (Some(a), Some(b)) => a.cmp(&b),
+fn prerelease_is_greater(candidate: &[String], current: &[String]) -> bool {
+    for (left, right) in candidate.iter().zip(current) {
+        let (left_number, right_number) =
+            (left.parse::<u64>().ok(), right.parse::<u64>().ok());
+        let compare = match (left_number, right_number) {
+            (Some(left), Some(right)) => left.cmp(&right),
             (Some(_), None) => std::cmp::Ordering::Less,
             (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => a.cmp(b),
+            (None, None) => left.cmp(right),
         };
         if compare != std::cmp::Ordering::Equal {
             return compare == std::cmp::Ordering::Greater;
         }
     }
-    left.len() > has.len()
+    candidate.len() > current.len()
 }
 
 #[cfg(test)]

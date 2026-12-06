@@ -46,23 +46,23 @@ pub fn nota_doc_open(
     watcher: State<'_, FileWatcher>,
     path: String,
 ) -> Result<DocId> {
-    let path_3 = PathBuf::from(path);
-    let (id, text_2) = {
+    let document_path = PathBuf::from(path);
+    let (id, document_text) = {
         let mut docs = state.documents.lock().unwrap();
-        let id = docs.open(&path_3)?;
-        let text_2 = docs.get(id).map(|d| d.text.clone()).unwrap_or_default();
-        (id, text_2)
+        let id = docs.open(&document_path)?;
+        let document_text = docs.get(id).map(|d| d.text.clone()).unwrap_or_default();
+        (id, document_text)
     };
-    watcher.remember(&path_3, &text_2);
+    watcher.remember(&document_path, &document_text);
 
-    if let Err(e) = crate::session::remember_recent_2(&path_3.to_string_lossy()) {
+    if let Err(e) = crate::session::remember_recent(&document_path.to_string_lossy()) {
         crate::debug_log!("[nota] recent file not recorded: {e}");
     }
     crate::debug_log!(
         "[nota] document opened: id={} chars={} path={}",
         id.0,
-        text_2.chars().count(),
-        path_3.display()
+        document_text.chars().count(),
+        document_path.display()
     );
     Ok(id)
 }
@@ -132,20 +132,20 @@ pub fn nota_doc_save(
         }
     }
 
-    let text_2 = crate::text_encoding::read_file(&written)
+    let document_text = crate::text_encoding::read_file(&written)
         .map(|(text, _)| text)
         .unwrap_or_default();
-    watcher.remember(&written, &text_2);
+    watcher.remember(&written, &document_text);
 
     if is_save_as {
-        if let Err(e) = crate::session::remember_recent_2(&written.to_string_lossy()) {
+        if let Err(e) = crate::session::remember_recent(&written.to_string_lossy()) {
             crate::debug_log!("[nota] recent file not recorded: {e}");
         }
     }
     crate::debug_log!(
         "[nota] document saved: id={} chars={} save_as={} path={}",
         id.0,
-        text_2.chars().count(),
+        document_text.chars().count(),
         is_save_as,
         written.display()
     );
@@ -154,16 +154,16 @@ pub fn nota_doc_save(
 
 #[tauri::command]
 pub fn nota_doc_rename(state: State<'_, AppState>, id: DocId, name: String) -> Result<String> {
-    let name_2 = clean_filename(&name)?;
+    let filename = clean_filename(&name)?;
     let old = old_path(&state, id)?;
-    let service = old.parent().ok_or_else(|| {
+    let parent_directory = old.parent().ok_or_else(|| {
         NotaError::other(format!(
             "Cannot move \"{}\": no parent directory",
             old.display()
         ))
     })?;
-    let target_2 = service.join(name_2);
-    move_to(&state, id, &old, target_2)
+    let destination = parent_directory.join(filename);
+    move_to(&state, id, &old, destination)
 }
 
 #[tauri::command]
@@ -175,8 +175,8 @@ pub fn nota_doc_move(state: State<'_, AppState>, id: DocId, dir: String) -> Resu
             NotaError::other(format!("Cannot move \"{}\": no file name", old.display()))
         })?
         .to_os_string();
-    let target_2 = PathBuf::from(dir).join(name);
-    move_to(&state, id, &old, target_2)
+    let destination = PathBuf::from(dir).join(name);
+    move_to(&state, id, &old, destination)
 }
 
 fn old_path(state: &AppState, id: DocId) -> Result<PathBuf> {
@@ -189,31 +189,31 @@ fn old_path(state: &AppState, id: DocId) -> Result<PathBuf> {
         .ok_or_else(|| NotaError::other("Save the document before moving it"))
 }
 
-fn clean_filename(name_2: &str) -> Result<String> {
-    let name_2 = name_2.trim();
-    if name_2.is_empty() {
+fn clean_filename(filename: &str) -> Result<String> {
+    let filename = filename.trim();
+    if filename.is_empty() {
         return Err(NotaError::other("File names cannot be empty"));
     }
-    if name_2.contains('/') || name_2.contains('\\') {
+    if filename.contains('/') || filename.contains('\\') {
         return Err(NotaError::other(
             "File names cannot contain path separators; use Move to change folders",
         ));
     }
-    if name_2 == "." || name_2 == ".." {
+    if filename == "." || filename == ".." {
         return Err(NotaError::other("\".\" and \"..\" are not file names"));
     }
-    Ok(name_2.to_owned())
+    Ok(filename.to_owned())
 }
 
 fn move_to(
     state: &AppState,
     id: DocId,
     old: &std::path::Path,
-    target_2: PathBuf,
+    destination: PathBuf,
 ) -> Result<String> {
     let new = {
         let mut docs = state.documents.lock().unwrap();
-        docs.move_to_2(id, target_2.clone())?
+        docs.move_to_2(id, destination.clone())?
     };
 
     let (old_text, new_text) = (
@@ -309,21 +309,21 @@ pub fn nota_doc_reload(
             crate::debug_log!("[nota] draft cleanup after reload failed: {error}");
         }
     }
-    if let Some(path_3) = document_2.path.as_deref() {
-        watcher.remember(path_3, &document_2.text);
+    if let Some(document_path) = document_2.path.as_deref() {
+        watcher.remember(document_path, &document_2.text);
     }
     Ok(document_2)
 }
 
 #[tauri::command]
 pub fn nota_doc_disk_text(state: State<'_, AppState>, id: DocId) -> Result<String> {
-    let path_3 = {
+    let document_path = {
         let docs = state.documents.lock().unwrap();
         docs.get(id)
             .and_then(|d| d.path.clone())
             .ok_or_else(|| NotaError::other("The document has no path"))?
     };
-    Ok(crate::text_encoding::read_file(&path_3)?.0)
+    Ok(crate::text_encoding::read_file(&document_path)?.0)
 }
 
 #[tauri::command]

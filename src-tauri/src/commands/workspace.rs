@@ -367,7 +367,7 @@ fn read_dir_sorted(
         source,
     })?;
 
-    const USE_SOURCE_ITEM_PASSED: [&str; 2] = [".git", "node_modules"];
+    const IGNORED_DIRECTORY_NAMES: [&str; 2] = [".git", "node_modules"];
 
     struct FileCandidate {
         node_2: TreeNode,
@@ -384,7 +384,7 @@ fn read_dir_sorted(
             continue;
         }
 
-        if USE_SOURCE_ITEM_PASSED.contains(&name.as_str()) {
+        if IGNORED_DIRECTORY_NAMES.contains(&name.as_str()) {
             continue;
         }
 
@@ -565,7 +565,7 @@ mod tests {
             "没给的那格该照设置走"
         );
 
-        let thread_is_close_drop_infer_store = parse_options(
+        let resolved_options = parse_options(
             Some(TreeOptions {
                 show_hidden: Some(false),
                 ..Default::default()
@@ -573,7 +573,7 @@ mod tests {
             &set,
         );
         assert!(
-            !thread_is_close_drop_infer_store.show_hidden,
+            !resolved_options.show_hidden,
             "显式 false 必须真的关掉"
         );
     }

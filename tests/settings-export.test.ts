@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 let pass = 0;
 let fail = 0;
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -17,12 +17,12 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
-function contains(text4: string, slice: string, description: string): void {
-  assertValue(text4.includes(slice), `${description}: missing ${JSON.stringify(slice)}`);
+function contains(text: string, slice: string, description: string): void {
+  assertValue(text.includes(slice), `${description}: missing ${JSON.stringify(slice)}`);
 }
 
 const rust = readFileSync("src-tauri/src/settings_export.rs", "utf8");

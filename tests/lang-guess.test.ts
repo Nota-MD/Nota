@@ -46,9 +46,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -59,8 +59,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -94,8 +94,8 @@ testCase("中文句读一出现就否决", () => {
 
 testCase("⚠️ 代码注释是中文、但代码本身是英文：照样算代码", () => {
   // ⚠️ **这条是"两成"那个阈值的用处**：注释里的中文占比低，不该把一段真代码否掉。
-  const text4 = ["// 计算总和", "function sum(a, b) {", "  return a + b;", "}"].join("\n");
-  equal(looksLikeCode(text4), true, "中文注释 + 英文代码");
+  const text = ["// 计算总和", "function sum(a, b) {", "  return a + b;", "}"].join("\n");
+  equal(looksLikeCode(text), true, "中文注释 + 英文代码");
 });
 
 /* ── 二、否决二：少于两行 ───────────────────────────────────────────── */
@@ -236,8 +236,8 @@ testCase("没有线索给 null", () => {
 });
 
 testCase("⚠️ 只认**前几行**（线索行数之外不算）", () => {
-  const text4 = Array.from({ length: 12 }, (_, i) => `line ${i}`).join("\n") + "\n// 最后一行才写 a.ts";
-  equal(LanguageFromFilename(text4), null, "线索在第十二行");
+  const text = Array.from({ length: 12 }, (_, i) => `line ${i}`).join("\n") + "\n// 最后一行才写 a.ts";
+  equal(LanguageFromFilename(text), null, "线索在第十二行");
 });
 
 /* ── 七、两个入口合起来（优先级链）────────────────────────────────── */
@@ -304,9 +304,9 @@ testCase("内容判据给出来的每一个答案也在 refractor 里", () => {
     "graph TD;\nA-->B;",
   ];
   const bad: string[] = [];
-  for (const text4 of sample) {
-    const language = GuessLanguageFromContent(text4);
-    if (language !== null && !recognizeObtainOf.has(language)) bad.push(`${JSON.stringify(text4.slice(0, 20))} → ${language}`);
+  for (const text of sample) {
+    const language = GuessLanguageFromContent(text);
+    if (language !== null && !recognizeObtainOf.has(language)) bad.push(`${JSON.stringify(text.slice(0, 20))} → ${language}`);
   }
   if (bad.length) throw new Error(`有 ${bad.length} 条指向不认识的语言：\n      ${bad.join("\n      ")}`);
 });

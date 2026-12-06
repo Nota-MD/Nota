@@ -167,7 +167,7 @@ pub fn record_file(
     let mut archive_2 = read_archive_2(side_carrier);
     let value_2 = path_check(document_2);
 
-    let source_incoming_one_item = archive_2
+    let existing_width = archive_2
         .widths
         .get(&value_2)
         .and_then(|table_list| table_list.get(fingerprint_2));
@@ -177,7 +177,7 @@ pub fn record_file(
         Some(width_2.to_vec())
     };
 
-    if source_incoming_one_item == need_write.as_ref() {
+    if existing_width == need_write.as_ref() {
         return Ok(());
     }
 

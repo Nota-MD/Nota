@@ -141,7 +141,7 @@ function editTranslate(query: string, opts: FindOptions): RegExp | null {
 
 
 
-export function correctRuleWriteBrokenDone(query: string, opts: FindOptions): boolean {
+export function isInvalidRegex(query: string, opts: FindOptions): boolean {
   return opts.regex && query !== "" && editTranslate(query, opts) === null;
 }
 
@@ -395,8 +395,8 @@ export function setQuery(view: EditorView, query: string, options: FindOptions):
 
 
 export function walk(view: EditorView, direction: 1 | -1): void {
-  const before2 = state(view);
-  if (before2.matches.length === 0) return;
+  const current = state(view);
+  if (current.matches.length === 0) return;
   view.dispatch(view.state.tr.setMeta(walkActionDollar, direction));
   const after = state(view);
   if (after.index >= 0) selected(view, after.matches[after.index]!);

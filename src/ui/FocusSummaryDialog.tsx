@@ -29,7 +29,11 @@ import { useEffect, useMemo, useRef } from "react";
 
 import { useT } from "@/i18n";
 import { DialogClose } from "@/ui/DialogClose";
-import { dedicatedNoteRate, createShareEnjoyCard, type TotalJoin } from "@/ui/focus-summary";
+import {
+  createFocusShareCard,
+  focusRate,
+  type FocusSummary,
+} from "@/ui/focus-summary";
 import { ShareCardPreview, useShareCard } from "@/ui/ShareCard";
 import { sayTimeLength } from "@/ui/useForceFocus";
 
@@ -38,7 +42,7 @@ export function FocusSummaryDialog({
   now,
   onClose,
 }: {
-  total: TotalJoin;
+  total: FocusSummary;
 
 
 
@@ -52,7 +56,7 @@ export function FocusSummaryDialog({
   const t = useT();
   const okRef = useRef<HTMLButtonElement>(null);
 
-  const card = useMemo(() => createShareEnjoyCard(total, now), [total, now]);
+  const card = useMemo(() => createFocusShareCard(total, now), [total, now]);
   const { image, busy, result2, saveAsImageSlice, enterCutPasteBoard } = useShareCard(card);
 
 
@@ -75,16 +79,16 @@ export function FocusSummaryDialog({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
-  const rate = dedicatedNoteRate(total);
+  const rate = focusRate(total);
   const fourCells = [
-    { k: t("Session Length"), v: sayTimeLength(total.timeLengthSeconds * 1000) },
-    { k: t("Focus"), v: sayTimeLength(total.dedicatedNoteSeconds * 1000) },
-    { k: t("Away"), v: sayTimeLength(total.leaveOpenSeconds * 1000) },
+    { k: t("Session Length"), v: sayTimeLength(total.elapsedSeconds * 1000) },
+    { k: t("Focus"), v: sayTimeLength(total.focusedSeconds * 1000) },
+    { k: t("Away"), v: sayTimeLength(total.awaySeconds * 1000) },
 
 
 
 
-    { k: t("Alarm"), v: String(total.warnReport) },
+    { k: t("Alarm"), v: String(total.alarmCount) },
   ];
 
   return (

@@ -12,15 +12,15 @@ let pass = 0;
 let fail = 0;
 const failure: string[] = [];
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (e) {
     fail++;
-    failure.push(name3);
-    console.log(`  ✘ ${name3}\n      ${e instanceof Error ? e.message : String(e)}`);
+    failure.push(name);
+    console.log(`  ✘ ${name}\n      ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
@@ -28,8 +28,8 @@ function assertValue(condition: boolean, description: string): void {
   if (!condition) throw new Error(description);
 }
 
-function read(...paragraph2: string[]): string {
-  return readFileSync(join(...paragraph2), "utf8");
+function read(...paragraph: string[]): string {
+  return readFileSync(join(...paragraph), "utf8");
 }
 
 const Icon = read("src", "ui", "Icon.tsx");
@@ -110,7 +110,7 @@ testCase("core CSS contains no CDE-specific selectors", () => {
 });
 
 testCase("custom CDE icons exist and use a 16px source grid", () => {
-  for (const name3 of [
+  for (const name of [
     "document-open",
     "document-new",
     "document-save",
@@ -140,10 +140,10 @@ testCase("custom CDE icons exist and use a 16px source grid", () => {
     "source-bullet",
     "source-code",
   ]) {
-    const path = join("src", "styles", "external-themes", "cde", "assets", "icons", `${name3}.svg`);
+    const path = join("src", "styles", "external-themes", "cde", "assets", "icons", `${name}.svg`);
     assertValue(existsSync(path), `missing ${path}`);
-    const source3 = readFileSync(path, "utf8");
-    assertValue(source3.includes('width="16"') && source3.includes('height="16"'), `${name3} is not 16x16`);
+    const source = readFileSync(path, "utf8");
+    assertValue(source.includes('width="16"') && source.includes('height="16"'), `${name} is not 16x16`);
   }
 });
 

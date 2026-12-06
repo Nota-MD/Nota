@@ -62,13 +62,13 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function group(name3: string): void {
-  console.log(`\n${name3}`);
+function group(name: string): void {
+  console.log(`\n${name}`);
 }
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -85,8 +85,8 @@ function equal(actual: unknown, expected: unknown, description: string): void {
   if (a !== b) throw new Error(`${description}\n      实际：${a}\n      期望：${b}`);
 }
 
-function assertValue(value2: unknown, description: string): void {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): void {
+  if (!value) throw new Error(description);
 }
 
 /** 读一份仓库里的源码。⚠️ 路径相对 `process.cwd()`（见文件头"要在仓库里跑"）。 */
@@ -110,10 +110,10 @@ testCase("`FocusDim` 三个变体在（大小写照 Rust 的写法）", () => {
 
 testCase("`#[default]` 在 `Standard` 那一档上（不是 Stronger）", () => {
   // ⚠️ 挪到 `Stronger` 上就是"升级之后专注模式突然更暗了"，而用户没做过这个选择。
-  const paragraph2 = rust.slice(rust.indexOf("pub enum FocusDim"));
-  const toDefault = paragraph2.indexOf("#[default]");
+  const paragraph = rust.slice(rust.indexOf("pub enum FocusDim"));
+  const toDefault = paragraph.indexOf("#[default]");
   assertValue(toDefault >= 0, "该有 `#[default]`");
-  const afterDefault = paragraph2.slice(toDefault, paragraph2.indexOf("Strong,"));
+  const afterDefault = paragraph.slice(toDefault, paragraph.indexOf("Strong,"));
   assertValue(/Standard,/.test(afterDefault), "`#[default]` 该紧挨着 `Standard`");
 });
 
@@ -185,8 +185,8 @@ testCase("选项表里就是那三个词，顺序是 标准 → 强 → 更强",
   // ⚠️ 顺序也要钉（截图里就是这三档由浅到深），而且在 `AppearancePane.tsx` 里
   // 逐个写出来的字面量**没有类型约束**——拼错一个是静默的（选了没反应）。
   const pane = read("src/ui/settings/panes/AppearancePane.tsx");
-  const paragraph2 = pane.slice(pane.indexOf("focus_mode_dim"));
-  const m = /options=\{\[([\s\S]*?)\]\}/.exec(paragraph2);
+  const paragraph = pane.slice(pane.indexOf("focus_mode_dim"));
+  const m = /options=\{\[([\s\S]*?)\]\}/.exec(paragraph);
   assertValue(m, "该能找到 `focus_mode_dim` 那个 `Radio` 的 `options`");
   const values = [...m![1]!.matchAll(/value: "([a-z_]+)"/g)].map((x) => x[1]);
   equal(values, [...threeItemWord], "三个值逐字对上、顺序也一样");
@@ -209,8 +209,8 @@ const css = read("src/styles/editor.css");
 testCase("标准那一档写在 `:root` 上（默认态不落属性，值只写这一份）", () => {
   const m = /:root \{\s*--focus-dim: ([\d.]+);\s*\}/.exec(css);
   assertValue(m, "该有 `:root { --focus-dim: …; }`");
-  const value2 = Number(m![1]);
-  assertValue(value2 > 0 && value2 <= 1, `该是个透明度（0~1），实际 ${value2}`);
+  const value = Number(m![1]);
+  assertValue(value > 0 && value <= 1, `该是个透明度（0~1），实际 ${value}`);
 });
 
 testCase("另两档各有一条 `html[data-focus-dim=\"…\"]`，三个数由大到小", () => {
@@ -336,6 +336,6 @@ testCase("source mode tracks its bright line with CodeMirror", () => {
 console.log(`\n过 ${pass}，败 ${fail}`);
 if (fail > 0) {
   console.log("没过的：");
-  for (const name3 of failed) console.log(`  · ${name3}`);
+  for (const name of failed) console.log(`  · ${name}`);
   process.exit(1);
 }

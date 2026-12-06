@@ -67,7 +67,7 @@ import { readFileSync } from "node:fs";
 import {
   readSource,
   commonStyleCurrent,
-  writeEnterSource,
+  writeMathSource,
   returnPositionSelection,
   computeDecorations,
   recognizeNode,
@@ -150,55 +150,61 @@ await testCase("取源码：行内取**内容**，块取 **attrs.value**（而�
 
 await testCase("写入源码（块）：改的是 attrs.value，内容一个字节不动，存盘跟着变", () => {
   const doc = schema.topNodeType.create(null, [paragraph("前面"), block("旧")]);
-  const position2 = doc.child(0).nodeSize;
+  const position = doc.child(0).nodeSize;
   const tr = EditorState.create({ doc }).tr;
 
-  equal(writeEnterSource(tr, position2, doc.child(1), "E=mc^2"), true, "动过手");
+  equal(writeMathSource(tr, position, doc.child(1), "E=mc^2"), true, "动过手");
   const changed = tr.doc.child(1);
   equal(changed.attrs.value, "E=mc^2", "attrs.value");
   equal(changed.textContent, "", "内容（必须还是空的）");
   equal(readSource(changed), "E=mc^2", "取源码读回");
-  equal(saveToDiskValueStroke(changed)[0]?.name3, "math", "真 toMarkdown 交出去的节点名");
-  equal(saveToDiskValueStroke(changed)[0]?.value2, "E=mc^2", "真 toMarkdown 交出去的 value");
+  equal(saveToDiskValueStroke(changed)[0]?.name, "math", "真 toMarkdown 交出去的节点名");
+  equal(saveToDiskValueStroke(changed)[0]?.value, "E=mc^2", "真 toMarkdown 交出去的 value");
 });
 
 await testCase("写入源码（行内）：改的是**内容**（它根本没有 value 属性可改）", () => {
   const doc = schema.topNodeType.create(null, [paragraph("前面"), paragraph("")]);
-  const position2 = doc.child(0).nodeSize + 1;
+  const position = doc.child(0).nodeSize + 1;
   const tr = EditorState.create({ doc }).tr;
-  tr.insert(position2, inline("x^2"));
-  const node = tr.doc.nodeAt(position2);
+  tr.insert(position, inline("x^2"));
+  const node = tr.doc.nodeAt(position);
   if (!node) throw new Error("行内公式没插进去");
 
-  equal(writeEnterSource(tr, position2, node, "y_1+1"), true, "动过手");
-  const changed = tr.doc.nodeAt(position2);
+  equal(writeMathSource(tr, position, node, "y_1+1"), true, "动过手");
+  const changed = tr.doc.nodeAt(position);
   if (!changed) throw new Error("改完之后节点不见了");
   equal(changed.textContent, "y_1+1", "内容");
   equal("value" in changed.attrs, false, "行内节点不许有 value 属性");
   equal(readSource(changed), "y_1+1", "取源码读回");
-  equal(saveToDiskValueStroke(changed)[0]?.name3, "inlineMath", "真 toMarkdown 交出去的节点名");
-  equal(saveToDiskValueStroke(changed)[0]?.value2, "y_1+1", "真 toMarkdown 交出去的 value");
+  equal(saveToDiskValueStroke(changed)[0]?.name, "inlineMath", "真 toMarkdown 交出去的节点名");
+  equal(saveToDiskValueStroke(changed)[0]?.value, "y_1+1", "真 toMarkdown 交出去的 value");
 });
 
 await testCase("写入源码（行内）清空：写成空内容，不抛", () => {
   const doc = schema.topNodeType.create(null, [paragraph("a"), paragraph("")]);
-  const position2 = doc.child(0).nodeSize + 1;
+  const position = doc.child(0).nodeSize + 1;
   const tr = EditorState.create({ doc }).tr;
-  tr.insert(position2, inline("x"));
-  const node = tr.doc.nodeAt(position2);
+  tr.insert(position, inline("x"));
+  const node = tr.doc.nodeAt(position);
   if (!node) throw new Error("没插进去");
-  equal(writeEnterSource(tr, position2, node, ""), true, "动过手");
-  equal(tr.doc.nodeAt(position2)?.textContent, "", "内容被清空");
+  equal(writeMathSource(tr, position, node, ""), true, "动过手");
+  equal(tr.doc.nodeAt(position)?.textContent, "", "内容被清空");
 });
 
 await testCase("写入源码：源码没变时返回 false（不白派一笔事务）", () => {
   const doc = schema.topNodeType.create(null, [block("E=mc^2")]);
   const tr = EditorState.create({ doc }).tr;
-  equal(writeEnterSource(tr, 0, doc.child(0), "E=mc^2"), false, "块");
+  equal(writeMathSource(tr, 0, doc.child(0), "E=mc^2"), false, "块");
 
-  const paragraph2 = paragraph(inline("x"));
-  const tr2 = EditorState.create({ doc: schema.topNodeType.create(null, [paragraph2]) }).tr;
-  equal(writeEnterSource(tr2, 1, paragraph2.child(0), "x"), false, "行内");
+  const inlineParagraph = paragraph(inline("x"));
+  const tr2 = EditorState.create({
+    doc: schema.topNodeType.create(null, [inlineParagraph]),
+  }).tr;
+  equal(
+    writeMathSource(tr2, 1, inlineParagraph.child(0), "x"),
+    false,
+    "行内",
+  );
 });
 
 /* ── 三、用户报的那一串：复现 + 修好之后的样子 ────────────────────────── */
@@ -206,11 +212,11 @@ await testCase("写入源码：源码没变时返回 false（不白派一笔事�
 group("三、`$$␣` 之后那串（用户报的 bug）");
 
 /** 造一个"敲完 `$$␣`"的状态：空 `math_block`，光标落在它的**内容**里。 */
-function typedBlockCommonStyleOpenHead(): { state: EditorState; position2: number; node: PMNode } {
+function typedBlockCommonStyleOpenHead(): { state: EditorState; position: number; node: PMNode } {
   const doc = schema.topNodeType.create(null, [paragraph("公式："), block("")]);
-  const position2 = blockPosition;
-  const state = EditorState.create({ doc, selection: TextSelection.create(doc, position2 + 1) });
-  return { state, position2, node: doc.child(1) };
+  const position = blockPosition;
+  const state = EditorState.create({ doc, selection: TextSelection.create(doc, position + 1) });
+  return { state, position, node: doc.child(1) };
 }
 
 await testCase("复现：光标真的能落在 math_block 的**内容**里（`$from.parent` 就是它）", () => {
@@ -225,27 +231,27 @@ await testCase("复现：那一块屏幕上什么都没有（取源码是空串 
 });
 
 await testCase("复现：接着敲的字进了**内容**，而 attrs.value 还是空的", () => {
-  const { state, position2 } = typedBlockCommonStyleOpenHead();
-  const ofAfter = state.apply(state.tr.insertText("E=mc^2", position2 + 1));
+  const { state, position } = typedBlockCommonStyleOpenHead();
+  const ofAfter = state.apply(state.tr.insertText("E=mc^2", position + 1));
   equal(ofAfter.doc.child(1).textContent, "E=mc^2", "内容里进了字");
   equal(ofAfter.doc.child(1).attrs.value, "", "attrs.value 还是空的");
 });
 
 await testCase("复现（最狠）：这时存盘，真 toMarkdown 交出去的是**空串**（静默丢字）", () => {
-  const { state, position2 } = typedBlockCommonStyleOpenHead();
-  const ofAfter = state.apply(state.tr.insertText("E=mc^2", position2 + 1));
+  const { state, position } = typedBlockCommonStyleOpenHead();
+  const ofAfter = state.apply(state.tr.insertText("E=mc^2", position + 1));
   const handoffOutput = saveToDiskValueStroke(ofAfter.doc.child(1));
-  equal(handoffOutput[0]?.name3, "math", "节点名");
-  equal(handoffOutput[0]?.value2, "", "⚠️ 屏幕上写着 E=mc^2，存出去的是空");
+  equal(handoffOutput[0]?.name, "math", "节点名");
+  equal(handoffOutput[0]?.value, "", "⚠️ 屏幕上写着 E=mc^2，存出去的是空");
 });
 
 await testCase("归位选区：整段落在块内容里的选区 → 改成整块选中", () => {
-  const { state, position2 } = typedBlockCommonStyleOpenHead();
+  const { state, position } = typedBlockCommonStyleOpenHead();
   const tr = returnPositionSelection(state);
   assertion(tr, "应当返回一笔事务");
   const fixGood = state.apply(tr);
   assertion(fixGood.selection instanceof NodeSelection, "选区应当是整块选中");
-  equal((fixGood.selection as NodeSelection).from, position2, "整块选中的起点");
+  equal((fixGood.selection as NodeSelection).from, position, "整块选中的起点");
   equal((fixGood.selection as NodeSelection).node.type.name, "math_block", "选中的是哪一块");
 });
 
@@ -286,7 +292,7 @@ await testCase("真插件身上挂着 decorations 与 appendTransaction 两样�
 });
 
 await testCase("真 appendTransaction：把光标派进块内容，回来时选区已经是整块选中", () => {
-  const { state, position2 } = typedBlockCommonStyleOpenHead();
+  const { state, position } = typedBlockCommonStyleOpenHead();
   const withPlugin = EditorState.create({
     doc: state.doc,
     selection: state.selection,
@@ -294,17 +300,17 @@ await testCase("真 appendTransaction：把光标派进块内容，回来时选�
   });
   // ⚠️ `applyTransaction` 返回的是 `{ state, transactions }`，不是状态本身。
   const ofAfter = withPlugin.applyTransaction(
-    withPlugin.tr.setSelection(TextSelection.create(withPlugin.doc, position2 + 1)),
+    withPlugin.tr.setSelection(TextSelection.create(withPlugin.doc, position + 1)),
   ).state;
   assertion(ofAfter.selection instanceof NodeSelection, "appendTransaction 没把选区归位");
-  equal((ofAfter.selection as NodeSelection).from, position2, "整块选中的起点");
+  equal((ofAfter.selection as NodeSelection).from, position, "整块选中的起点");
 });
 
 await testCase("算装饰：整块选中时**正好一条**，class 与区间都对；没选中时一条没有", () => {
   // ⚠️ 末尾留一段正文，好让"紧跟其后"的光标落在文本块里（落在文档末尾那个
   //    位置上，prosemirror-state 自己会 `console.warn` 一句，与本视图无关）。
   const doc = schema.topNodeType.create(null, [paragraph("公式："), block("E=mc^2"), paragraph("后面")]);
-  const rulerInch = doc.child(1).nodeSize;
+  const blockSize = doc.child(1).nodeSize;
 
   equal(computeDecorations(EditorState.create({ doc })).find().length, 0, "没选中时的装饰数");
 
@@ -312,21 +318,21 @@ await testCase("算装饰：整块选中时**正好一条**，class 与区间都
   const decoration = computeDecorations(selected).find();
   equal(decoration.length, 1, "选中时的装饰数");
   equal(decoration[0]?.from, blockPosition, "装饰起点");
-  equal(decoration[0]?.to, blockPosition + rulerInch, "装饰终点");
+  equal(decoration[0]?.to, blockPosition + blockSize, "装饰终点");
   equal(decoration[0]?.type.attrs.class, "nota-math-current", "装饰挂的 class");
 
   // 光标紧挨着它**不算**当前（不然 `$x$` 一打完面板就弹）。
   const sideEdge = EditorState.create({
     doc,
-    selection: TextSelection.create(doc, blockPosition + rulerInch + 1),
+    selection: TextSelection.create(doc, blockPosition + blockSize + 1),
   });
   equal(computeDecorations(sideEdge).find().length, 0, "光标在旁边时的装饰数");
 });
 
 await testCase("算装饰：行内那条会落进**段落的子集**里（视图就是从那一层拿到 outerDeco 的）", () => {
-  const paragraph2 = paragraph("前", inline("x^2"), "后");
-  const doc = schema.topNodeType.create(null, [paragraph2]);
-  const insidePosition = 1 + paragraph2.child(0).nodeSize;
+  const inlineParagraph = paragraph("前", inline("x^2"), "后");
+  const doc = schema.topNodeType.create(null, [inlineParagraph]);
+  const insidePosition = 1 + inlineParagraph.child(0).nodeSize;
   const state = EditorState.create({ doc, selection: NodeSelection.create(doc, insidePosition) });
   const collection = computeDecorations(state);
 
@@ -335,29 +341,33 @@ await testCase("算装饰：行内那条会落进**段落的子集**里（视图
 
   // `forChild(在父内容里的偏移, 父节点)` 交出来的子集合用的是**相对坐标**
   //（`buildTree` 里 `moveSpans(..., -offset)`）；`iterDeco` 正是这么往下走的。
-  const paragraphCollection = collection.forChild(0, paragraph2).find();
+  const paragraphCollection = collection.forChild(0, inlineParagraph).find();
   equal(paragraphCollection.length, 1, "段落子集里的装饰数");
   equal(paragraphCollection[0]?.from, insidePosition - 1, "段落子集里的装饰起点（相对坐标）");
-  equal(paragraphCollection[0]?.to, insidePosition - 1 + paragraph2.child(1).nodeSize, "段落子集里的装饰终点");
+  equal(
+    paragraphCollection[0]?.to,
+    insidePosition - 1 + inlineParagraph.child(1).nodeSize,
+    "段落子集里的装饰终点",
+  );
 });
 
 await testCase("行内公式前后边界显示源码态，但光标仍属于正文", () => {
-  const paragraph2 = paragraph("前", inline("x^2"), "后");
-  const doc = schema.topNodeType.create(null, [paragraph2]);
-  const formulaPosition = 1 + paragraph2.child(0).nodeSize;
-  const formulaEnd = formulaPosition + paragraph2.child(1).nodeSize;
-  for (const position2 of [formulaPosition, formulaEnd]) {
-    const state = EditorState.create({ doc, selection: TextSelection.create(doc, position2) });
+  const inlineParagraph = paragraph("前", inline("x^2"), "后");
+  const doc = schema.topNodeType.create(null, [inlineParagraph]);
+  const formulaPosition = 1 + inlineParagraph.child(0).nodeSize;
+  const formulaEnd = formulaPosition + inlineParagraph.child(1).nodeSize;
+  for (const position of [formulaPosition, formulaEnd]) {
+    const state = EditorState.create({ doc, selection: TextSelection.create(doc, position) });
     const found = computeDecorations(state).find();
-    equal(found.length, 1, `位置 ${position2} 应显示公式源码`);
-    equal(found[0]?.from, formulaPosition, `位置 ${position2} 的公式起点`);
+    equal(found.length, 1, `位置 ${position} 应显示公式源码`);
+    equal(found[0]?.from, formulaPosition, `位置 ${position} 的公式起点`);
   }
 });
 
 await testCase("公式右边界按 Left 直接进入源码框，不创建节点选区", async () => {
-  const paragraph2 = paragraph("ABC", inline("x"));
-  const doc = schema.topNodeType.create(null, [paragraph2]);
-  const afterFormula = 1 + paragraph2.content.size;
+  const inlineParagraph = paragraph("ABC", inline("x"));
+  const doc = schema.topNodeType.create(null, [inlineParagraph]);
+  const afterFormula = 1 + inlineParagraph.content.size;
   const state = EditorState.create({
     doc,
     selection: TextSelection.create(doc, afterFormula),
@@ -379,8 +389,8 @@ await testCase("公式右边界按 Left 直接进入源码框，不创建节点�
 });
 
 await testCase("公式左边界按 Right 直接进入源码开头，不创建节点选区", async () => {
-  const paragraph2 = paragraph(inline("x"), "ABC");
-  const doc = schema.topNodeType.create(null, [paragraph2]);
+  const inlineParagraph = paragraph(inline("x"), "ABC");
+  const doc = schema.topNodeType.create(null, [inlineParagraph]);
   const beforeFormula = 1;
   const state = EditorState.create({
     doc,
@@ -452,7 +462,7 @@ await testCase("块：在框里敲字 → 写进 attrs.value（不碰内容）�
   equal(changed.attrs.value, "F=ma", "attrs.value");
   equal(changed.textContent, "", "内容必须还是空的");
   equal(box2.value, "F=ma", "框里的内容没被写回去（光标没被拽走）");
-  equal(saveToDiskValueStroke(changed)[0]?.value2, "F=ma", "存盘时交出去的是新源码");
+  equal(saveToDiskValueStroke(changed)[0]?.value, "F=ma", "存盘时交出去的是新源码");
 });
 
 await testCase("块：空源码里按退格 → 整块删掉（敲错 `$$␣` 的退路）", () => {
@@ -763,7 +773,7 @@ await testCase("行内：面板开、源码框是 input、整体是行内元素�
   if (!changed) throw new Error("改完之后节点不见了");
   equal(changed.textContent, "y_1+1", "内容");
   equal("value" in changed.attrs, false, "行内节点不许有 value 属性");
-  equal(saveToDiskValueStroke(changed)[0]?.value2, "y_1+1", "存盘时交出去的是新源码");
+  equal(saveToDiskValueStroke(changed)[0]?.value, "y_1+1", "存盘时交出去的是新源码");
 });
 
 await testCase("点击行内公式左右边缘会直接进入源码框对应边界", async () => {
@@ -874,7 +884,7 @@ await testCase("行内源码边界判断不会因 WebKit 的空选区字段把 R
 });
 
 await testCase("`1$…$2`：Right 能越过闭 `$`，2 前不生成新段落", () => {
-  const { view, perspective, getState, position2 } = create(
+  const { view, perspective, getState, position } = create(
     inline("x"),
     inlinePosition,
     false,
@@ -886,11 +896,11 @@ await testCase("`1$…$2`：Right 能越过闭 `$`，2 前不生成新段落", (
   if (!box2) throw new Error("没有源码框");
   box2.setSelectionRange(1, 1);
   box2.dispatch("keydown", { key: "ArrowRight" });
-  const node = getState().doc.nodeAt(position2);
+  const node = getState().doc.nodeAt(position);
   if (!node) throw new Error("公式节点消失");
   equal(
     getState().selection.from,
-    position2 + node.nodeSize,
+    position + node.nodeSize,
     "光标没有落在闭 `$` 与 2 之间",
   );
   equal(getState().doc.childCount, 3, "公式前后文字不应生成额外段落");
@@ -916,7 +926,7 @@ await testCase("行内：源码开头按 Left 退出公式，后续输入留在 
 });
 
 await testCase("行内：源码末尾按 Delete 删除闭分隔符并留在正文", () => {
-  const { view, perspective, getState, position2 } = create(inline("\\LaTeX"), inlinePosition);
+  const { view, perspective, getState, position } = create(inline("\\LaTeX"), inlinePosition);
   const box2 = find(perspective.view!.dom, "nota-math-source");
   if (!box2) throw new Error("没有源码框");
   box2.focus();
@@ -924,12 +934,12 @@ await testCase("行内：源码末尾按 Delete 删除闭分隔符并留在正�
   const event = box2.dispatch("keydown", { key: "Delete" });
   equal(event.defaultPrevented, true, "末尾 Delete 没有被拦截");
   equal(getState().doc.child(1).textContent, "$\\LaTeX", "闭分隔符没有转换成普通文本");
-  equal(getState().selection.from, position2 + "$\\LaTeX".length, "光标没有落在源码右侧");
+  equal(getState().selection.from, position + "$\\LaTeX".length, "光标没有落在源码右侧");
   equal(getState().doc.child(1).child(0).type.name, "text", "公式节点没有被释放为普通文本");
 });
 
 await testCase("行内：源码开头按 Backspace 删除开分隔符并留在正文", () => {
-  const { view, perspective, getState, position2 } = create(inline("\\LaTeX"), inlinePosition);
+  const { view, perspective, getState, position } = create(inline("\\LaTeX"), inlinePosition);
   const box2 = find(perspective.view!.dom, "nota-math-source");
   if (!box2) throw new Error("没有源码框");
   box2.focus();
@@ -937,7 +947,7 @@ await testCase("行内：源码开头按 Backspace 删除开分隔符并留在�
   const event = box2.dispatch("keydown", { key: "Backspace" });
   equal(event.defaultPrevented, true, "开头 Backspace 没有被拦截");
   equal(getState().doc.child(1).textContent, "\\LaTeX$", "开分隔符没有转换成普通文本");
-  equal(getState().selection.from, position2, "光标没有落在源码左侧");
+  equal(getState().selection.from, position, "光标没有落在源码左侧");
   equal(getState().doc.child(1).child(0).type.name, "text", "公式节点没有被释放为普通文本");
 });
 

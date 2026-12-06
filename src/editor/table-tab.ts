@@ -91,16 +91,19 @@ import type { Transaction } from "@milkdown/kit/prose/state";
 import { Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
 import { goToNextCell, isInTable, selectedRect, tableNodeTypes } from "@milkdown/kit/prose/tables";
 
-export const tableTabKey2 = new PluginKey("nota-table-tab");
+export const tableTabPluginKey = new PluginKey("nota-table-tab");
 
 
 
 
 
-export function newValueLineStart(tableContentStart: number, beforeSurfaceEachLineHeight: readonly number[]): number {
-  let walk = tableContentStart;
-  for (const height of beforeSurfaceEachLineHeight) walk += height;
-  return walk;
+export function tableRowInsertionPosition(
+  tableContentStart: number,
+  precedingRowSizes: readonly number[],
+): number {
+  let position = tableContentStart;
+  for (const size of precedingRowSizes) position += size;
+  return position;
 }
 
 
@@ -111,8 +114,11 @@ export function newValueLineStart(tableContentStart: number, beforeSurfaceEachLi
 
 
 
-export function firstCellDrop(tableContentStart: number, beforeSurfaceEachLineHeight: readonly number[]): number {
-  return newValueLineStart(tableContentStart, beforeSurfaceEachLineHeight) + 2;
+export function firstCellPosition(
+  tableContentStart: number,
+  precedingRowSizes: readonly number[],
+): number {
+  return tableRowInsertionPosition(tableContentStart, precedingRowSizes) + 2;
 }
 
 
@@ -126,11 +132,13 @@ export function firstCellDrop(tableContentStart: number, beforeSurfaceEachLineHe
 
 
 
-export function rowCellType(schema: Schema): { line3: NodeType; cell2: NodeType } {
-  const cornerColor = tableNodeTypes(schema);
+export function rowAndCellTypes(
+  schema: Schema,
+): { row: NodeType; cell: NodeType } {
+  const tableTypes = tableNodeTypes(schema);
   return {
-    line3: schema.nodes.table_row ?? cornerColor.row,
-    cell2: schema.nodes.table_cell ?? cornerColor.cell,
+    row: schema.nodes.table_row ?? tableTypes.row,
+    cell: schema.nodes.table_cell ?? tableTypes.cell,
   };
 }
 
@@ -155,33 +163,44 @@ export function rowCellType(schema: Schema): { line3: NodeType; cell2: NodeType 
 export function handleTableTab(
   state: EditorState,
   dispatch: ((tr: Transaction) => void) | undefined,
-  reverseToward: boolean,
+  reverse: boolean,
 ): boolean {
   if (!isInTable(state)) return false;
-  if (goToNextCell(reverseToward ? -1 : 1)(state, dispatch)) return true;
+  if (goToNextCell(reverse ? -1 : 1)(state, dispatch)) return true;
 
-  if (reverseToward) return true;
+  if (reverse) return true;
   if (!dispatch) return true;
-  const table2 = selectedRect(state);
-  const beforeSurfaceEachLineHeight: number[] = [];
-  for (let i = 0; i < table2.bottom; i++) beforeSurfaceEachLineHeight.push(table2.table.child(i).nodeSize);
-  const { line3: rowType2, cell2: cellType2 } = rowCellType(state.schema);
-  const newValueCell: PMNode[] = [];
-  for (let i = 0; i < table2.map.width; i++) {
-    const valueCell = cellType2.createAndFill();
+  const selectedTable = selectedRect(state);
+  const precedingRowSizes: number[] = [];
+  for (let i = 0; i < selectedTable.bottom; i++) {
+    precedingRowSizes.push(selectedTable.table.child(i).nodeSize);
+  }
+  const { row: rowType, cell: cellType } = rowAndCellTypes(state.schema);
+  const cells: PMNode[] = [];
+  for (let i = 0; i < selectedTable.map.width; i++) {
+    const cell = cellType.createAndFill();
 
 
 
-    if (!valueCell) return true;
-    newValueCell.push(valueCell);
+    if (!cell) return true;
+    cells.push(cell);
   }
   const tr = state.tr.insert(
-    newValueLineStart(table2.tableStart, beforeSurfaceEachLineHeight),
-    rowType2.create(null, newValueCell),
+    tableRowInsertionPosition(
+      selectedTable.tableStart,
+      precedingRowSizes,
+    ),
+    rowType.create(null, cells),
   );
 
 
-  tr.setSelection(TextSelection.near(tr.doc.resolve(firstCellDrop(table2.tableStart, beforeSurfaceEachLineHeight))));
+  tr.setSelection(
+    TextSelection.near(
+      tr.doc.resolve(
+        firstCellPosition(selectedTable.tableStart, precedingRowSizes),
+      ),
+    ),
+  );
   dispatch(tr.scrollIntoView());
   return true;
 }
@@ -241,7 +260,7 @@ export function tableTabKey(
 
 export function createTableTabPlugin(): Plugin {
   return new Plugin({
-    key: tableTabKey2,
+    key: tableTabPluginKey,
     props: {
       handleKeyDown: (view, event) =>
         tableTabKey(view.state, (tr) => view.dispatch(tr), event, view.composing),

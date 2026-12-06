@@ -37,7 +37,7 @@ import type { EditorState, Transaction } from "@milkdown/kit/prose/state";
 import { deleteColumn, deleteRow, deleteTable } from "@milkdown/kit/prose/tables";
 
 import { blockHtmlNodeName } from "./html-block";
-import { tocEndMarker, tocStartMarker, computeItemRecordBlock } from "./toc";
+import { tocEndMarker, tocStartMarker, computeTableOfContentsBlock } from "./toc";
 
 
 
@@ -300,21 +300,21 @@ export function insertCommonStyleBlock(editor: Editor): void {
 
 
 
-function findItemRecordParagraph(doc: PMNode): { start5: number; end2: number } | null {
-  let start5 = -1;
-  let end2 = -1;
+function findTableOfContentsParagraph(doc: PMNode): { from: number; to: number } | null {
+  let from = -1;
+  let to = -1;
   doc.forEach((node, offset) => {
-    if (end2 !== -1 || node.type.name !== blockHtmlNodeName) return;
-    const value2 = (node.attrs as { value?: unknown }).value;
-    if (typeof value2 !== "string") return;
-    const clean = value2.trim();
-    if (clean === tocStartMarker && start5 === -1) start5 = offset + node.nodeSize;
-    else if (clean === tocEndMarker && start5 !== -1) end2 = offset;
+    if (to !== -1 || node.type.name !== blockHtmlNodeName) return;
+    const value = (node.attrs as { value?: unknown }).value;
+    if (typeof value !== "string") return;
+    const clean = value.trim();
+    if (clean === tocStartMarker && from === -1) from = offset + node.nodeSize;
+    else if (clean === tocEndMarker && from !== -1) to = offset;
   });
 
 
-  if (start5 === -1 || end2 === -1 || end2 < start5) return null;
-  return { start5, end2 };
+  if (from === -1 || to === -1 || to < from) return null;
+  return { from, to };
 }
 
 
@@ -343,7 +343,7 @@ export function tocTransaction(
   parse: (markdown: string) => PMNode,
   strict: boolean,
 ): Transaction | null {
-  const block = computeItemRecordBlock(serialize(state.doc), strict);
+  const block = computeTableOfContentsBlock(serialize(state.doc), strict);
   if (block === null) return null;
   if (!state.schema.nodes[blockHtmlNodeName]) return null;
 
@@ -353,14 +353,20 @@ export function tocTransaction(
   if (newNodes.length < 3) return null;
   const newValueMiddleParagraph = newValuedoc.content.cut(newNodes[0]!.nodeSize, newValuedoc.content.size - newNodes[newNodes.length - 1]!.nodeSize);
 
-  const paragraph2 = findItemRecordParagraph(state.doc);
+  const existingParagraph = findTableOfContentsParagraph(state.doc);
   const tr = state.tr;
 
-  if (paragraph2) {
+  if (existingParagraph) {
 
 
-    if (state.doc.slice(paragraph2.start5, paragraph2.end2).content.eq(newValueMiddleParagraph)) return null;
-    tr.replaceWith(paragraph2.start5, paragraph2.end2, newValueMiddleParagraph);
+    if (
+      state.doc
+        .slice(existingParagraph.from, existingParagraph.to)
+        .content.eq(newValueMiddleParagraph)
+    ) {
+      return null;
+    }
+    tr.replaceWith(existingParagraph.from, existingParagraph.to, newValueMiddleParagraph);
     return tr.scrollIntoView();
   }
 

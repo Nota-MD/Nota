@@ -15,7 +15,7 @@ pub enum Signature {
 }
 
 impl Signature {
-    pub fn say_name(self) -> &'static str {
+    pub fn display_name(self) -> &'static str {
         match self {
             Self::Verified => "Verified",
             Self::Unknown => "Unknown signer",
@@ -56,7 +56,7 @@ pub struct InstallSource {
 }
 
 impl InstallSource {
-    pub fn each_before() -> Self {
+    pub fn unsigned() -> Self {
         Self {
             boundary: Signature::Unsigned,
             key_id: None,
@@ -78,7 +78,7 @@ pub struct Installed {
 }
 
 impl Installed {
-    pub fn unrecorded_is_start_not_start() -> bool {
+    pub fn default_enabled_when_unrecorded() -> bool {
         cfg!(debug_assertions)
     }
 
@@ -90,8 +90,8 @@ impl Installed {
         }
     }
 
-    pub fn from_text_by_current_when(text: &str) -> Self {
-        Self::from_text(text, Self::unrecorded_is_start_not_start())
+    pub fn from_text_with_default(text: &str) -> Self {
+        Self::from_text(text, Self::default_enabled_when_unrecorded())
     }
 
     pub fn load() -> Self {
@@ -99,14 +99,14 @@ impl Installed {
             .ok()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .unwrap_or_default();
-        Self::from_text_by_current_when(&text)
+        Self::from_text_with_default(&text)
     }
 
     pub fn to_text(&self) -> Result<String> {
-        let archive_2 = PluginArchive {
+        let archive = PluginArchive {
             plugins: self.map.clone(),
         };
-        toml::to_string_pretty(&archive_2).map_err(|e| {
+        toml::to_string_pretty(&archive).map_err(|e| {
             NotaError::other(format!(
                 "Could not serialize extension state as TOML (internal error): {e}"
             ))
@@ -115,8 +115,8 @@ impl Installed {
 
     pub fn save(&self) -> Result<()> {
         let path = crate::paths::plugin_state_file()?;
-        if let Some(service) = path.parent() {
-            crate::paths::ensure_dir(service)?;
+        if let Some(parent_directory) = path.parent() {
+            crate::paths::ensure_dir(parent_directory)?;
         }
         std::fs::write(&path, self.to_text()?).map_err(|source| NotaError::Write { path, source })
     }
@@ -136,16 +136,16 @@ impl Installed {
         self.map.get(id)
     }
 
-    fn get_active_check(&mut self, id: &str) -> &mut PluginRecord {
-        let default_2 = self.unrecorded;
+    fn active_record_mut(&mut self, id: &str) -> &mut PluginRecord {
+        let default_enabled = self.unrecorded;
         self.map.entry(id.to_owned()).or_insert(PluginRecord {
-            enabled: default_2,
+            enabled: default_enabled,
             ..Default::default()
         })
     }
 
     pub fn set_enabled(&mut self, id: &str, on: bool) -> Result<()> {
-        let record = self.get_active_check(id);
+        let record = self.active_record_mut(id);
         record.enabled = on;
         record.removed = false;
         self.save()
@@ -156,14 +156,14 @@ impl Installed {
     }
 
     pub fn mark_removed(&mut self, id: &str) -> Result<()> {
-        let record = self.get_active_check(id);
+        let record = self.active_record_mut(id);
         record.enabled = false;
         record.removed = true;
         self.save()
     }
 
     pub fn record_install_source(&mut self, id: &str, incoming_path: InstallSource) -> Result<()> {
-        let r = self.get_active_check(id);
+        let r = self.active_record_mut(id);
         r.signature = Some(incoming_path.boundary);
         r.key_id = incoming_path.key_id;
         r.public_key = incoming_path.public_key;
@@ -318,7 +318,7 @@ enabled = false
     #[test]
     fn unsigned_install_source_has_no_key_fields() {
         let mut s = Installed::from_text("", true);
-        s.record_install_source("a.b", InstallSource::each_before())
+        s.record_install_source("a.b", InstallSource::unsigned())
             .unwrap();
         let r = s.record("a.b").unwrap();
         assert_eq!(r.signature, Some(Signature::Unsigned));

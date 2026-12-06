@@ -64,7 +64,7 @@ pub(crate) fn parse_2(command: &str) -> Option<ProbeTarget> {
 
     for candidates_2 in candidates_directory() {
         let full = candidates_2.dir.join(&program_2);
-        if can_only_line_file(&full) {
+        if is_executable_file(&full) {
             return Some(ProbeTarget {
                 program: full.display().to_string(),
                 args,
@@ -373,7 +373,7 @@ pub(crate) fn find_engine() -> Option<String> {
     let directory_2: Vec<PathBuf> = candidates_directory().into_iter().map(|c| c.dir).collect();
     for name in ENGINES {
         for dir in &directory_2 {
-            if can_only_line_file(&dir.join(name)) {
+            if is_executable_file(&dir.join(name)) {
                 return Some((*name).to_string());
             }
         }
@@ -388,7 +388,7 @@ pub(crate) fn find_in_path(names: &[&str], path: &OsString) -> Option<String> {
             if dir.as_os_str().is_empty() {
                 continue;
             }
-            if can_only_line_file(&dir.join(name)) {
+            if is_executable_file(&dir.join(name)) {
                 return Some((*name).to_string());
             }
         }
@@ -397,7 +397,7 @@ pub(crate) fn find_in_path(names: &[&str], path: &OsString) -> Option<String> {
 }
 
 #[cfg(unix)]
-pub(crate) fn can_only_line_file(path: &Path) -> bool {
+pub(crate) fn is_executable_file(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path)
         .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -405,7 +405,7 @@ pub(crate) fn can_only_line_file(path: &Path) -> bool {
 }
 
 #[cfg(windows)]
-pub(crate) fn can_only_line_file(path: &Path) -> bool {
+pub(crate) fn is_executable_file(path: &Path) -> bool {
     path.is_file()
         && path
             .extension()

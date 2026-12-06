@@ -39,25 +39,25 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, events, on } from "@/bridge/ipc";
 
 
-const timeLength = 2.4;
+const ALARM_DURATION_SECONDS = 2.4;
 
-const jumpIntervalSeparate = 0.22;
+const PULSE_INTERVAL_SECONDS = 0.22;
 
-const alpha = 880;
-const beta = 1245;
+const LOW_FREQUENCY_HZ = 880;
+const HIGH_FREQUENCY_HZ = 1245;
 
-const soundMeasure = 0.28;
+const ALARM_VOLUME = 0.28;
 
 
-let soundFrequency: AudioContext | null = null;
+let audioContext: AudioContext | null = null;
 
-function getSoundFrequency(): AudioContext | null {
-  if (soundFrequency) return soundFrequency;
+function getAudioContext(): AudioContext | null {
+  if (audioContext) return audioContext;
   try {
 
 
-    soundFrequency = new AudioContext();
-    return soundFrequency;
+    audioContext = new AudioContext();
+    return audioContext;
   } catch {
     return null;
   }
@@ -72,8 +72,8 @@ function getSoundFrequency(): AudioContext | null {
 
 
 
-export function preHotSoundFrequency(): void {
-  const ctx = getSoundFrequency();
+export function primeFocusAlarmAudio(): void {
+  const ctx = getAudioContext();
   if (!ctx) return;
   if (ctx.state === "suspended") {
     void ctx.resume().catch(() => {});
@@ -86,8 +86,8 @@ export function preHotSoundFrequency(): void {
 
 
 
-export async function soundWarnReport(): Promise<boolean> {
-  const ctx = getSoundFrequency();
+export async function playFocusAlarmSound(): Promise<boolean> {
+  const ctx = getAudioContext();
   if (!ctx) return false;
 
 
@@ -103,28 +103,37 @@ export async function soundWarnReport(): Promise<boolean> {
   if (ctx.state !== "running") return false;
 
   try {
-    const start5 = ctx.currentTime;
-    const vibrateSwing = ctx.createOscillator();
-    const increaseBenefit = ctx.createGain();
-    vibrateSwing.type = "square";
-    vibrateSwing.connect(increaseBenefit);
-    increaseBenefit.connect(ctx.destination);
+    const startTime = ctx.currentTime;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = "square";
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
 
 
-    for (let i = 0; i * jumpIntervalSeparate < timeLength; i++) {
-      vibrateSwing.frequency.setValueAtTime(i % 2 === 0 ? alpha : beta, start5 + i * jumpIntervalSeparate);
+    for (let i = 0; i * PULSE_INTERVAL_SECONDS < ALARM_DURATION_SECONDS; i++) {
+      oscillator.frequency.setValueAtTime(
+        i % 2 === 0 ? LOW_FREQUENCY_HZ : HIGH_FREQUENCY_HZ,
+        startTime + i * PULSE_INTERVAL_SECONDS,
+      );
     }
 
 
 
 
-    increaseBenefit.gain.setValueAtTime(0, start5);
-    increaseBenefit.gain.linearRampToValueAtTime(soundMeasure, start5 + 0.03);
-    increaseBenefit.gain.setValueAtTime(soundMeasure, start5 + timeLength - 0.2);
-    increaseBenefit.gain.linearRampToValueAtTime(0, start5 + timeLength);
+    gain.gain.setValueAtTime(0, startTime);
+    gain.gain.linearRampToValueAtTime(ALARM_VOLUME, startTime + 0.03);
+    gain.gain.setValueAtTime(
+      ALARM_VOLUME,
+      startTime + ALARM_DURATION_SECONDS - 0.2,
+    );
+    gain.gain.linearRampToValueAtTime(
+      0,
+      startTime + ALARM_DURATION_SECONDS,
+    );
 
-    vibrateSwing.start(start5);
-    vibrateSwing.stop(start5 + timeLength + 0.02);
+    oscillator.start(startTime);
+    oscillator.stop(startTime + ALARM_DURATION_SECONDS + 0.02);
     return true;
   } catch {
     return false;
@@ -143,22 +152,22 @@ export async function soundWarnReport(): Promise<boolean> {
 
 export function useFocusAlarmSound(): void {
   useEffect(() => {
-    let alreadyUninstall = false;
+    let unmounted = false;
     let unsubscribe: UnlistenFn | null = null;
 
     on(events.focusBeep, () => {
-      void soundWarnReport().then((success) => {
+      void playFocusAlarmSound().then((success) => {
 
 
         if (!success) void api.focus.beep().catch(() => {});
       });
     }).then((f) => {
-      if (alreadyUninstall) f();
+      if (unmounted) f();
       else unsubscribe = f;
     });
 
     return () => {
-      alreadyUninstall = true;
+      unmounted = true;
       unsubscribe?.();
     };
   }, []);

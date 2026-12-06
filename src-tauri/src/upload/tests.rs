@@ -303,49 +303,49 @@ fn resolves_json_paths_and_falls_back_to_urls() {
     let v: serde_json::Value = serde_json::from_str(return_2).unwrap();
 
     assert_eq!(
-        point_path_get_value(&v, "data.url").unwrap(),
+        value_at_json_path(&v, "data.url").unwrap(),
         "https://cdn.example.com/a/图.png"
     );
     assert_eq!(
-        point_path_get_value(&v, "data.links.url").unwrap(),
+        value_at_json_path(&v, "data.links.url").unwrap(),
         "https://cdn.example.com/a/图.png"
     );
 
-    assert_eq!(point_path_get_value(&v, "data.id").unwrap(), "42");
+    assert_eq!(value_at_json_path(&v, "data.id").unwrap(), "42");
 
     assert_eq!(
-        point_path_get_value(&v, "data.list.0.url").unwrap(),
+        value_at_json_path(&v, "data.list.0.url").unwrap(),
         "https://cdn.example.com/b.png"
     );
 
-    assert!(point_path_get_value(&v, "data.没有这个").is_none());
+    assert!(value_at_json_path(&v, "data.没有这个").is_none());
     assert!(
-        point_path_get_value(&v, "data.url.deeper").is_none(),
+        value_at_json_path(&v, "data.url.deeper").is_none(),
         "在字符串上再往下走要当取不到"
     );
     assert!(
-        point_path_get_value(&v, "data.").is_none(),
+        value_at_json_path(&v, "data.").is_none(),
         "空的一段当没写对"
     );
 
     let n: serde_json::Value = serde_json::from_str(r#"{"data":{"url":null}}"#).unwrap();
-    assert!(point_path_get_value(&n, "data.url").is_none());
+    assert!(value_at_json_path(&n, "data.url").is_none());
 }
 
 #[test]
 fn extracts_upload_url_from_json_or_text() {
     assert_eq!(
-        from_item_should_get_address(r#"{"data":{"url":"https://a/x.png"}}"#, "data.url").unwrap(),
+        resolve_remote_url(r#"{"data":{"url":"https://a/x.png"}}"#, "data.url").unwrap(),
         "https://a/x.png"
     );
 
     assert_eq!(
-        from_item_should_get_address("  https://a/x.png\n", "").unwrap(),
+        resolve_remote_url("  https://a/x.png\n", "").unwrap(),
         "https://a/x.png"
     );
 
     assert_eq!(
-        from_item_should_get_address(r#""https://a/x.png""#, "").unwrap(),
+        resolve_remote_url(r#""https://a/x.png""#, "").unwrap(),
         "https://a/x.png"
     );
 }
@@ -353,18 +353,18 @@ fn extracts_upload_url_from_json_or_text() {
 #[test]
 fn rejects_error_messages_as_urls() {
     let e =
-        from_item_should_get_address("{\"data\":{\"url\":\"上传失败：token 无效\"}}", "data.url");
+        resolve_remote_url("{\"data\":{\"url\":\"上传失败：token 无效\"}}", "data.url");
     assert!(e.is_err(), "不该把一句错误话当地址写进文档");
     assert!(e
         .unwrap_err()
         .to_string()
         .contains("did not produce an HTTP or HTTPS URL"));
 
-    assert!(from_item_should_get_address("error: nope", "").is_err());
+    assert!(resolve_remote_url("error: nope", "").is_err());
 
-    assert!(from_item_should_get_address("javascript:alert(1)", "").is_err());
+    assert!(resolve_remote_url("javascript:alert(1)", "").is_err());
 
-    let render = from_item_should_get_address("<html>502</html>", "data.url")
+    let render = resolve_remote_url("<html>502</html>", "data.url")
         .unwrap_err()
         .to_string();
     assert!(
@@ -373,7 +373,7 @@ fn rejects_error_messages_as_urls() {
     );
 
     let render =
-        from_item_should_get_address(r#"{"result":{"img":"https://a/x.png"}}"#, "data.url")
+        resolve_remote_url(r#"{"result":{"img":"https://a/x.png"}}"#, "data.url")
             .unwrap_err()
             .to_string();
     assert!(
@@ -385,7 +385,7 @@ fn rejects_error_messages_as_urls() {
 #[test]
 fn upload_error_is_compact() {
     let length = format!("<html>\n{}\n</html>", "x".repeat(2000));
-    let render = from_item_should_get_address(&length, "data.url")
+    let render = resolve_remote_url(&length, "data.url")
         .unwrap_err()
         .to_string();
     assert!(!render.contains('\n'), "提示条里不该出现换行：{render}");

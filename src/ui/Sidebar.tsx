@@ -570,7 +570,7 @@ function FileTree(props: {
   loadDirRef.current = props.loadDir;
 
 
-  const getValueLayer = useCallback((path: string) => {
+  const loadDirectory = useCallback((path: string) => {
     void loadDirRef
       .current(path)
       .then((nodes) => setKids((prev) => ({ ...prev, [path]: nodes })))
@@ -589,8 +589,8 @@ function FileTree(props: {
     const returnOpen = [...open];
     setKids({});
     setErrors({});
-    for (const path of returnOpen) getValueLayer(path);
-  }, [props.optionKey, open, getValueLayer]);
+    for (const path of returnOpen) loadDirectory(path);
+  }, [props.optionKey, open, loadDirectory]);
 
   const aboveCountNodes = useRef(props.nodes);
   useEffect(() => {
@@ -599,8 +599,8 @@ function FileTree(props: {
     const returnOpen = [...open];
     setKids({});
     setErrors({});
-    for (const path of returnOpen) getValueLayer(path);
-  }, [props.nodes, open, getValueLayer]);
+    for (const path of returnOpen) loadDirectory(path);
+  }, [props.nodes, open, loadDirectory]);
 
   const toggle = (path: string) => {
     if (open.has(path)) {
@@ -616,7 +616,7 @@ function FileTree(props: {
     setOpen((prev) => new Set(prev).add(path));
     if (kids[path]) return;
 
-    getValueLayer(path);
+    loadDirectory(path);
   };
 
   useEffect(() => {
@@ -635,9 +635,9 @@ function FileTree(props: {
       return next;
     });
     for (const path of parents) {
-      if (!kidsRef.current[path]) getValueLayer(path);
+      if (!kidsRef.current[path]) loadDirectory(path);
     }
-  }, [props.activePath, props.workspace, getValueLayer]);
+  }, [props.activePath, props.workspace, loadDirectory]);
 
   if (!props.nodes.length) {
     return (

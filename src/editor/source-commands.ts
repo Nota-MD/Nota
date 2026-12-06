@@ -31,7 +31,7 @@ import { atxPrefixRe } from "@/editor/atx";
 import type { CommandPayload, EditorCommand } from "@/editor/create";
 
 
-import { belowValueItemFootNoteLabel, scanSourceTextLabel } from "@/editor/footnote";
+import { nextFootnoteLabel, sourceFootnoteLabels } from "@/editor/footnote";
 
 
 import { splitFrontMatter, replaceFrontMatter, newFrontMatterTemplate } from "@/editor/front-matter";
@@ -119,7 +119,11 @@ function setLinePrefix(
 }
 
 
-function allIsThisValueLevelMarkTitle(view: EditorView, prefix: string, strict: boolean): boolean {
+function shouldToggleHeadingPrefix(
+  view: EditorView,
+  prefix: string,
+  strict: boolean,
+): boolean {
   const re = atxPrefixRe(strict);
   const lines = selectedLines(view).filter((line) => view.state.doc.sliceString(line.from, line.to).trim() !== "");
   if (lines.length === 0) return false;
@@ -169,16 +173,22 @@ function splitReplaceInlineMark(
   placeholderText: string,
 ): void {
   const { from, to } = view.state.selection.main;
-  const remove2 = tryRemoveFixedBoundarySymbol(view.state.doc.toString(), from, to, before, after);
-  if (remove2 === null) {
+  const removal = tryRemoveFixedBoundarySymbol(
+    view.state.doc.toString(),
+    from,
+    to,
+    before,
+    after,
+  );
+  if (removal === null) {
 
     wrapSelection(view, before, after, placeholderText);
     return;
   }
-  if (remove2.result2 === "stationary") return;
+  if (removal.kind === "stationary") return;
 
 
-  view.dispatch({ changes: remove2.changeAction, selection: remove2.selection });
+  view.dispatch({ changes: removal.changeAction, selection: removal.selection });
 }
 
 
@@ -325,7 +335,12 @@ export function applyCommand(
     case "h6": {
       const level = Number(name.slice(1));
       const prefix = "#".repeat(level) + " ";
-      setLinePrefix(view, "heading", allIsThisValueLevelMarkTitle(view, prefix, strict) ? null : prefix, strict);
+      setLinePrefix(
+        view,
+        "heading",
+        shouldToggleHeadingPrefix(view, prefix, strict) ? null : prefix,
+        strict,
+      );
       return true;
     }
     case "text":
@@ -351,7 +366,9 @@ export function applyCommand(
 
     case "footnote": {
       const { from, to } = view.state.selection.main;
-      const label = belowValueItemFootNoteLabel(scanSourceTextLabel(view.state.doc.toString()));
+      const label = nextFootnoteLabel(
+        sourceFootnoteLabels(view.state.doc.toString()),
+      );
       const fragment = `[^${label}]`;
       const end = view.state.doc.length;
 

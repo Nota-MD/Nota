@@ -59,9 +59,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -72,8 +72,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -99,9 +99,9 @@ function read(path: string): string {
 function renderDocument(node: PMNode): string {
   if (node.isText) return node.text ?? "";
   if (node.type.name === "notaSyntax") return String(node.attrs.symbol ?? "*");
-  const output2: string[] = [];
-  node.forEach((child) => output2.push(renderDocument(child)));
-  return output2.join("");
+  const output: string[] = [];
+  node.forEach((child) => output.push(renderDocument(child)));
+  return output.join("");
 }
 
 /* ── 一颗够用的真 Schema（只要 strong / em 两个 mark）────────────────── */
@@ -123,7 +123,7 @@ const schema = new Schema({
 
 const strong = schema.marks.strong as MarkType;
 const slant = schema.marks.em as MarkType;
-const paragraph2 = schema.nodes.paragraph;
+const paragraph = schema.nodes.paragraph;
 
 /**
  * 拼一段：`甲 **一一一** 乙` 这种。`片段` 里每项是"文字 + 带哪些 mark"。
@@ -133,7 +133,7 @@ const paragraph2 = schema.nodes.paragraph;
  */
 function combine2(fragment: readonly (readonly [string, readonly MarkType[]])[]): PMNode {
   const block: PMNode[] = fragment.map(([character2, mark]) => schema.text(character2, mark.map((m) => m.create())));
-  return schema.nodes.doc.create(null, paragraph2.create(null, block));
+  return schema.nodes.doc.create(null, paragraph.create(null, block));
 }
 
 /** 这一段的**内容**从哪个位置开始（绝对位置 1：doc 里第 0 个段落的内容起点）。 */
@@ -147,12 +147,12 @@ function place(offset: number): number {
 /** 把 `扫一段` 的结果翻成"相对块首的 [从, 到)"，好读。 */
 function scan(doc: PMNode, offset: number, type: MarkType): [number, number] | null {
   const paragraphBoundary = scanOneParagraph(doc, place(offset), type);
-  return paragraphBoundary ? [paragraphBoundary.from - blockFirst, paragraphBoundary.to2 - blockFirst] : null;
+  return paragraphBoundary ? [paragraphBoundary.from - blockFirst, paragraphBoundary.to - blockFirst] : null;
 }
 
 /** 把结果写成好读的字符串，失败信息里能一眼看出窗口挪到哪儿去了。 */
-function show(result2: [number, number] | null): string {
-  return result2 ? `[${result2[0]}, ${result2[1]})` : "null";
+function show(result: [number, number] | null): string {
+  return result ? `[${result[0]}, ${result[1]})` : "null";
 }
 
 /* ── 用例 ─────────────────────────────────────────────────────────────── */
@@ -277,7 +277,7 @@ group("七、行内原子（公式 / 图片）占一格、且一律不带标记"
 //  「原子」占一格（位置 1 到 2 之间），本身带不了 mark。
 const withOriginalChild = schema.nodes.doc.create(
   null,
-  paragraph2.create(null, [
+  paragraph.create(null, [
     schema.text("甲"),
     schema.nodes.atom.create(null),
     schema.text("乙", [strong.create()]),
@@ -325,10 +325,10 @@ testCase("每一个名字都是当前 schema 真有的 mark id", () => {
   //  ⚠️ 这一组是**唯一**能挡住"名字写错、提示悄悄不出现"的东西。
   //     2026-09-26 就是这么错的：斜体写成 `"em"`，而 preset 里的 id 是
   //     `"emphasis"`——加粗的 `**` 出来了，斜体的 `*` 死活不出来，不报错。
-  for (const { name3, left, right } of noticeTable) {
+  for (const { name, left, right } of noticeTable) {
     assertion(
-      assertValueName.has(name3) || ["strike_through", "highlight", "superscript", "subscript", "underline", "kbd"].includes(name3),
-      `提示表里的「${name3}」（画 ${left}…${right}）不是已知 mark id`,
+      assertValueName.has(name) || ["strike_through", "highlight", "superscript", "subscript", "underline", "kbd"].includes(name),
+      `提示表里的「${name}」（画 ${left}…${right}）不是已知 mark id`,
     );
   }
 });

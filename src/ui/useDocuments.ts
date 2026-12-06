@@ -183,7 +183,7 @@ export interface documentApi {
 
 
 
-  connectAboveCurrentHas: () => Promise<boolean>;
+  connectToLastOpenDocument: () => Promise<boolean>;
 
 
 
@@ -400,8 +400,9 @@ export function useDocuments(w: documentWiring): documentApi {
   const switchDocument = useCallback(
     async (id: DocId | null) => {
       const current = activeIdRef.current;
-      const splitPageBeforeFirstSave = settingsRef.current?.files.autosave_on_switch ?? false;
-      if (splitPageBeforeFirstSave && current !== null && current !== id) {
+      const autosaveOnSwitch =
+        settingsRef.current?.files.autosave_on_switch ?? false;
+      if (autosaveOnSwitch && current !== null && current !== id) {
         const doc = docsRef.current.find((d) => d.id === current);
         const activeText = editorRef.current?.getMarkdown();
         const changed =
@@ -533,11 +534,11 @@ export function useDocuments(w: documentWiring): documentApi {
     }
   }, [askPrompt, refreshDocs, setTree, t, toast]);
 
-  const connectAboveCurrentHas = useCallback(async (): Promise<boolean> => {
+  const connectToLastOpenDocument = useCallback(async (): Promise<boolean> => {
     const list = await refreshDocs();
-    const mostAfterOneDocument = list.at(-1);
-    if (!mostAfterOneDocument) return false;
-    activateDocument(mostAfterOneDocument.id);
+    const lastDocument = list.at(-1);
+    if (!lastDocument) return false;
+    activateDocument(lastDocument.id);
     return true;
   }, [activateDocument, refreshDocs]);
 
@@ -962,7 +963,7 @@ export function useDocuments(w: documentWiring): documentApi {
     newDoc,
     newDocWithText,
     newFolder,
-    connectAboveCurrentHas,
+    connectToLastOpenDocument,
     openViaDialog,
     openFolder,
     loadDir,

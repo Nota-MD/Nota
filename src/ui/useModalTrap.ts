@@ -104,18 +104,22 @@ export type PitTrapDetermineFixed =
 
 
 
-export function pitTrapDropPoint(cell: HTMLElement[], current: Element | null, reverseToward: boolean): PitTrapDetermineFixed {
-  if (cell.length === 0) return { action: "stay in place" };
+export function resolveTabTrapTarget(
+  cells: HTMLElement[],
+  current: Element | null,
+  reverseToward: boolean,
+): PitTrapDetermineFixed {
+  if (cells.length === 0) return { action: "stay in place" };
 
-  const first = cell[0];
-  const last = cell[cell.length - 1];
+  const first = cells[0];
+  const last = cells[cells.length - 1];
 
   if (!first || !last) return { action: "stay in place" };
 
 
 
 
-  const atPanelInside = !!current && cell.includes(current as HTMLElement);
+  const atPanelInside = !!current && cells.includes(current as HTMLElement);
   if (!atPanelInside) return { action: "send to", target: reverseToward ? last : first };
 
   if (reverseToward && current === first) return { action: "send to", target: last };
@@ -190,7 +194,11 @@ export function useModalTrap(
 
       const panel = panelRef.current;
       if (!panel) return;
-      const determineFixed = pitTrapDropPoint(focusable(panel), document.activeElement, e.shiftKey);
+      const determineFixed = resolveTabTrapTarget(
+        focusable(panel),
+        document.activeElement,
+        e.shiftKey,
+      );
       if (determineFixed.action !== "natural motion") e.preventDefault();
       if (determineFixed.action === "send to") determineFixed.target.focus();
     };

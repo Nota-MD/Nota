@@ -290,7 +290,7 @@ fn default_rule_keeps_local_images_in_place() {
     assert_eq!(
         p,
         PlacementPlan::KeepInPlace {
-            address_2: "/home/u/图片/截屏.png".to_string()
+            source_address: "/home/u/图片/截屏.png".to_string()
         }
     );
 
@@ -304,7 +304,7 @@ fn default_rule_keeps_local_images_in_place() {
     assert_eq!(
         p,
         PlacementPlan::KeepInPlace {
-            address_2: "./img/a.png".to_string()
+            source_address: "./img/a.png".to_string()
         }
     );
 }
@@ -324,7 +324,7 @@ fn prefer_relative_emits_relative_paths() {
     assert_eq!(
         p,
         PlacementPlan::KeepInPlace {
-            address_2: "图/a.png".to_string()
+            source_address: "图/a.png".to_string()
         }
     );
 
@@ -338,7 +338,7 @@ fn prefer_relative_emits_relative_paths() {
     assert_eq!(
         p,
         PlacementPlan::KeepInPlace {
-            address_2: "../图/a.png".to_string()
+            source_address: "../图/a.png".to_string()
         }
     );
 
@@ -353,7 +353,7 @@ fn prefer_relative_emits_relative_paths() {
     assert_eq!(
         p,
         PlacementPlan::KeepInPlace {
-            address_2: "./图/a.png".to_string()
+            source_address: "./图/a.png".to_string()
         }
     );
 }
@@ -404,7 +404,7 @@ fn source_rules_control_local_and_remote_placement() {
     assert_eq!(
         p,
         PlacementPlan::KeepInPlace {
-            address_2: "https://a/b.png".to_string()
+            source_address: "https://a/b.png".to_string()
         }
     );
 
@@ -419,7 +419,7 @@ fn source_rules_control_local_and_remote_placement() {
     assert_eq!(
         p,
         PlacementPlan::Download {
-            address_2: "https://a/b.png".to_string(),
+            source_address: "https://a/b.png".to_string(),
             to: PathBuf::from("/home/u/文档/assets"),
         }
     );
@@ -440,13 +440,13 @@ fn clipboard_image_is_written_to_disk() {
     .unwrap();
 
     match p {
-        PlacementPlan::WriteToDisk { to, name_2, .. } => {
+        PlacementPlan::WriteToDisk { to, destination_name, .. } => {
             assert_eq!(to, PathBuf::from("/home/u/文档/assets"));
             assert!(
-                name_2.starts_with("image-") && name_2.ends_with(".png"),
-                "{name_2}"
+                destination_name.starts_with("image-") && destination_name.ends_with(".png"),
+                "{destination_name}"
             );
-            assert_eq!(name_2.len(), "image-".len() + 8 + ".png".len());
+            assert_eq!(destination_name.len(), "image-".len() + 8 + ".png".len());
         }
         other => panic!("应该是写盘：{other:?}"),
     }
@@ -466,7 +466,7 @@ fn unknown_clipboard_extension_defaults_to_png() {
     )
     .unwrap();
     match p {
-        PlacementPlan::WriteToDisk { name_2, .. } => assert!(name_2.ends_with(".png"), "{name_2}"),
+        PlacementPlan::WriteToDisk { destination_name, .. } => assert!(destination_name.ends_with(".png"), "{destination_name}"),
         other => panic!("应该是写盘：{other:?}"),
     }
 }
@@ -497,7 +497,7 @@ fn copy_to_assets_reports_the_copied_file() {
     .unwrap();
 
     assert_eq!(result_3.src, "assets/截屏.png");
-    assert_eq!(result_3.operation_2, PlacementOperation::Copy);
+    assert_eq!(result_3.operation, PlacementOperation::Copy);
     assert_eq!(
         filename_2(Path::new(result_3.saved_to.as_deref().unwrap())),
         "截屏.png"
@@ -516,7 +516,7 @@ fn copy_to_assets_reports_the_copied_file() {
         Some("笔记"),
     )
     .unwrap();
-    assert_eq!(at_word.operation_2, PlacementOperation::AlreadyExists);
+    assert_eq!(at_word.operation, PlacementOperation::AlreadyExists);
     assert_eq!(at_word.src, "assets/截屏.png");
 
     let _ = std::fs::remove_dir_all(&root_2);
@@ -560,7 +560,7 @@ fn downloads_remote_image_into_assets() {
     };
     let result_3 = land_base(&record_render, Some(&root_2), &r, &ok).unwrap();
 
-    assert_eq!(result_3.operation_2, PlacementOperation::Download);
+    assert_eq!(result_3.operation, PlacementOperation::Download);
     assert_eq!(result_3.src, "assets/a.png");
     assert_eq!(
         std::fs::read(root_2.join("assets/a.png")).unwrap(),
@@ -586,9 +586,9 @@ fn repeated_clipboard_image_reuses_existing_file() {
     let no_network = |_: &str| -> Result<Vec<u8>> { unreachable!("剪贴板不该联网") };
     let one = land_base(&record_render, Some(&root_2), &r, &no_network).unwrap();
     let two = land_base(&record_render, Some(&root_2), &r, &no_network).unwrap();
-    assert_eq!(one.operation_2, PlacementOperation::WriteToDisk);
+    assert_eq!(one.operation, PlacementOperation::WriteToDisk);
     assert_eq!(
-        two.operation_2,
+        two.operation,
         PlacementOperation::AlreadyExists,
         "同一张图连粘两次不该堆出两份文件"
     );
@@ -612,7 +612,7 @@ fn missing_local_file_keeps_original_source() {
         Some("笔记"),
     )
     .unwrap();
-    assert_eq!(result_3.operation_2, PlacementOperation::KeepInPlace);
+    assert_eq!(result_3.operation, PlacementOperation::KeepInPlace);
     let after: Vec<_> = std::fs::read_dir(&root_2).unwrap().collect();
     assert_eq!(before.len(), after.len(), "「无特殊操作」不该动磁盘");
 

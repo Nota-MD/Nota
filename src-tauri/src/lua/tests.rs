@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn sandbox_excludes_dangerous_globals() {
-    let lua = should_render_lua().expect("沙箱该建得起来");
+    let lua = create_lua_sandbox().expect("沙箱该建得起来");
 
     for name in BLOCKED_GLOBALS {
         let v: mlua::Value = lua.globals().get(name).unwrap();
@@ -13,6 +13,130 @@ fn sandbox_excludes_dangerous_globals() {
              或 `io.open(\"/etc/shadow\")`（BUG-10）"
         );
     }
+}
+
+#[test]
+fn lua_memory_limit_is_applied_per_state() {
+    let limits = LuaRuntimeLimits {
+        memory_bytes: 1024 * 1024,
+        instruction_budget: 1_000_000,
+        hook_interval: 100,
+    };
+    let lua =
+        create_lua_sandbox_with_limits_result(limits).expect("limited sandbox should be created");
+    rearm_lua_execution_budget(&lua).expect("quota should be available");
+
+    let error = lua
+        .load(r#"return string.rep("x", 2 * 1024 * 1024)"#)
+        .eval::<String>()
+        .expect_err("a Lua state must not allocate past its own memory limit");
+    assert!(
+        matches!(error, mlua::Error::MemoryError(_)),
+        "expected a Lua memory error, got: {error}"
+    );
+}
+
+#[test]
+fn lua_instruction_budget_stops_infinite_loops() {
+    let limits = LuaRuntimeLimits {
+        memory_bytes: 4 * 1024 * 1024,
+        instruction_budget: 10_000,
+        hook_interval: 100,
+    };
+    let lua =
+        create_lua_sandbox_with_limits_result(limits).expect("limited sandbox should be created");
+    rearm_lua_execution_budget(&lua).expect("quota should be available");
+
+    let error = lua
+        .load("while true do end")
+        .eval::<()>()
+        .expect_err("an infinite Lua loop must exhaust its instruction budget");
+    assert!(
+        error.to_string().contains("extension execution budget"),
+        "expected an execution-budget error, got: {error}"
+    );
+}
+
+#[test]
+fn lua_instruction_budget_covers_created_coroutines() {
+    let limits = LuaRuntimeLimits {
+        memory_bytes: 4 * 1024 * 1024,
+        instruction_budget: 10_000,
+        hook_interval: 100,
+    };
+    let lua =
+        create_lua_sandbox_with_limits_result(limits).expect("limited sandbox should be created");
+    rearm_lua_execution_budget(&lua).expect("quota should be available");
+
+    let error = lua
+        .load(
+            r#"
+            local thread = coroutine.create(function()
+                while true do end
+            end)
+            local ok, message = coroutine.resume(thread)
+            error(message)
+            "#,
+        )
+        .eval::<()>()
+        .expect_err("coroutine.create must inherit the instruction budget");
+    assert!(
+        error.to_string().contains("extension execution budget"),
+        "expected an execution-budget error from the coroutine, got: {error}"
+    );
+}
+
+#[test]
+fn lua_instruction_budget_covers_wrapped_coroutines() {
+    let limits = LuaRuntimeLimits {
+        memory_bytes: 4 * 1024 * 1024,
+        instruction_budget: 10_000,
+        hook_interval: 100,
+    };
+    let lua =
+        create_lua_sandbox_with_limits_result(limits).expect("limited sandbox should be created");
+    rearm_lua_execution_budget(&lua).expect("quota should be available");
+
+    let error = lua
+        .load(
+            r#"
+            local run = coroutine.wrap(function()
+                while true do end
+            end)
+            run()
+            "#,
+        )
+        .eval::<()>()
+        .expect_err("coroutine.wrap must inherit the instruction budget");
+    assert!(
+        error.to_string().contains("extension execution budget"),
+        "expected an execution-budget error from the wrapped coroutine, got: {error}"
+    );
+}
+
+#[test]
+fn lua_instruction_budget_is_rearmed_for_each_host_call() {
+    let limits = LuaRuntimeLimits {
+        memory_bytes: 4 * 1024 * 1024,
+        instruction_budget: 20_000,
+        hook_interval: 100,
+    };
+    let lua =
+        create_lua_sandbox_with_limits_result(limits).expect("limited sandbox should be created");
+    rearm_lua_execution_budget(&lua).expect("quota should be available");
+
+    let error = lua
+        .load("for i = 1, 100000 do local x = i end")
+        .eval::<()>()
+        .expect_err("the first call should consume its budget");
+    assert!(error.to_string().contains("extension execution budget"));
+
+    rearm_lua_execution_budget(&lua).expect("the next host call should rearm the quota");
+    let value = lua
+        .load("return 6 * 7")
+        .eval::<i32>()
+        .expect("a small call should succeed after rearming");
+    assert_eq!(value, 42);
 }
 
 #[test]
@@ -34,7 +158,7 @@ fn mlua_default_safe_contain_io_and_os() {
 
 #[test]
 fn builtin_plugins_use_sandbox() {
-    let lua = should_render_lua().expect("沙箱该建得起来");
+    let lua = create_lua_sandbox().expect("沙箱该建得起来");
     let mut edit_one_passed_record = 0;
 
     for dir in crate::paths::builtin_plugins_dirs(None) {
@@ -50,7 +174,7 @@ fn builtin_plugins_use_sandbox() {
             let m = crate::plugin::manifest::Manifest::load(&manifest_path_2)
                 .unwrap_or_else(|e| panic!("`{}` 读不出来：{e}", manifest_path_2.display()));
 
-            let one_part = change_plugin_lower_lock_has_lua(&m.dir);
+            let one_part = lua_files_in_plugin(&m.dir);
             assert!(
                 !one_part.is_empty(),
                 "`{}` 里一份 `.lua` 都没扫到——入口 `{}` 呢？",
@@ -79,7 +203,7 @@ fn builtin_plugins_use_sandbox() {
     );
 }
 
-fn change_plugin_lower_lock_has_lua(directory_2: &std::path::Path) -> Vec<std::path::PathBuf> {
+fn lua_files_in_plugin(directory: &std::path::Path) -> Vec<std::path::PathBuf> {
     fn walk(directory_2: &std::path::Path, receive_to: &mut Vec<std::path::PathBuf>) {
         let Ok(item_target_list) = std::fs::read_dir(directory_2) else {
             return;
@@ -94,7 +218,7 @@ fn change_plugin_lower_lock_has_lua(directory_2: &std::path::Path) -> Vec<std::p
         }
     }
     let mut receive_to = Vec::new();
-    walk(directory_2, &mut receive_to);
+    walk(directory, &mut receive_to);
     receive_to.sort();
     receive_to
 }
@@ -111,7 +235,7 @@ fn builtin_plugin_source(id: &str) -> Option<String> {
 
 #[test]
 fn slidev_source_uses_theme_resolver() {
-    let lua = should_render_lua().expect("沙箱该建得起来");
+    let lua = create_lua_sandbox().expect("沙箱该建得起来");
     let source_3 = builtin_plugin_source("slidev").expect("内置拓展里该有一份 slidev/main.lua");
 
     let position_2 = "return M";
@@ -294,7 +418,7 @@ fn slidev_source_uses_theme_resolver() {
 
 #[test]
 fn dangerous_globals_are_absent() {
-    let libs = plugin_table_ready_store();
+    let libs = sandbox_libraries();
     for (name, flag) in [
         ("io", mlua::StdLib::IO),
         ("os", mlua::StdLib::OS),
@@ -319,7 +443,7 @@ fn dangerous_globals_are_absent() {
 
 #[test]
 fn plugin_run_not_os_execute() {
-    let lua = should_render_lua().expect("沙箱该建得起来");
+    let lua = create_lua_sandbox().expect("沙箱该建得起来");
     let err = lua
         .load(r#"os.execute("touch /tmp/nota-sandbox-should-never-exist")"#)
         .eval::<mlua::Value>()
@@ -351,11 +475,11 @@ fn multiple_plugin_require_paths_share_sandbox() {
             let m = crate::plugin::manifest::Manifest::load(&manifest_path_2)
                 .unwrap_or_else(|e| panic!("`{}` 读不出来：{e}", manifest_path_2.display()));
 
-            let lua = should_render_lua().expect("沙箱该建得起来");
+            let lua = create_lua_sandbox().expect("沙箱该建得起来");
             install_require(&lua, &m.dir)
                 .unwrap_or_else(|e| panic!("`{}` 的 require 装不上：{e}", m.meta.id));
 
-            for call_current in change_plugin_lower_lock_has_lua(&m.dir) {
+            for call_current in lua_files_in_plugin(&m.dir) {
                 let name = call_current
                     .file_stem()
                     .expect("`.lua` 文件该有 stem")

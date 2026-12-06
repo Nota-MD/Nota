@@ -41,7 +41,7 @@ import type { EditorState, Transaction } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
 import type { CommandPayload } from "./create-types";
-import { DangerousProtocol } from "./url-link";
+import { hasDangerousProtocol } from "./url-link";
 
 
 export interface range {
@@ -62,9 +62,15 @@ export interface range {
 
 
 export function linkDropPoint(name: string, address: string): { label: string; href: string | null } {
-  const name3 = name.trim();
-  const address2 = address.trim();
-  return { label: name3 || address2, href: address2 === "" || DangerousProtocol(address2) ? null : address2 };
+  const trimmedLabel = name.trim();
+  const trimmedAddress = address.trim();
+  return {
+    label: trimmedLabel || trimmedAddress,
+    href:
+      trimmedAddress === "" || hasDangerousProtocol(trimmedAddress)
+        ? null
+        : trimmedAddress,
+  };
 }
 
 
@@ -96,14 +102,14 @@ const sourceLinkPattern = /\[([^\]\n]*)\]\(([^)\s]*)\)/g;
 
 
 
-export function sourceLinkRange(text4: string, position2: number): sourceLink | null {
-  const position3 = Math.max(0, Math.min(position2, text4.length));
+export function sourceLinkRange(text: string, position: number): sourceLink | null {
+  const clampedPosition = Math.max(0, Math.min(position, text.length));
   sourceLinkPattern.lastIndex = 0;
-  for (const match2 of text4.matchAll(sourceLinkPattern)) {
-    const from = match2.index ?? 0;
-    const to = from + match2[0].length;
-    if (position3 >= from && position3 <= to) {
-      return { from, to, label: match2[1] ?? "", href: match2[2] ?? "" };
+  for (const match of text.matchAll(sourceLinkPattern)) {
+    const from = match.index ?? 0;
+    const to = from + match[0].length;
+    if (clampedPosition >= from && clampedPosition <= to) {
+      return { from, to, label: match[1] ?? "", href: match[2] ?? "" };
     }
   }
   return null;

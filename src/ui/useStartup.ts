@@ -90,14 +90,25 @@ export interface StartActionWiring {
 
 
 
-  connectAboveMeetingSpeech: (startActionTextItem: string | null, startActionLevel: StartupAction) => Promise<void>;
+  restoreSession: (
+    startupPath: string | null,
+    startupAction: StartupAction,
+  ) => Promise<void>;
   toast: (message: string, level?: Toast["level"], ttlMs?: number) => void;
   /** Show the compact first-run guide after the native window is visible. */
   showFirstRun: () => void;
 }
 
-export function useStartup(w: StartActionWiring): void {
-  const { setSettings, setWorkspace, setThemes, openPath, connectAboveMeetingSpeech, toast, showFirstRun } = w;
+export function useStartup(wiring: StartActionWiring): void {
+  const {
+    setSettings,
+    setWorkspace,
+    setThemes,
+    openPath,
+    restoreSession,
+    toast,
+    showFirstRun,
+  } = wiring;
 
   useEffect(() => {
     let alive = true;
@@ -194,10 +205,12 @@ export function useStartup(w: StartActionWiring): void {
         const startActionLevel: StartupAction = s.files?.startup ?? "new-file";
 
 
-        const alreadyEnableActionTextItem = startActionTextItem ? await openPath(startActionTextItem) : false;
+        const openedStartupFile = startActionTextItem
+          ? await openPath(startActionTextItem)
+          : false;
         if (startActionTextItem) {
           debugEvent("startup", "command-line file open finished", {
-            opened: Boolean(alreadyEnableActionTextItem),
+            opened: Boolean(openedStartupFile),
           });
         }
 
@@ -213,7 +226,10 @@ export function useStartup(w: StartActionWiring): void {
 
 
 
-        await connectAboveMeetingSpeech(alreadyEnableActionTextItem ? startActionTextItem : null, startActionLevel);
+        await restoreSession(
+          openedStartupFile ? startActionTextItem : null,
+          startActionLevel,
+        );
         const standaloneRole = new URLSearchParams(window.location.search).get("settings") === "1" ||
           new URLSearchParams(window.location.search).get("about") === "1";
         if (!standaloneRole) {
@@ -243,5 +259,13 @@ export function useStartup(w: StartActionWiring): void {
 
 
 
-  }, [toast, openPath, connectAboveMeetingSpeech, setSettings, setWorkspace, setThemes, showFirstRun]);
+  }, [
+    toast,
+    openPath,
+    restoreSession,
+    setSettings,
+    setWorkspace,
+    setThemes,
+    showFirstRun,
+  ]);
 }

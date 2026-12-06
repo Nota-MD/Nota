@@ -59,9 +59,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -72,8 +72,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -97,28 +97,28 @@ function equalDark(actual: unknown, expected: unknown, description: string): voi
  * 类型注释里写着），正着套的话前面那条一改，后面那条的偏移量就偏了。
  * 这一步跑通，才说明"两条改动"的偏移量没算错。
  */
-function setChangeAction2(text4: string, changeAction: TextChangeAction[]): string {
-  let result2 = text4;
+function setChangeAction2(text: string, changeAction: TextChangeAction[]): string {
+  let result = text;
   for (const c of [...changeAction].sort((a, b) => b.from - a.from)) {
-    result2 = result2.slice(0, c.from) + c.insert + result2.slice(c.to);
+    result = result.slice(0, c.from) + c.insert + result.slice(c.to);
   }
-  return result2;
+  return result;
 }
 
 /** 把选区包进一对定界符（`wrapSelection` 的纯文本版，用来验"拨两下回到原样"）。 */
-function packageValueLayer(text4: string, selection: SelectionScopeEnclose, before: string, after: string): string {
+function packageValueLayer(text: string, selection: SelectionScopeEnclose, before: string, after: string): string {
   return (
-    text4.slice(0, selection.anchor) +
+    text.slice(0, selection.anchor) +
     before +
-    text4.slice(selection.anchor, selection.head) +
+    text.slice(selection.anchor, selection.head) +
     after +
-    text4.slice(selection.head)
+    text.slice(selection.head)
   );
 }
 
 /** 断言"这一下是**摘**"，并顺手把文本与选区都验一遍。 */
 function shouldRemove(
-  text4: string,
+  text: string,
   from: number,
   to: number,
   before: string,
@@ -126,23 +126,23 @@ function shouldRemove(
   expectedText: string,
   expectedSelection: SelectionScopeEnclose,
 ): void {
-  const result3: RemoveFixedBoundary | null = tryRemoveFixedBoundarySymbol(text4, from, to, before, after);
-  if (result3 === null) throw new Error(`判成了"没带标记"（会去包一层），但应当摘：${text4}`);
-  if (result3.result2 === "stationary") throw new Error(`判成了"不动"，但应当摘：${text4}`);
-  equal(setChangeAction2(text4, result3.changeAction), expectedText, `${text4} 摘完的文本`);
-  equalDark(result3.selection, expectedSelection, `${text4} 摘完的选区`);
+  const result3: RemoveFixedBoundary | null = tryRemoveFixedBoundarySymbol(text, from, to, before, after);
+  if (result3 === null) throw new Error(`判成了"没带标记"（会去包一层），但应当摘：${text}`);
+  if (result3.kind === "stationary") throw new Error(`判成了"不动"，但应当摘：${text}`);
+  equal(setChangeAction2(text, result3.changeAction), expectedText, `${text} 摘完的文本`);
+  equalDark(result3.selection, expectedSelection, `${text} 摘完的选区`);
 }
 
 /** 断言"这一下**不动**"（嵌套那几种）。 */
-function shouldNotAction(text4: string, from: number, to: number, before: string, after: string): void {
-  const result3 = tryRemoveFixedBoundarySymbol(text4, from, to, before, after);
-  if (result3 === null) throw new Error(`判成了"没带标记"，但应当"不动"：${text4}`);
-  equal(result3.result2, "stationary", `${text4} 的判定`);
+function shouldNotAction(text: string, from: number, to: number, before: string, after: string): void {
+  const result3 = tryRemoveFixedBoundarySymbol(text, from, to, before, after);
+  if (result3 === null) throw new Error(`判成了"没带标记"，但应当"不动"：${text}`);
+  equal(result3.kind, "stationary", `${text} 的判定`);
 }
 
 /** 断言"没带这一对定界符"（调用方会去包一层）。 */
-function shouldNoneWith(text4: string, from: number, to: number, before: string, after: string): void {
-  equal(tryRemoveFixedBoundarySymbol(text4, from, to, before, after), null, `${text4} 的判定`);
+function shouldNoneWith(text: string, from: number, to: number, before: string, after: string): void {
+  equal(tryRemoveFixedBoundarySymbol(text, from, to, before, after), null, `${text} 的判定`);
 }
 
 /* ── 一、八族各拨一遍（承重） ───────────────────────────────────────── */
@@ -261,16 +261,16 @@ testCase("`*|甲|*` ＋ Ctrl+B：一颗星不够两颗，那是斜体不是加�
 });
 
 testCase("⚠️ 拨两下回到原样（摘一次、再按原样包一次）", () => {
-  const text4 = "这个词**很重**要";
+  const text = "这个词**很重**要";
   const from = 5;
   const to = 7; // `很重`
-  const result3 = tryRemoveFixedBoundarySymbol(text4, from, to, "**", "**");
-  if (result3 === null || result3.result2 === "stationary") throw new Error("第一次应当判成摘");
-  const removeAfter = setChangeAction2(text4, result3.changeAction);
+  const result3 = tryRemoveFixedBoundarySymbol(text, from, to, "**", "**");
+  if (result3 === null || result3.kind === "stationary") throw new Error("第一次应当判成摘");
+  const removeAfter = setChangeAction2(text, result3.changeAction);
   equal(removeAfter, "这个词很重要", "第一次摘完的文本");
   // ⚠️ 第二次要用**第一次返回的选区**（不是原来那个）：这正是"选区也得跟着
   // 一起算"的理由，算错的话这里会包到别的地方去。
-  equal(packageValueLayer(removeAfter, result3.selection, "**", "**"), text4, "再包一次的文本");
+  equal(packageValueLayer(removeAfter, result3.selection, "**", "**"), text, "再包一次的文本");
 });
 
 /* ── 四、接线：八族都换了、链接没换 ─────────────────────────────────── */

@@ -41,7 +41,7 @@ import type { CommandPayload, EditorCommand } from "@/editor/create";
 import { clearRemoveRecentItem } from "@/ui/commands";
 import { recentItemid } from "@/ui/recentMenu";
 import type { SidebarTab } from "@/ui/Sidebar";
-import type { ShrinkReleaseAction } from "@/ui/useZoom";
+import type { ZoomActions } from "@/ui/useZoom";
 import type { menuFeatureApi } from "@/ui/useMenuFeatures";
 import { customExportCommand } from "@/ui/export-templates";
 
@@ -73,7 +73,7 @@ export interface CommandTableInput {
 
   openRecent: (path: string) => Promise<void>;
 
-  clearEmptyRecent: () => Promise<void>;
+  clearSession: () => Promise<void>;
   openFolder: () => Promise<void>;
   reloadDocument: (id: DocId) => Promise<boolean>;
 
@@ -136,7 +136,7 @@ export interface CommandTableInput {
 
 
 
-  ShrinkReleaseAction: ShrinkReleaseAction;
+  zoomActions: ZoomActions;
   setSideBarOpen: Dispatch<SetStateAction<boolean>>;
   setSideBarPage: Dispatch<SetStateAction<SidebarTab>>;
   setRightBarOpen: Dispatch<SetStateAction<boolean>>;
@@ -161,12 +161,12 @@ export interface CommandTableInput {
 
 
   strictCellMode: boolean;
-  splitReplaceDedicatedNote: () => void;
+  toggleFocusMode: () => void;
 
 
 
 
-  splitReplaceStrongMakeDedicatedNote: () => void;
+  toggleFocusSession: () => void;
   toggleFullscreen: () => void;
   showWindowId: () => void;
 
@@ -211,7 +211,7 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
     openFolder: openFolder,
     recent,
     openRecent,
-    clearEmptyRecent,
+    clearSession,
     reloadDocument: reloadDoc,
     renameDocument: renameDoc,
     moveDocument: moveDoc,
@@ -239,7 +239,7 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
    cutPasteBoardCopyAsPlainText,
    cutPasteBoardCopyAsHTML,
     cutPasteBoardCopyImageSlice,
-    ShrinkReleaseAction,
+    zoomActions,
     setSideBarOpen: setSidebarOpen,
     setSideBarPage: setSidebarTab,
     setRightBarOpen: setDockOpen,
@@ -248,8 +248,8 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
     stateBarOpen: statusBarOpen,
     menuBarOpen: menuBarOpen,
     strictCellMode: strictMarkdown,
-    splitReplaceDedicatedNote,
-    splitReplaceStrongMakeDedicatedNote,
+    toggleFocusMode,
+    toggleFocusSession,
     toggleFullscreen,
     showWindowId,
     toggleAlwaysOnTop,
@@ -303,7 +303,7 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
       ...Object.fromEntries(recent.map((path) => [recentItemid(path), () => void openRecent(path)])),
 
 
-      [clearRemoveRecentItem.id]: () => void clearEmptyRecent(),
+      [clearRemoveRecentItem.id]: () => void clearSession(),
       "file.reload": () => activeId !== null && void reloadDoc(activeId),
 
 
@@ -497,11 +497,11 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
       "view.menuBar": () => setChrome({ show_menu_bar: !menuBarOpen }),
 
 
-      "view.focusMode": splitReplaceDedicatedNote,
+      "view.focusMode": toggleFocusMode,
 
 
 
-      "view.forceFocus": splitReplaceStrongMakeDedicatedNote,
+      "view.forceFocus": toggleFocusSession,
       "view.typewriter": () => setTypewriter((v) => !v),
       "view.fullscreen": toggleFullscreen,
       "view.windowId": showWindowId,
@@ -512,9 +512,9 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
       "view.devtools": () => void openDevTools(),
 
 
-      "view.zoomIn": ShrinkReleaseAction.releaseLarge,
-      "view.zoomOut": ShrinkReleaseAction.shrinkSmall,
-      "view.zoomReset": ShrinkReleaseAction.restorePosition,
+      "view.zoomIn": zoomActions.zoomIn,
+      "view.zoomOut": zoomActions.zoomOut,
+      "view.zoomReset": zoomActions.resetZoom,
 
 
 

@@ -56,8 +56,8 @@ import { EditorState, TextSelection } from "@milkdown/kit/prose/state";
 import type { Decoration } from "@milkdown/kit/prose/view";
 import {
   createDecorationCollection,
-  computeDecorationsItem,
-  lineFirstBackCell,
+  computePendingDecorations,
+  removePendingHeadingPrefixAtLineStart,
 } from "../src/editor/heading-on-enter";
 
 /* ── 极小的测试工装（与 `mark-hint.test.ts` 同一套长相）───────────────── */
@@ -66,9 +66,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -79,8 +79,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -89,7 +89,9 @@ function assertion(condition: unknown, description: string): void {
 
 function equal(actual: unknown, expected: unknown, description: string): void {
   if (actual !== expected) {
-    throw new Error(`${description}：期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(actual)}`);
+    throw new Error(
+      `${description}：期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(actual)}`,
+    );
   }
 }
 
@@ -105,7 +107,11 @@ const schema = new Schema({
     atom: { group: "inline", inline: true, atom: true, selectable: false },
     // 标题块。⚠️ 这一版新增：`#你好` 现在**真的会**变成它（回车那一下），
     // 而"已经不是段落的不该再进装饰"是这一版判"写完了没有"的方式。
-    heading: { content: "inline*", defining: true, attrs: { level: { default: 1 } } },
+    heading: {
+      content: "inline*",
+      defining: true,
+      attrs: { level: { default: 1 } },
+    },
     table: { content: "table_row+" },
     table_row: { content: "table_cell+" },
     table_cell: { content: "block+" },
@@ -123,8 +129,15 @@ const strong = schema.marks.strong as MarkType;
  * ⚠️ 文本节点**只能**走 `schema.text()`（`schema.nodes.text.create(...)` 会抛
  * `NodeType.create can't construct text nodes`）——与 `mark-hint.test.ts` 同一句。
  */
-function oneParagraph(fragment: readonly (readonly [string, readonly MarkType[]])[]): PMNode {
-  const block: PMNode[] = fragment.map(([character2, mark]) => schema.text(character2, mark.map((m) => m.create())));
+function oneParagraph(
+  fragment: readonly (readonly [string, readonly MarkType[]])[],
+): PMNode {
+  const block: PMNode[] = fragment.map(([character2, mark]) =>
+    schema.text(
+      character2,
+      mark.map((m) => m.create()),
+    ),
+  );
   return schema.nodes.paragraph.create(null, block);
 }
 
@@ -135,7 +148,10 @@ function paragraphGroup(character2: string): PMNode {
 
 /** 一棵真标题块（`#你好` 按过回车之后的样子），用来验"已经不认它了"。 */
 function markTitleParagraph(level2: number, character2: string): PMNode {
-  return schema.nodes.heading.create({ level: level2 }, character2 ? schema.text(character2) : []);
+  return schema.nodes.heading.create(
+    { level: level2 },
+    character2 ? schema.text(character2) : [],
+  );
 }
 
 function combine2(...paragraphs: readonly PMNode[]): PMNode {
@@ -154,16 +170,22 @@ function combine2(...paragraphs: readonly PMNode[]): PMNode {
  * 一起没了。现在整棵树上一共只有一个类名，级数（`#` 还是 `##`）**不进装饰**——
  * 因为两种写法都是"只加粗"，字号要等到成块之后由 `h1`~`h6` 自己排。
  */
-function setAboveOf(collection: ReturnType<typeof createDecorationCollection>): string[] {
+function setAboveOf(
+  collection: ReturnType<typeof createDecorationCollection>,
+): string[] {
   return collection.find().map((d: Decoration) => {
-    const attribute = (d.type as unknown as { attrs?: Record<string, unknown> | null }).attrs ?? {};
+    const attribute =
+      (d.type as unknown as { attrs?: Record<string, unknown> | null }).attrs ??
+      {};
     return `${d.from}-${d.to}:${String(attribute["class"] ?? "")}`;
   });
 }
 
 /** 把条目读成好读的字符串（就是区间本身，`起-止`）。 */
 function items(doc: PMNode, strict: boolean): string[] {
-  return computeDecorationsItem(doc, strict).map((item4) => `${item4.start5}-${item4.end2}`);
+  return computePendingDecorations(doc, strict).map(
+    (item4) => `${item4.start}-${item4.end}`,
+  );
 }
 
 /* ── 用例 ─────────────────────────────────────────────────────────────── */
@@ -175,53 +197,107 @@ group("一、扫全篇：哪些区间算「标题写法」（宽松档，默认�
 //        └───── 段落 ────────┘
 //  `# 你好` 的正文从位置 3 起（`#` ＋ 一颗空格 = 两格前缀）。
 testCase("`# 你好`：范围只盖正文，井号不碰", () => {
-  equal(items(combine2(paragraphGroup("# 你好")), false).join(" "), "3-5", "条目");
+  equal(
+    items(combine2(paragraphGroup("# 你好")), false).join(" "),
+    "3-5",
+    "条目",
+  );
 });
 
 testCase("`#你好`（井号后没空格）：**和上一条同一档**，正文从 2 起", () => {
   //  ⚠️ 这一条就是 2026-09-30 那个需求本身：宽松档下它不再是"另一条路"。
-  equal(items(combine2(paragraphGroup("#你好")), false).join(" "), "2-4", "条目");
+  equal(
+    items(combine2(paragraphGroup("#你好")), false).join(" "),
+    "2-4",
+    "条目",
+  );
 });
 
 testCase("`##abc`：范围同样只盖正文（前缀长 2）", () => {
-  equal(items(combine2(paragraphGroup("##abc")), false).join(" "), "3-6", "条目");
+  equal(
+    items(combine2(paragraphGroup("##abc")), false).join(" "),
+    "3-6",
+    "条目",
+  );
 });
 
-testCase("`#   标题`（井号后三颗空格）：前缀把空白**整段**吃掉，正文从 5 起", () => {
-  //  ⚠️ 这一格是 `atx.ts::atxPrefix` 那段注释点名的坑：`\s*` / `\s+` 是贪婪的，
-  //     井号与正文之间**任意多个**空白都算前缀。自己另写一条 `^#{1,6}\s*`
-  //     去数井号就会少算，把中间那几颗空格留在加粗范围里。
-  //     症状：`#   标题` 里那几颗空格被加粗——看不见，但装饰范围是错的。
-  equal(items(combine2(paragraphGroup("#   标题")), false).join(" "), "5-7", "条目");
-});
+testCase(
+  "`#   标题`（井号后三颗空格）：前缀把空白**整段**吃掉，正文从 5 起",
+  () => {
+    //  ⚠️ 这一格是 `atx.ts::atxPrefix` 那段注释点名的坑：`\s*` / `\s+` 是贪婪的，
+    //     井号与正文之间**任意多个**空白都算前缀。自己另写一条 `^#{1,6}\s*`
+    //     去数井号就会少算，把中间那几颗空格留在加粗范围里。
+    //     症状：`#   标题` 里那几颗空格被加粗——看不见，但装饰范围是错的。
+    equal(
+      items(combine2(paragraphGroup("#   标题")), false).join(" "),
+      "5-7",
+      "条目",
+    );
+  },
+);
 
 testCase("只敲了 `#`、`# `（还没写正文）：没有可装饰的范围", () => {
-  equal(items(combine2(paragraphGroup("#")), false).join(" "), "", "`#` 一条都不该有");
-  equal(items(combine2(paragraphGroup("# ")), false).join(" "), "", "`# ` 一条都不该有");
+  equal(
+    items(combine2(paragraphGroup("#")), false).join(" "),
+    "",
+    "`#` 一条都不该有",
+  );
+  equal(
+    items(combine2(paragraphGroup("# ")), false).join(" "),
+    "",
+    "`# ` 一条都不该有",
+  );
 });
 
 testCase("普通段落：一条都没有", () => {
-  equal(items(combine2(paragraphGroup("正文而已")), false).join(" "), "", "条目");
+  equal(
+    items(combine2(paragraphGroup("正文而已")), false).join(" "),
+    "",
+    "条目",
+  );
 });
 
 testCase("第一个孩子是**行内原子**时不算：`#` 不在行首", () => {
-  const paragraph2 = schema.nodes.paragraph.create(null, [
+  const paragraph = schema.nodes.paragraph.create(null, [
     schema.nodes.atom.create(),
     schema.text("# 你好"),
   ]);
-  equal(items(combine2(paragraph2), false).join(" "), "", "判据是「第一个孩子是纯文本」，原子挡在前面就不认");
+  equal(
+    items(combine2(paragraph), false).join(" "),
+    "",
+    "判据是「第一个孩子是纯文本」，原子挡在前面就不认",
+  );
 });
 
 testCase("`#**你好**`：正文那颗加粗节点**整颗**都在范围里", () => {
   //  位置: 0   1   2   3   4
   //        │   #   你   好   │   （`你好` 带 strong）
   //  用户截图里那一行就是这个长相（标题里按过 Ctrl+B）。
-  equal(items(combine2(oneParagraph([["#", []], ["你好", [strong]]])), false).join(" "), "2-4", "条目");
+  equal(
+    items(
+      combine2(
+        oneParagraph([
+          ["#", []],
+          ["你好", [strong]],
+        ]),
+      ),
+      false,
+    ).join(" "),
+    "2-4",
+    "条目",
+  );
 });
 
 testCase("多段：只有那段标题写法有条目，位置按整篇算", () => {
   //  第 1 段占 0…3（`#你好` 三颗字 ＋ 一对哨兵位），所以第 2 段从 5 起。
-  equal(items(combine2(paragraphGroup("#你好"), paragraphGroup("正文")), false).join(" "), "2-4", "条目");
+  equal(
+    items(
+      combine2(paragraphGroup("#你好"), paragraphGroup("正文")),
+      false,
+    ).join(" "),
+    "2-4",
+    "条目",
+  );
 });
 
 testCase("局部扫描只返回改动附近的待成块段落", () => {
@@ -230,10 +306,10 @@ testCase("局部扫描只返回改动附近的待成块段落", () => {
     paragraphGroup("正文"),
     paragraphGroup("## 第三段"),
   );
-  const all = computeDecorationsItem(doc, false);
+  const all = computePendingDecorations(doc, false);
   equal(all.length, 2, "全篇应有两段待成块标题");
   const third = all[1]!;
-  const local = computeDecorationsItem(
+  const local = computePendingDecorations(
     doc,
     false,
     Math.max(0, third.blockStart2 - 1),
@@ -250,7 +326,11 @@ testCase("table cells never become pending headings", () => {
       schema.nodes.table_cell.create(null, paragraphGroup("#161616")),
     ]),
   ]);
-  equal(items(combine2(table), false).join(" "), "", "hex color values in table cells");
+  equal(
+    items(combine2(table), false).join(" "),
+    "",
+    "hex color values in table cells",
+  );
 });
 
 group("二、已经是标题块的不再进装饰（这条是「写完了没有」的判据）");
@@ -259,12 +339,23 @@ testCase("真标题块：一条都没有（它自己按该级字号排，不要�
   //  ⚠️ 这一条是这一版判"写完没有"的**全部秘密**：没按回车是段落 → 加粗；
   //     按了回车是 `heading` 块 → 由 `editor.css` 的 `h1`~`h6` 排。
   //     中间没有任何"光标在哪儿"的状态，见 `heading-on-enter.ts` 文件头。
-  equal(items(combine2(markTitleParagraph(1, "你好")), false).join(" "), "", "标题块不该被装饰");
+  equal(
+    items(combine2(markTitleParagraph(1, "你好")), false).join(" "),
+    "",
+    "标题块不该被装饰",
+  );
 });
 
 testCase("标题块与待成块的段落混在一篇里：只装饰那段段落", () => {
   //  第 1 段是真标题（占 0…4），第 2 段 `#你好` 从 5 起、正文从 7 起。
-  equal(items(combine2(markTitleParagraph(1, "旧标题"), paragraphGroup("#你好")), false).join(" "), "7-9", "条目");
+  equal(
+    items(
+      combine2(markTitleParagraph(1, "旧标题"), paragraphGroup("#你好")),
+      false,
+    ).join(" "),
+    "7-9",
+    "条目",
+  );
 });
 
 group("三、严格档：`#你好` 一个像素都不动");
@@ -272,33 +363,57 @@ group("三、严格档：`#你好` 一个像素都不动");
 testCase("严格档下 `#你好` **不是**标题：一条都不该有", () => {
   //  ⚠️ 严格档下按回车走的是普通换行（`baseKeymap`），**不成块**——
   //     所以它连"写完了会变"这回事都没有，装饰更是谈不上。
-  equal(items(combine2(paragraphGroup("#你好")), true).join(" "), "", "严格档不许把它画成标题写法");
+  equal(
+    items(combine2(paragraphGroup("#你好")), true).join(" "),
+    "",
+    "严格档不许把它画成标题写法",
+  );
 });
 
 testCase("严格档下 `# 你好` 照旧（它本来就在严格口径里）", () => {
-  equal(items(combine2(paragraphGroup("# 你好")), true).join(" "), "3-5", "条目");
+  equal(
+    items(combine2(paragraphGroup("# 你好")), true).join(" "),
+    "3-5",
+    "条目",
+  );
 });
 
 testCase("严格档下 `#   标题`：空白同样整段算前缀", () => {
-  equal(items(combine2(paragraphGroup("#   标题")), true).join(" "), "5-7", "条目");
+  equal(
+    items(combine2(paragraphGroup("#   标题")), true).join(" "),
+    "5-7",
+    "条目",
+  );
 });
 
 testCase("两档一起看：`#你好` 宽松有、严格没有，长度一致", () => {
   //  ⚠️ 分两条断言而不是写进同一条：一条挂了要知道挂在哪一档上。
-  equal(items(combine2(paragraphGroup("#你好")), false).join(" "), "2-4", "宽松档");
+  equal(
+    items(combine2(paragraphGroup("#你好")), false).join(" "),
+    "2-4",
+    "宽松档",
+  );
   equal(items(combine2(paragraphGroup("#你好")), true).join(" "), "", "严格档");
 });
 
 group("四、拼装饰：所有条目**一视同仁**（没有「跳过」这回事了）");
 
 //  第 1 段 `# 你好`（4 颗字）在 0…5，第 2 段 `#你好`（3 颗字）从 6 起、正文从 8 起。
-const twoParagraphs = combine2(paragraphGroup("# 你好"), paragraphGroup("#你好"));
+const twoParagraphs = combine2(
+  paragraphGroup("# 你好"),
+  paragraphGroup("#你好"),
+);
 
 testCase("两条都套上，同一个类名（严格那条与宽松那条没有区别）", () => {
   //  ⚠️ 上一版这里分两种类名、还有"正在写的那一段先不放大"那一支。
   //     现在两档合并，`建装饰集` 也不再收"正在写的段"参数了。
   equal(
-    setAboveOf(createDecorationCollection(twoParagraphs, computeDecorationsItem(twoParagraphs, false))).join(" "),
+    setAboveOf(
+      createDecorationCollection(
+        twoParagraphs,
+        computePendingDecorations(twoParagraphs, false),
+      ),
+    ).join(" "),
     "1-3:nota-heading-prefix 3-5:nota-heading-pending 7-8:nota-heading-prefix 8-10:nota-heading-pending",
     "装饰",
   );
@@ -306,58 +421,88 @@ testCase("两条都套上，同一个类名（严格那条与宽松那条没有�
 
 testCase("严格档那一篇：只有 `# 你好` 那条套上", () => {
   equal(
-    setAboveOf(createDecorationCollection(twoParagraphs, computeDecorationsItem(twoParagraphs, true))).join(" "),
+    setAboveOf(
+      createDecorationCollection(
+        twoParagraphs,
+        computePendingDecorations(twoParagraphs, true),
+      ),
+    ).join(" "),
     "1-3:nota-heading-prefix 3-5:nota-heading-pending",
     "严格档下 `#你好` 那条不该套",
   );
 });
 
 testCase("没有条目时给的是空集（不是「套了一层空装饰」）", () => {
-  equal(setAboveOf(createDecorationCollection(combine2(paragraphGroup("正文")), computeDecorationsItem(combine2(paragraphGroup("正文")), false))).length, 0, "条数");
-});
-
-testCase("前缀与正文分别套 `nota-heading-prefix` / `nota-heading-pending`", () => {
-  const collection = createDecorationCollection(combine2(paragraphGroup("#你好")), computeDecorationsItem(combine2(paragraphGroup("#你好")), false));
   equal(
-    setAboveOf(collection).join(" "),
-    "1-2:nota-heading-prefix 2-4:nota-heading-pending",
-    "类名",
+    setAboveOf(
+      createDecorationCollection(
+        combine2(paragraphGroup("正文")),
+        computePendingDecorations(combine2(paragraphGroup("正文")), false),
+      ),
+    ).length,
+    0,
+    "条数",
   );
 });
 
-testCase("returning the caret to a pending heading keeps its source state visible", () => {
-  const doc = combine2(paragraphGroup("# 已完成的标题"));
-  const items = computeDecorationsItem(doc, false);
+testCase(
+  "前缀与正文分别套 `nota-heading-prefix` / `nota-heading-pending`",
+  () => {
+    const collection = createDecorationCollection(
+      combine2(paragraphGroup("#你好")),
+      computePendingDecorations(combine2(paragraphGroup("#你好")), false),
+    );
+    equal(
+      setAboveOf(collection).join(" "),
+      "1-2:nota-heading-prefix 2-4:nota-heading-pending",
+      "类名",
+    );
+  },
+);
 
-  const collection = createDecorationCollection(doc, items, 4);
-  const classes = setAboveOf(collection).join(" ");
-  assertion(
-    classes.includes("nota-heading-pending"),
-    `returning the caret did not restore source state: ${classes}`,
-  );
-  assertion(
-    !classes.includes("nota-heading-rendered-block"),
-    `returning the caret left the rendered block decoration active: ${classes}`,
-  );
-});
+testCase(
+  "returning the caret to a pending heading keeps its source state visible",
+  () => {
+    const doc = combine2(paragraphGroup("# 已完成的标题"));
+    const items = computePendingDecorations(doc, false);
 
-testCase("placing the caret anywhere inside a pending heading shows its source state", () => {
-  const doc = combine2(paragraphGroup("# 已完成的标题"));
-  const collection = createDecorationCollection(
-    doc,
-    computeDecorationsItem(doc, false),
-    5,
-  );
-  const classes = setAboveOf(collection).join(" ");
-  assertion(
-    classes.includes("nota-heading-pending"),
-    `the heading rendered while the caret was inside it: ${classes}`,
-  );
-});
+    const collection = createDecorationCollection(doc, items, 4);
+    const classes = setAboveOf(collection).join(" ");
+    assertion(
+      classes.includes("nota-heading-pending"),
+      `returning the caret did not restore source state: ${classes}`,
+    );
+    assertion(
+      !classes.includes("nota-heading-rendered-block"),
+      `returning the caret left the rendered block decoration active: ${classes}`,
+    );
+  },
+);
+
+testCase(
+  "placing the caret anywhere inside a pending heading shows its source state",
+  () => {
+    const doc = combine2(paragraphGroup("# 已完成的标题"));
+    const collection = createDecorationCollection(
+      doc,
+      computePendingDecorations(doc, false),
+      5,
+    );
+    const classes = setAboveOf(collection).join(" ");
+    assertion(
+      classes.includes("nota-heading-pending"),
+      `the heading rendered while the caret was inside it: ${classes}`,
+    );
+  },
+);
 
 testCase("光标离开待成块段落：整段按标题排版，前缀仍在但由 CSS 隐藏", () => {
   const doc = combine2(paragraphGroup("# 你好"));
-  const collection = createDecorationCollection(doc, computeDecorationsItem(doc, false), 6);
+  const collection = createDecorationCollection(
+    doc,
+    computePendingDecorations(doc, false),
+    6,
+  );
   equal(
     setAboveOf(collection).join(" "),
     "0-6:nota-heading-rendered-block 1-3:nota-heading-prefix",
@@ -379,7 +524,7 @@ testCase("真标题块在第一个字符前退格：一次变回普通段落", (
     selection: TextSelection.create(document, 1),
   });
   let next = state;
-  const handled = lineFirstBackCell(false)(
+  const handled = removePendingHeadingPrefixAtLineStart(false)(
     state,
     (tr) => {
       next = state.apply(tr);
@@ -400,7 +545,7 @@ testCase("待成块段落在正文头退格：删掉 `# ` 并保留正文", () =
     selection: TextSelection.create(document, 3),
   });
   let next = state;
-  const handled = lineFirstBackCell(false)(
+  const handled = removePendingHeadingPrefixAtLineStart(false)(
     state,
     (tr) => {
       next = state.apply(tr);
@@ -420,7 +565,7 @@ testCase("`# ` 只有前缀时退格只删除空格", () => {
     selection: TextSelection.create(document, 3),
   });
   let next = state;
-  const handled = lineFirstBackCell(false)(
+  const handled = removePendingHeadingPrefixAtLineStart(false)(
     state,
     (tr) => {
       next = state.apply(tr);
@@ -433,24 +578,26 @@ testCase("`# ` 只有前缀时退格只删除空格", () => {
 
 testCase("multiple hashes delete one character per Backspace", () => {
   for (const source of ["###", "### ", "###   "]) {
-    const document = schema.nodes.doc!.create(
-      null,
-      [schema.nodes.paragraph!.create(null, schema.text(source))],
-    );
+    const document = schema.nodes.doc!.create(null, [
+      schema.nodes.paragraph!.create(null, schema.text(source)),
+    ]);
     const initial = EditorState.create({
       schema,
       doc: document,
       selection: TextSelection.create(document, source.length + 1),
     });
     let next = initial;
-    const handled = lineFirstBackCell(false)(
+    const handled = removePendingHeadingPrefixAtLineStart(false)(
       initial,
       (tr) => {
         next = initial.apply(tr);
       },
       { editable: true } as never,
     );
-    assertion(handled, `Backspace did not handle prefix ${JSON.stringify(source)}`);
+    assertion(
+      handled,
+      `Backspace did not handle prefix ${JSON.stringify(source)}`,
+    );
     equal(
       next.doc.textContent,
       source.slice(0, -1),

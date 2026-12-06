@@ -54,7 +54,7 @@ import type { Toast } from "@/ui/Toasts";
 
 
 
-export interface ExternalPartChangeAction {
+export interface ExternalChange {
   id: DocId;
 
   path: string;
@@ -65,16 +65,16 @@ export interface ExternalPartChangeAction {
 }
 
 
-export interface ExternalPartCorrectAccording {
+export interface ExternalDiffComparison {
   id: DocId;
   title: string;
   /** Raw file contents currently on disk; the editor renders this as the target preview. */
   diskText: string;
 
-  line3: DiffLine[];
+  lines: DiffLine[];
 }
 
-interface wiring {
+interface ExternalChangesWiring {
 
   docs: readonly Document[];
 
@@ -85,28 +85,32 @@ interface wiring {
   toast: (message: string, level?: Toast["level"]) => void;
 }
 
-export interface ExternalPartChangeActionOutputMouth {
+export interface ExternalChangesOutput {
 
-  changeAction: ExternalPartChangeAction[];
+  changes: ExternalChange[];
 
-  ignoreOmit: (id: DocId) => void;
+  ignoreChange: (id: DocId) => void;
 
-  heavyNewValueLoadEnter: (id: DocId) => Promise<void>;
+  reloadFromDisk: (id: DocId) => Promise<void>;
 
-  checkSeeFixChange: (id: DocId) => Promise<ExternalPartCorrectAccording | null>;
+  inspectExternalChange: (id: DocId) => Promise<ExternalDiffComparison | null>;
 
-  correctAccording: ExternalPartCorrectAccording | null;
+  comparison: ExternalDiffComparison | null;
 
-  closeCorrectAccording: () => void;
+  closeComparison: () => void;
 }
 
-export function useExternalChanges(w: wiring): ExternalPartChangeActionOutputMouth {
+export function useExternalChanges(
+  wiring: ExternalChangesWiring,
+): ExternalChangesOutput {
 
 
-  const { docs, activeIdRef, editorRef, reloadDoc, toast } = w;
+  const { docs, activeIdRef, editorRef, reloadDoc, toast } = wiring;
 
-  const [changeAction, setChangeAction] = useState<ExternalPartChangeAction[]>([]);
-  const [correctAccording, setCorrectAccording] = useState<ExternalPartCorrectAccording | null>(null);
+  const [changes, setChanges] = useState<ExternalChange[]>([]);
+  const [comparison, setComparison] = useState<ExternalDiffComparison | null>(
+    null,
+  );
 
 
 
@@ -122,37 +126,37 @@ export function useExternalChanges(w: wiring): ExternalPartChangeActionOutputMou
 
 
 
-  const pathKey = useMemo(
-    () => docs.map((d) => `${d.id}:${d.path ?? ""}`).join("|"),
+  const watchedPathKey = useMemo(
+    () => docs.map((doc) => `${doc.id}:${doc.path ?? ""}`).join("|"),
     [docs],
   );
 
   useEffect(() => {
-    const table2 = docs
-      .filter((d): d is Document & { path: string } => !!d.path)
-      .map((d) => ({ id: d.id, path: d.path }));
+    const watches = docs
+      .filter((doc): doc is Document & { path: string } => !!doc.path)
+      .map((doc) => ({ id: doc.id, path: doc.path }));
 
 
 
-    void api.watch.sync(table2).catch((e) => {
-      console.warn("[nota] Could not sync the external-change watch list:", e);
+    void api.watch.sync(watches).catch((error) => {
+      console.warn("[nota] Could not sync the external-change watch list:", error);
     });
-  }, [pathKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [watchedPathKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
-    let shouldUpdate = true;
+    let active = true;
 
     void on<FileChangedPayload>(events.fileChanged, ({ id, path, hash }) => {
 
 
-      setChangeAction((oldValue) => {
-        const matchingChange = oldValue.find((c) => c.id === id);
+      setChanges((oldValue) => {
+        const matchingChange = oldValue.find((change) => change.id === id);
 
         if (matchingChange?.hash === hash) return oldValue;
         const document = docsRef.current.find((d) => d.id === id);
-        const newValueItem: ExternalPartChangeAction = {
+        const newChange: ExternalChange = {
           id,
           path,
           hash,
@@ -161,42 +165,44 @@ export function useExternalChanges(w: wiring): ExternalPartChangeActionOutputMou
 
           title: document?.title ?? path.split("/").pop() ?? path,
         };
-        return matchingChange ? oldValue.map((c) => (c.id === id ? newValueItem : c)) : [...oldValue, newValueItem];
+        return matchingChange
+          ? oldValue.map((change) => (change.id === id ? newChange : change))
+          : [...oldValue, newChange];
       });
-    }).then((u) => {
-      if (shouldUpdate) unsubscribe = u;
-      else u();
+    }).then((unlisten) => {
+      if (active) unsubscribe = unlisten;
+      else unlisten();
     });
 
     return () => {
-      shouldUpdate = false;
+      active = false;
       unsubscribe?.();
     };
   }, []);
 
 
 
-  const ignoreOmit = useCallback((id: DocId) => {
-    setChangeAction((oldValue) => oldValue.filter((c) => c.id !== id));
+  const ignoreChange = useCallback((id: DocId) => {
+    setChanges((oldValue) => oldValue.filter((change) => change.id !== id));
   }, []);
 
-  const heavyNewValueLoadEnter = useCallback(
+  const reloadFromDisk = useCallback(
     async (id: DocId) => {
 
 
 
       const reloaded = await reloadDoc(id);
       if (!reloaded) return;
-      setChangeAction((oldValue) => oldValue.filter((c) => c.id !== id));
+      setChanges((oldValue) => oldValue.filter((change) => change.id !== id));
 
 
-      setCorrectAccording((oldValue) => (oldValue?.id === id ? null : oldValue));
+      setComparison((oldValue) => (oldValue?.id === id ? null : oldValue));
     },
     [reloadDoc],
   );
 
-  const checkSeeFixChange = useCallback(
-    async (id: DocId): Promise<ExternalPartCorrectAccording | null> => {
+  const inspectExternalChange = useCallback(
+    async (id: DocId): Promise<ExternalDiffComparison | null> => {
       try {
 
 
@@ -209,13 +215,22 @@ export function useExternalChanges(w: wiring): ExternalPartChangeActionOutputMou
           id === activeIdRef.current
             ? editorRef.current?.getMarkdown()
             : undefined;
-        const selfPluralOf = handHead ?? docsRef.current.find((d) => d.id === id)?.text ?? "";
+        const currentText =
+          handHead ??
+          docsRef.current.find((document) => document.id === id)?.text ??
+          "";
         const disk = await api.doc.diskText(id);
-        const line3 = await api.diff.texts(selfPluralOf, disk);
-        const markTitle = docsRef.current.find((d) => d.id === id)?.title ?? "";
-        const oneDocument: ExternalPartCorrectAccording = { id, title: markTitle, diskText: disk, line3 };
-        setCorrectAccording(oneDocument);
-        return oneDocument;
+        const lines = await api.diff.texts(currentText, disk);
+        const title =
+          docsRef.current.find((document) => document.id === id)?.title ?? "";
+        const nextComparison: ExternalDiffComparison = {
+          id,
+          title,
+          diskText: disk,
+          lines,
+        };
+        setComparison(nextComparison);
+        return nextComparison;
       } catch (e) {
         toast(String(e), "error");
         return null;
@@ -224,7 +239,14 @@ export function useExternalChanges(w: wiring): ExternalPartChangeActionOutputMou
     [activeIdRef, editorRef, toast],
   );
 
-  const closeCorrectAccording = useCallback(() => setCorrectAccording(null), []);
+  const closeComparison = useCallback(() => setComparison(null), []);
 
-  return { changeAction, ignoreOmit, heavyNewValueLoadEnter, checkSeeFixChange, correctAccording, closeCorrectAccording };
+  return {
+    changes,
+    ignoreChange,
+    reloadFromDisk,
+    inspectExternalChange,
+    comparison,
+    closeComparison,
+  };
 }

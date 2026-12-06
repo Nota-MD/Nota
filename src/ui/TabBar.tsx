@@ -86,7 +86,7 @@ export function TabBar(props: {
     path: string | null;
     openUp: boolean;
   } | null>(null);
-  const anchor2 = useRef<HTMLDivElement>(null);
+  const popupAnchorRef = useRef<HTMLDivElement>(null);
 
 
 
@@ -128,7 +128,7 @@ export function TabBar(props: {
     if (!menu) return;
     const onDown = (e: MouseEvent) => {
       const t = e.target as Element | null;
-      if (anchor2.current?.contains(t as Node)) return;
+      if (popupAnchorRef.current?.contains(t as Node)) return;
 
 
 
@@ -208,7 +208,7 @@ export function TabBar(props: {
           <div
             className="tab-menu-anchor"
             data-open-up={menu.openUp || undefined}
-            ref={anchor2}
+            ref={popupAnchorRef}
             style={{ left: menu.x, top: menu.y }}
           >
             <MenuPopup

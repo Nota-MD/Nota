@@ -2,7 +2,7 @@ use super::*;
 
 impl PluginHost {
     pub fn install_2(&mut self, source_2: &Path) -> Result<String> {
-        use package::{read_one_package, MANIFEST_FILE};
+        use package::{load_plugin_package, MANIFEST_FILE};
 
         if !source_2.exists() {
             return Err(NotaError::other(format!(
@@ -10,7 +10,7 @@ impl PluginHost {
                 source_2.display()
             )));
         }
-        let package = read_one_package(source_2)?;
+        let package = load_plugin_package(source_2)?;
 
         let manifest_text = package.find(MANIFEST_FILE).ok_or_else(|| {
             NotaError::other(
@@ -65,10 +65,10 @@ impl PluginHost {
         let store = TrustStore::load();
         let boundary = package.validate_before(&store)?;
 
-        handle_package_write_enter(package, temp_2)?;
+        extract_package_files(package, temp_2)?;
         let dictionaries_directory = crate::paths::user_plugins_dir()?;
         let target_3 = dictionaries_directory.join(crate::paths::safe_filename(&id));
-        half_enter_target(temp_2, &target_3)?;
+        replace_directory_atomically(temp_2, &target_3)?;
         Ok((id, target_3, boundary))
     }
 
@@ -180,7 +180,7 @@ pub(super) fn is_inside_user_plugin_directory(dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn handle_package_write_enter(package: &package::Package, target_2: &Path) -> Result<()> {
+fn extract_package_files(package: &package::Package, target_2: &Path) -> Result<()> {
     for f in &package.files_2 {
         let land = package::spell_target(target_2, &f.path_3);
         if let Some(service) = land.parent() {
@@ -192,7 +192,7 @@ fn handle_package_write_enter(package: &package::Package, target_2: &Path) -> Re
     Ok(())
 }
 
-fn half_enter_target(temp_2: &Path, target_3: &Path) -> Result<()> {
+fn replace_directory_atomically(temp_2: &Path, target_3: &Path) -> Result<()> {
     let old = match target_3.parent() {
         Some(service) => service.join(format!(".old-{}", std::process::id())),
         None => {
@@ -243,7 +243,7 @@ mod tests {
     }
 
     #[test]
-    fn replace_directory_atomically() {
+    fn replaces_directory_atomically() {
         let root_2 = check_directory("搬成功");
         let target_3 = root_2.join("a.b");
         std::fs::create_dir_all(&target_3).unwrap();
@@ -253,7 +253,7 @@ mod tests {
         std::fs::create_dir_all(&temp_2).unwrap();
         std::fs::write(temp_2.join("plugin.toml"), "新的").unwrap();
 
-        half_enter_target(&temp_2, &target_3).unwrap();
+        replace_directory_atomically(&temp_2, &target_3).unwrap();
 
         assert_eq!(
             std::fs::read_to_string(target_3.join("plugin.toml")).unwrap(),
@@ -279,7 +279,7 @@ mod tests {
         std::fs::create_dir_all(&temp_2).unwrap();
         std::fs::write(temp_2.join("main.lua"), "return {}").unwrap();
 
-        half_enter_target(&temp_2, &target_3).unwrap();
+        replace_directory_atomically(&temp_2, &target_3).unwrap();
         assert!(target_3.join("main.lua").is_file());
 
         let _ = std::fs::remove_dir_all(&root_2);
@@ -294,7 +294,7 @@ mod tests {
 
         let temp_2 = root_2.join(".装到一半");
 
-        let err = half_enter_target(&temp_2, &target_3).unwrap_err();
+        let err = replace_directory_atomically(&temp_2, &target_3).unwrap_err();
         assert!(
             err.to_string().contains("Could not install to"),
             "unexpected error: {err}"
@@ -325,7 +325,7 @@ mod tests {
             before_name: None,
         };
 
-        handle_package_write_enter(&package, &root_2).unwrap();
+        extract_package_files(&package, &root_2).unwrap();
         assert!(root_2.join("lua/工具/大小写.lua").is_file());
 
         let _ = std::fs::remove_dir_all(&root_2);

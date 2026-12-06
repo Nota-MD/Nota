@@ -61,20 +61,20 @@ let failure = 0;
 const failureList: string[] = [];
 let currentGroup = "";
 
-function group(name3: string): void {
-  currentGroup = name3;
-  console.log(`\n── ${name3} ${"─".repeat(Math.max(0, 56 - name3.length))}`);
+function group(name: string): void {
+  currentGroup = name;
+  console.log(`\n── ${name} ${"─".repeat(Math.max(0, 56 - name.length))}`);
 }
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     passed++;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (e) {
     failure++;
-    failureList.push(`${currentGroup} / ${name3}`);
-    console.log(`  ✘ ${name3}\n      ${(e as Error).message.split("\n").join("\n      ")}`);
+    failureList.push(`${currentGroup} / ${name}`);
+    console.log(`  ✘ ${name}\n      ${(e as Error).message.split("\n").join("\n      ")}`);
   }
 }
 
@@ -197,9 +197,9 @@ function createPlaceManageMachine() {
 }
 
 /** 一整趟：markdown → 文档 → markdown。两个方向都是真代码。 */
-function roundtrip(source3: string): string {
+function roundtrip(source: string): string {
   const machine = createPlaceManageMachine();
-  return SerializerState.create(schema, machine)(ParserState.create(schema, machine)(source3));
+  return SerializerState.create(schema, machine)(ParserState.create(schema, machine)(source));
 }
 
 /**
@@ -212,21 +212,21 @@ function roundtrip(source3: string): string {
  * （`transformer/lib/index.js:159`），所以这是**与产品同一条**路子。
  * （**踩过**：2026-09-27，一度以为转换器写坏了。）
  */
-function parse(source3: string): MarkdownNode {
+function parse(source: string): MarkdownNode {
   const machine = createPlaceManageMachine();
-  return machine.runSync(machine.parse(source3), source3) as unknown as MarkdownNode;
+  return machine.runSync(machine.parse(source), source) as unknown as MarkdownNode;
 }
 
 /** 树里所有节点的类型名（深度优先）。 */
 function types(tree: MarkdownNode): string[] {
-  const output2: string[] = [];
+  const output: string[] = [];
   const walk = (node: MarkdownNode): void => {
-    output2.push(node.type);
+    output.push(node.type);
     const child = node.children;
     if (Array.isArray(child)) for (const value of child as MarkdownNode[]) walk(value);
   };
   walk(tree);
-  return output2;
+  return output;
 }
 
 /* ── 一、`是注释`（纯函数）──────────────────────────────────────────────── */
@@ -347,43 +347,43 @@ testCase("块级注释", () => {
 });
 
 testCase("HTML 块 ＋ 段落混排（顺序与空行都不许挪）", () => {
-  const source3 = "甲\n\n<div>x</div>\n\n乙\n";
-  equal(roundtrip(source3), source3, "三块，两两之间一个空行");
+  const source = "甲\n\n<div>x</div>\n\n乙\n";
+  equal(roundtrip(source), source, "三块，两两之间一个空行");
 });
 
 testCase("HTML 块在**最前面**（原来是「整篇打不开」的典型形状）", () => {
-  const source3 = "<div>x</div>\n\n甲\n";
-  equal(roundtrip(source3), source3, "开头就是 HTML");
+  const source = "<div>x</div>\n\n甲\n";
+  equal(roundtrip(source), source, "开头就是 HTML");
 });
 
 testCase("行内 HTML 仍然走 preset 那一颗（本仓不碰）", () => {
-  const source3 = "甲<u>乙</u>丙\n";
-  equal(roundtrip(source3), source3, "一字不差");
+  const source = "甲<u>乙</u>丙\n";
+  equal(roundtrip(source), source, "一字不差");
 });
 
 testCase("多行的一块 HTML：换行照原样留着", () => {
-  const source3 = "<div>\n  <span>甲</span>\n</div>\n";
-  equal(roundtrip(source3), source3, "块里的缩进与换行都还在");
+  const source = "<div>\n  <span>甲</span>\n</div>\n";
+  equal(roundtrip(source), source, "块里的缩进与换行都还在");
 });
 
 testCase("GitHub README 的居中标题与徽章块", () => {
-  const source3 =
+  const source =
     '<p align="center">\n' +
     '  <a href="https://example.com"><img src="https://img.shields.io/badge/Nota-0.9.0-blue" alt="Release"></a>\n' +
     "</p>\n\n" +
     '<h1 align="center">Nota</h1>\n';
-  equal(roundtrip(source3), source3, "渲染范围扩大后，源码仍是逐字往返");
+  equal(roundtrip(source), source, "渲染范围扩大后，源码仍是逐字往返");
 });
 
 testCase("⚠️ 一行里前后都有 HTML 标签，中间夹中文", () => {
-   const source3 = "<span>甲</span>乙<span>丙</span>\n";
-  equal(roundtrip(source3), source3, "三颗行内节点串起来");
+   const source = "<span>甲</span>乙<span>丙</span>\n";
+  equal(roundtrip(source), source, "三颗行内节点串起来");
 });
 
 testCase("空串、纯空白：不许抛", () => {
-  for (const source3 of ["", "\n", "   \n"]) {
-    const output2 = roundtrip(source3);
-    equal(typeof output2, "string", `输入 ${JSON.stringify(source3)} 应给出字符串`);
+  for (const source of ["", "\n", "   \n"]) {
+    const output = roundtrip(source);
+    equal(typeof output, "string", `输入 ${JSON.stringify(source)} 应给出字符串`);
   }
 });
 
@@ -392,7 +392,7 @@ testCase("空串、纯空白：不许抛", () => {
 console.log(`\n${"─".repeat(64)}`);
 if (failure) {
   console.log(`通过 ${passed} 条，失败 ${failure} 条：`);
-  for (const name3 of failureList) console.log(`  · ${name3}`);
+  for (const name of failureList) console.log(`  · ${name}`);
   process.exit(1);
 }
 console.log(`通过 ${passed} 条，失败 0 条`);

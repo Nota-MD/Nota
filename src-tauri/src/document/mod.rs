@@ -646,7 +646,7 @@ mod tests {
 
         s.sync(id, "盘上的旧内容\n\n新写的一段\n".to_owned())
             .unwrap();
-        let move_before_half_current = s.get(id).unwrap().revision;
+        let revision_before_move = s.get(id).unwrap().revision;
         assert!(s.get(id).unwrap().dirty);
 
         let new = dir.join("新名字.md");
@@ -665,7 +665,7 @@ mod tests {
         assert!(doc.dirty, "未保存的改动不许被这一次挪动抹掉");
         assert_eq!(doc.text, "盘上的旧内容\n\n新写的一段\n");
         assert!(
-            doc.revision > move_before_half_current,
+            doc.revision > revision_before_move,
             "路径变了也是一次该让插件知道的变化"
         );
 
@@ -685,14 +685,14 @@ mod tests {
 
         let mut s = DocumentStore::new(LAX);
         let id = s.open(&old).unwrap();
-        let move_before_half_current = s.get(id).unwrap().revision;
+        let revision_before_move = s.get(id).unwrap().revision;
 
         assert!(s.move_to_2(id, expand.clone()).is_err());
 
         let doc = s.get(id).unwrap();
         assert_eq!(doc.path.as_deref(), Some(old.as_path()));
         assert_eq!(doc.title, "甲");
-        assert_eq!(doc.revision, move_before_half_current, "没挪成就什么都没变");
+        assert_eq!(doc.revision, revision_before_move, "没挪成就什么都没变");
         assert_eq!(std::fs::read_to_string(&expand).unwrap(), "乙的正文\n");
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -782,7 +782,7 @@ mod tests {
 
         assert!(s.get(id).unwrap().select_get.is_none());
 
-        let half_current = s.get(id).unwrap().revision;
+        let original_revision = s.get(id).unwrap().revision;
         s.save_selection(
             id,
             SelectionSnapshot {
@@ -795,7 +795,7 @@ mod tests {
         let d = s.get(id).unwrap();
         assert_eq!(d.select_get.as_ref().unwrap().text, "选中");
         assert!(!d.select_get.as_ref().unwrap().empty);
-        assert_eq!(d.revision, half_current, "选区不该撞 revision");
+        assert_eq!(d.revision, original_revision, "选区不该撞 revision");
         assert!(!d.dirty, "选区不该撞 dirty");
         assert!(d.text.is_empty(), "选区不该改正文镜像");
 

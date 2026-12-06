@@ -74,13 +74,13 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function group(name3: string): void {
-  console.log(`\n${name3}`);
+function group(name: string): void {
+  console.log(`\n${name}`);
 }
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -97,8 +97,8 @@ function equal(actual: unknown, expected: unknown, description: string): void {
   if (a !== b) throw new Error(`${description}\n      实际：${a}\n      期望：${b}`);
 }
 
-function assertValue(value2: unknown, description: string): void {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): void {
+  if (!value) throw new Error(description);
 }
 
 /* ── 组一：`拆前置块` 的判据是保守的（三条同时满足才认）────────────── */
@@ -309,6 +309,6 @@ testCase("other horizontal-rule markers wait for Enter and never become front ma
 console.log(`\n过 ${pass}，败 ${fail}`);
 if (fail > 0) {
   console.log("没过的：");
-  for (const name3 of failed) console.log(`  · ${name3}`);
+  for (const name of failed) console.log(`  · ${name}`);
   process.exit(1);
 }

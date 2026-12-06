@@ -337,7 +337,7 @@ testCase("embedded CodeMirror follows the global line-number switch in real time
     "CodeMirror does not observe line-number setting changes",
   );
   assertValue(
-    source.includes("lineNumberCabin.reconfigure(wantLineNumbers() ? lineNumbers() : [])"),
+    source.includes("lineNumberCompartment.reconfigure(wantLineNumbers() ? lineNumbers() : [])"),
     "CodeMirror cannot reconfigure line numbers immediately",
   );
 });

@@ -29,12 +29,12 @@ import { useEffect } from "react";
 
 import type { Settings } from "@/bridge/ipc";
 import { applyTheme } from "@/styles/applyTheme";
-import { useZoom, type ShrinkReleaseAction } from "@/ui/useZoom";
+import { useZoom, type ZoomActions } from "@/ui/useZoom";
 
 export function useAppearance(
   settings: Settings | null,
   updateSettings: (patch: Partial<Settings>) => Promise<void>,
-): ShrinkReleaseAction {
+): ZoomActions {
   useEffect(() => {
 
 

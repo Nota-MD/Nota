@@ -23,7 +23,7 @@
 import { lazy, Suspense } from "react";
 
 import { api } from "@/bridge/ipc";
-import type { TotalJoin } from "@/ui/focus-summary";
+import type { FocusSummary } from "@/ui/focus-summary";
 import type { CommandPaletteWiring } from "@/ui/CommandPalette";
 import type { Dialogs } from "@/ui/useDialogs";
 import type { exportApi, PandocGate } from "@/ui/useExport";
@@ -66,8 +66,8 @@ export function AppDialogs({
   dialog,
   pandocGate,
   pandocGateActions,
-  dedicatedNoteTotalJoin,
-  closeDedicatedNoteTotalJoin,
+  focusSummary,
+  closeFocusSummary,
   debugMode,
   onSetDebugMode,
   windowPresentation,
@@ -87,9 +87,9 @@ export function AppDialogs({
 
 
 
-  dedicatedNoteTotalJoin: { total: TotalJoin; now: Date } | null;
+  focusSummary: { total: FocusSummary; now: Date } | null;
 
-  closeDedicatedNoteTotalJoin: () => void;
+  closeFocusSummary: () => void;
   debugMode: boolean;
   onSetDebugMode: (enabled: boolean) => void;
   windowPresentation: "full" | "embedded" | "external";
@@ -185,11 +185,11 @@ export function AppDialogs({
       {
 
                                         }
-      {dedicatedNoteTotalJoin && (
+      {focusSummary && (
         <FocusSummaryDialog
-          total={dedicatedNoteTotalJoin.total}
-          now={dedicatedNoteTotalJoin.now}
-          onClose={closeDedicatedNoteTotalJoin}
+          total={focusSummary.total}
+          now={focusSummary.now}
+          onClose={closeFocusSummary}
         />
       )}
     </Suspense>

@@ -42,7 +42,7 @@ import {
   recognizeNode,
 } from "./math-current";
 import { exactTextSelection } from "./inline-caret";
-import { drawUpstream, readSource, writeEnterSource } from "./math-view-source";
+import { drawUpstream, readSource, writeMathSource } from "./math-view-source";
 import { preserveInlineMathSourceFocus, scheduleInlineMathFocus } from "./math-inline-focus";
 import { createCodeBlockExitNavigator } from "./code-block-boundary";
 import {
@@ -61,7 +61,7 @@ import {
 } from "./viewport-visibility";
 
 export { commonStyleCurrent, computeDecorations, recognizeNode, returnPositionSelection } from "./math-current";
-export { readSource, writeEnterSource } from "./math-view-source";
+export { readSource, writeMathSource } from "./math-view-source";
 
 function createFullCommonStyleView(
   kindClass: "inline" | "block",
@@ -114,11 +114,11 @@ function createFullCommonStyleView(
       if (cursor !== undefined && !blockCodeEditor) input.setSelectionRange(cursor, cursor);
     };
 
-    function shouldUseCreateProposal(result3: ReceiveBelow): void {
-      replaceEditingSource(result3.source3, result3.cursor);
-      blockCodeEditor?.setSelection(result3.cursor, result3.cursor);
-      followSourceChangeRulerInch();
-      dispatch(result3.source3);
+    function applyCommandProposal(proposal: ReceiveBelow): void {
+      replaceEditingSource(proposal.source, proposal.cursor);
+      blockCodeEditor?.setSelection(proposal.cursor, proposal.cursor);
+      updateMathSourceLayout();
+      dispatch(proposal.source);
     }
 
     const createProposal = createProposalBox({
@@ -143,7 +143,7 @@ function createFullCommonStyleView(
         : undefined,
 
       drawPreview: useOptionDrawPreview(option),
-      receiveBelowAfter: shouldUseCreateProposal,
+      receiveBelowAfter: applyCommandProposal,
       reportActivity: (id) => {
 
         const activeTarget = blockCodeEditor?.view.contentDOM ?? input;
@@ -280,7 +280,7 @@ function createFullCommonStyleView(
       void drawEnter(render, source2);
     }
 
-    function followSourceChangeRulerInch(): void {
+    function updateMathSourceLayout(): void {
       fitMathSourceSize(
         input,
         ruler,
@@ -293,7 +293,7 @@ function createFullCommonStyleView(
     }
 
     const remeasureInlineAfterFonts = () => {
-      if (dom.isConnected) followSourceChangeRulerInch();
+      if (dom.isConnected) updateMathSourceLayout();
     };
     const stopWatchingFonts = inline
       ? watchFontMetrics(remeasureInlineAfterFonts)
@@ -326,7 +326,7 @@ function createFullCommonStyleView(
             nativeLineNumbers: true,
             textChangeConvert: (newText) => {
               input.value = newText;
-              followSourceChangeRulerInch();
+              updateMathSourceLayout();
               dispatch(newText);
               createProposal.feed(newText, editor.getCursor());
             },
@@ -398,7 +398,7 @@ function createFullCommonStyleView(
       inlinePreview?.setVisible(open2);
       if (open2) {
         if (!inline) ensureBlockCodeEditor();
-        followSourceChangeRulerInch();
+        updateMathSourceLayout();
         if (inline && editingSource().trim() === "") inlinePreview?.setVisible(false);
         if (inline) globalThis.requestAnimationFrame?.(remeasureInlineAfterFonts);
         if (wantToFocusPoint && (inline ? view.state.selection instanceof NodeSelection : view.hasFocus())) {
@@ -428,7 +428,7 @@ function createFullCommonStyleView(
       mostAfterDispatch = newValueSource;
 
       const tr = view.state.tr;
-      if (!writeEnterSource(tr, position2, node, newValueSource)) return;
+      if (!writeMathSource(tr, position2, node, newValueSource)) return;
       view.dispatch(tr);
     }
 
@@ -487,7 +487,7 @@ function createFullCommonStyleView(
         const control = input as HTMLInputElement;
         const cursor = insertBackslashAtSelection(control);
         refreshInlineEdge();
-        followSourceChangeRulerInch();
+        updateMathSourceLayout();
         dispatch(control.value);
         createProposal.feed(control.value, cursor);
         preserveInlineMathSourceFocus(control, cursor, () => {
@@ -559,7 +559,7 @@ function createFullCommonStyleView(
     const unbindInlineMathSource = bindInlineMathSourceEvents(input, {
       updateLayout: () => {
         refreshInlineEdge();
-        followSourceChangeRulerInch();
+        updateMathSourceLayout();
       },
       dispatchSource: (value) => {
         debugEvent("editor", "inline source dispatch", {
@@ -687,7 +687,7 @@ function createFullCommonStyleView(
     preview.addEventListener("mouseup", containInlineFollowupPointer, true);
     preview.addEventListener("click", containInlineFollowupPointer, true);
 
-    const isSelfOfAttachItem = (target: EventTarget | null): boolean => {
+    const isOwnedTarget = (target: EventTarget | null): boolean => {
       if (!(target instanceof Node)) return false;
       if (panel.contains(target)) return true;
       if (!inline && numberLabel.contains(target)) return true;
@@ -745,25 +745,25 @@ function createFullCommonStyleView(
             if (virtualized) drawVirtualPlaceholder();
         }
 
-        const newValueDecorationCurrent = readDecoration(newDecorations); const nextNodeSelected = view.state.selection instanceof NodeSelection;
-        const justChangeCurrent =
-          (newValueDecorationCurrent && !decorationCurrent) ||
+        const nextCurrentDecoration = readDecoration(newDecorations); const nextNodeSelected = view.state.selection instanceof NodeSelection;
+        const currentDecorationChanged =
+          (nextCurrentDecoration && !decorationCurrent) ||
           (inline && nextNodeSelected && !nodeSelected);
         nodeSelected = nextNodeSelected;
-        decorationCurrent = newValueDecorationCurrent;
+        decorationCurrent = nextCurrentDecoration;
 
         if (
           virtualized &&
-          !newValueDecorationCurrent &&
+          !nextCurrentDecoration &&
           !(inline && nextNodeSelected)
         ) {
           return true;
         }
-        sameStepPanel(justChangeCurrent);
+        sameStepPanel(currentDecorationChanged);
         return true;
       },
 
-      stopEvent: (e) => isSelfOfAttachItem(e.target),
+      stopEvent: (e) => isOwnedTarget(e.target),
 
       ignoreMutation: () => true,
 

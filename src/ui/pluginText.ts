@@ -53,7 +53,7 @@ export function keyNameDescription(s: PluginInfo["signature"]): string {
 
 
 
-export function comeSourceDescription(p: PluginInfo): string {
+export function pluginOriginDescription(p: PluginInfo): string {
   const comePath = p.origin === "user" ? t("user") : t("builtin");
   return `${comePath} / ${keyNameDescription(p.signature)}`;
 }

@@ -296,8 +296,8 @@ mod tests {
 
 
 
-                "[plugin]\nid = \"nota.{name_2}\"\nname = \"T\"\napi = \"{half_current}\"\ncapabilities = [{caps}]\n",
-                half_current = NOTA_PLUGIN_API_VERSION
+                "[plugin]\nid = \"nota.{name_2}\"\nname = \"T\"\napi = \"{api_version}\"\ncapabilities = [{caps}]\n",
+                api_version = NOTA_PLUGIN_API_VERSION
             ),
         )
         .unwrap();

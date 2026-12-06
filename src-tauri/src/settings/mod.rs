@@ -344,7 +344,7 @@ mod tests {
     }
 
     #[test]
-    fn each_sentence_land_parse_use_kebab_style() {
+    fn parses_kebab_case_values() {
         let s = Settings {
             ui_style: "macos".to_owned(),
             ..Default::default()

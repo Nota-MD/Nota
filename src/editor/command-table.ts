@@ -70,7 +70,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose, callCommand } from "@milkdown/kit/utils";
 
 import { convertToTaskList, clearRemoveCellStyle, deleteTableRow, deleteTableColumn, deleteWholeTable, insertCommonStyleBlock, insertItemRecord, toggleTableRowHeaders } from "./insert";
-import { insertFootNote } from "./footnote";
+import { insertFootnote } from "./footnote";
 import { githubAlertNode } from "./github-alert-edit";
 import { selectLine, selectWord, selectSentence, removeWord } from "./select";
 import { moveBlock } from "./move-block";
@@ -161,7 +161,7 @@ function toggleCollapsedSourceMark(
   if (!state.selection.empty) return false;
   const syntaxType = state.schema.nodes.notaSyntax;
   const type = state.schema.marks[markName];
-  const spec = noticeTable.find((item) => item.name3 === markName);
+  const spec = noticeTable.find((item) => item.name === markName);
   if (!syntaxType || !type || !spec) return false;
 
   const { $from } = state.selection;
@@ -183,15 +183,15 @@ function toggleCollapsedSourceMark(
   );
   if (active) {
     const children: PMNode[] = [];
-    state.doc.slice(active.from, active.to2).content.forEach((node) => {
+    state.doc.slice(active.from, active.to).content.forEach((node) => {
       children.push(node.mark(type.removeFromSet(node.marks)));
     });
     const unwrapped = Fragment.fromArray(children);
     const rangeFrom = active.leftMarker?.from ?? active.from;
-    const rangeTo = active.rightMarker?.to2 ?? active.to2;
+    const rangeTo = active.rightMarker?.to ?? active.to;
     const relativeCaret = Math.min(
       Math.max(state.selection.from, active.from),
-      active.to2,
+      active.to,
     ) - active.from;
     const tr = state.tr.replaceWith(
       rangeFrom,
@@ -220,7 +220,7 @@ function toggleCollapsedSourceMark(
   ) {
     const tr = rewriteInlineBlock(state, syntaxType, {
       from: pairStart,
-      to2: caret + spec.right.length,
+      to: caret + spec.right.length,
       insert: "",
       caret: pairStart,
     });
@@ -231,7 +231,7 @@ function toggleCollapsedSourceMark(
 
   const tr = rewriteInlineBlock(state, syntaxType, {
     from: caret,
-    to2: caret,
+    to: caret,
     insert: spec.left + spec.right,
     caret: caret + spec.left.length,
   });
@@ -452,7 +452,7 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
 
   toc: (e, p) => insertItemRecord(e, p?.strict ?? false),
 
-  footnote: (e) => insertFootNote(e),
+  footnote: (e) => insertFootnote(e),
   alertNote: (e) => githubAlertNode(e, "note"),
   alertTip: (e) => githubAlertNode(e, "tip"),
   alertImportant: (e) => githubAlertNode(e, "important"),
@@ -647,7 +647,7 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
 
 
 
-function atPackageWrapInside(state: EditorState, type: NodeType): boolean {
+function isInsideNodeType(state: EditorState, type: NodeType): boolean {
   const { $from } = state.selection;
   for (let layer = $from.depth; layer >= 0; layer--) {
     if ($from.node(layer).type === type) return true;
@@ -675,7 +675,7 @@ function atPackageWrapInside(state: EditorState, type: NodeType): boolean {
 function splitReplacePackageWrap(e: Editor, containerName: string, packageValue: () => void): void {
   const view = e.ctx.get(editorViewCtx);
   const type = view.state.schema.nodes[containerName];
-  if (type && atPackageWrapInside(view.state, type)) {
+  if (type && isInsideNodeType(view.state, type)) {
     liftValueLayer(view, containerName);
     return;
   }

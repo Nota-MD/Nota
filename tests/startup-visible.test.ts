@@ -169,7 +169,7 @@ testCase("enabled switches follow the active accent across imported themes", () 
 
   const theme = readFileSync(join(process.cwd(), "src/styles/applyTheme.ts"), "utf8");
   assertValue(
-    theme.includes('root.style.setProperty(changeMeasure, value2, "important")'),
+    theme.includes('root.style.setProperty(property, value, "important")'),
     "user accent variables can be overridden by an imported theme",
   );
 });

@@ -36,7 +36,7 @@ impl ProbeCache {
         Self(Mutex::new(HashMap::new()))
     }
 
-    fn get_active_expand_position(
+    fn cached_probe(
         &self,
         plugin: &str,
         root: &Option<String>,
@@ -90,7 +90,7 @@ impl ProbeCache {
         app: &AppHandle,
     ) -> Option<Probe> {
         let root_2 = root.as_ref().map(|p| p.display().to_string());
-        match self.get_active_expand_position(plugin, &root_2, &need) {
+        match self.cached_probe(plugin, &root_2, &need) {
             Peek::Ready(p) => return Some(p),
             Peek::Running => return None,
             Peek::Go => {}
@@ -430,14 +430,14 @@ mod tests {
         let c = ProbeCache::new();
         assert!(
             matches!(
-                c.get_active_expand_position("nota.a", &None, &None),
+                c.cached_probe("nota.a", &None, &None),
                 Peek::Go
             ),
             "第一次该去开探测"
         );
         assert!(
             matches!(
-                c.get_active_expand_position("nota.a", &None, &None),
+                c.cached_probe("nota.a", &None, &None),
                 Peek::Running
             ),
             "还在探的时候再问，该说「在探」而不是再开一条"
@@ -445,7 +445,7 @@ mod tests {
         c.receive_lower("nota.a", &None, &None, add_boundary_argument());
         assert!(
             matches!(
-                c.get_active_expand_position("nota.a", &None, &None),
+                c.cached_probe("nota.a", &None, &None),
                 Peek::Ready(_)
             ),
             "结论回来了"
@@ -457,13 +457,13 @@ mod tests {
         let c = ProbeCache::new();
         c.receive_lower("nota.a", &None, &None, add_boundary_argument());
         assert!(matches!(
-            c.get_active_expand_position("nota.a", &None, &None),
+            c.cached_probe("nota.a", &None, &None),
             Peek::Ready(_)
         ));
         let other_root = Some("/tmp/别的项目".to_owned());
         assert!(
             matches!(
-                c.get_active_expand_position("nota.a", &other_root, &None),
+                c.cached_probe("nota.a", &other_root, &None),
                 Peek::Go
             ),
             "根换了要重探"
@@ -477,20 +477,20 @@ mod tests {
         let value_4 = Some("node_modules/@slidev/theme-default".to_owned());
         let value_2 = Some("node_modules/@slidev/theme-seriph".to_owned());
         assert!(matches!(
-            c.get_active_expand_position("nota.a", &root_2, &value_4),
+            c.cached_probe("nota.a", &root_2, &value_4),
             Peek::Go
         ));
         c.receive_lower("nota.a", &root_2, &value_4, add_boundary_argument());
         assert!(
             matches!(
-                c.get_active_expand_position("nota.a", &root_2, &value_4),
+                c.cached_probe("nota.a", &root_2, &value_4),
                 Peek::Ready(_)
             ),
             "同一个问题有结论"
         );
         assert!(
             matches!(
-                c.get_active_expand_position("nota.a", &root_2, &value_2),
+                c.cached_probe("nota.a", &root_2, &value_2),
                 Peek::Go
             ),
             "换了个东西要重探"
@@ -502,14 +502,14 @@ mod tests {
         let c = ProbeCache::new();
         let new_root = Some("/tmp/新".to_owned());
         assert!(matches!(
-            c.get_active_expand_position("nota.a", &new_root, &None),
+            c.cached_probe("nota.a", &new_root, &None),
             Peek::Go
         ));
 
         c.receive_lower("nota.a", &None, &None, add_boundary_argument());
         assert!(
             matches!(
-                c.get_active_expand_position("nota.a", &new_root, &None),
+                c.cached_probe("nota.a", &new_root, &None),
                 Peek::Running
             ),
             "旧根的结论不许顶替新根那次探测"

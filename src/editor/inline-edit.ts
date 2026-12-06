@@ -44,11 +44,11 @@ export const markHintKey = new PluginKey<MarkHintState>("nota-mark-hint");
 export function insertPlainInlineText(
   state: EditorState,
   from: number,
-  to2: number,
-  text4: string,
+  to: number,
+  text: string,
 ): Transaction {
   const tr = state.tr.setStoredMarks([]);
-  tr.insertText(text4, from, to2);
+  tr.insertText(text, from, to);
   tr.setMeta(markHintLiteral, true);
   return tr;
 }
@@ -104,7 +104,7 @@ export function emptyInlinePairEdit(
   source: string,
   caret: number,
   direction: "backward" | "forward",
-): { from: number; to2: number; caret: number } | null {
+): { from: number; to: number; caret: number } | null {
   const from = direction === "backward" ? caret - 1 : caret;
   const character = source[from];
   if (
@@ -116,7 +116,7 @@ export function emptyInlinePairEdit(
   }
   return {
     from,
-    to2: from + 2,
+    to: from + 2,
     caret: from,
   };
 }
@@ -151,8 +151,8 @@ export function moveInlineCaret(
     target = $from.end(depth);
   } else {
     const marks = state.schema.marks as Record<string, MarkType | undefined>;
-    for (const { name3 } of noticeTable) {
-      const type = marks[name3];
+    for (const { name } of noticeTable) {
+      const type = marks[name];
       if (!type) continue;
       const active = findActiveMarkRange(
         state.doc,
@@ -164,16 +164,16 @@ export function moveInlineCaret(
       if (
         key === "ArrowLeft" &&
         active.rightMarker &&
-        state.selection.from === active.rightMarker.to2
+        state.selection.from === active.rightMarker.to
       ) {
-        target = active.rightMarker.to2 - 1;
+        target = active.rightMarker.to - 1;
         break;
       }
       if (
         key === "ArrowLeft" &&
         active.leftMarker &&
         state.selection.from > active.leftMarker.from &&
-        state.selection.from <= active.leftMarker.to2
+        state.selection.from <= active.leftMarker.to
       ) {
         target = state.selection.from - 1;
         exitsInlineMark = target <= active.leftMarker.from;
@@ -188,7 +188,7 @@ export function moveInlineCaret(
         exitsInlineMark = true;
         break;
       }
-      if (key === "ArrowRight" && state.selection.from === active.to2) break;
+      if (key === "ArrowRight" && state.selection.from === active.to) break;
     }
     target ??= adjacentSyntaxTarget(
       $from,
@@ -241,7 +241,7 @@ export function backspaceInlineDelimiter(
   if (!snapshot) return null;
 
   for (const spec of noticeTable) {
-    const type = marks[spec.name3];
+    const type = marks[spec.name];
     if (!type) continue;
     const active = findActiveMarkRange(
       state.doc,
@@ -257,22 +257,22 @@ export function backspaceInlineDelimiter(
     if (
       active.leftMarker &&
       state.selection.from > active.leftMarker.from &&
-      state.selection.from <= active.leftMarker.to2
+      state.selection.from <= active.leftMarker.to
     ) {
       const contentStart = snapshot.at.get(active.from - $from.start(depth));
       if (contentStart === undefined) continue;
-      markerStart = contentStart - active.leftMarker.text4.length;
-      markerText = active.leftMarker.text4;
+      markerStart = contentStart - active.leftMarker.text.length;
+      markerText = active.leftMarker.text;
       offset = state.selection.from - active.leftMarker.from;
     } else if (
       active.rightMarker &&
       state.selection.from > active.rightMarker.from &&
-      state.selection.from <= active.rightMarker.to2
+      state.selection.from <= active.rightMarker.to
     ) {
-      const contentEnd = snapshot.at.get(active.to2 - $from.start(depth));
+      const contentEnd = snapshot.at.get(active.to - $from.start(depth));
       if (contentEnd === undefined) continue;
       markerStart = contentEnd;
-      markerText = active.rightMarker.text4;
+      markerText = active.rightMarker.text;
       offset = state.selection.from - active.rightMarker.from;
     }
     if (markerStart === null || offset <= 0) continue;
@@ -287,7 +287,7 @@ export function backspaceInlineDelimiter(
     if (sourceIndex < 0 || sourceIndex >= snapshot.source.length) continue;
     return rewriteInlineBlock(state, syntaxType, {
       from: sourceIndex,
-      to2: Math.min(markerStart + markerText.length, sourceIndex + 1),
+      to: Math.min(markerStart + markerText.length, sourceIndex + 1),
       insert: "",
     });
   }
@@ -323,8 +323,8 @@ function deleteEmptyInlinePair(
   const marks = state.schema.marks as Record<string, MarkType | undefined>;
   const snapshot = serializeInlineBlock(parent, syntaxType, marks);
   if (!snapshot) return null;
-  for (const { name3 } of noticeTable) {
-    const type = marks[name3];
+  for (const { name } of noticeTable) {
+    const type = marks[name];
     if (!type) continue;
     const active = findActiveMarkRange(
       state.doc,
@@ -336,7 +336,7 @@ function deleteEmptyInlinePair(
       if (
         marker &&
         state.selection.from >= marker.from &&
-        state.selection.from <= marker.to2
+        state.selection.from <= marker.to
       ) {
         return null;
       }
@@ -362,8 +362,8 @@ export function deleteInlineDelimiter(
   const snapshot = serializeInlineBlock(parent, syntaxType, marks);
   if (!snapshot) return null;
 
-  for (const { name3 } of noticeTable) {
-    const type = marks[name3];
+  for (const { name } of noticeTable) {
+    const type = marks[name];
     if (!type) continue;
     const active = findActiveMarkRange(
       state.doc,
@@ -376,26 +376,26 @@ export function deleteInlineDelimiter(
       active &&
       leftMarker &&
       state.selection.from >= leftMarker.from &&
-      state.selection.from < leftMarker.to2
+      state.selection.from < leftMarker.to
     ) {
       const contentStart = snapshot.at.get(active.from - $from.start(depth));
       if (contentStart === undefined) continue;
       const sourceIndex =
         contentStart -
-        leftMarker.text4.length +
+        leftMarker.text.length +
         state.selection.from -
         leftMarker.from;
       if (
         snapshot.source.slice(
-          contentStart - leftMarker.text4.length,
+          contentStart - leftMarker.text.length,
           contentStart,
-        ) !== leftMarker.text4
+        ) !== leftMarker.text
       ) {
         continue;
       }
       return rewriteInlineBlock(state, syntaxType, {
         from: sourceIndex,
-        to2: sourceIndex + 1,
+        to: sourceIndex + 1,
         insert: "",
       });
     }
@@ -403,26 +403,26 @@ export function deleteInlineDelimiter(
     if (
       !active ||
       !marker ||
-      state.selection.from < active.to2 ||
-      state.selection.from > marker.to2
+      state.selection.from < active.to ||
+      state.selection.from > marker.to
     ) {
       continue;
     }
-    const contentEnd = snapshot.at.get(active.to2 - $from.start(depth));
+    const contentEnd = snapshot.at.get(active.to - $from.start(depth));
     if (contentEnd === undefined || contentEnd >= snapshot.source.length) continue;
     const sourceIndex = Math.min(
-      contentEnd + state.selection.from - active.to2,
-      contentEnd + marker.text4.length - 1,
+      contentEnd + state.selection.from - active.to,
+      contentEnd + marker.text.length - 1,
     );
     if (
-      snapshot.source.slice(contentEnd, contentEnd + marker.text4.length) !==
-      marker.text4
+      snapshot.source.slice(contentEnd, contentEnd + marker.text.length) !==
+      marker.text
     ) {
       continue;
     }
     return rewriteInlineBlock(state, syntaxType, {
       from: sourceIndex,
-      to2: sourceIndex + 1,
+      to: sourceIndex + 1,
       insert: "",
     });
   }
@@ -440,8 +440,8 @@ export function inputInlineDelimiter(
   state: EditorState,
   syntaxType: NodeType,
   _from: number,
-  _to2: number,
-  text4: string,
+  _to: number,
+  text: string,
   escapeType?: NodeType,
   literal = false,
   autoPair = false,
@@ -462,8 +462,8 @@ export function inputInlineDelimiter(
 
   let closingLength = 0;
   let insideMarker = false;
-  for (const { name3 } of noticeTable) {
-    const type = marks[name3];
+  for (const { name } of noticeTable) {
+    const type = marks[name];
     if (!type) continue;
     const active = findActiveMarkRange(
       state.doc,
@@ -475,13 +475,13 @@ export function inputInlineDelimiter(
     if (
       leftMarker &&
       selectionFrom >= leftMarker.from &&
-      selectionFrom < leftMarker.to2
+      selectionFrom < leftMarker.to
     ) {
       const contentStart = snapshot.at.get(active.from - $from.start(depth));
       if (contentStart !== undefined) {
         sourceFrom =
           contentStart -
-          leftMarker.text4.length +
+          leftMarker.text.length +
           selectionFrom -
           leftMarker.from;
         insideMarker = true;
@@ -491,19 +491,19 @@ export function inputInlineDelimiter(
     if (
       rightMarker &&
       selectionFrom > rightMarker.from &&
-      selectionFrom < rightMarker.to2
+      selectionFrom < rightMarker.to
     ) {
-      const contentEnd = snapshot.at.get(active.to2 - $from.start(depth));
+      const contentEnd = snapshot.at.get(active.to - $from.start(depth));
       if (contentEnd !== undefined) {
         sourceFrom =
           contentEnd + selectionFrom - rightMarker.from;
         insideMarker = true;
       }
     }
-    if (active?.rightMarker && selectionFrom === active.rightMarker.to2) {
-      closingLength = Math.max(closingLength, active.rightMarker.text4.length);
+    if (active?.rightMarker && selectionFrom === active.rightMarker.to) {
+      closingLength = Math.max(closingLength, active.rightMarker.text.length);
     }
-    if (!active?.rightMarker && active && selectionFrom === active.to2) {
+    if (!active?.rightMarker && active && selectionFrom === active.to) {
       closingLength = Math.max(closingLength, active.right.length);
     }
   }
@@ -512,9 +512,9 @@ export function inputInlineDelimiter(
   }
   if (selectionFrom === selectionTo) sourceTo = sourceFrom;
 
-  let insert = text4;
-  let caret = sourceFrom + text4.length;
-  if (autoPair && selectionFrom === selectionTo && text4.length === 1) {
+  let insert = text;
+  let caret = sourceFrom + text.length;
+  if (autoPair && selectionFrom === selectionTo && text.length === 1) {
     const codeType = marks.inlineCode;
     const inVerbatim =
       codeType !== undefined &&
@@ -524,10 +524,10 @@ export function inputInlineDelimiter(
         codeType,
         syntaxType,
       ) !== null;
-    if (shouldStepOverInlinePair(snapshot.source, sourceFrom, text4)) {
+    if (shouldStepOverInlinePair(snapshot.source, sourceFrom, text)) {
       return rewriteInlineBlock(state, syntaxType, {
         from: sourceFrom,
-        to2: sourceFrom,
+        to: sourceFrom,
         insert: "",
         caret: sourceFrom + 1,
       }, escapeType);
@@ -535,18 +535,18 @@ export function inputInlineDelimiter(
     if (
       shouldStartInlinePair(
         snapshot.source.slice(0, sourceFrom),
-        text4,
+        text,
         inVerbatim,
       )
     ) {
-      insert = text4 + text4;
+      insert = text + text;
       caret = sourceFrom + 1;
     }
   }
 
   const edit = {
     from: sourceFrom,
-    to2: sourceTo,
+    to: sourceTo,
     insert,
     caret,
   };

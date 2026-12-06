@@ -108,17 +108,17 @@ function clamp(value2: number, below: number, above: number): number {
 
 
 function pickWord(candidate: Iterable<range>, position3: number): range | null {
-  let before2: range | null = null;
+  let precedingWord: range | null = null;
   for (const word of candidate) {
     if (position3 >= word.from && position3 < word.to) return word;
 
 
 
 
-    if (word.to <= position3) before2 = word;
-    else if (word.from > position3) return before2 ?? word;
+    if (word.to <= position3) precedingWord = word;
+    else if (word.from > position3) return precedingWord ?? word;
   }
-  return before2;
+  return precedingWord;
 }
 
 

@@ -65,9 +65,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -78,8 +78,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -156,7 +156,7 @@ const schema = new Schema({
 const placeManageMachine = unified().use(remarkParse).use(remarkStringify, { bullet: "-" as const, rule: "-" as const });
 const parse = ParserState.create(schema, placeManageMachine);
 const serialize = SerializerState.create(schema, placeManageMachine);
-const output2 = (doc: unknown): string => String(serialize(doc as never));
+const output = (doc: unknown): string => String(serialize(doc as never));
 const codePointLength = (s: string): number => [...s].length;
 
 /**
@@ -166,8 +166,8 @@ const codePointLength = (s: string): number => [...s].length;
  * （只有 `prosemirror-view` 才碰 DOM）。这一条是 2026-10-04 现学的，
  * 有了它"选区"才进得了测试。
  */
-const createState = (source3: string, selection?: { from: number; to?: number }): EditorState => {
-  const doc = parse(source3) as never;
+const createState = (source: string, selection?: { from: number; to?: number }): EditorState => {
+  const doc = parse(source) as never;
   return EditorState.create({
     schema,
     doc: doc as never,
@@ -250,17 +250,20 @@ const sentinelSoldier = "QqZxMarker";
 function sentinelSoldierOffset(doc: never, p: number): number {
   const tr = new Transform(doc);
   tr.insert(p, (schema as unknown as { text: (s: string) => never }).text(sentinelSoldier));
-  const withValue = output2(tr.doc);
+  const withValue = output(tr.doc);
   const i = withValue.indexOf(sentinelSoldier);
   if (i < 0) throw new Error("哨兵没出现在序列化结果里");
   return codePointLength(withValue.slice(0, i));
 }
 
 /** 真值：把 `ZZZ` 真插进 PM 文档再序列化（**编辑器真的会写出来的那串字节**）。 */
-function assertValueInsertOneParagraph(doc: never, p: number): string {
+function valueWithInsertedParagraph(doc: never, position: number): string {
   const tr = new Transform(doc);
-  tr.insert(p, (schema as unknown as { text: (s: string) => never }).text("ZZZ"));
-  return output2(tr.doc);
+  tr.insert(
+    position,
+    (schema as unknown as { text: (value: string) => never }).text("ZZZ"),
+  );
+  return output(tr.doc);
 }
 
 /** 按偏移拼：`全文[0..off] + "ZZZ" + 全文[off..]`。 */
@@ -272,18 +275,18 @@ const measureTestCaseSource = "甲**粗**乙 丙\n\n- 一\n- 二\n\n> 引用一�
 
 testCase("行内光标：拼接**对了**（这也正是当初以为整条路都能走通的原因）", () => {
   const doc = parse(measureTestCaseSource) as never;
-  const fullText = output2(doc);
+  const fullText = output(doc);
   // 位置 3 = 段落里 `甲**粗**` 之后、`乙` 之前。
   // ⚠️ 真值先自己钉一下（断言"能对上"要有个基准，不能拿拼接自己对自己）。
-  equal(assertValueInsertOneParagraph(doc, 3), "甲**粗**ZZZ乙 丙\n\n- 一\n- 二\n\n> 引用一段\n", "PM 真插的结果");
-  equal(combineConnectOneParagraph(fullText, sentinelSoldierOffset(doc, 3)), assertValueInsertOneParagraph(doc, 3), "行内：拼出来一样");
+  equal(valueWithInsertedParagraph(doc, 3), "甲**粗**ZZZ乙 丙\n\n- 一\n- 二\n\n> 引用一段\n", "PM 真插的结果");
+  equal(combineConnectOneParagraph(fullText, sentinelSoldierOffset(doc, 3)), valueWithInsertedParagraph(doc, 3), "行内：拼出来一样");
 });
 
 testCase("⚠️ 块与块之间：拼接**错了**——少了一个段落", () => {
   const doc = parse(measureTestCaseSource) as never;
-  const fullText = output2(doc);
+  const fullText = output(doc);
   // 位置 7 = 第一段末尾之后、列表之前（一个"两段之间"的位置）。
-  const assertValue = assertValueInsertOneParagraph(doc, 7);
+  const assertValue = valueWithInsertedParagraph(doc, 7);
   const combine2 = combineConnectOneParagraph(fullText, sentinelSoldierOffset(doc, 7));
   equal(assertValue, "甲**粗**乙 丙\n\nZZZ\n\n- 一\n- 二\n\n> 引用一段\n", "PM 真插：**多出一个段落**");
   equal(combine2, "甲**粗**乙 丙\n\nZZZ- 一\n- 二\n\n> 引用一段\n", "拼接：把 ZZZ 粘进了列表");
@@ -294,9 +297,9 @@ testCase("⚠️ 块与块之间：拼接**错了**——少了一个段落", ()
 
 testCase("⚠️ 列表项开头：拼接**错了**——少了一个 `- ` 标记", () => {
   const doc = parse(measureTestCaseSource) as never;
-  const fullText = output2(doc);
+  const fullText = output(doc);
   // 位置 8 = 第一个列表项的内容起点。
-  const assertValue = assertValueInsertOneParagraph(doc, 8);
+  const assertValue = valueWithInsertedParagraph(doc, 8);
   const combine2 = combineConnectOneParagraph(fullText, sentinelSoldierOffset(doc, 8));
   equal(assertValue, "甲**粗**乙 丙\n\n- ZZZ\n- 一\n- 二\n\n> 引用一段\n", "PM 真插：新内容成了新的一行");
   equal(combine2, "甲**粗**乙 丙\n\n- ZZZ一\n- 二\n\n> 引用一段\n", "拼接：粘成了同一项");
@@ -305,9 +308,9 @@ testCase("⚠️ 列表项开头：拼接**错了**——少了一个 `- ` 标�
 
 testCase("⚠️ 引用块里那个换行：拼接**错了**——两段被粘成了一句", () => {
   const doc = parse(measureTestCaseSource) as never;
-  const fullText = output2(doc);
+  const fullText = output(doc);
   // 位置 20 = 引用块内部的段末（引用里"再开一段"的那个位置）。
-  const assertValue = assertValueInsertOneParagraph(doc, 20);
+  const assertValue = valueWithInsertedParagraph(doc, 20);
   const combine2 = combineConnectOneParagraph(fullText, sentinelSoldierOffset(doc, 20));
   equal(assertValue, "甲**粗**乙 丙\n\n- 一\n- 二\n\n> ZZZ\n>\n> 引用一段\n", "PM 真插：引用里多出一段");
   equal(combine2, "甲**粗**乙 丙\n\n- 一\n- 二\n\n> ZZZ引用一段\n", "拼接：粘进了引用的正文");
@@ -319,6 +322,6 @@ testCase("⚠️ 引用块里那个换行：拼接**错了**——两段被粘�
 console.log(`\n———— 通过 ${pass} 条，失败 ${fail} 条 ————`);
 if (fail) {
   console.log("失败清单：");
-  for (const name3 of failed) console.log(`  · ${name3}`);
+  for (const name of failed) console.log(`  · ${name}`);
   process.exit(1);
 }

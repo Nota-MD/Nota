@@ -10,38 +10,38 @@ pub const FENCE_END: &str = "```";
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RemovedLines {
     pub delete: Vec<String>,
-    pub add_2: Vec<String>,
+    pub added_lines: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct ParsedReview {
-    pub body_2: String,
+    pub body: String,
 
     pub change: Vec<RemovedLines>,
 
     pub broken_line: usize,
 }
 
-pub fn parse_2(return_large: &str) -> ParsedReview {
+pub fn parse_diff_review(return_large: &str) -> ParsedReview {
     let line = cut_line(return_large);
 
-    let mut result_3 = ParsedReview::default();
-    let mut body_2: Vec<String> = Vec::new();
+    let mut review = ParsedReview::default();
+    let mut body: Vec<String> = Vec::new();
     let mut i = 0;
 
     while i < line.len() {
         if let Some(fence) = opening_fence(&line[i]) {
             let mut delete = Vec::new();
-            let mut add_2 = Vec::new();
+            let mut added_lines = Vec::new();
             i += 1;
             while i < line.len() && !is_closing_fence(&line[i], fence) {
                 match match_table_record(&line[i], '-') {
-                    Some(content_2) => delete.push(content_2),
+                    Some(content) => delete.push(content),
                     None => match match_table_record(&line[i], '+') {
-                        Some(content_2) => add_2.push(content_2),
+                        Some(content) => added_lines.push(content),
 
                         None => {
-                            result_3.broken_line += 1;
+                            review.broken_line += 1;
                         }
                     },
                 }
@@ -52,23 +52,23 @@ pub fn parse_2(return_large: &str) -> ParsedReview {
                 i += 1;
             }
 
-            if !delete.is_empty() || !add_2.is_empty() {
-                result_3.change.push(RemovedLines { delete, add_2 });
+            if !delete.is_empty() || !added_lines.is_empty() {
+                review.change.push(RemovedLines { delete, added_lines });
             }
         } else {
-            body_2.push(line[i].clone());
+            body.push(line[i].clone());
             i += 1;
         }
     }
 
-    while body_2.first().is_some_and(|l| l.is_empty()) {
-        body_2.remove(0);
+    while body.first().is_some_and(|l| l.is_empty()) {
+        body.remove(0);
     }
-    while body_2.last().is_some_and(|l| l.is_empty()) {
-        body_2.pop();
+    while body.last().is_some_and(|l| l.is_empty()) {
+        body.pop();
     }
-    result_3.body_2 = body_2.join("\n");
-    result_3
+    review.body = body.join("\n");
+    review
 }
 
 #[derive(Clone, Copy)]
@@ -107,7 +107,7 @@ fn is_closing_fence(line: &str, fence: Fence) -> bool {
     length >= fence.length && line[length..].trim().is_empty()
 }
 
-pub fn app_2(document_2: &str, change: &[RemovedLines]) -> Result<String, String> {
+pub fn apply_diff_changes(document_2: &str, change: &[RemovedLines]) -> Result<String, String> {
     if change.is_empty() {
         return Err("The change set is empty".to_owned());
     }
@@ -118,7 +118,7 @@ pub fn app_2(document_2: &str, change: &[RemovedLines]) -> Result<String, String
 
     for (n, h) in change.iter().enumerate() {
         if h.delete.is_empty() {
-            line.extend(h.add_2.iter().cloned());
+            line.extend(h.added_lines.iter().cloned());
             check_into_passed = true;
             from = line.len();
             continue;
@@ -134,11 +134,11 @@ pub fn app_2(document_2: &str, change: &[RemovedLines]) -> Result<String, String
             ));
         };
 
-        let mut new_line = Vec::with_capacity(line.len() + h.add_2.len());
+        let mut new_line = Vec::with_capacity(line.len() + h.added_lines.len());
         new_line.extend(line[..at].iter().cloned());
-        new_line.extend(h.add_2.iter().cloned());
+        new_line.extend(h.added_lines.iter().cloned());
         new_line.extend(line[at + h.delete.len()..].iter().cloned());
-        from = at + h.add_2.len();
+        from = at + h.added_lines.len();
         line = new_line;
     }
 
@@ -152,11 +152,11 @@ pub fn app_2(document_2: &str, change: &[RemovedLines]) -> Result<String, String
 }
 
 fn match_table_record(line: &str, table_record: char) -> Option<String> {
-    let mut character_2 = line.chars();
-    if character_2.next() != Some(table_record) {
+    let mut characters = line.chars();
+    if characters.next() != Some(table_record) {
         return None;
     }
-    let generate_lower = character_2.as_str();
+    let generate_lower = characters.as_str();
     Some(
         generate_lower
             .strip_prefix(' ')
@@ -165,8 +165,8 @@ fn match_table_record(line: &str, table_record: char) -> Option<String> {
     )
 }
 
-fn cut_line(text_2: &str) -> Vec<String> {
-    text_2
+fn cut_line(text: &str) -> Vec<String> {
+    text
         .split('\n')
         .map(|l| l.strip_suffix('\r').unwrap_or(l).to_owned())
         .collect()
@@ -202,11 +202,11 @@ fn find_link_required(
     (start_point..=line.len() - m).find(|&i| &line[i..i + m] == need_delete)
 }
 
-fn match_segment(s: &str, upper_thread: usize) -> String {
-    if s.chars().count() <= upper_thread {
+fn match_segment(s: &str, fetch_limit: usize) -> String {
+    if s.chars().count() <= fetch_limit {
         return s.to_owned();
     }
-    s.chars().take(upper_thread).collect::<String>() + "\u{2026}"
+    s.chars().take(fetch_limit).collect::<String>() + "\u{2026}"
 }
 
 pub const DEFAULT_CONTEXT: usize = 3;
@@ -216,9 +216,9 @@ pub fn build(lua: &Lua) -> Result<Table, NotaError> {
 
     let parse = lua
         .create_function(|lua, return_large: String| {
-            let r = parse_2(&return_large);
+            let r = parse_diff_review(&return_large);
             let table_2 = lua.create_table()?;
-            table_2.set("text", r.body_2)?;
+            table_2.set("text", r.body)?;
             table_2.set("bad", r.broken_line)?;
             let change_list = lua.create_table()?;
             for (i, h) in r.change.iter().enumerate() {
@@ -234,7 +234,7 @@ pub fn build(lua: &Lua) -> Result<Table, NotaError> {
         .create_function(|lua, (document_2, hunks): (String, Table)| {
             let change = table_convert_change(&hunks)?;
 
-            match app_2(&document_2, &change) {
+            match apply_diff_changes(&document_2, &change) {
                 Ok(new) => Ok((Value::String(lua.create_string(new)?), Value::Nil)),
                 Err(reason_2) => Ok((Value::Nil, Value::String(lua.create_string(reason_2)?))),
             }
@@ -275,7 +275,7 @@ pub fn build(lua: &Lua) -> Result<Table, NotaError> {
 fn removed_lines_to_table(lua: &Lua, h: &RemovedLines) -> mlua::Result<Table> {
     let t = lua.create_table()?;
     t.set("del", lua.create_sequence_from(h.delete.iter().cloned())?)?;
-    t.set("add", lua.create_sequence_from(h.add_2.iter().cloned())?)?;
+    t.set("add", lua.create_sequence_from(h.added_lines.iter().cloned())?)?;
     Ok(t)
 }
 
@@ -306,7 +306,7 @@ fn table_convert_change(hunks: &Table) -> mlua::Result<Vec<RemovedLines>> {
         };
         out.push(RemovedLines {
             delete: read_one_stream("del")?,
-            add_2: read_one_stream("add")?,
+            added_lines: read_one_stream("add")?,
         });
     }
     Ok(out)
@@ -317,7 +317,7 @@ mod tests {
     use super::*;
 
     fn parse_success(return_large: &str) -> ParsedReview {
-        parse_2(return_large)
+        parse_diff_review(return_large)
     }
 
     #[test]
@@ -326,17 +326,17 @@ mod tests {
             "我把第二句改短了。\n\n```nota-diff\n- 他慢慢地走了过来。\n+ 他走过来。\n```\n";
         let r = parse_success(return_large);
         assert_eq!(
-            r.body_2, "我把第二句改短了。",
+            r.body, "我把第二句改短了。",
             "正文该是围栏之外那段，首尾不留空行"
         );
         assert_eq!(r.broken_line, 0);
         assert_eq!(r.change.len(), 1);
         assert_eq!(r.change[0].delete, vec!["他慢慢地走了过来。"]);
-        assert_eq!(r.change[0].add_2, vec!["他走过来。"]);
+        assert_eq!(r.change[0].added_lines, vec!["他走过来。"]);
 
         let document_2 = "第一行。\n他慢慢地走了过来。\n第三行。\n";
         assert_eq!(
-            app_2(document_2, &r.change).expect("这一段在文档里，该能应用"),
+            apply_diff_changes(document_2, &r.change).expect("这一段在文档里，该能应用"),
             "第一行。\n他走过来。\n第三行。\n"
         );
     }
@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn reports_when_source_text_cannot_be_found() {
         let r = parse_success("```nota-diff\n- 他慢慢地走了过来。\n+ 他走过来。\n```\n");
-        let error = app_2("完全不相干的一段话。\n", &r.change).expect_err("文档里没有那行，该失败");
+        let error = apply_diff_changes("完全不相干的一段话。\n", &r.change).expect_err("文档里没有那行，该失败");
         assert!(
             error.contains("Could not match"),
             "expected a missing-text reason: {error}"
@@ -355,7 +355,7 @@ mod tests {
     fn non_diff_lines_do_not_create_changes() {
         let r = parse_success("```nota-diff\n- 甲。\n- 乙。\n+ 换了。\n```\n");
         assert!(
-            app_2("甲。\n中间夹着别的。\n乙。\n", &r.change).is_err(),
+            apply_diff_changes("甲。\n中间夹着别的。\n乙。\n", &r.change).is_err(),
             "「甲。乙。」在文档里不挨着，不该匹配上"
         );
     }
@@ -364,12 +364,12 @@ mod tests {
     fn applies_insert_only_hunks() {
         let r = parse_success("```nota-diff\n+ 新加的一行。\n```\n");
         assert_eq!(
-            app_2("正文。\n", &r.change).expect("纯插入该成功"),
+            apply_diff_changes("正文。\n", &r.change).expect("纯插入该成功"),
             "正文。\n新加的一行。\n"
         );
 
         assert_eq!(
-            app_2("", &r.change).expect("空文档该能插入"),
+            apply_diff_changes("", &r.change).expect("空文档该能插入"),
             "新加的一行。\n"
         );
     }
@@ -379,10 +379,10 @@ mod tests {
         let r = parse_success(
             "```nota-diff\n- 甲。\n+ A。\n```\n中间还有话说。\n```nota-diff\n- 丙。\n+ C。\n```\n",
         );
-        assert_eq!(r.body_2, "中间还有话说。", "两块之间的字是正文");
+        assert_eq!(r.body, "中间还有话说。", "两块之间的字是正文");
         assert_eq!(r.change.len(), 2);
         assert_eq!(
-            app_2("甲。\n乙。\n丙。\n", &r.change).expect("两块都该应用上"),
+            apply_diff_changes("甲。\n乙。\n丙。\n", &r.change).expect("两块都该应用上"),
             "A。\n乙。\nC。\n"
         );
     }
@@ -392,7 +392,7 @@ mod tests {
         let r =
             parse_success("```nota-diff\n- 丙。\n+ C。\n```\n```nota-diff\n- 甲。\n+ A。\n```\n");
         assert_eq!(
-            app_2("甲。\n乙。\n丙。\n", &r.change).expect("顺序反了也该能应用"),
+            apply_diff_changes("甲。\n乙。\n丙。\n", &r.change).expect("顺序反了也该能应用"),
             "A。\n乙。\nC。\n"
         );
     }
@@ -402,7 +402,7 @@ mod tests {
         let r = parse_success("```nota-diff\n这里不该有字。\n- 甲。\n+ A。\n```\n");
         assert_eq!(r.broken_line, 1, "那一行该被数成坏行");
         assert_eq!(
-            app_2("甲。\n", &r.change).expect("坏行不该影响后面那对"),
+            apply_diff_changes("甲。\n", &r.change).expect("坏行不该影响后面那对"),
             "A。\n"
         );
     }
@@ -410,10 +410,10 @@ mod tests {
     #[test]
     fn plain_body_has_no_changes() {
         let r = parse_success("这条我不用改文档。\n");
-        assert_eq!(r.body_2, "这条我不用改文档。");
+        assert_eq!(r.body, "这条我不用改文档。");
         assert!(r.change.is_empty());
         assert_eq!(
-            app_2("原文。\n", &r.change).expect_err("空的改动该被挡下"),
+            apply_diff_changes("原文。\n", &r.change).expect_err("空的改动该被挡下"),
             "The change set is empty"
         );
     }
@@ -421,33 +421,33 @@ mod tests {
     #[test]
     fn accepts_diff_without_trailing_newline() {
         let r = parse_success("```nota-diff\n- 甲。\n+ A。\n");
-        assert_eq!(app_2("甲。\n", &r.change).expect("少个收尾也该认"), "A。\n");
+        assert_eq!(apply_diff_changes("甲。\n", &r.change).expect("少个收尾也该认"), "A。\n");
     }
 
     #[test]
-    fn empty_change_block_when_each_write() {
+    fn empty_change_block_is_accepted() {
         let r = parse_success("不用改。\n\n```nota-diff\n```\n");
-        assert_eq!(r.body_2, "不用改。");
+        assert_eq!(r.body, "不用改。");
         assert!(r.change.is_empty());
     }
 
     #[test]
     fn longer_and_tilde_fences_protect_markdown_code_blocks() {
         let long = parse_success("````nota-diff\n- ```c\n+ ```cpp\n````\n");
-        assert_eq!(long.body_2, "");
+        assert_eq!(long.body, "");
         assert_eq!(long.broken_line, 0);
         assert_eq!(long.change.len(), 1);
         assert_eq!(long.change[0].delete, vec!["```c"]);
-        assert_eq!(long.change[0].add_2, vec!["```cpp"]);
+        assert_eq!(long.change[0].added_lines, vec!["```cpp"]);
         assert_eq!(
-            app_2("```c\n", &long.change).expect("long fence should apply"),
+            apply_diff_changes("```c\n", &long.change).expect("long fence should apply"),
             "```cpp\n"
         );
 
         let tilde = parse_success("~~~nota-diff\n- old\n+ new\n~~~\n");
         assert_eq!(tilde.change.len(), 1);
         assert_eq!(
-            app_2("old\n", &tilde.change).expect("tilde fence should apply"),
+            apply_diff_changes("old\n", &tilde.change).expect("tilde fence should apply"),
             "new\n"
         );
     }
@@ -456,31 +456,31 @@ mod tests {
     fn preserves_crlf() {
         let r = parse_success("```nota-diff\n- 甲。\n+ A。\n```\n");
         assert_eq!(
-            app_2("甲。\r\n乙。\r\n", &r.change).expect("CRLF 文档也该能改"),
+            apply_diff_changes("甲。\r\n乙。\r\n", &r.change).expect("CRLF 文档也该能改"),
             "A。\r\n乙。\r\n",
             "改完要保持原来的 CRLF，不能把整篇文档统一成 LF"
         );
 
-        assert_eq!(app_2("甲。\n乙。\n", &r.change).unwrap(), "A。\n乙。\n");
+        assert_eq!(apply_diff_changes("甲。\n乙。\n", &r.change).unwrap(), "A。\n乙。\n");
     }
 
     #[test]
     fn delete_hunk_removes_line() {
         let r = parse_success("```nota-diff\n- 乙。\n```\n");
         assert_eq!(
-            app_2("甲。\n乙。\n丙。\n", &r.change).unwrap(),
+            apply_diff_changes("甲。\n乙。\n丙。\n", &r.change).unwrap(),
             "甲。\n丙。\n"
         );
-        assert_eq!(app_2("甲。\n乙。\n", &r.change).unwrap(), "甲。\n");
+        assert_eq!(apply_diff_changes("甲。\n乙。\n", &r.change).unwrap(), "甲。\n");
 
-        assert_eq!(app_2("甲。\n乙。", &r.change).unwrap(), "甲。");
+        assert_eq!(apply_diff_changes("甲。\n乙。", &r.change).unwrap(), "甲。");
     }
 
     #[test]
     fn delete_empty_line() {
         let r = parse_success("```nota-diff\n-\n```\n");
         assert_eq!(r.change[0].delete, vec![""], "`-` 单独一行 = 删一个空行");
-        assert_eq!(app_2("甲。\n\n乙。\n", &r.change).unwrap(), "甲。\n乙。\n");
+        assert_eq!(apply_diff_changes("甲。\n\n乙。\n", &r.change).unwrap(), "甲。\n乙。\n");
     }
 
     fn make(lua: &Lua) -> mlua::Function {

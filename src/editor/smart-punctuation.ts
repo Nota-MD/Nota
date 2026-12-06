@@ -156,8 +156,8 @@ function isApostropheNumber(prefixText: string): boolean {
 
 
 export interface PunctuationMatch {
-  start6: number;
-  end3: number;
+  start: number;
+  end: number;
 
   replace: string;
 }
@@ -185,7 +185,7 @@ export function scanPunctuation(text4: string, settings: punctuationSettings): P
 
 
       if (n <= 3) {
-        output2.push({ start6: i, end3: i + n, replace: dash(settings.windCell, n) });
+        output2.push({ start: i, end: i + n, replace: dash(settings.windCell, n) });
         i += n;
         continue;
       }
@@ -194,7 +194,7 @@ export function scanPunctuation(text4: string, settings: punctuationSettings): P
     }
 
     if (settings.dash && settings.saveOmitNumber && character2 === "." && text4[i + 1] === "." && text4[i + 2] === ".") {
-      output2.push({ start6: i, end3: i + 3, replace: "…" });
+      output2.push({ start: i, end: i + 3, replace: "…" });
       i += 3;
       continue;
     }
@@ -209,7 +209,7 @@ export function scanPunctuation(text4: string, settings: punctuationSettings): P
           : !isDouble && isApostropheNumber(prefixText)
             ? "’"
             : curveReferenceNumber(prefixText.slice(-1), isDouble, characterShape);
-      if (replace !== character2) output2.push({ start6: i, end3: i + 1, replace });
+      if (replace !== character2) output2.push({ start: i, end: i + 1, replace });
       i++;
       continue;
     }
@@ -277,36 +277,43 @@ export function isTableDelimiterOnly(prefixText: string): boolean {
 }
 
 
-function isHorizontalLineBoneFrameLine(state: EditorState, start6: number): boolean {
-  const start = state.doc.resolve(start6);
+function isTableDelimiterLine(state: EditorState, position: number): boolean {
+  const start = state.doc.resolve(position);
   return isTableDelimiterOnly(start.parent.textBetween(0, start.parentOffset, "", ""));
 }
 
 
 function dashInputRules(settings: punctuationSettings) {
-  const oneItem = (itemNumber: 2 | 3) =>
+  const dashRule = (dashLength: 2 | 3) =>
     $inputRule(() =>
       new InputRule(
-        new RegExp(`-{${itemNumber}}$`),
+        new RegExp(`-{${dashLength}}$`),
 
 
-        (state, _m, start6, end3) =>
-          isHorizontalLineBoneFrameLine(state, start6) ? null : replaceRemove(state, start6, end3, dash(settings.windCell, itemNumber)),
+        (state, _match, start, end) =>
+          isTableDelimiterLine(state, start)
+            ? null
+            : replaceRemove(
+                state,
+                start,
+                end,
+                dash(settings.windCell, dashLength),
+              ),
         inputRuleOptions,
       ),
     );
-  return [oneItem(3), oneItem(2)];
+  return [dashRule(3), dashRule(2)];
 }
 
 function ellipsisInputRule() {
   return $inputRule(() =>
-    new InputRule(/\.{3}$/, (state, _m, start6, end3) => replaceRemove(state, start6, end3, "…"), inputRuleOptions),
+    new InputRule(/\.{3}$/, (state, _m, start, end) => replaceRemove(state, start, end, "…"), inputRuleOptions),
   );
 }
 
 
-function replaceRemove(state: EditorState, start6: number, end3: number, replace: string) {
-  return state.tr.insertText(replace, start6, end3);
+function replaceRemove(state: EditorState, start: number, end: number, replace: string) {
+  return state.tr.insertText(replace, start, end);
 }
 
 
@@ -349,8 +356,8 @@ export function punctuationInput(settings: punctuationSettings) {
   return output2;
 }
 
-function atCodeInside(state: EditorState, position2: number): boolean {
-  const position = state.doc.resolve(position2);
+function atCodeInside(state: EditorState, offset: number): boolean {
+  const position = state.doc.resolve(offset);
   for (let layer = position.depth; layer > 0; layer -= 1) {
     if (position.node(layer).type.spec.code) return true;
   }
@@ -362,9 +369,9 @@ function referenceNumberRule(settings: punctuationSettings, isDouble: boolean) {
   const character = isDouble ? '"' : "'";
   const pattern = isDouble ? /"$/ : /'$/;
   return $inputRule(() =>
-    new InputRule(pattern, (state, _match, start6, end3) => {
-      if (atCodeInside(state, start6)) return null;
-      const resolved = state.doc.resolve(start6);
+    new InputRule(pattern, (state, _match, start, end) => {
+      if (atCodeInside(state, start)) return null;
+      const resolved = state.doc.resolve(start);
       if (!resolved.parent.inlineContent) return null;
       const prefixText = resolved.parent.textBetween(0, resolved.parentOffset, "");
       if (prefixText.endsWith("\\")) return null;
@@ -373,7 +380,7 @@ function referenceNumberRule(settings: punctuationSettings, isDouble: boolean) {
         !isDouble && isApostropheNumber(prefixText)
           ? "’"
           : curveReferenceNumber(prefixText.slice(-1), isDouble, characterShape);
-      return replace === character ? null : replaceRemove(state, start6, end3, replace);
+      return replace === character ? null : replaceRemove(state, start, end, replace);
     }, inputRuleOptions),
   );
 }
@@ -403,10 +410,10 @@ export interface DecorationItem {
 
 export function decorationClearSingle(document: PMNode, settings: punctuationSettings): DecorationItem[] {
   const output2: DecorationItem[] = [];
-  document.descendants((node, position2) => {
+  document.descendants((node, position) => {
     if (!node.isText || !node.text) return;
     for (const match of scanPunctuation(node.text, settings)) {
-      output2.push({ from: position2 + match.start6, to2: position2 + match.end3, replace: match.replace });
+      output2.push({ from: position + match.start, to2: position + match.end, replace: match.replace });
     }
   });
   return output2;

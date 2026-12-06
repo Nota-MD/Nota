@@ -39,11 +39,11 @@ fn extracts_host_without_port_or_userinfo() {
 #[test]
 fn recognizes_only_loopback_hosts() {
     for host in ["127.0.0.1.evil.com", "localhost.evil.com", "notlocalhost"] {
-        assert!(!is_return_replace(host), "`{host}` 被当成了回环");
+        assert!(!is_loopback_host(host), "`{host}` 被当成了回环");
     }
-    assert!(is_return_replace("127.0.0.1"));
-    assert!(is_return_replace("localhost"));
-    assert!(is_return_replace("::1"));
+    assert!(is_loopback_host("127.0.0.1"));
+    assert!(is_loopback_host("localhost"));
+    assert!(is_loopback_host("::1"));
 }
 
 #[test]
@@ -218,8 +218,8 @@ fn http_error_response_returns_result_table() {
 }
 
 fn start_http_server(
-    item_should_header: String,
-    block_list: Vec<Vec<u8>>,
+    response_header: String,
+    chunks: Vec<Vec<u8>>,
 ) -> (String, std::thread::JoinHandle<()>) {
     use std::io::{Read as _, Write as _};
     let check_listen = std::net::TcpListener::bind("127.0.0.1:0").expect("绑不上回环端口");
@@ -229,10 +229,10 @@ fn start_http_server(
 
         let mut to_drop = [0u8; 4096];
         let _ = link.read(&mut to_drop);
-        link.write_all(item_should_header.as_bytes()).unwrap();
+        link.write_all(response_header.as_bytes()).unwrap();
         link.flush().unwrap();
-        for value_2 in block_list {
-            link.write_all(&value_2).unwrap();
+        for chunk in chunks {
+            link.write_all(&chunk).unwrap();
             link.flush().unwrap();
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -250,14 +250,14 @@ fn start_http_server(
     )
 }
 
-fn part_block_item_should(question: &str) -> (String, Vec<Vec<u8>>) {
+fn sse_response(payload: &str) -> (String, Vec<Vec<u8>>) {
     let header = format!(
         "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\n\r\n",
-        question.len()
+        payload.len()
     );
 
-    let block_list = question.as_bytes().chunks(8).map(|c| c.to_vec()).collect();
-    (header, block_list)
+    let chunks = payload.as_bytes().chunks(8).map(|c| c.to_vec()).collect();
+    (header, chunks)
 }
 
 fn receive_record_block() -> (
@@ -283,8 +283,8 @@ fn stream_callback_receives_utf8_chunks() {
     let question = "data: {\"choices\":[{\"delta\":{\"content\":\"你好，世界\"}}]}\n\n\
               data: {\"choices\":[{\"delta\":{\"content\":\"再见\"}}]}\n\n\
               data: [DONE]\n\n";
-    let (header, block_list) = part_block_item_should(question);
-    let (address_2, handle_receive) = start_http_server(header, block_list);
+    let (header, chunks) = sse_response(question);
+    let (address_2, handle_receive) = start_http_server(header, chunks);
 
     let (frame, lua, f) = receive_record_block();
     let spec = lua.create_table().unwrap();
@@ -305,9 +305,9 @@ fn stream_callback_receives_utf8_chunks() {
     assert_eq!(package.code, 200);
     assert!(!middle_segment);
     assert_eq!(package.text, question, "攒起来的全文要**逐字**等于响应体");
-    let block_list = frame.lock().unwrap();
+    let chunks = frame.lock().unwrap();
     assert_eq!(
-        block_list.concat(),
+        chunks.concat(),
         question,
         "交给回调的那些块拼起来也要逐字等于响应体"
     );
@@ -317,7 +317,7 @@ fn stream_callback_receives_utf8_chunks() {
         question.len() / 8
     );
 
-    for (i, value_2) in block_list.iter().enumerate() {
+    for (i, value_2) in chunks.iter().enumerate() {
         assert!(!value_2.contains('�'), "第 {i} 块里有替换字符：{value_2:?}");
     }
 }
@@ -332,13 +332,13 @@ fn large_streamed_body_preserves_chunk_count() {
         "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\n\r\n",
         question.len()
     );
-    let block_list: Vec<Vec<u8>> = question
+    let chunks: Vec<Vec<u8>> = question
         .as_bytes()
         .chunks(question.len() / value_2)
         .map(|c| c.to_vec())
         .collect();
 
-    let (address_2, handle_receive) = start_http_server(header, block_list);
+    let (address_2, handle_receive) = start_http_server(header, chunks);
 
     let (frame, lua, f) = receive_record_block();
     let spec = lua.create_table().unwrap();
@@ -381,8 +381,8 @@ fn large_streamed_body_preserves_chunk_count() {
 #[test]
 fn receive_callback_false_stops_stream() {
     let question = "第一块\n第二块\n第三块\n第四块\n第五块\n第六块\n第七块\n第八块\n";
-    let (header, block_list) = part_block_item_should(question);
-    let (address_2, handle_receive) = start_http_server(header, block_list);
+    let (header, chunks) = sse_response(question);
+    let (address_2, handle_receive) = start_http_server(header, chunks);
 
     let lua = Lua::new();
     let receive_to = lua.create_function(|_, _chunk: String| Ok(false)).unwrap();
@@ -474,29 +474,29 @@ fn aborted_flag_only_marks_midstream_truncation() {
 #[test]
 fn drops_incomplete_utf8_tail() {
     let mut b = "你好".as_bytes().to_vec();
-    assert_eq!(cut_out_complete_validate_segment(&mut b).unwrap(), "你好");
+    assert_eq!(take_complete_utf8_chunk(&mut b).unwrap(), "你好");
     assert!(b.is_empty());
     assert!(
-        cut_out_complete_validate_segment(&mut b).is_none(),
+        take_complete_utf8_chunk(&mut b).is_none(),
         "空缓冲给 None"
     );
 
     let mut b = Vec::new();
     b.extend_from_slice("ab".as_bytes());
     b.extend_from_slice(&"好".as_bytes()[..2]);
-    assert_eq!(cut_out_complete_validate_segment(&mut b).unwrap(), "ab");
+    assert_eq!(take_complete_utf8_chunk(&mut b).unwrap(), "ab");
     assert_eq!(b.len(), 2, "剩下的那半个字要留在缓冲里等下一块");
     assert!(
-        cut_out_complete_validate_segment(&mut b).is_none(),
+        take_complete_utf8_chunk(&mut b).is_none(),
         "只有半个字时什么都不交——等，不是取巧"
     );
 
     b.push("好".as_bytes()[2]);
-    assert_eq!(cut_out_complete_validate_segment(&mut b).unwrap(), "好");
+    assert_eq!(take_complete_utf8_chunk(&mut b).unwrap(), "好");
 
     let mut b = vec![b'a', 0xFF, 0xFE, b'b'];
     let mut full_not = String::new();
-    while let Some(s) = cut_out_complete_validate_segment(&mut b) {
+    while let Some(s) = take_complete_utf8_chunk(&mut b) {
         full_not.push_str(&s);
     }
     assert_eq!(full_not, "a��b");

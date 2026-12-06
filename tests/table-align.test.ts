@@ -11,20 +11,20 @@ import { currentColumnAlignmentTransaction } from "../src/editor/table-context";
 let passed = 0;
 let failure = 0;
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     passed += 1;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (error) {
     failure += 1;
-    console.log(`  ✘ ${name3}`);
+    console.log(`  ✘ ${name}`);
     console.log(`      ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
 const spec = tableNodes({
@@ -47,13 +47,13 @@ const schema = new Schema({
   marks: {},
 });
 
-const paragraph2 = (text4: string): PMNode =>
-  schema.nodes.paragraph.create(null, text4 ? schema.text(text4) : null);
-const cell2 = (text4: string, alignment = "left"): PMNode =>
-  schema.nodes.table_cell.create({ alignment }, paragraph2(text4));
-const headCell = (text4: string, alignment = "left"): PMNode =>
-  schema.nodes.table_header.create({ alignment }, paragraph2(text4));
-const line3 = (...cells: PMNode[]): PMNode => schema.nodes.table_row.create(null, cells);
+const paragraph = (text: string): PMNode =>
+  schema.nodes.paragraph.create(null, text ? schema.text(text) : null);
+const cell = (text: string, alignment = "left"): PMNode =>
+  schema.nodes.table_cell.create({ alignment }, paragraph(text));
+const headCell = (text: string, alignment = "left"): PMNode =>
+  schema.nodes.table_header.create({ alignment }, paragraph(text));
+const line = (...cells: PMNode[]): PMNode => schema.nodes.table_row.create(null, cells);
 const headLine = (...cells: PMNode[]): PMNode =>
   schema.nodes.table_header_row.create(null, cells);
 const table2 = (...rows: PMNode[]): PMNode => schema.nodes.table.create(null, rows);
@@ -61,8 +61,8 @@ const table2 = (...rows: PMNode[]): PMNode => schema.nodes.table.create(null, ro
 function createState2(): EditorState {
   const table = table2(
     headLine(headCell("A"), headCell("B"), headCell("C")),
-    line3(cell2("1"), cell2("2"), cell2("3")),
-    line3(cell2("4"), cell2("5"), cell2("6")),
+    line(cell("1"), cell("2"), cell("3")),
+    line(cell("4"), cell("5"), cell("6")),
   );
   const doc = schema.nodes.doc.create(null, table);
   // 表格从位置 0 开始；tableStart 是 1。光标放进第二行第二格。

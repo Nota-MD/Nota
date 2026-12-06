@@ -41,14 +41,14 @@ export interface WritingActivityRecord {
 
   date: string;
 
-  value2: number;
+  value: number;
 }
 
 
 export interface HotForceCell {
 
   date: string;
-  value2: number;
+  value: number;
 
   level: 0 | 1 | 2 | 3 | 4;
 }
@@ -58,31 +58,31 @@ export interface HotForceColumn {
 
   month: string;
 
-  cell2: HotForceCell[];
+  cells: HotForceCell[];
 }
 
 
 export interface HotForceImage {
-  column: HotForceColumn[];
+  columns: HotForceColumn[];
 
-  mostLarge: number;
+  maxValue: number;
 
   totalCount: number;
 
-  dayNumber: number;
+  dayCount: number;
 
-  start5: string;
-  end2: string;
+  start: string;
+  end: string;
 }
 
 
-const weekNumberLimit = 53;
+const MAX_WEEKS = 53;
 
-const weekNumberBelowLimit = 8;
+const MIN_WEEKS = 8;
 
-const defaultWeekCount = 26;
+const DEFAULT_WEEKS = 26;
 
-const activityRecordLimit = 400;
+const MAX_ACTIVITY_RECORDS = 400;
 
 
 
@@ -106,18 +106,18 @@ const activityRecordLimit = 400;
 
 export function parseWritingActivityRecords(raw: unknown): WritingActivityRecord[] {
   if (typeof raw !== "string") return [];
-  const table2 = new Map<string, number>();
-  for (const paragraph2 of raw.split(/\s+/)) {
-    if (!paragraph2 || table2.size >= activityRecordLimit) continue;
-    const split = paragraph2.indexOf(":");
+  const valuesByDate = new Map<string, number>();
+  for (const token of raw.split(/\s+/)) {
+    if (!token || valuesByDate.size >= MAX_ACTIVITY_RECORDS) continue;
+    const split = token.indexOf(":");
     if (split <= 0) continue;
-    const date = paragraph2.slice(0, split);
-    if (!dateNumber(date)) continue;
-    const value2 = Number(paragraph2.slice(split + 1));
-    if (!Number.isFinite(value2) || value2 < 0) continue;
-    table2.set(date, Math.floor(value2));
+    const date = token.slice(0, split);
+    if (!parseLocalDate(date)) continue;
+    const value = Number(token.slice(split + 1));
+    if (!Number.isFinite(value) || value < 0) continue;
+    valuesByDate.set(date, Math.floor(value));
   }
-  return [...table2].map(([date, value2]) => ({ date, value2 }));
+  return [...valuesByDate].map(([date, value]) => ({ date, value }));
 }
 
 
@@ -131,7 +131,7 @@ function isDatePeriod(s: string): boolean {
 
 
 
-function dateNumber(date: string): Date | null {
+function parseLocalDate(date: string): Date | null {
   if (!isDatePeriod(date)) return null;
   const year = Number(date.slice(0, 4));
   const month = Number(date.slice(5, 7));
@@ -151,22 +151,22 @@ function dateString(d: Date): string {
 }
 
 
-function move2(d: Date, day: number): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + day);
+function addDays(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
 
-function starPeriodHowMany(d: Date): number {
-  return (d.getDay() + 6) % 7;
+function weekdayIndex(date: Date): number {
+  return (date.getDay() + 6) % 7;
 }
 
 
-function level(value2: number, mostLarge: number): 0 | 1 | 2 | 3 | 4 {
-  if (value2 <= 0) return 0;
-  if (mostLarge <= 0) return 1;
-  if (value2 * 4 <= mostLarge) return 1;
-  if (value2 * 2 <= mostLarge) return 2;
-  if (value2 * 4 <= mostLarge * 3) return 3;
+function activityLevel(value: number, maxValue: number): 0 | 1 | 2 | 3 | 4 {
+  if (value <= 0) return 0;
+  if (maxValue <= 0) return 1;
+  if (value * 4 <= maxValue) return 1;
+  if (value * 2 <= maxValue) return 2;
+  if (value * 4 <= maxValue * 3) return 3;
   return 4;
 }
 
@@ -177,55 +177,78 @@ function level(value2: number, mostLarge: number): 0 | 1 | 2 | 3 | 4 {
 
 
 
-export function computeHeatmap(recordRecord: WritingActivityRecord[], end2: string, weekNumber: number): HotForceImage {
-  const emptyValue: HotForceImage = { column: [], mostLarge: 0, totalCount: 0, dayNumber: 0, start5: "", end2: "" };
-  const table2 = new Map(recordRecord.map((r) => [r.date, r.value2]));
+export function computeHeatmap(
+  records: WritingActivityRecord[],
+  requestedEnd: string,
+  requestedWeeks: number,
+): HotForceImage {
+  const emptyImage: HotForceImage = {
+    columns: [],
+    maxValue: 0,
+    totalCount: 0,
+    dayCount: 0,
+    start: "",
+    end: "",
+  };
+  const valuesByDate = new Map(records.map((record) => [record.date, record.value]));
 
-  let endDate = dateNumber(end2);
+  let endDate = parseLocalDate(requestedEnd);
   if (!endDate) {
-    for (const r of recordRecord) {
-      const d = dateNumber(r.date);
-      if (d && (!endDate || d > endDate)) endDate = d;
+    for (const record of records) {
+      const date = parseLocalDate(record.date);
+      if (date && (!endDate || date > endDate)) endDate = date;
     }
   }
-  if (!endDate) return emptyValue;
+  if (!endDate) return emptyImage;
 
-  const columnCount = Math.min(weekNumberLimit, Math.max(weekNumberBelowLimit, Math.floor(weekNumber) || defaultWeekCount));
+  const columnCount = Math.min(
+    MAX_WEEKS,
+    Math.max(MIN_WEEKS, Math.floor(requestedWeeks) || DEFAULT_WEEKS),
+  );
 
-  const endColumnStart = move2(endDate, -starPeriodHowMany(endDate));
-  const firstColumnStart = move2(endColumnStart, -(columnCount - 1) * 7);
+  const endColumnStart = addDays(endDate, -weekdayIndex(endDate));
+  const firstColumnStart = addDays(endColumnStart, -(columnCount - 1) * 7);
 
-  const column: HotForceColumn[] = [];
-  let mostLarge = 0;
+  const columns: HotForceColumn[] = [];
+  let maxValue = 0;
   let totalCount = 0;
-  let dayNumber = 0;
-  let aboveItemLabel = "";
+  let dayCount = 0;
+  let previousMonthLabel = "";
   for (let c = 0; c < columnCount; c++) {
-    const localColumnStart = move2(firstColumnStart, c * 7);
-    const cell2: HotForceCell[] = [];
+    const localColumnStart = addDays(firstColumnStart, c * 7);
+    const cells: HotForceCell[] = [];
     for (let r = 0; r < 7; r++) {
-      const localDate = move2(localColumnStart, r);
+      const localDate = addDays(localColumnStart, r);
       if (localDate > endDate) break;
       const key = dateString(localDate);
-      const value2 = table2.get(key) ?? 0;
-      if (value2 > mostLarge) mostLarge = value2;
-      totalCount += value2;
-      if (value2 > 0) dayNumber += 1;
-      cell2.push({ date: key, value2, level: 0 });
+      const value = valuesByDate.get(key) ?? 0;
+      if (value > maxValue) maxValue = value;
+      totalCount += value;
+      if (value > 0) dayCount += 1;
+      cells.push({ date: key, value, level: 0 });
     }
 
 
-    const localLabel = monthLabel(localColumnStart, aboveItemLabel);
-    column.push({ month: localLabel, cell2 });
-    aboveItemLabel = localLabel || aboveItemLabel;
+    const localLabel = changedMonthLabel(localColumnStart, previousMonthLabel);
+    columns.push({ month: localLabel, cells });
+    previousMonthLabel = localLabel || previousMonthLabel;
   }
 
 
-  for (const oneColumn of column) {
-    for (const value of oneColumn.cell2) value.level = level(value.value2, mostLarge);
+  for (const column of columns) {
+    for (const cell of column.cells) {
+      cell.level = activityLevel(cell.value, maxValue);
+    }
   }
 
-  return { column, mostLarge, totalCount, dayNumber, start5: dateString(firstColumnStart), end2: dateString(endDate) };
+  return {
+    columns,
+    maxValue,
+    totalCount,
+    dayCount,
+    start: dateString(firstColumnStart),
+    end: dateString(endDate),
+  };
 }
 
 
@@ -239,18 +262,21 @@ export function computeHeatmap(recordRecord: WritingActivityRecord[], end2: stri
 
 
 
-function monthLabel(localColumnStart: Date, aboveItem: string): string {
+function changedMonthLabel(localColumnStart: Date, previousMonth: string): string {
   const local = monthName(localColumnStart);
-  return local === aboveItem ? "" : local;
+  return local === previousMonth ? "" : local;
 }
 
 
-let monthCellStyle: { language: string; device: Intl.DateTimeFormat } | null = null;
+let monthFormatter: { language: string; formatter: Intl.DateTimeFormat } | null = null;
 
-function monthName(d: Date): string {
-  const language2 = language();
-  if (!monthCellStyle || monthCellStyle.language !== language2) {
-    monthCellStyle = { language: language2, device: new Intl.DateTimeFormat(language2, { month: "short" }) };
+function monthName(date: Date): string {
+  const currentLanguage = language();
+  if (!monthFormatter || monthFormatter.language !== currentLanguage) {
+    monthFormatter = {
+      language: currentLanguage,
+      formatter: new Intl.DateTimeFormat(currentLanguage, { month: "short" }),
+    };
   }
-  return monthCellStyle.device.format(d);
+  return monthFormatter.formatter.format(date);
 }

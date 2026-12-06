@@ -25,7 +25,7 @@ import { debugEvent } from "@/ui/debug-log";
 import { VIM_ALLOW_STRUCTURE_META } from "./plugin-vim-ops";
 
 
-export function atReferenceUseMostOpenHead(state: EditorState): boolean {
+export function isInsideBlockquoteBoundary(state: EditorState): boolean {
   const { selection } = state;
   if (!selection.empty) return false;
   const $from = selection.$from;
@@ -33,14 +33,14 @@ export function atReferenceUseMostOpenHead(state: EditorState): boolean {
     $from.parent.content.size === 0 &&
     $from.parentOffset === 0;
   if (!emptyLine && $from.parentOffset !== 0) return false;
-  let hasReferenceUse = false;
+  let insideBlockquote = false;
   for (let layer = 1; layer <= $from.depth; layer += 1) {
     if ($from.node(layer).type.name !== "blockquote") continue;
-    hasReferenceUse = true;
+    insideBlockquote = true;
 
     if (!emptyLine && $from.index(layer - 1) !== 0) return false;
   }
-  return hasReferenceUse;
+  return insideBlockquote;
 }
 
 
@@ -64,11 +64,11 @@ export function exitEmptyListItem(
 
 
 
-export function getClearAllReferenceUse(
+export function exitEmptyBlockquoteAtStart(
   state: EditorState,
   dispatch?: (tr: Transaction) => void,
 ): boolean {
-  if (!atReferenceUseMostOpenHead(state)) return false;
+  if (!isInsideBlockquoteBoundary(state)) return false;
   if (!dispatch) return true;
 
   const { $from } = state.selection;
@@ -123,7 +123,7 @@ export function getClearAllReferenceUse(
   let current = state;
   let changed = false;
   const emptyLine = state.selection.$from.parent.content.size === 0;
-  for (let count2 = 0; count2 < 32; count2 += 1) {
+  for (let attempt = 0; attempt < 32; attempt += 1) {
     let liftOutput: Transaction | null = null;
     const liftOne = emptyLine ? liftEmptyBlock : lift;
     const lifted = liftOne(current, (tr) => (liftOutput = tr));
@@ -139,14 +139,14 @@ export function getClearAllReferenceUse(
     changed = true;
     current = current.apply(output);
     const $from = current.selection.$from;
-    let returnHasReferenceUse = false;
+    let stillInsideBlockquote = false;
     for (let layer = 1; layer <= $from.depth; layer += 1) {
       if ($from.node(layer).type.name === "blockquote") {
-        returnHasReferenceUse = true;
+        stillInsideBlockquote = true;
         break;
       }
     }
-    if (!returnHasReferenceUse) break;
+    if (!stillInsideBlockquote) break;
   }
   return changed;
 }
@@ -225,7 +225,7 @@ export const blockContainerKeypress = $prose(
             return false;
           }
           if (event.key === " " && !event.shiftKey) {
-            if (!atReferenceUseMostOpenHead(view.state)) {
+            if (!isInsideBlockquoteBoundary(view.state)) {
               if (!quoteFromTypedPrefix(view.state, (tr) => view.dispatch(tr))) {
                 return false;
               }
@@ -233,16 +233,16 @@ export const blockContainerKeypress = $prose(
               return true;
             }
             event.preventDefault();
-            getClearAllReferenceUse(view.state, (tr) => view.dispatch(tr));
+            exitEmptyBlockquoteAtStart(view.state, (tr) => view.dispatch(tr));
             return true;
           }
           if (event.key === "Backspace" && !event.shiftKey) {
-            if (atReferenceUseMostOpenHead(view.state)) {
+            if (isInsideBlockquoteBoundary(view.state)) {
               debugEvent("editor", "blockquote backspace accepted", {
                 depth: view.state.selection.$from.depth,
               });
               event.preventDefault();
-              return getClearAllReferenceUse(view.state, (tr) => view.dispatch(tr));
+              return exitEmptyBlockquoteAtStart(view.state, (tr) => view.dispatch(tr));
             }
             if (!atEmptyTableCellOpenHead(view.state)) return false;
             event.preventDefault();

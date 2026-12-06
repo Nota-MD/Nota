@@ -45,7 +45,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 
-export interface immersiveWiring {
+export interface ImmersiveWiring {
 
 
 
@@ -61,11 +61,11 @@ export interface immersiveWiring {
   toast: (message: string, level?: Toast["level"], ttlMs?: number) => void;
 }
 
-export interface immersiveApi {
+export interface ImmersiveApi {
 
   immersive: boolean;
   focusMode: boolean;
-  splitReplaceDedicatedNote: () => void;
+  toggleFocusMode: () => void;
   fullscreen: boolean;
   /** Window is maximized, but not necessarily in native full screen. */
   maximized: boolean;
@@ -74,11 +74,11 @@ export interface immersiveApi {
   exitImmersive: () => void;
 }
 
-export function useImmersive(w: immersiveWiring): immersiveApi {
+export function useImmersive(wiring: ImmersiveWiring): ImmersiveApi {
 
 
   const t = useT();
-  const { hasFloatingLayer, toast } = w;
+  const { hasFloatingLayer, toast } = wiring;
 
   const [focusMode, setFocusMode] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -129,7 +129,7 @@ export function useImmersive(w: immersiveWiring): immersiveApi {
     }
   }, [toast, syncWindowState]);
 
-  const splitReplaceDedicatedNote = useCallback(() => setFocusMode((v) => !v), []);
+  const toggleFocusMode = useCallback(() => setFocusMode((v) => !v), []);
 
 
 
@@ -197,7 +197,7 @@ export function useImmersive(w: immersiveWiring): immersiveApi {
   return {
     immersive,
     focusMode,
-    splitReplaceDedicatedNote,
+    toggleFocusMode,
     fullscreen,
     maximized,
     toggleFullscreen,

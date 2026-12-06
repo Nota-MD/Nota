@@ -27,7 +27,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, events, on } from "@/bridge/ipc";
 import type { FocusState } from "@/bridge/types";
 
-export interface StrongMakeDedicatedNoteOutputMouth {
+export interface ForceFocusOutput {
 
 
 
@@ -44,11 +44,11 @@ export interface StrongMakeDedicatedNoteOutputMouth {
   ack: () => Promise<void>;
 }
 
-export function useForceFocus(): StrongMakeDedicatedNoteOutputMouth {
+export function useForceFocus(): ForceFocusOutput {
   const [state, setState] = useState<FocusState | null>(null);
 
   useEffect(() => {
-    let alreadyUninstall = false;
+    let unmounted = false;
     let unsubscribe: UnlistenFn | null = null;
 
 
@@ -57,22 +57,22 @@ export function useForceFocus(): StrongMakeDedicatedNoteOutputMouth {
       .get()
       .then((s) => {
 
-        if (!alreadyUninstall) setState((oldValue) => oldValue ?? s);
+        if (!unmounted) setState((oldValue) => oldValue ?? s);
       })
       .catch(() => {
 
 
-        if (!alreadyUninstall) setState((oldValue) => oldValue ?? { ...emptyState });
+        if (!unmounted) setState((oldValue) => oldValue ?? { ...emptyState });
       });
 
     on<FocusState>(events.focusState, setState).then((f) => {
 
-      if (alreadyUninstall) f();
+      if (unmounted) f();
       else unsubscribe = f;
     });
 
     return () => {
-      alreadyUninstall = true;
+      unmounted = true;
       unsubscribe?.();
     };
   }, []);

@@ -34,7 +34,7 @@ pub(crate) fn and_panel_table(
     })
 }
 
-pub(crate) fn and_panel_change_table(
+pub(crate) fn review_diff_table(
     lua: &Lua,
     plugin_id: &str,
     app: tauri::AppHandle,
@@ -46,14 +46,14 @@ pub(crate) fn and_panel_change_table(
         let ge = match args_2 {
             None => None,
             Some(t) => {
-                let text = get_character_service_stream(&t, "text")?.ok_or_else(|| {
+                let text = read_optional_string(&t, "text")?.ok_or_else(|| {
                     mlua::Error::RuntimeError(
                         "nota.ui.review_diff requires text containing the complete proposed document, not a patch or hunk"
                             .to_owned(),
                     )
                 })?;
                 Some(ReviewKind::Diff {
-                    title: get_character_service_stream(&t, "title")?.unwrap_or_default(),
+                    title: read_optional_string(&t, "title")?.unwrap_or_default(),
                     text,
                     accept: get_by_button(&t, "accept")?,
                     reject: get_by_button(&t, "reject")?,
@@ -76,7 +76,7 @@ pub(crate) fn and_panel_change_table(
     })
 }
 
-fn get_character_service_stream(t: &Table, value_2: &str) -> mlua::Result<Option<String>> {
+fn read_optional_string(t: &Table, value_2: &str) -> mlua::Result<Option<String>> {
     match t.get::<mlua::Value>(value_2)? {
         mlua::Value::Nil => Ok(None),
         mlua::Value::String(s) => Ok(Some(s.to_str()?.to_owned())),

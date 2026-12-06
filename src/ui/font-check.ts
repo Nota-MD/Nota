@@ -28,7 +28,7 @@
 const sample = "mmmmWWQ0123ili English test font";
 
 
-const fallbackFamily = ["monospace", "serif", "sans-serif"] as const;
+const fallbackFamilies = ["monospace", "serif", "sans-serif"] as const;
 
 
 
@@ -36,11 +36,15 @@ const fallbackFamily = ["monospace", "serif", "sans-serif"] as const;
 
 
 
-const followPackageCharacterBody = new Set<string>();
+const availableFontFamilies = new Set<string>();
 
 
-export function isFollowPackageCharacterBody(name2: string): boolean {
-  return followPackageCharacterBody.has(name2.trim().replace(/^["']|["']$/g, "").trim());
+function normalizeFontFamily(name: string): string {
+  return name.trim().replace(/^["']|["']$/g, "").trim();
+}
+
+export function isAvailableFontFamily(name: string): boolean {
+  return availableFontFamilies.has(normalizeFontFamily(name));
 }
 
 
@@ -49,41 +53,41 @@ export function isFollowPackageCharacterBody(name2: string): boolean {
 
 
 
-export function characterBodyCanUse(name2: string): boolean {
-  const name3 = name2.trim().replace(/^["']|["']$/g, "").trim();
-  if (!name3) return true;
+export function canUseFontFamily(name: string): boolean {
+  const family = normalizeFontFamily(name);
+  if (!family) return true;
 
 
-  if (isFollowPackageCharacterBody(name3)) {
-    void document.fonts.load(`16px "${name3}"`, sample);
+  if (isAvailableFontFamily(family)) {
+    void document.fonts.load(`16px "${family}"`, sample);
     return true;
   }
-  const drawDistribute = document.createElement("canvas").getContext("2d");
-  if (!drawDistribute) return true;
+  const measurementCanvas = document.createElement("canvas").getContext("2d");
+  if (!measurementCanvas) return true;
 
 
 
 
-  const drawDistributeHas = fontSizes.some((characterNumber2) =>
-    fallbackFamily.some((fallback) => {
-      drawDistribute.font = `${characterNumber2}px ${fallback}`;
-      const baseAccurate = drawDistribute.measureText(sample).width;
-      drawDistribute.font = `${characterNumber2}px "${name3}", ${fallback}`;
-      const tryPass = drawDistribute.measureText(sample).width;
+  const detected = fontSizes.some((fontSize) =>
+    fallbackFamilies.some((fallback) => {
+      measurementCanvas.font = `${fontSize}px ${fallback}`;
+      const fallbackWidth = measurementCanvas.measureText(sample).width;
+      measurementCanvas.font = `${fontSize}px "${family}", ${fallback}`;
+      const candidateWidth = measurementCanvas.measureText(sample).width;
 
-      return Math.abs(tryPass - baseAccurate) > 0.5;
+      return Math.abs(candidateWidth - fallbackWidth) > 0.5;
     }),
   );
-  if (drawDistributeHas) return true;
+  if (detected) return true;
 
 
 
 
-  return layoutMeasureObtainTo(name3);
+  return layoutDetectsFont(family);
 }
 
 
-function layoutMeasureObtainTo(name3: string): boolean {
+function layoutDetectsFont(family: string): boolean {
   const alpha = document.createElement("span");
   const beta = document.createElement("span");
   for (const el of [alpha, beta]) {
@@ -92,7 +96,7 @@ function layoutMeasureObtainTo(name3: string): boolean {
       "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;font-size:16px";
   }
   alpha.style.fontFamily = "monospace";
-  beta.style.fontFamily = `"${name3}", monospace`;
+  beta.style.fontFamily = `"${family}", monospace`;
   document.body.append(alpha, beta);
   const difference = Math.abs(alpha.getBoundingClientRect().width - beta.getBoundingClientRect().width);
   alpha.remove();
@@ -111,9 +115,8 @@ const fontSizes = [16, 24, 32] as const;
 
 
 
-export function firstSelectCharacterBody(css: string): string | null {
-  const candidate = canSelectCharacterBody(css);
-  return candidate[0] ?? null;
+export function firstSelectableFontFamily(css: string): string | null {
+  return selectableFontFamilies(css)[0] ?? null;
 }
 
 
@@ -123,12 +126,12 @@ export function firstSelectCharacterBody(css: string): string | null {
 
 
 
-export function canSelectCharacterBody(css: string): string[] {
+export function selectableFontFamilies(css: string): string[] {
   const match =
     /--font-doc\s*:\s*([^;]+);/.exec(css) ??
     /--font-family\s*:\s*([^;]+);/.exec(css);
   if (!match?.[1]) return [];
-  const throughUse = new Set([
+  const genericFamilies = new Set([
     "serif",
     "sans-serif",
     "monospace",
@@ -148,7 +151,7 @@ export function canSelectCharacterBody(css: string): string[] {
   return match[1]
     .split(",")
     .map((x) => x.trim().replace(/^["']|["']$/g, "").trim())
-    .filter((x) => x.length > 0 && !throughUse.has(x.toLowerCase()));
+    .filter((name) => name.length > 0 && !genericFamilies.has(name.toLowerCase()));
 }
 
 /** Font families supplied by `@font-face` rules in a theme stylesheet. */

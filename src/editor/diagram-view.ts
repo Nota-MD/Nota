@@ -646,7 +646,7 @@ function createFullDiagramView(
 
 
 
-      const isSelfOfAttachItem = (target: EventTarget | null): boolean =>
+      const isOwnedTarget = (target: EventTarget | null): boolean =>
         target instanceof Element &&
         (sourceShell.contains(target) || target.closest("button") !== null);
 
@@ -714,7 +714,7 @@ function createFullDiagramView(
 
 
 
-        stopEvent: (e) => isSelfOfAttachItem(e.target),
+        stopEvent: (e) => isOwnedTarget(e.target),
 
 
 

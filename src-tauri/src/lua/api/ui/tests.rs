@@ -1,5 +1,9 @@
 use super::*;
 
+fn test_sandbox() -> Lua {
+    crate::lua::create_lua_sandbox().expect("test Lua sandbox should be created")
+}
+
 #[test]
 fn normalizes_log_levels() {
     assert_eq!(normalise_level(None), "info");
@@ -11,7 +15,7 @@ fn normalizes_log_levels() {
 
 #[test]
 fn registers_and_reads_panel() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = panel_registration_table(&lua, "nota.t").unwrap();
 
     let spec = lua.create_table().unwrap();
@@ -32,7 +36,7 @@ fn registers_and_reads_panel() {
 
 #[test]
 fn panel_title_defaults_to_id() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = panel_registration_table(&lua, "nota.t").unwrap();
     let spec = lua.create_table().unwrap();
     spec.set("id", "only-id").unwrap();
@@ -44,7 +48,7 @@ fn panel_title_defaults_to_id() {
 
 #[test]
 fn duplicate_panel_registration_fails() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = panel_registration_table(&lua, "nota.t").unwrap();
     let spec = lua.create_table().unwrap();
     spec.set("id", "dup").unwrap();
@@ -61,14 +65,14 @@ fn duplicate_panel_registration_fails() {
 
 #[test]
 fn empty_plugin_registry_returns_empty_tables() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     assert!(crate::plugin::read_panels(&lua, "nota.t").is_empty());
-    assert!(crate::plugin::read_extract_single(&lua, "nota.t").is_empty());
+    assert!(crate::plugin::read_registered_menu_items(&lua, "nota.t").is_empty());
 }
 
 #[test]
 fn registers_and_reads_action() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = extract_single_table(&lua, "nota.t").unwrap();
 
     let spec = lua.create_table().unwrap();
@@ -76,7 +80,7 @@ fn registers_and_reads_action() {
     spec.set("command", "commit").unwrap();
     register.call::<()>(spec).unwrap();
 
-    let got = crate::plugin::read_extract_single(&lua, "nota.t");
+    let got = crate::plugin::read_registered_menu_items(&lua, "nota.t");
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].menu, "plugins", "不写 `menu` 默认挂在 plugins 下");
     assert_eq!(got[0].command, "commit");
@@ -86,7 +90,7 @@ fn registers_and_reads_action() {
 
 #[test]
 fn action_prompt_is_parsed() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = extract_single_table(&lua, "nota.t").unwrap();
     let spec: Table = lua
         .load(
@@ -96,7 +100,7 @@ fn action_prompt_is_parsed() {
         .unwrap();
     register.call::<()>(spec).unwrap();
 
-    let got = crate::plugin::read_extract_single(&lua, "nota.t");
+    let got = crate::plugin::read_registered_menu_items(&lua, "nota.t");
     let p = got[0].prompt.as_ref().expect("`prompt` 该跟着回来");
     assert_eq!(p.arg, "message", "没有 `arg` 的话用户填的值没有地方放");
     assert_eq!(p.label, "提交信息");
@@ -107,7 +111,7 @@ fn action_prompt_is_parsed() {
 
 #[test]
 fn action_requires_both_prompt_fields() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = extract_single_table(&lua, "nota.t").unwrap();
     let spec: Table = lua
         .load(
@@ -117,14 +121,14 @@ fn action_requires_both_prompt_fields() {
         .unwrap();
     register.call::<()>(spec).unwrap();
 
-    assert!(crate::plugin::read_extract_single(&lua, "nota.t")[0]
+    assert!(crate::plugin::read_registered_menu_items(&lua, "nota.t")[0]
         .prompt
         .is_none());
 }
 
 #[test]
 fn action_accepts_two_prompt_fields() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = extract_single_table(&lua, "nota.t").unwrap();
     let spec: Table = lua
         .load(
@@ -134,7 +138,7 @@ fn action_accepts_two_prompt_fields() {
         .unwrap();
     register.call::<()>(spec).unwrap();
 
-    let got = crate::plugin::read_extract_single(&lua, "nota.t");
+    let got = crate::plugin::read_registered_menu_items(&lua, "nota.t");
     let p = got[0].prompt.as_ref().expect("`prompt` 该跟着回来");
     assert_eq!(p.arg, "name");
     assert_eq!(p.second_arg, "email", "第二个值的键名");
@@ -148,7 +152,7 @@ fn incomplete_second_prompt_fields_fall_back_to_first_field() {
         r#"secondArg = "email""#,
         "secondLabel = \"邮箱\", secondPlaceholder = \"you@example.com\"",
     ] {
-        let lua = Lua::new();
+        let lua = test_sandbox();
         let register = extract_single_table(&lua, "nota.t").unwrap();
         let code = format!(
             "return {{ label = \"填身份…\", command = \"set_identity\",\n                         prompt = {{ arg = \"name\", label = \"Git 身份\", {half_boundary} }} }}"
@@ -156,7 +160,7 @@ fn incomplete_second_prompt_fields_fall_back_to_first_field() {
         let spec: Table = lua.load(&code).eval().unwrap();
         register.call::<()>(spec).unwrap();
 
-        let got = crate::plugin::read_extract_single(&lua, "nota.t");
+        let got = crate::plugin::read_registered_menu_items(&lua, "nota.t");
         let p = got[0].prompt.as_ref().expect("`prompt` 本身还在");
         assert_eq!(p.arg, "name", "第一个字段不受影响");
         assert_eq!(p.second_arg, "", "只给一半：{half_boundary}");
@@ -166,7 +170,7 @@ fn incomplete_second_prompt_fields_fall_back_to_first_field() {
 }
 
 fn lua_with_pending_panel(body: &str) -> Lua {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = panel_registration_table(&lua, "nota.t").unwrap();
 
     let code = format!("return {{ id = 'p', title = 'P', render = function() {body} end }}");
@@ -192,7 +196,7 @@ fn renders_panel_nodes() {
 
 #[test]
 fn panel_render_is_called_for_each_read() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = panel_registration_table(&lua, "nota.t").unwrap();
     let spec: Table = lua
         .load(
@@ -223,7 +227,7 @@ fn panel_render_error_includes_plugin_context() {
 
 #[test]
 fn invalid_render_value_returns_null() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = panel_registration_table(&lua, "nota.t").unwrap();
     let spec = lua.create_table().unwrap();
     spec.set("id", "bare").unwrap();
@@ -252,7 +256,7 @@ fn missing_panel_id_errors() {
 
 #[test]
 fn render_must_be_a_function() {
-    let lua = Lua::new();
+    let lua = test_sandbox();
     let register = panel_registration_table(&lua, "nota.t").unwrap();
     let spec: Table = lua
         .load("return { id = \"p\", render = { \"我是一张表\" } }")
@@ -266,7 +270,7 @@ fn render_must_be_a_function() {
 }
 
 #[test]
-fn overflow_length_text_truncate_cut_not_batch_start_contain_character() {
+fn truncation_does_not_split_multibyte_characters() {
     let lua = lua_with_pending_panel(&format!(
         "return {{ {{ kind = \"text\", text = string.rep(\"汉\", {}) }} }}",
         MAX_PANEL_TEXT_CHARS + 500
@@ -283,7 +287,7 @@ fn overflow_length_text_truncate_cut_not_batch_start_contain_character() {
 }
 
 #[test]
-fn passed_not_json_value_edit_success_null() {
+fn non_json_value_edit_returns_null() {
     let lua =
         lua_with_pending_panel(r#"return { { kind = "text", text = "x", cb = function() end } }"#);
     let v = render_panel_content(&lua, "nota.t", "p").unwrap();

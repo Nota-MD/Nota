@@ -1,29 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import {
   Editor,
   rootCtx,
@@ -40,15 +14,9 @@ import { clipboard } from "@milkdown/kit/plugin/clipboard";
 import { indent, indentConfig } from "@milkdown/kit/plugin/indent";
 import { trailing } from "@milkdown/kit/plugin/trailing";
 
-
-
 import { lazyPrism } from "./lazy-prism";
 
-
 import { katexOptionsCtx, math } from "./math-schema";
-
-
-
 
 import {
   emphasisKeymap,
@@ -70,49 +38,54 @@ const removedCommonmarkPlugins = new Set<unknown>([
   syncHeadingIdPlugin,
 ]);
 
-
-
 import { joinFrontMatter } from "@/editor/front-matter";
 
 import { previewMiddleQuestion, previewPlugin } from "./review-prose";
 
-
 import { $prose } from "@milkdown/kit/utils";
 
-import { combineWriteCheckCheckPlugin } from "./spell-check";
-
+import { createSpellCheckPlugin } from "./spell-check";
 
 import { coverWritePlugin } from "./overtype";
 import { vimInputPlugin } from "./plugin-vim-input";
 import { instantRender } from "./instant-render";
 
-
-
-import { inlineSyntaxNodePlugins, literalInlineInput, markHint } from "./mark-hint";
-import { inlineEscapeNodePlugins, remarkInlineEscapePlugins } from "./inline-escape";
+import {
+  inlineSyntaxNodePlugins,
+  literalInlineInput,
+  markHint,
+} from "./mark-hint";
+import {
+  inlineEscapeNodePlugins,
+  remarkInlineEscapePlugins,
+} from "./inline-escape";
 import { compositionPruneGuard, linuxImeEnterGuard } from "./ime-guard";
 
-
 import { taskList } from "./task-list";
-
-
 
 import { tableInputRule, tableInput } from "./table-input";
 import { gfmTable } from "./gfm-table";
 import { blockContainerKeypress } from "./block-keys";
 
-
-import { markTitleReturnCarBecomeBlock, markTitleLineFirstBackCell } from "./heading-on-enter";
-import { paragraphWithoutBlankLine, documentMustNotExportEmptyRoot } from "./empty-paragraph";
-
+import {
+  commitPendingHeadingOnEnter,
+  headingBoundaryShortcuts,
+} from "./heading-on-enter";
+import {
+  paragraphWithoutBlankLine,
+  emptyDocumentSchema,
+} from "./empty-paragraph";
 
 import { codeBlockKeyboardEntry, codeBlockView } from "./code-block";
 import { codeBlockSchemaWithMeta } from "./code-block-meta";
 import { encloseBarLanguageFillAll } from "./fence-lang";
 
-
-
-import { mermaidCodeBlockConvertReplace, imageTableParse, imageTableSpecPlugin, imageTableInputRule } from "./diagram-node";
+import {
+  mermaidCodeBlockConversionPlugin,
+  imageTableParse,
+  imageTableSpecPlugin,
+  imageTableInputRule,
+} from "./diagram-node";
 import {
   explicitImageInput,
   explicitImageTyping,
@@ -120,27 +93,16 @@ import {
 
 import { diagramView } from "./diagram-view";
 
-
-
-
 import { mathView } from "./math-view-registry";
 
-
-
-
-import { visionFrequencyView } from "./video-view";
+import { videoView } from "./video-view";
 import { imageSourceSyntaxSpec } from "./image-source-schema";
 
-
-
-import { commonStyleBlockReturnCar, commonStyleCommit, commonStyleInput } from "./math-input";
-
-
-
-
-
-
-
+import {
+  mathBlockOnEnter,
+  commonStyleCommit,
+  commonStyleInput,
+} from "./math-input";
 
 import {
   dollarDelimiterAnnotationPlugin,
@@ -149,25 +111,9 @@ import {
   latexMathDelimiter,
 } from "./math-delim";
 
-
 import { strictDollarDelimiterPlugin } from "./math-currency";
 
-
-
-
 import { textHandlerChain } from "./text-handlers";
-
-
-
-
-
-
-
-
-
-
-
-
 
 import {
   enableGfmStrikethrough,
@@ -179,10 +125,6 @@ import {
   type InlineExtensionFlags,
 } from "./inline-marks";
 
-
-
-
-
 import { blockHTMLParse, blockHTMLSpecPlugin } from "./html-block";
 import { blockHTMLView } from "./html-block-view";
 import { liveToc } from "./live-toc";
@@ -190,22 +132,15 @@ import { footnoteNavigation } from "./footnote";
 import { githubDocsCompat } from "./github-docs";
 import { gitHubNoticePlugin } from "./github-alert";
 
-
-
-
-
-
-
-import { punctuationInput, punctuationDecoration, type punctuationSettings } from "./smart-punctuation";
-
+import {
+  punctuationInput,
+  punctuationDecoration,
+  type punctuationSettings,
+} from "./smart-punctuation";
 
 import { selfActionMoreCorrectInput } from "./auto-correct";
 import { autoPair as autoPairPlugin } from "./auto-pair";
-import {
-  linkSourceNodePlugins,
-  linkSourceReveal,
-} from "./link-source-reveal";
-
+import { linkSourceNodePlugins, linkSourceReveal } from "./link-source-reveal";
 
 import {
   autoLinkBoundary,
@@ -216,28 +151,17 @@ import {
 
 import { pastePlacementPlugin } from "./paste";
 
-
 import { tableTab } from "./table-tab";
 import { textTab } from "./text-tab";
 
-
 import { tableEnterKey } from "./table-enter";
-
-
-
 
 import { moveKeymap } from "./move-block";
 
-
-
-
 import { emojiInputRules, emojiFillAll } from "./emoji";
-
-
 
 import { fillAllImageSliceAttribute } from "./image-attrs";
 import { katexOptionsFor } from "./math-macros";
-
 
 import { selectionSnapshotPlugin } from "./caret-snapshot";
 import { cursorStatePlugin } from "./command-state";
@@ -257,15 +181,7 @@ import {
   resolveMarkdownSyntaxStyle,
 } from "./markdown-syntax-style";
 
-
-
-
-
-
-
-
 export interface InstallConfigureParameter {
-
   root: HTMLElement;
 
   body2: string;
@@ -294,14 +210,20 @@ export interface InstallConfigureParameter {
 
   options: Pick<
     CreateOptions,
-    "onCommandState" | "onFindStatus" | "onSelection" | "writingModes" | "review" | "onReviewEscape"
+    | "onCommandState"
+    | "onFindStatus"
+    | "onSelection"
+    | "writingModes"
+    | "review"
+    | "onReviewEscape"
   >;
 
   vimInput: CreateOptions["vimInput"];
 }
 
-
-export async function installConfigureActualExample(parameter: InstallConfigureParameter): Promise<Editor> {
+export async function installConfigureActualExample(
+  parameter: InstallConfigureParameter,
+): Promise<Editor> {
   const {
     root,
     body2,
@@ -337,21 +259,12 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
     .config((ctx) => {
       ctx.set(rootCtx, mount);
       ctx.set(defaultValueCtx, body2);
-      ctx.set(indentConfig.key, { type: "space" as const, size: defaultIndent });
-
-
-
-
-
-
-
-
-
-
+      ctx.set(indentConfig.key, {
+        type: "space" as const,
+        size: defaultIndent,
+      });
 
       enableGfmStrikethrough(ctx);
-
-
 
       const stringifyStyle = resolveMarkdownSyntaxStyle(
         body2,
@@ -360,82 +273,22 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
       ctx.update(remarkStringifyOptionsCtx, (prev) => ({
         ...prev,
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         ...markdownStringifyOptions(stringifyStyle),
         handlers: {
           ...prev.handlers,
 
-
-
-
           ...inlineMarkHandler(),
 
-
-
-
-
           text: textHandlerChain(prev.handlers?.text),
-
-
-
-
-
-
-
 
           inlineMath: inlineMathHandler(),
         },
       }));
 
-
-
-
-
-
-
       ctx.set(katexOptionsCtx.key, katexOptionsFor(physics));
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
       ctx.update(editorViewOptionsCtx, (prev) => ({
         ...prev,
-
-
-
-
-
-
-
 
         editable: (state) => !readOnly && !previewMiddleQuestion(state),
         attributes: {
@@ -443,19 +296,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
           id: "write",
         },
       }));
-
-
-
-
     })
-
-
-
-
-
-
-
-
 
     .use(encloseBarLanguageFillAll)
     .use(readOnly ? [] : [compositionPruneGuard, linuxImeEnterGuard])
@@ -464,10 +305,12 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
     .use(
       readOnly
         ? []
-        : [blockEnterRule(
-            () => parameter.getFrontMatter() !== null,
-            parameter.onFrontMatterStart,
-          )],
+        : [
+            blockEnterRule(
+              () => parameter.getFrontMatter() !== null,
+              parameter.onFrontMatterStart,
+            ),
+          ],
     )
     .use(
       commonmark.filter(
@@ -484,31 +327,11 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
     .use(headingIdsOnParse)
     .use(headingIdPlugin)
 
-
-
-
     .use(inlineMarkSpecPlugin)
-
-
-
-
-
-
-
-
-
-
-
 
     .use(inlineMarkCommand)
 
-
-
-    .use(
-      readOnly
-        ? []
-        : [explicitLinkDraft(), explicitImageTyping()],
-    )
+    .use(readOnly ? [] : [explicitLinkDraft(), explicitImageTyping()])
     .use(readOnly || !autoPair ? [] : [autoPairPlugin(true, punctuation)])
     .use(
       readOnly || !keyboardExperienceEnabled
@@ -521,62 +344,34 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
     .use(codeBlockSchemaWithMeta)
     .use(gitHubNoticePlugin)
 
-
-
-
     .use(punctuationInput(punctuation))
     .use(punctuationDecoration(punctuation))
 
-
-
     .use(selfActionMoreCorrectInput(selfActionMoreCorrect))
-
 
     .use(autoLinks ? [...selfActionLinkInput(), autoLinkBoundary()] : [])
 
-
     .use(explicitImageInput())
-
-
-
 
     .use(emojiInputRules(emoji))
 
-
-
-
     .use(emojiFillAll(emoji && !readOnly))
-
-
 
     .use(inlineMarkParse(inlineExtensions))
 
-
-
     .use(fillAllImageSliceAttribute)
-
-
 
     .use(blockHTMLSpecPlugin)
     .use(blockHTMLParse())
 
-
     .use(blockHTMLView(documentPath))
     .use(githubDocsCompat)
 
-
     .use(footnoteNavigation)
 
-
-
-    .use($prose(() => combineWriteCheckCheckPlugin()))
-
-
-
+    .use($prose(() => createSpellCheckPlugin()))
 
     .use($prose(() => coverWritePlugin()))
-
-
 
     .use(readOnly ? [] : [blockContainerKeypress])
     .use(
@@ -589,23 +384,12 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
     .use(cursor)
     .use(readOnly ? [] : [$prose(() => blinkingCaretPlugin())])
 
-
     .use(pastePlacementPlugin(autoLinks))
     .use(clipboard)
-
-
 
     .use(tableTab())
     .use(textTab(defaultIndent))
     .use(readOnly ? [] : [tableEnterKey])
-
-
-
-
-
-
-
-
 
     .use(readOnly ? [] : [codeBlockKeyboardEntry, moveKeymap])
     .use(indent)
@@ -615,131 +399,76 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
     .use(tableInputRule)
     .use(tableInput)
 
+    .use(commitPendingHeadingOnEnter(strict))
 
-
-    .use(markTitleReturnCarBecomeBlock(strict))
-
-
-
-
-    .use(markTitleLineFirstBackCell(strict))
-
-
+    .use(headingBoundaryShortcuts(strict))
 
     .use(paragraphWithoutBlankLine)
 
-
-
-
-    .use(documentMustNotExportEmptyRoot)
+    .use(emptyDocumentSchema)
     .use(codeBlockView)
     .use(lazyPrism())
 
-
-
-
-
-
-
-
-
-
-
-
-
     .use(math)
-
-
 
     .use(linkBoundarySpec)
     .use(commonStyleInput)
     .use(commonStyleCommit)
 
-
-
-    .use(commonStyleBlockReturnCar)
-
-
-
-
-
-
-
-
+    .use(mathBlockOnEnter)
 
     .use(inlineMathSpec)
     .use(latexMathDelimiter)
     .use(dollarDelimiterAnnotationPlugin)
 
-
-
-
-
     .use(strictDollarDelimiterPlugin)
 
-
-
-
-
-
-
-
-
-
     .use(imageTableSpecPlugin)
-    .use(mermaidCodeBlockConvertReplace)
+    .use(mermaidCodeBlockConversionPlugin)
     .use(imageTableInputRule)
     .use(imageTableParse())
     .use(diagramView)
-
-
-
-
 
     .use(mathView)
 
     .use(liveToc)
 
-
-
-
-
-
-
-
     .use(imageSourceSyntaxSpec)
-    .use(visionFrequencyView(documentPath))
+    .use(videoView(documentPath))
 
-
-
-
-
-
-
-
-
-    .use(options.onCommandState ? [cursorStatePlugin(options.onCommandState)] : [])
-
+    .use(
+      options.onCommandState ? [cursorStatePlugin(options.onCommandState)] : [],
+    )
 
     .use(options.onFindStatus ? [findPlugin(options.onFindStatus)] : [])
 
-
-
-
-    .use(options.onSelection ? [selectionSnapshotPlugin(options.onSelection)] : [])
-
-
+    .use(
+      options.onSelection ? [selectionSnapshotPlugin(options.onSelection)] : [],
+    )
 
     .use(readOnly ? [] : [writingModePlugin(options.writingModes)])
 
+    .use(
+      readOnly
+        ? []
+        : [
+            ...remarkInlineEscapePlugins,
+            ...inlineSyntaxNodePlugins,
+            ...inlineEscapeNodePlugins,
+            markHint,
+          ],
+    )
 
-
-    .use(readOnly ? [] : [...remarkInlineEscapePlugins, ...inlineSyntaxNodePlugins, ...inlineEscapeNodePlugins, markHint])
-
-
-
-
-    .use(readOnly ? [] : [previewPlugin(options.review ?? null, options.onReviewEscape ?? (() => {}))])
+    .use(
+      readOnly
+        ? []
+        : [
+            previewPlugin(
+              options.review ?? null,
+              options.onReviewEscape ?? (() => {}),
+            ),
+          ],
+    )
     .create();
   return editor;
 }

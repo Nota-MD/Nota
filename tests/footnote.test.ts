@@ -50,13 +50,13 @@ import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 
 import {
-  belowValueItemFootNoteLabel,
-  scanFootNoteLabel,
-  scanSourceTextLabel,
-  footNoteTransaction,
-  footNoteFixedMeaningName,
-  footNoteReferenceUseName,
-  footnotePosition,
+  nextFootnoteLabel,
+  documentFootnoteLabels,
+  sourceFootnoteLabels,
+  createFootnoteTransaction,
+  footnoteDefinitionNodeName,
+  footnoteReferenceNodeName,
+  findFootnotePosition,
 } from "../src/editor/footnote";
 
 /* ── 最小工装 ─────────────────────────────────────────────────────────── */
@@ -66,14 +66,14 @@ let failure = 0;
 const failureList: string[] = [];
 let currentGroup = "";
 
-function group(name3: string): void {
-  currentGroup = name3;
-  console.log(`\n── ${name3} ${"─".repeat(Math.max(0, 56 - name3.length))}`);
+function group(name: string): void {
+  currentGroup = name;
+  console.log(`\n── ${name} ${"─".repeat(Math.max(0, 56 - name.length))}`);
 }
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     passed++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -90,8 +90,8 @@ function equal(actual: unknown, expected: unknown, description: string): void {
   if (a !== b) throw new Error(`${description}：期望 ${b}，实际 ${a}`);
 }
 
-function assertValue(value2: boolean, description: string): void {
-  if (!value2) throw new Error(description);
+function assertValue(value: boolean, description: string): void {
+  if (!value) throw new Error(description);
 }
 
 /* ── schema：**形状与 preset-gfm 那两颗逐条对齐**（少了别的块）────────── */
@@ -149,7 +149,7 @@ const schema = new Schema({
       },
     },
     /** 定义：`group:"block"` ＋ `content:"block+"` ＋ `defining`。 */
-    [footNoteFixedMeaningName]: {
+    [footnoteDefinitionNodeName]: {
       group: "block",
       content: "block+",
       defining: true,
@@ -161,7 +161,7 @@ const schema = new Schema({
         },
       },
       toMarkdown: {
-        match: (node: PMNode) => node.type.name === footNoteFixedMeaningName,
+        match: (node: PMNode) => node.type.name === footnoteDefinitionNodeName,
         runner: (state: SerializerState, node: PMNode) => {
           state
             .openNode("footnoteDefinition", undefined, {
@@ -174,7 +174,7 @@ const schema = new Schema({
       },
     },
     /** 引用：行内 ＋ 原子。 */
-    [footNoteReferenceUseName]: {
+    [footnoteReferenceNodeName]: {
       group: "inline",
       inline: true,
       atom: true,
@@ -185,7 +185,7 @@ const schema = new Schema({
           state.addNode(type as never, { label: node.label }),
       },
       toMarkdown: {
-        match: (node: PMNode) => node.type.name === footNoteReferenceUseName,
+        match: (node: PMNode) => node.type.name === footnoteReferenceNodeName,
         runner: (state: SerializerState, node: PMNode) => {
           state.addNode("footnoteReference", undefined, undefined, {
             label: node.attrs.label,
@@ -244,9 +244,9 @@ function createPlaceManageMachine() {
 }
 
 /** 一整趟：markdown → 文档 → markdown。两个方向都是真代码。 */
-function roundtrip(source3: string): string {
+function roundtrip(source: string): string {
   const machine = createPlaceManageMachine();
-  return SerializerState.create(schema, machine)(ParserState.create(schema, machine)(source3));
+  return SerializerState.create(schema, machine)(ParserState.create(schema, machine)(source));
 }
 
 /** 把一棵 PM 文档树写回 markdown。 */
@@ -255,13 +255,13 @@ function serializeDocument(doc: PMNode): string {
 }
 
 /** 只解析：markdown → ProseMirror 文档。 */
-function createDocument(source3: string): PMNode {
-  return ParserState.create(schema, createPlaceManageMachine())(source3);
+function createDocument(source: string): PMNode {
+  return ParserState.create(schema, createPlaceManageMachine())(source);
 }
 
 /** 一份光标停在**文档开头**的编辑器状态（`atStart` 落在第一段段内第 1 个位置）。 */
-function createState2(source3: string): EditorState {
-  return EditorState.create({ schema, doc: createDocument(source3) });
+function createState2(source: string): EditorState {
+  return EditorState.create({ schema, doc: createDocument(source) });
 }
 
 /** 文档树的紧凑长相，断言用（比 JSON 好读）。 */
@@ -279,35 +279,35 @@ function tree(doc: PMNode): string {
 
 group("编号分配：最小未用正整数");
 
-testCase("空文档 → 1", () => equal(belowValueItemFootNoteLabel([]), "1", "第一条"));
+testCase("空文档 → 1", () => equal(nextFootnoteLabel([]), "1", "第一条"));
 
-testCase("1 用过了 → 2", () => equal(belowValueItemFootNoteLabel(["1"]), "2", "顺延"));
+testCase("1 用过了 → 2", () => equal(nextFootnoteLabel(["1"]), "2", "顺延"));
 
-testCase("连着三条 → 4", () => equal(belowValueItemFootNoteLabel(["1", "2", "3"]), "4", "顺延"));
+testCase("连着三条 → 4", () => equal(nextFootnoteLabel(["1", "2", "3"]), "4", "顺延"));
 
 testCase("⚠️ 删过第二条（1、3 在）→ 2，不是 4", () =>
-  equal(belowValueItemFootNoteLabel(["1", "3"]), "2", "补洞"));
+  equal(nextFootnoteLabel(["1", "3"]), "2", "补洞"));
 
 testCase("⚠️ 非数字标签只占位、不参与计数", () =>
-  equal(belowValueItemFootNoteLabel(["note", "参考"]), "1", "`[^note]` 存在时下一条仍是 1"));
+  equal(nextFootnoteLabel(["note", "参考"]), "1", "`[^note]` 存在时下一条仍是 1"));
 
-testCase("非数字标签也不会被撞上", () => equal(belowValueItemFootNoteLabel(["1", "note"]), "2", "跳过 1"));
+testCase("非数字标签也不会被撞上", () => equal(nextFootnoteLabel(["1", "note"]), "2", "跳过 1"));
 
 testCase("重复的标签不影响答案（Set 收口）", () =>
-  equal(belowValueItemFootNoteLabel(["1", "1", "1"]), "2", "去重后仍是 2"));
+  equal(nextFootnoteLabel(["1", "1", "1"]), "2", "去重后仍是 2"));
 
 group("源文扫描：引用与定义都算");
 
 testCase("引用与定义各一条 → 两个（不去重）", () =>
-  equal(scanSourceTextLabel("甲[^1]乙\n\n[^1]: 这是注\n"), ["1", "1"], "不去重"));
+  equal(sourceFootnoteLabels("甲[^1]乙\n\n[^1]: 这是注\n"), ["1", "1"], "不去重"));
 
 testCase("命名标签也认", () =>
-  equal(scanSourceTextLabel("甲[^goo]乙\n\n[^goo]: 注\n"), ["goo", "goo"], "`[^goo]`"));
+  equal(sourceFootnoteLabels("甲[^goo]乙\n\n[^goo]: 注\n"), ["goo", "goo"], "`[^goo]`"));
 
 testCase("⚠️ 标签里有空白的不算脚注", () =>
-  equal(scanSourceTextLabel("甲[^goo bar]乙\n"), [], "`[^goo bar]` 是普通方括号文字"));
+  equal(sourceFootnoteLabels("甲[^goo bar]乙\n"), [], "`[^goo bar]` 是普通方括号文字"));
 
-testCase("没有脚注 → 空", () => equal(scanSourceTextLabel("甲[1]乙\n"), [], "普通方括号"));
+testCase("没有脚注 → 空", () => equal(sourceFootnoteLabels("甲[1]乙\n"), [], "普通方括号"));
 
 /* ── 二、往返：这一格真正的地基 ───────────────────────────────────────── */
 
@@ -339,10 +339,14 @@ testCase("⚠️ 空定义存回去会多一个尾随空格（上游如此，如
 group("扫脚注标签：从文档树上捞");
 
 testCase("引用与定义各一条 → 两个", () =>
-  equal(scanFootNoteLabel(createDocument("甲[^1]乙\n\n[^1]: 注\n")), ["1", "1"], "不去重"));
+  equal(documentFootnoteLabels(createDocument("甲[^1]乙\n\n[^1]: 注\n")), ["1", "1"], "不去重"));
 
 testCase("空定义也数得到（标签在 definition 上，不在它里面）", () =>
-  equal(scanFootNoteLabel(createDocument("甲[^7]乙\n\n[^7]:\n")), ["7", "7"], "引用的 7 ＋ 定义的 7"));
+  equal(
+    documentFootnoteLabels(createDocument("甲[^7]乙\n\n[^7]:\n")),
+    ["7", "7"],
+    "引用的 7 ＋ 定义的 7",
+  ));
 
 /* ── 三、插入事务：真 EditorState ＋ 真事务 ───────────────────────────── */
 
@@ -350,7 +354,7 @@ group("插入事务：引用插在光标处、定义补在文末");
 
 testCase("从空段落（光标在开头）插一条", () =>
   equal(
-    tree(footNoteTransaction(createState2("正文\n"))!.doc),
+    tree(createFootnoteTransaction(createState2("正文\n"))!.doc),
     'paragraph(footnote_reference<1>, "正文"), footnote_definition<1>(paragraph)',
     "文档树",
   ));
@@ -360,7 +364,7 @@ testCase("⚠️ 引用落在**光标处**，不是文末", () => {
   // 2 = 第一段段内第 2 个位置（"甲" 之后）。
   const state = EditorState.create({ schema, doc: document, selection: TextSelection.create(document, 2) });
   equal(
-    tree(footNoteTransaction(state)!.doc),
+    tree(createFootnoteTransaction(state)!.doc),
     'paragraph("甲", footnote_reference<1>, "乙丙"), footnote_definition<1>(paragraph)',
     "引用在 甲 与 乙 之间",
   );
@@ -370,7 +374,7 @@ testCase("⚠️ 选区被引用**换掉**（选中一段字再插）", () => {
   const document = createDocument("甲乙丙\n");
   const state = EditorState.create({ schema, doc: document, selection: TextSelection.create(document, 2, 4) });
   equal(
-    tree(footNoteTransaction(state)!.doc),
+    tree(createFootnoteTransaction(state)!.doc),
     'paragraph("甲", footnote_reference<1>), footnote_definition<1>(paragraph)',
     "乙丙 被换掉",
   );
@@ -378,7 +382,7 @@ testCase("⚠️ 选区被引用**换掉**（选中一段字再插）", () => {
 
 testCase("⚠️ 已有 `[^1]` 时下一条叫 2", () =>
   equal(
-    tree(footNoteTransaction(createState2("甲[^1]乙\n\n[^1]: 注一\n"))!.doc),
+    tree(createFootnoteTransaction(createState2("甲[^1]乙\n\n[^1]: 注一\n"))!.doc),
     // 光标在段首，所以**新的那条 2 排在最前**——编号是按"最小未用"取的，
     // 与插在哪儿无关。这正是这一条要验的：已有 1 的时候下一条得叫 2。
     'paragraph(footnote_reference<2>, "甲", footnote_reference<1>, "乙"), footnote_definition<1>(paragraph("注一")), footnote_definition<2>(paragraph)',
@@ -386,31 +390,38 @@ testCase("⚠️ 已有 `[^1]` 时下一条叫 2", () =>
   ));
 
 testCase("定义里那个段落是空的（等着用户打字）", () => {
-  const fixedMeaning = footNoteTransaction(createState2("正文\n"))!.doc.lastChild!;
-  equal(fixedMeaning.type.name, footNoteFixedMeaningName, "最后一个是定义");
-  equal(fixedMeaning.childCount, 1, "一条子节点");
-  equal(fixedMeaning.firstChild!.type.name, "paragraph", "是段落");
-  equal(fixedMeaning.firstChild!.content.size, 0, "空段落");
+  const definition = createFootnoteTransaction(createState2("正文\n"))!.doc.lastChild!;
+  equal(definition.type.name, footnoteDefinitionNodeName, "最后一个是定义");
+  equal(definition.childCount, 1, "一条子节点");
+  equal(definition.firstChild!.type.name, "paragraph", "是段落");
+  equal(definition.firstChild!.content.size, 0, "空段落");
 });
 
 testCase("定义带 label，且与引用一致", () => {
-  const newTextLevel = footNoteTransaction(createState2("正文\n"))!.doc;
+  const newTextLevel = createFootnoteTransaction(createState2("正文\n"))!.doc;
   equal(newTextLevel.lastChild!.attrs.label, "1", "定义的 label");
-  equal(newTextLevel.firstChild!.child(0).type.name, footNoteReferenceUseName, "引用节点");
+  equal(
+    newTextLevel.firstChild!.child(0).type.name,
+    footnoteReferenceNodeName,
+    "引用节点",
+  );
   equal(newTextLevel.firstChild!.child(0).attrs.label, "1", "引用的 label");
 });
 
 testCase("光标落进定义那个空段落里（用户接着就打在这儿）", () => {
-  const tr = footNoteTransaction(createState2("正文\n"))!;
+  const tr = createFootnoteTransaction(createState2("正文\n"))!;
   equal(tr.selection.from, tr.doc.content.size - 2, "光标位置（定义末尾往前两格）");
   const chain: string[] = [];
   for (let d = tr.selection.$from.depth; d > 0; d--) chain.push(tr.selection.$from.node(d).type.name);
-  assertValue(chain.includes(footNoteFixedMeaningName), `光标应当在定义里，实际父链 ${JSON.stringify(chain)}`);
+  assertValue(
+    chain.includes(footnoteDefinitionNodeName),
+    `光标应当在定义里，实际父链 ${JSON.stringify(chain)}`,
+  );
 });
 
 testCase("连插两条 → 1 与 2（⚠️ 第二条引用嵌在**第一条定义里**）", () => {
-  const ordinalOnce = footNoteTransaction(createState2("正文\n"))!;
-  const ordinalTwoCount = footNoteTransaction(
+  const ordinalOnce = createFootnoteTransaction(createState2("正文\n"))!;
+  const ordinalTwoCount = createFootnoteTransaction(
     EditorState.create({ schema, doc: ordinalOnce.doc, selection: ordinalOnce.selection }),
   )!;
   // ⚠️ 这不是 bug，是"光标在哪儿就插哪儿"的直接后果：第一次插完光标落在第一条
@@ -425,13 +436,15 @@ testCase("连插两条 → 1 与 2（⚠️ 第二条引用嵌在**第一条定�
 });
 
 testCase("⚠️ 插完取出来的 markdown 真是脚注（不是六个字面字符）", () => {
-  const source3 = serializeDocument(footNoteTransaction(createState2("正文\n"))!.doc);
-  equal(source3, "[^1]正文\n\n[^1]: \n", "存出来的字节");
-  equal(roundtrip(source3), source3, "存出来再打开再存，仍然一样");
+  const source = serializeDocument(
+    createFootnoteTransaction(createState2("正文\n"))!.doc,
+  );
+  equal(source, "[^1]正文\n\n[^1]: \n", "存出来的字节");
+  equal(roundtrip(source), source, "存出来再打开再存，仍然一样");
 });
 
 testCase("⚠️ 定义里写上一句之后，取出来是 `[^1]: 说明`", () => {
-  const tr = footNoteTransaction(createState2("正文\n"))!;
+  const tr = createFootnoteTransaction(createState2("正文\n"))!;
   // 往那个空段落里塞一句话：光标已经在里面（`tr.selection.from`）。
   tr.insertText("说明", tr.selection.from);
   equal(serializeDocument(tr.doc), "[^1]正文\n\n[^1]: 说明\n", "存出来的字节");
@@ -454,15 +467,15 @@ group("做不了的时候要**说得出来**（返回 null，不抛）");
 testCase("按 label 能找到引用与定义的位置，供双向跳转使用", () => {
   const document = createDocument("[^a] 正文\n\n[^a]: 说明\n");
   assertValue(
-    footnotePosition(document, footNoteReferenceUseName, "a") !== null,
+    findFootnotePosition(document, footnoteReferenceNodeName, "a") !== null,
     "找不到引用位置",
   );
   assertValue(
-    footnotePosition(document, footNoteFixedMeaningName, "a") !== null,
+    findFootnotePosition(document, footnoteDefinitionNodeName, "a") !== null,
     "找不到定义位置",
   );
   equal(
-    footnotePosition(document, footNoteReferenceUseName, "missing"),
+    findFootnotePosition(document, footnoteReferenceNodeName, "missing"),
     null,
     "不存在的 label 应给 null",
   );
@@ -472,17 +485,26 @@ testCase("⚠️ 光标在代码块里 → null（`code_block` 的 content 是 `
   const document = createDocument("```\n甲\n```\n");
   equal(tree(document), 'code_block("甲")', "先确认真造出了代码块");
   const state = EditorState.create({ schema, doc: document, selection: TextSelection.create(document, 2) });
-  equal(footNoteTransaction(state), null, "返回 null");
+  equal(createFootnoteTransaction(state), null, "返回 null");
 });
 
 testCase("schema 里没有那两颗节点（没挂 gfm）→ null", () =>
-  equal(footNoteTransaction(EditorState.create({ schema: withoutFootNoteschema, doc: withoutFootNoteDocument })), null, "返回 null"));
+  equal(
+    createFootnoteTransaction(
+      EditorState.create({
+        schema: withoutFootNoteschema,
+        doc: withoutFootNoteDocument,
+      }),
+    ),
+    null,
+    "返回 null",
+  ));
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */
 
 console.log(`\n${"═".repeat(60)}`);
 console.log(`通过 ${passed} 条，失败 ${failure} 条`);
 if (failure) {
   console.log("失败清单：");
-  for (const name3 of failureList) console.log(`  · ${name3}`);
+  for (const name of failureList) console.log(`  · ${name}`);
   process.exitCode = 1;
 }

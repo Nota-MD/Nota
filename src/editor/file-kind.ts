@@ -77,7 +77,7 @@ export const markdownExtensions: readonly string[] = [
 
 
 
-export const largeTextItemThresholdValue = 200_000;
+export const LARGE_TEXT_THRESHOLD = 200_000;
 
 
 export function extension(path: string): string {
@@ -102,8 +102,8 @@ export function recognizeTextItemType(path: string): TextItemType {
 }
 
 
-export function isLargeTextItem(characterNumber: number): boolean {
-  return characterNumber > largeTextItemThresholdValue;
+export function isLargeText(characterCount: number): boolean {
+  return characterCount > LARGE_TEXT_THRESHOLD;
 }
 
 
@@ -115,7 +115,7 @@ export function isLargeTextItem(characterNumber: number): boolean {
 
 
 
-export type LowerLevelReason = "text" | "large";
+export type FileKindReason = "text" | "large";
 
 
 
@@ -123,9 +123,12 @@ export type LowerLevelReason = "text" | "large";
 
 
 
-export function lowerLevelReason(path: string | null, characterNumber: number): LowerLevelReason | null {
+export function fileKindReason(
+  path: string | null,
+  characterCount: number,
+): FileKindReason | null {
   if (path !== null && recognizeTextItemType(path) === "text") return "text";
-  if (isLargeTextItem(characterNumber)) return "large";
+  if (isLargeText(characterCount)) return "large";
   return null;
 }
 
@@ -142,6 +145,9 @@ export function lowerLevelReason(path: string | null, characterNumber: number): 
 
 
 
-export function actualMode(preference: ViewMode, reason: LowerLevelReason | null): ViewMode {
+export function actualMode(
+  preference: ViewMode,
+  reason: FileKindReason | null,
+): ViewMode {
   return reason === null ? preference : "source";
 }

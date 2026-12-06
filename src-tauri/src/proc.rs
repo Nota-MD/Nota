@@ -112,13 +112,13 @@ pub(crate) fn spawn_retrying(command: &mut Command) -> std::io::Result<Child> {
     ];
 
     hide_console_window(command);
-    let mut base_record_word = 0;
+    let mut attempt_index = 0;
     loop {
         match command.spawn() {
             Ok(child) => return Ok(child),
-            Err(e) if is_retryable_busy_error(&e) && base_record_word < WAIT.len() => {
-                std::thread::sleep(WAIT[base_record_word]);
-                base_record_word += 1;
+            Err(e) if is_retryable_busy_error(&e) && attempt_index < WAIT.len() => {
+                std::thread::sleep(WAIT[attempt_index]);
+                attempt_index += 1;
             }
             Err(e) => return Err(e),
         }
@@ -225,7 +225,7 @@ mod tests {
     }
 
     #[test]
-    fn provided_is_validate_enter_success_group() {
+    fn kill_args_match_platform_conventions() {
         #[cfg(unix)]
         {
             let args = kill_args(4321);

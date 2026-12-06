@@ -77,7 +77,7 @@ impl InsertionRule {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlacementPlan {
     KeepInPlace {
-        address_2: String,
+        source_address: String,
     },
 
     Copy {
@@ -86,14 +86,14 @@ pub enum PlacementPlan {
     },
 
     Download {
-        address_2: String,
+        source_address: String,
         to: PathBuf,
     },
 
     WriteToDisk {
         bytes: Vec<u8>,
         to: PathBuf,
-        name_2: String,
+        destination_name: String,
     },
 }
 
@@ -120,5 +120,5 @@ pub struct PlacementOutcome {
     pub src: String,
 
     pub saved_to: Option<String>,
-    pub operation_2: PlacementOperation,
+    pub operation: PlacementOperation,
 }

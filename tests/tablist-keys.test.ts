@@ -34,14 +34,14 @@ let failure = 0;
 const failureList: string[] = [];
 let currentGroup = "";
 
-function group(name3: string): void {
-  currentGroup = name3;
-  console.log(`\n── ${name3} ${"─".repeat(Math.max(0, 56 - name3.length))}`);
+function group(name: string): void {
+  currentGroup = name;
+  console.log(`\n── ${name} ${"─".repeat(Math.max(0, 56 - name.length))}`);
 }
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     passed++;
     console.log(`  ✔ ${name}`);
   } catch (e) {

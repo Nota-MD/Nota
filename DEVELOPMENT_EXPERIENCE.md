@@ -3,6 +3,16 @@
 This file stores durable engineering lessons in concise English.
 Rules belong in `CORE_RULES.md`.
 
+## Semantic identifiers and Lua quotas
+
+Semantic naming is reviewed from declarations, call sites and diffs. An
+ASCII-only identifier can still be a mechanical translation defect, such as
+turning "return" into `ReturnCar`.
+
+Untrusted Lua needs two independent quotas: an allocator memory ceiling and a
+VM-instruction budget. Both belong to the plugin state and reset at the
+Rust-to-Lua entry boundary. Coroutine creation must not bypass either quota.
+
 ## Count parity
 
 Typography-based word counts must match across frontend and backend.

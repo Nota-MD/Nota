@@ -95,26 +95,31 @@ import type { Settings } from "@/bridge/ipc";
 import { showZoomHud } from "@/ui/zoom-hud-state";
 
 
-const shrinkReleaseMostSmall = 50;
-const shrinkReleaseMostLarge = 300;
-const shrinkReleaseStepLength = 10;
+const MIN_ZOOM = 50;
+const MAX_ZOOM = 300;
+const ZOOM_STEP = 10;
 
 
-const characterNumberMostSmall = 12;
-const characterNumberMostLarge = 32;
-const characterNumberStepLength = 1;
+const MIN_EDITOR_FONT_SIZE = 12;
+const MAX_EDITOR_FONT_SIZE = 32;
+const EDITOR_FONT_SIZE_STEP = 1;
 
-export const recommendedEditorFontSize = 15;
+export const RECOMMENDED_EDITOR_FONT_SIZE = 15;
 
 
 const autosaveDelayMs = 400;
 
-function clamp(value2: number, mostSmall: number, mostLarge: number, fallback: number): number {
-  if (!Number.isFinite(value2)) return fallback;
-  return Math.min(mostLarge, Math.max(mostSmall, Math.round(value2)));
+function clampNumber(
+  value: number,
+  minimum: number,
+  maximum: number,
+  fallback: number,
+): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(maximum, Math.max(minimum, Math.round(value)));
 }
 
-let holdComplainPass = false;
+let warnedZoomFailure = false;
 
 
 
@@ -123,12 +128,14 @@ let holdComplainPass = false;
 
 
 
-async function setShrinkRelease(hundredShareCompare: number) {
+async function applyInterfaceZoom(percent: number) {
   try {
-    await getCurrentWebview().setZoom(clamp(hundredShareCompare, shrinkReleaseMostSmall, shrinkReleaseMostLarge, 100) / 100);
+    await getCurrentWebview().setZoom(
+      clampNumber(percent, MIN_ZOOM, MAX_ZOOM, 100) / 100,
+    );
   } catch (e) {
-    if (!holdComplainPass) {
-      holdComplainPass = true;
+    if (!warnedZoomFailure) {
+      warnedZoomFailure = true;
       console.warn("[nota] Could not set interface zoom (expected outside Tauri):", e);
     }
   }
@@ -141,33 +148,41 @@ async function setShrinkRelease(hundredShareCompare: number) {
 
 
 
-function setCharacterNumber(px: number) {
+function applyEditorFontSize(pixels: number) {
   const root = document.documentElement;
   root.dataset.editorFontSize = "custom";
   root.style.setProperty(
     "--editor-font-size",
-    `${clamp(px, characterNumberMostSmall, characterNumberMostLarge, recommendedEditorFontSize)}px`,
+    `${clampNumber(
+      pixels,
+      MIN_EDITOR_FONT_SIZE,
+      MAX_EDITOR_FONT_SIZE,
+      RECOMMENDED_EDITOR_FONT_SIZE,
+    )}px`,
   );
 }
 
 
-function useAccumulateDisk(): { arrange: (drop: () => void) => void; getClear: () => void } {
-  const fixedTimeDevice = useRef<number | null>(null);
-  const arrange = useCallback((drop: () => void) => {
-    if (fixedTimeDevice.current !== null) window.clearTimeout(fixedTimeDevice.current);
-    fixedTimeDevice.current = window.setTimeout(() => {
-      fixedTimeDevice.current = null;
-      drop();
+function useDebouncedAction(): {
+  schedule: (action: () => void) => void;
+  cancel: () => void;
+} {
+  const timeout = useRef<number | null>(null);
+  const schedule = useCallback((action: () => void) => {
+    if (timeout.current !== null) window.clearTimeout(timeout.current);
+    timeout.current = window.setTimeout(() => {
+      timeout.current = null;
+      action();
     }, autosaveDelayMs);
   }, []);
-  const getClear = useCallback(() => {
-    if (fixedTimeDevice.current !== null) window.clearTimeout(fixedTimeDevice.current);
+  const cancel = useCallback(() => {
+    if (timeout.current !== null) window.clearTimeout(timeout.current);
   }, []);
 
 
 
 
-  return useMemo(() => ({ arrange, getClear }), [arrange, getClear]);
+  return useMemo(() => ({ schedule, cancel }), [schedule, cancel]);
 }
 
 
@@ -177,23 +192,24 @@ function useAccumulateDisk(): { arrange: (drop: () => void) => void; getClear: (
 
 
 
-export interface ShrinkReleaseAction {
-  releaseLarge: () => void;
-  shrinkSmall: () => void;
+export interface ZoomActions {
+  zoomIn: () => void;
+  zoomOut: () => void;
 
-  restorePosition: () => void;
+  resetZoom: () => void;
 }
 
 export function useZoom(
   settings: Settings | null,
   updateSettings: (patch: Partial<Settings>) => Promise<void>,
-): ShrinkReleaseAction {
+): ZoomActions {
   const a = settings?.appearance ?? null;
-  const thinkShrinkRelease = a?.zoom ?? 100;
+  const initialZoom = a?.zoom ?? 100;
 
 
 
-  const thinkCharacterNumber = settings?.ui_font_size ?? recommendedEditorFontSize;
+  const initialFontSize =
+    settings?.ui_font_size ?? RECOMMENDED_EDITOR_FONT_SIZE;
   const allowWheelZoom = a?.ctrl_wheel_zoom ?? false;
   const target = a?.ctrl_wheel_target ?? "font_size";
 
@@ -203,62 +219,76 @@ export function useZoom(
 
 
 
-  const alreadyShouldUseShrinkRelease = useRef(clamp(thinkShrinkRelease, shrinkReleaseMostSmall, shrinkReleaseMostLarge, 100));
-  const currentFontSize = useRef(clamp(thinkCharacterNumber, characterNumberMostSmall, characterNumberMostLarge, recommendedEditorFontSize));
+  const currentZoom = useRef(
+    clampNumber(initialZoom, MIN_ZOOM, MAX_ZOOM, 100),
+  );
+  const currentFontSize = useRef(
+    clampNumber(
+      initialFontSize,
+      MIN_EDITOR_FONT_SIZE,
+      MAX_EDITOR_FONT_SIZE,
+      RECOMMENDED_EDITOR_FONT_SIZE,
+    ),
+  );
   const publishedHud = useRef({
-    zoom: alreadyShouldUseShrinkRelease.current,
+    zoom: currentZoom.current,
     font: currentFontSize.current,
   });
-  const shouldUseShrinkReleaseRef = useRef<(value: number) => void>(() => {});
+  const setZoomRef = useRef<(value: number) => void>(() => {});
   const applyFontSizeRef = useRef<(value: number) => void>(() => {});
 
 
-  const mostNewValueAppearance = useRef(a);
-  mostNewValueAppearance.current = a;
+  const latestAppearance = useRef(a);
+  latestAppearance.current = a;
 
   useEffect(() => {
     if (!settingsReady) return;
-    alreadyShouldUseShrinkRelease.current = clamp(thinkShrinkRelease, shrinkReleaseMostSmall, shrinkReleaseMostLarge, 100);
+    currentZoom.current = clampNumber(initialZoom, MIN_ZOOM, MAX_ZOOM, 100);
 
 
 
 
-    currentFontSize.current = clamp(thinkCharacterNumber, characterNumberMostSmall, characterNumberMostLarge, recommendedEditorFontSize);
-    void setShrinkRelease(thinkShrinkRelease);
-  }, [settingsReady, thinkShrinkRelease, thinkCharacterNumber]);
+    currentFontSize.current = clampNumber(
+      initialFontSize,
+      MIN_EDITOR_FONT_SIZE,
+      MAX_EDITOR_FONT_SIZE,
+      RECOMMENDED_EDITOR_FONT_SIZE,
+    );
+    void applyInterfaceZoom(initialZoom);
+  }, [settingsReady, initialZoom, initialFontSize]);
 
-  const shrinkReleaseGate = useAccumulateDisk();
-  const characterNumberGate = useAccumulateDisk();
+  const zoomPersistence = useDebouncedAction();
+  const fontSizePersistence = useDebouncedAction();
 
-  const arrangeDropDiskShrinkRelease = useCallback(
+  const persistZoom = useCallback(
     (zoom: number) => {
-      shrinkReleaseGate.arrange(() => {
+      zoomPersistence.schedule(() => {
 
 
-        const now = mostNewValueAppearance.current;
+        const now = latestAppearance.current;
         if (!now) return;
         void updateSettings({ appearance: { ...now, zoom } });
       });
     },
-    [updateSettings, shrinkReleaseGate],
+    [updateSettings, zoomPersistence],
   );
 
-  const arrangeDropDiskCharacterNumber = useCallback(
+  const persistUiFontSize = useCallback(
     (ui_font_size: number) => {
-      characterNumberGate.arrange(() => {
-        const now = mostNewValueAppearance.current;
+      fontSizePersistence.schedule(() => {
+        const now = latestAppearance.current;
         if (!now) return;
 
 
 
-        mostNewValueAppearance.current = { ...now, custom_font_size: true };
+        latestAppearance.current = { ...now, custom_font_size: true };
         void updateSettings({
           ui_font_size,
           appearance: { ...now, custom_font_size: true },
         });
       });
     },
-    [updateSettings, characterNumberGate],
+    [updateSettings, fontSizePersistence],
   );
 
 
@@ -268,83 +298,83 @@ export function useZoom(
 
 
 
-  const shouldUseShrinkRelease = useCallback(
-    (value2: number) => {
-      const belowValueCell = clamp(value2, shrinkReleaseMostSmall, shrinkReleaseMostLarge, 100);
+  const setZoom = useCallback(
+    (value: number) => {
+      const nextZoom = clampNumber(value, MIN_ZOOM, MAX_ZOOM, 100);
 
-      if (belowValueCell === alreadyShouldUseShrinkRelease.current) return;
-      alreadyShouldUseShrinkRelease.current = belowValueCell;
-      void setShrinkRelease(belowValueCell);
-      arrangeDropDiskShrinkRelease(belowValueCell);
-      publishedHud.current.zoom = belowValueCell;
+      if (nextZoom === currentZoom.current) return;
+      currentZoom.current = nextZoom;
+      void applyInterfaceZoom(nextZoom);
+      persistZoom(nextZoom);
+      publishedHud.current.zoom = nextZoom;
       showZoomHud(
-        `${belowValueCell}%`,
-        () => shouldUseShrinkReleaseRef.current(belowValueCell + shrinkReleaseStepLength),
-        () => shouldUseShrinkReleaseRef.current(belowValueCell - shrinkReleaseStepLength),
-        () => shouldUseShrinkReleaseRef.current(100),
+        `${nextZoom}%`,
+        () => setZoomRef.current(nextZoom + ZOOM_STEP),
+        () => setZoomRef.current(nextZoom - ZOOM_STEP),
+        () => setZoomRef.current(100),
       );
     },
-    [arrangeDropDiskShrinkRelease],
+    [persistZoom],
   );
-  shouldUseShrinkReleaseRef.current = shouldUseShrinkRelease;
+  setZoomRef.current = setZoom;
 
-  const shouldUseCharacterNumber = useCallback(
-    (value2: number) => {
-      const belowValueCell = clamp(
-        value2,
-        characterNumberMostSmall,
-        characterNumberMostLarge,
-        recommendedEditorFontSize,
+  const setEditorFontSize = useCallback(
+    (value: number) => {
+      const nextFontSize = clampNumber(
+        value,
+        MIN_EDITOR_FONT_SIZE,
+        MAX_EDITOR_FONT_SIZE,
+        RECOMMENDED_EDITOR_FONT_SIZE,
       );
-      if (belowValueCell === currentFontSize.current) return;
-      currentFontSize.current = belowValueCell;
-      setCharacterNumber(belowValueCell);
-      arrangeDropDiskCharacterNumber(belowValueCell);
-      publishedHud.current.font = belowValueCell;
+      if (nextFontSize === currentFontSize.current) return;
+      currentFontSize.current = nextFontSize;
+      applyEditorFontSize(nextFontSize);
+      persistUiFontSize(nextFontSize);
+      publishedHud.current.font = nextFontSize;
       showZoomHud(
-        `${Math.round((belowValueCell / recommendedEditorFontSize) * 100)}%`,
-        () => applyFontSizeRef.current(belowValueCell + characterNumberStepLength),
-        () => applyFontSizeRef.current(belowValueCell - characterNumberStepLength),
-        () => applyFontSizeRef.current(recommendedEditorFontSize),
+        `${Math.round((nextFontSize / RECOMMENDED_EDITOR_FONT_SIZE) * 100)}%`,
+        () => applyFontSizeRef.current(nextFontSize + EDITOR_FONT_SIZE_STEP),
+        () => applyFontSizeRef.current(nextFontSize - EDITOR_FONT_SIZE_STEP),
+        () => applyFontSizeRef.current(RECOMMENDED_EDITOR_FONT_SIZE),
       );
     },
-    [arrangeDropDiskCharacterNumber],
+    [persistUiFontSize],
   );
-  applyFontSizeRef.current = shouldUseCharacterNumber;
+  applyFontSizeRef.current = setEditorFontSize;
 
   useEffect(() => {
     if (!settingsReady) return;
-    const nextZoom = clamp(
-      thinkShrinkRelease,
-      shrinkReleaseMostSmall,
-      shrinkReleaseMostLarge,
+    const nextZoom = clampNumber(
+      initialZoom,
+      MIN_ZOOM,
+      MAX_ZOOM,
       100,
     );
-    const nextFont = clamp(
-      thinkCharacterNumber,
-      characterNumberMostSmall,
-      characterNumberMostLarge,
-      recommendedEditorFontSize,
+    const nextFont = clampNumber(
+      initialFontSize,
+      MIN_EDITOR_FONT_SIZE,
+      MAX_EDITOR_FONT_SIZE,
+      RECOMMENDED_EDITOR_FONT_SIZE,
     );
     if (nextZoom !== publishedHud.current.zoom) {
       publishedHud.current.zoom = nextZoom;
       showZoomHud(
         `${nextZoom}%`,
-        () => shouldUseShrinkReleaseRef.current(nextZoom + shrinkReleaseStepLength),
-        () => shouldUseShrinkReleaseRef.current(nextZoom - shrinkReleaseStepLength),
-        () => shouldUseShrinkReleaseRef.current(100),
+        () => setZoomRef.current(nextZoom + ZOOM_STEP),
+        () => setZoomRef.current(nextZoom - ZOOM_STEP),
+        () => setZoomRef.current(100),
       );
     }
     if (nextFont !== publishedHud.current.font) {
       publishedHud.current.font = nextFont;
       showZoomHud(
-        `${Math.round((nextFont / recommendedEditorFontSize) * 100)}%`,
-        () => applyFontSizeRef.current(nextFont + characterNumberStepLength),
-        () => applyFontSizeRef.current(nextFont - characterNumberStepLength),
-        () => applyFontSizeRef.current(recommendedEditorFontSize),
+        `${Math.round((nextFont / RECOMMENDED_EDITOR_FONT_SIZE) * 100)}%`,
+        () => applyFontSizeRef.current(nextFont + EDITOR_FONT_SIZE_STEP),
+        () => applyFontSizeRef.current(nextFont - EDITOR_FONT_SIZE_STEP),
+        () => applyFontSizeRef.current(RECOMMENDED_EDITOR_FONT_SIZE),
       );
     }
-  }, [settingsReady, thinkCharacterNumber, thinkShrinkRelease]);
+  }, [settingsReady, initialFontSize, initialZoom]);
 
   useEffect(() => {
     if (!allowWheelZoom) return;
@@ -356,9 +386,9 @@ export function useZoom(
       e.preventDefault();
 
       if (target === "font_size") {
-        shouldUseCharacterNumber(
+        setEditorFontSize(
           currentFontSize.current +
-            (e.deltaY < 0 ? characterNumberStepLength : -characterNumberStepLength),
+            (e.deltaY < 0 ? EDITOR_FONT_SIZE_STEP : -EDITOR_FONT_SIZE_STEP),
         );
         return;
       }
@@ -366,23 +396,25 @@ export function useZoom(
 
 
 
-      shouldUseShrinkRelease(alreadyShouldUseShrinkRelease.current + (e.deltaY < 0 ? shrinkReleaseStepLength : -shrinkReleaseStepLength));
+      setZoom(
+        currentZoom.current + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP),
+      );
     };
 
     window.addEventListener("wheel", onWheel, { passive: false, capture: true });
     return () => window.removeEventListener("wheel", onWheel, { capture: true });
 
 
-  }, [allowWheelZoom, target, shouldUseCharacterNumber, shouldUseShrinkRelease]);
+  }, [allowWheelZoom, target, setEditorFontSize, setZoom]);
 
 
 
   useEffect(
     () => () => {
-      shrinkReleaseGate.getClear();
-      characterNumberGate.getClear();
+      zoomPersistence.cancel();
+      fontSizePersistence.cancel();
     },
-    [shrinkReleaseGate, characterNumberGate],
+    [zoomPersistence, fontSizePersistence],
   );
 
 
@@ -395,21 +427,21 @@ export function useZoom(
 
 
 
-  return useMemo<ShrinkReleaseAction>(
+  return useMemo<ZoomActions>(
     () => ({
-      releaseLarge: () => {
+      zoomIn: () => {
         if (!settingsReady) return;
-        shouldUseShrinkRelease(alreadyShouldUseShrinkRelease.current + shrinkReleaseStepLength);
+        setZoom(currentZoom.current + ZOOM_STEP);
       },
-      shrinkSmall: () => {
+      zoomOut: () => {
         if (!settingsReady) return;
-        shouldUseShrinkRelease(alreadyShouldUseShrinkRelease.current - shrinkReleaseStepLength);
+        setZoom(currentZoom.current - ZOOM_STEP);
       },
-      restorePosition: () => {
+      resetZoom: () => {
         if (!settingsReady) return;
-        shouldUseShrinkRelease(100);
+        setZoom(100);
       },
     }),
-    [settingsReady, shouldUseShrinkRelease],
+    [settingsReady, setZoom],
   );
 }

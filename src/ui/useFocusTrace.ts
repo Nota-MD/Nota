@@ -35,34 +35,34 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { FocusState } from "@/bridge/types";
 import {
-  createTotalJoin,
-  valueObtainTotalJoin,
-  recordValueStroke,
-  type AdoptStylePoint,
-  type TotalJoin,
+  appendFocusSample,
+  createFocusSummary,
+  shouldShowFocusSummary,
+  type FocusSample,
+  type FocusSummary,
 } from "@/ui/focus-summary";
 
-export interface DedicatedNoteTrackTrace {
+export interface FocusTrace {
 
 
 
 
 
 
-  joinCompute: TotalJoin | null;
+  summary: FocusSummary | null;
 
-  joinComputeAt: Date | null;
+  measuredAt: Date | null;
 
-  collapse: () => void;
+  clear: () => void;
 }
 
-export function useFocusTrace(state: FocusState | null): DedicatedNoteTrackTrace {
-  const orderColumn = useRef<AdoptStylePoint[]>([]);
-  const endState = useRef<FocusState | null>(null);
-  const atRun = useRef(false);
+export function useFocusTrace(state: FocusState | null): FocusTrace {
+  const samples = useRef<FocusSample[]>([]);
+  const lastState = useRef<FocusState | null>(null);
+  const wasRunning = useRef(false);
 
-  const [joinCompute, setJoinCompute] = useState<TotalJoin | null>(null);
-  const [joinComputeAt, setJoinComputeAt] = useState<Date | null>(null);
+  const [summary, setSummary] = useState<FocusSummary | null>(null);
+  const [measuredAt, setMeasuredAt] = useState<Date | null>(null);
 
   useEffect(() => {
     if (!state) return;
@@ -72,33 +72,33 @@ export function useFocusTrace(state: FocusState | null): DedicatedNoteTrackTrace
 
 
 
-      if (!atRun.current) return;
-      atRun.current = false;
+      if (!wasRunning.current) return;
+      wasRunning.current = false;
 
-      const snapshot = endState.current;
-      endState.current = null;
-      const point = orderColumn.current;
-      orderColumn.current = [];
+      const snapshot = lastState.current;
+      lastState.current = null;
+      const completedSamples = samples.current;
+      samples.current = [];
 
       if (!snapshot) return;
-      const total = createTotalJoin(snapshot, point);
+      const nextSummary = createFocusSummary(snapshot, completedSamples);
 
 
-      if (!valueObtainTotalJoin(total)) return;
-      setJoinCompute(total);
-      setJoinComputeAt(new Date());
+      if (!shouldShowFocusSummary(nextSummary)) return;
+      setSummary(nextSummary);
+      setMeasuredAt(new Date());
       return;
     }
 
-    orderColumn.current = recordValueStroke(orderColumn.current, state);
-    endState.current = state;
-    atRun.current = true;
+    samples.current = appendFocusSample(samples.current, state);
+    lastState.current = state;
+    wasRunning.current = true;
   }, [state]);
 
-  const collapse = useCallback(() => {
-    setJoinCompute(null);
-    setJoinComputeAt(null);
+  const clear = useCallback(() => {
+    setSummary(null);
+    setMeasuredAt(null);
   }, []);
 
-  return { joinCompute, joinComputeAt, collapse };
+  return { summary, measuredAt, clear };
 }

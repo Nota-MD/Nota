@@ -30,11 +30,11 @@ const read = (path: string) => readFileSync(path, "utf8");
 console.log("\n【字号与缩放作用域】");
 
 check("字体大小写编辑区变量，不写外壳字体变量", () => {
-  const source3 = read("src/styles/applyTheme.ts");
-  contains(source3, 'setProperty("--editor-font-size"', "没有设置编辑区字号");
-  contains(source3, 'removeProperty("--editor-font-size")', "自动档没有摘掉编辑区覆盖");
-  contains(source3, 'root.dataset.editorFontSize = customEditorFont ? "custom" : "auto"', "没有标记当前是否由用户控制字号");
-  excludes(source3, 'setProperty("--ui-font-size"', "仍在修改外壳 UI 字号");
+  const source = read("src/styles/applyTheme.ts");
+  contains(source, 'setProperty("--editor-font-size"', "没有设置编辑区字号");
+  contains(source, 'removeProperty("--editor-font-size")', "自动档没有摘掉编辑区覆盖");
+  contains(source, 'root.dataset.editorFontSize = customEditorFont ? "custom" : "auto"', "没有标记当前是否由用户控制字号");
+  excludes(source, 'setProperty("--ui-font-size"', "仍在修改外壳 UI 字号");
 });
 
 check("外壳根字号与编辑区基准字号来自不同变量", () => {
@@ -77,10 +77,10 @@ check("Ctrl+滚轮的字号档写编辑区变量，缩放档仍走 webview", () 
 });
 
 check("源码模式跟随编辑区字号，行内公式分隔符跟随正文", () => {
-  const source3 = read("src/editor/source.ts");
+  const source = read("src/editor/source.ts");
   const math = read("src/styles/math.css");
   contains(
-    source3,
+    source,
     'fontSize: "var(--editor-font-size, var(--ui-font-size, 15px))"',
     "源码模式没有跟随编辑区字号",
   );
@@ -135,7 +135,7 @@ check("自动档展示真实推荐值，不把上次自定义值冒充推荐", (
   const appearance = read("src/ui/settings/panes/AppearancePane.tsx");
   contains(
     zoom,
-    "export const recommendedEditorFontSize = 15",
+    "export const RECOMMENDED_EDITOR_FONT_SIZE = 15",
     "推荐字号没有统一常量",
   );
   contains(
@@ -150,7 +150,7 @@ check("自动档展示真实推荐值，不把上次自定义值冒充推荐", (
   );
   contains(
     appearance,
-    ": recommendedEditorFontSize;",
+    ": RECOMMENDED_EDITOR_FONT_SIZE;",
     "自动档没有显示推荐值",
   );
   contains(

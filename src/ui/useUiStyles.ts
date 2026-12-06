@@ -94,8 +94,8 @@ export function useUiStyles(
         const list = await api.uiStyle.list();
         if (!alive) return;
         setStyles(list);
-        const hasTextItem = list.some((style) => style.id === id && !style.builtin);
-        const css = hasTextItem ? await api.uiStyle.css(id) : null;
+        const hasCustomStyle = list.some((style) => style.id === id && !style.builtin);
+        const css = hasCustomStyle ? await api.uiStyle.css(id) : null;
         if (!alive) return;
         applyUiStyleCss(css);
       } catch (e) {

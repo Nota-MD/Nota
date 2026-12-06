@@ -6,8 +6,8 @@ import {
   replaceSpellSuggestion,
 } from "@/editor/spell-check";
 import {
-  combineWriteAddWordDictionary,
-  combineWriteIgnoreOmit,
+  ADD_TO_DICTIONARY_COMMAND,
+  IGNORE_WORD_COMMAND,
   spellReplaceCommandPrefix,
 } from "@/ui/context-menu";
 
@@ -26,9 +26,9 @@ export function dropToCombineWrite(
   const view = findView(scene.element);
   if (!view) return;
 
-  if (id === combineWriteAddWordDictionary || id === combineWriteIgnoreOmit) {
+  if (id === ADD_TO_DICTIONARY_COMMAND || id === IGNORE_WORD_COMMAND) {
     const action =
-      id === combineWriteAddWordDictionary
+      id === ADD_TO_DICTIONARY_COMMAND
         ? api.spell.wordAdd(scene.word)
         : api.spell.wordIgnore(scene.word);
     void action

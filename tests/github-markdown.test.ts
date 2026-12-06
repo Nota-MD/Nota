@@ -16,9 +16,9 @@ import { recognizeDistinguishGitHubNotice } from "../src/editor/github-alert";
 let pass = 0;
 let fail = 0;
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -28,12 +28,12 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
-function read(...paragraph2: string[]): string {
-  return readFileSync(join(...paragraph2), "utf8");
+function read(...paragraph: string[]): string {
+  return readFileSync(join(...paragraph), "utf8");
 }
 
 const parseDevice = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
@@ -46,7 +46,7 @@ const roundtripDevice = unified()
 console.log("\n【GitHub Markdown 兼容】");
 
 testCase("CommonMark 与 GFM 核心结构都能解析", () => {
-  const source3 = [
+  const source = [
     "# 标题",
     "",
     "~~删除线~~ 和 https://example.com/autolink",
@@ -62,19 +62,19 @@ testCase("CommonMark 与 GFM 核心结构都能解析", () => {
     "",
     "[^a]: 注释正文",
   ].join("\n");
-  const tree = parseDevice.parse(source3) as { children: Array<{ type: string }> };
+  const tree = parseDevice.parse(source) as { children: Array<{ type: string }> };
   const type = new Set(tree.children.map((n) => n.type));
   assertValue(type.has("heading"), "缺少标题");
   assertValue(type.has("table"), "缺少表格");
   assertValue(type.has("list"), "缺少任务/列表");
   assertValue(type.has("footnoteDefinition"), "缺少脚注定义");
-  assertValue(source3.includes("~~删除线~~"), "测试源不完整");
+  assertValue(source.includes("~~删除线~~"), "测试源不完整");
 });
 
 testCase("GitHub 徽章是 link > image，并能逐字往返", () => {
-  const source3 =
+  const source =
     "[![Release](https://img.shields.io/badge/release-v0.6.0--beta-e95420?style=flat-square)](https://github.com/Nota-MD/Nota/releases)";
-  const root = parseDevice.parse(source3) as {
+  const root = parseDevice.parse(source) as {
     children: Array<{
       type: string;
       url?: string;
@@ -90,8 +90,8 @@ testCase("GitHub 徽章是 link > image，并能逐字往返", () => {
   assertValue(link.type === "link", "徽章外层不是链接");
   assertValue(link.children?.[0]?.type === "image", "链接里不是图片");
   assertValue(link.children[0].url?.startsWith("https://img.shields.io/"), "图片地址错误");
-  const returnCome = roundtripDevice.processSync(source3).toString().trim();
-  assertValue(returnCome === source3, `徽章往返变化：${returnCome}`);
+  const returnCome = roundtripDevice.processSync(source).toString().trim();
+  assertValue(returnCome === source, `徽章往返变化：${returnCome}`);
 });
 
 testCase("远程 HTTPS/HTTP 图片已加入 CSP img-src", () => {

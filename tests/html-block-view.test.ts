@@ -25,20 +25,20 @@ let failure = 0;
 const failureList: string[] = [];
 let currentGroup = "";
 
-function group(name3: string): void {
-  currentGroup = name3;
-  console.log(`\n── ${name3} ${"─".repeat(Math.max(0, 56 - name3.length))}`);
+function group(name: string): void {
+  currentGroup = name;
+  console.log(`\n── ${name} ${"─".repeat(Math.max(0, 56 - name.length))}`);
 }
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     passed++;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (e) {
     failure++;
-    failureList.push(`${currentGroup} / ${name3}`);
-    console.log(`  ✘ ${name3}\n      ${(e as Error).message.split("\n").join("\n      ")}`);
+    failureList.push(`${currentGroup} / ${name}`);
+    console.log(`  ✘ ${name}\n      ${(e as Error).message.split("\n").join("\n      ")}`);
   }
 }
 
@@ -48,8 +48,8 @@ function equal<T>(actual2: T, period: T, description = ""): void {
   if (a !== b) throw new Error(`${description}\n      实际：${a}\n      期望：${b}`);
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
 group("一、白名单");
@@ -296,7 +296,7 @@ testCase("HTML 远程图片加载后缓存为 data URL，返回文档时复用",
 console.log(`\n${"─".repeat(64)}`);
 if (failure) {
   console.log(`通过 ${passed} 条，失败 ${failure} 条：`);
-  for (const name3 of failureList) console.log(`  · ${name3}`);
+  for (const name of failureList) console.log(`  · ${name}`);
   process.exit(1);
 }
 console.log(`通过 ${passed} 条，失败 0 条`);

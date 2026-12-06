@@ -69,7 +69,7 @@ function document(...blocks: PMNode[]): PMNode {
   return schema.nodes.doc.create(null, blocks);
 }
 
-function paragraph2(text3: string): PMNode {
+function paragraph(text3: string): PMNode {
   return schema.nodes.paragraph.create(null, text3 ? schema.text(text3) : null);
 }
 
@@ -85,7 +85,7 @@ function makeEditorState(doc: PMNode, selection = 1): EditorState {
 console.log("\n[Body blinking caret]");
 
 testCase("a collapsed selection in a paragraph produces a caret", () => {
-  const editorState = makeEditorState(document(paragraph2("正文")));
+  const editorState = makeEditorState(document(paragraph("正文")));
   equal(shouldShowBodyCaret(editorState), true, "a paragraph should show the caret");
 });
 
@@ -125,7 +125,7 @@ testCase("carets at inline-mark boundaries fall back to body coordinates", () =>
 });
 
 testCase("selected text does not draw an extra caret", () => {
-  const doc = document(paragraph2("选中我"));
+  const doc = document(paragraph("选中我"));
   const editorState = makeEditorState(doc);
   const selected = editorState.apply(
     editorState.tr.setSelection(TextSelection.create(doc, 1, 4)),
@@ -191,12 +191,12 @@ testCase("link source nodes still use the body caret layer", () => {
 
 testCase("math-boundary carets use node coordinates instead of theme line-box coordinates", () => {
   const formula = schema.nodes.math_inline.create(null, schema.text("LaTeX"));
-  const paragraph2 = schema.nodes.paragraph.create(
+  const paragraph = schema.nodes.paragraph.create(
     null,
     [schema.text("ABC"), formula],
   );
-  const doc = document(paragraph2);
-  const after3 = 1 + paragraph2.content.size;
+  const doc = document(paragraph);
+  const after3 = 1 + paragraph.content.size;
   const after = EditorState.create({
     doc,
     selection: TextSelection.create(doc, after3),
@@ -303,9 +303,17 @@ testCase("IME composition restores the native caret and pauses the overlay", () 
   );
   assertValue(
     readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
-      'window.addEventListener("scroll", this.schedule, true)',
+      'window.addEventListener("scroll", this.whileScrolling, true)',
     ),
     "CodeMirror caret ignores scrolling from its outer editor",
+  );
+  assertValue(
+    blinkSource.includes("let scrolling = false;") &&
+      blinkSource.includes("if (scrolling)") &&
+      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+        "cancelAnimationFrame(this.frame)",
+      ),
+    "caret refreshes can still animate while momentum scrolling is active",
   );
   assertValue(
     blinkSource.includes("view.composing && attempts < 5"),

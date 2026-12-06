@@ -53,9 +53,9 @@ import { blockHTMLConvertReplace, blockHtmlNodeName } from "../src/editor/html-b
 import { tocTransaction } from "../src/editor/insert";
 import { extractOutline } from "../src/editor/headings";
 import {
-  generateBecomeItemRecord,
-  computeItemRecordBlock,
-  findItemRecord,
+  generateTableOfContents,
+  computeTableOfContentsBlock,
+  findTableOfContentsBlock,
   replaceTableOfContentsBlock,
   tocBlockText,
   tocStartMarker,
@@ -70,14 +70,14 @@ let failure = 0;
 const failureList: string[] = [];
 let currentGroup = "";
 
-function group(name3: string): void {
-  currentGroup = name3;
-  console.log(`\n── ${name3} ${"─".repeat(Math.max(0, 56 - name3.length))}`);
+function group(name: string): void {
+  currentGroup = name;
+  console.log(`\n── ${name} ${"─".repeat(Math.max(0, 56 - name.length))}`);
 }
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     passed++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -94,8 +94,8 @@ function equal(actual: unknown, expected: unknown, description: string): void {
   if (a !== b) throw new Error(`${description}：期望 ${b}，实际 ${a}`);
 }
 
-function assertValue(value2: boolean, description: string): void {
-  if (!value2) throw new Error(description);
+function assertValue(value: boolean, description: string): void {
+  if (!value) throw new Error(description);
 }
 
 /* ── schema：形状照 `preset-commonmark` 抄，少了别的块 ────────────────── */
@@ -325,8 +325,8 @@ function createPlaceManageMachine() {
 const machine = createPlaceManageMachine();
 
 /** 一整篇 markdown → 文档树。 */
-function parse(source3: string): PMNode {
-  return ParserState.create(schema, machine)(source3) as unknown as PMNode;
+function parse(source: string): PMNode {
+  return ParserState.create(schema, machine)(source) as unknown as PMNode;
 }
 
 /** 文档树 → 一整篇 markdown（`目录事务` 要的就是这一对）。 */
@@ -336,9 +336,9 @@ function serialize(node: PMNode): string {
 
 /** 顶层节点的类型名，读起来方便。 */
 function topLayerType(node: PMNode): string[] {
-  const output2: string[] = [];
-  node.forEach((n: PMNode) => output2.push(n.type.name));
-  return output2;
+  const output: string[] = [];
+  node.forEach((n: PMNode) => output.push(n.type.name));
+  return output;
 }
 
 /**
@@ -349,13 +349,13 @@ function topLayerType(node: PMNode): string[] {
  * 这里要比也是比**嵌套层数**——那才是"缩进对不对"这件事本身。
  */
 function columnTableItem(node: PMNode): [number, string][] {
-  const output2: [number, string][] = [];
+  const output: [number, string][] = [];
   const walk = (n: PMNode, layer: number): void => {
     if (n.type.name === "list_item") {
       // ⚠️ 用**第一个孩子**（`list_item` 的 content 是 `paragraph block*`）而不是
       // `n.textContent`：后者会把嵌套在里面的子列也一起读进来，
       // 顶层那一条会变成「甲乙」（第一版就是这么写的，断言里看得一清二楚）。
-      output2.push([layer, n.firstChild?.textContent ?? ""]);
+      output.push([layer, n.firstChild?.textContent ?? ""]);
       n.forEach((c: PMNode) => {
         if (c.type.name === "bullet_list") c.forEach((i: PMNode) => walk(i, layer + 1));
       });
@@ -366,7 +366,7 @@ function columnTableItem(node: PMNode): [number, string][] {
   node.forEach((n: PMNode) => {
     if (n.type.name === "bullet_list") walk(n, 0);
   });
-  return output2;
+  return output;
 }
 
 /* ── 一、锚点 ─────────────────────────────────────────────────────────── */
@@ -410,14 +410,14 @@ testCase("全被滤掉时兜底给 `section`（空锚点在 HTML 里等于没写
 group("二、生成目录");
 
 testCase("一个标题都没有 → `null`（菜单项据此变灰）", () => {
-  equal(generateBecomeItemRecord([]), null, "空表");
-  equal(computeItemRecordBlock("正文一段。\n", false), null, "有正文没标题");
+  equal(generateTableOfContents([]), null, "空表");
+  equal(computeTableOfContentsBlock("正文一段。\n", false), null, "有正文没标题");
 });
 
 testCase("缩进按**相对层级**：从 `##` 开头的一份文档不整个缩进一格", () => {
   const twoStart = extractOutline("## 甲\n\n### 乙\n\n## 丙\n", false);
   equal(
-    generateBecomeItemRecord(twoStart),
+    generateTableOfContents(twoStart),
     ["- [甲](#甲)", "  - [乙](#乙)", "- [丙](#丙)"].join("\n"),
     "最浅的那一级 `-` 顶格",
   );
@@ -425,28 +425,28 @@ testCase("缩进按**相对层级**：从 `##` 开头的一份文档不整个缩
 
 testCase("层级跳跃（`#` 直接到 `###`）不报错，缩进按差值", () => {
   const jump = extractOutline("# 甲\n\n### 丙\n", false);
-  equal(generateBecomeItemRecord(jump), ["- [甲](#甲)", "    - [丙](#丙)"].join("\n"), "差两级缩四格");
+  equal(generateTableOfContents(jump), ["- [甲](#甲)", "    - [丙](#丙)"].join("\n"), "差两级缩四格");
 });
 
 testCase("标题里的方括号被转义（否则链接会被拆散）", () => {
   const square = extractOutline("# 甲[乙]\n", false);
-  equal(generateBecomeItemRecord(square), "- [甲\\[乙\\]](#甲乙)", "中括号转义，锚点里没有它们");
+  equal(generateTableOfContents(square), "- [甲\\[乙\\]](#甲乙)", "中括号转义，锚点里没有它们");
 });
 
 testCase("重名标题在目录里也是 `-1`", () => {
   const heavy = extractOutline("# 小结\n\n## 小结\n", false);
-  equal(generateBecomeItemRecord(heavy), ["- [小结](#小结)", "  - [小结](#小结-1)"].join("\n"), "第二个加了后缀");
+  equal(generateTableOfContents(heavy), ["- [小结](#小结)", "  - [小结](#小结-1)"].join("\n"), "第二个加了后缀");
 });
 
 testCase("一块完整的目录：两头标记、上下各空一行", () => {
-  const block = computeItemRecordBlock("# 甲\n", false);
+  const block = computeTableOfContentsBlock("# 甲\n", false);
   equal(block, `${tocStartMarker}\n\n- [甲](#甲)\n\n${tocEndMarker}`, "块文本");
   equal(tocBlockText("- [甲](#甲)"), block, "`目录块文本` 与 `算目录块` 拼出来的是同一个");
 });
 
 testCase("严格模式：`#标签` 不算标题（与侧栏「大纲」同一份判据）", () => {
-  equal(computeItemRecordBlock("#标签\n", true), null, "严格档下一个标题都没有");
-  assertValue(computeItemRecordBlock("#标签\n", false) !== null, "宽松档下算一个标题");
+  equal(computeTableOfContentsBlock("#标签\n", true), null, "严格档下一个标题都没有");
+  assertValue(computeTableOfContentsBlock("#标签\n", false) !== null, "宽松档下算一个标题");
 });
 
 /* ── 二½、front matter 判据合并（第 63 项，2026-10-04）────────────────── */
@@ -491,22 +491,22 @@ testCase("闭合、中间像映射：与编辑器（`拆前置块`）同一份�
 group("三、找 / 替换");
 
 testCase("找得到一对标记之间的区间", () => {
-  const text4 = `前言。\n\n${tocBlockText("- [甲](#甲)")}\n\n正文。\n`;
-  const range = findItemRecord(text4);
+  const text = `前言。\n\n${tocBlockText("- [甲](#甲)")}\n\n正文。\n`;
+  const range = findTableOfContentsBlock(text);
   assertValue(range !== null, "该找得到");
-  equal(text4.slice(range!.start5, range!.end2).startsWith(tocStartMarker), true, "起点是开始标记");
-  equal(text4.slice(range!.start5, range!.end2).endsWith(tocEndMarker), true, "终点是结束标记");
+  equal(text.slice(range!.from, range!.to).startsWith(tocStartMarker), true, "起点是开始标记");
+  equal(text.slice(range!.from, range!.to).endsWith(tocEndMarker), true, "终点是结束标记");
 });
 
 testCase("没有标记、或者只有一半 → `null`（按「没有」处理）", () => {
-  equal(findItemRecord("正文里没有目录。\n"), null, "一条都没有");
-  equal(findItemRecord(`${tocStartMarker}\n\n- [甲](#甲)\n`), null, "只有开头（用户删了一半）");
-  equal(findItemRecord(`${tocEndMarker}\n\n- [甲](#甲)\n`), null, "只有结尾");
+  equal(findTableOfContentsBlock("正文里没有目录。\n"), null, "一条都没有");
+  equal(findTableOfContentsBlock(`${tocStartMarker}\n\n- [甲](#甲)\n`), null, "只有开头（用户删了一半）");
+  equal(findTableOfContentsBlock(`${tocEndMarker}\n\n- [甲](#甲)\n`), null, "只有结尾");
 });
 
 testCase("替换只动那一段，别处一个字不变", () => {
-  const text4 = `前言。\n\n${tocBlockText("- [甲](#甲)")}\n\n正文。\n`;
-  const newValue = replaceTableOfContentsBlock(text4, tocBlockText("- [乙](#乙)"));
+  const text = `前言。\n\n${tocBlockText("- [甲](#甲)")}\n\n正文。\n`;
+  const newValue = replaceTableOfContentsBlock(text, tocBlockText("- [乙](#乙)"));
   equal(newValue, `前言。\n\n${tocBlockText("- [乙](#乙)")}\n\n正文。\n`, "换掉整块");
   equal(replaceTableOfContentsBlock("没有目录。\n", "x"), null, "没有就给 `null`（调用方据此走插入）");
 });
@@ -516,20 +516,20 @@ testCase("替换只动那一段，别处一个字不变", () => {
 group("四、目录事务");
 
 /** 从 markdown 建一份带光标的 state。`锚` = 光标落在第几行（0 起）。 */
-function create(source3: string, anchor2 = 0): EditorState {
-  const doc = parse(source3);
-  let position2 = 0;
+function create(source: string, anchor2 = 0): EditorState {
+  const doc = parse(source);
+  let position = 0;
   let passed2 = 0;
   doc.forEach((node: PMNode, offset: number) => {
     if (passed2 < anchor2) {
       passed2++;
-      position2 = offset + node.nodeSize;
+      position = offset + node.nodeSize;
     }
   });
   return EditorState.create({
     schema,
     doc,
-    selection: TextSelection.near(doc.resolve(Math.min(position2, doc.content.size))),
+    selection: TextSelection.near(doc.resolve(Math.min(position, doc.content.size))),
   });
 }
 
@@ -548,13 +548,13 @@ testCase("还没有目录 → 插在**光标所在那一块之后**", () => {
 testCase("插出来的那段 markdown 就是 `算目录块` 那一份", () => {
   const st = create("# 甲\n\n## 乙\n", 0);
   const after = st.apply(tocTransaction(st, serialize, parse, false)!);
-  const text4 = serialize(after.doc);
-  assertValue(text4.includes("[甲](#甲)"), `该有甲那一条：\n${text4}`);
+  const text = serialize(after.doc);
+  assertValue(text.includes("[甲](#甲)"), `该有甲那一条：\n${text}`);
   // ⚠️ 缩进（嵌套）看**文档树**，不看字符串——理由见 `列表项` 那段。
   equal(columnTableItem(after.doc), [[0, "甲"], [1, "乙"]], "层级与生成时一致");
   // 两颗标记都在，且只有一对。
-  equal(text4.split(tocStartMarker).length - 1, 1, "开始标记一条");
-  equal(text4.split(tocEndMarker).length - 1, 1, "结束标记一条");
+  equal(text.split(tocStartMarker).length - 1, 1, "开始标记一条");
+  equal(text.split(tocEndMarker).length - 1, 1, "结束标记一条");
 });
 
 testCase("已经有目录 → **只换中段**，不是再插一份", () => {
@@ -567,13 +567,13 @@ testCase("已经有目录 → **只换中段**，不是再插一份", () => {
     "标记仍然只有一对、列表只有一份",
   );
   equal(columnTableItem(after.doc), [[0, "甲"]], "换成了新的");
-  const text4 = serialize(after.doc);
-  assertValue(!text4.includes("旧名"), "旧的没了");
-  equal(text4.split(tocStartMarker).length - 1, 1, "开始标记只有一条");
+  const text = serialize(after.doc);
+  assertValue(!text.includes("旧名"), "旧的没了");
+  equal(text.split(tocStartMarker).length - 1, 1, "开始标记只有一条");
 });
 
 testCase("目录内容没变 → **不派事务**（省一次白按的撤销）", () => {
-  const currentBecome = computeItemRecordBlock("# 甲\n", false)!;
+  const currentBecome = computeTableOfContentsBlock("# 甲\n", false)!;
   const st = create(`# 甲\n\n${currentBecome}\n\n正文。\n`, 3);
   equal(tocTransaction(st, serialize, parse, false), null, "一样就不动");
 });
@@ -587,8 +587,8 @@ testCase("标记缺一半（用户删了结尾那条）→ 当**没有**目录�
   const st = create(`# 甲\n\n${tocStartMarker}\n\n- [甲](#甲)\n\n正文。\n`, 0);
   const tr = tocTransaction(st, serialize, parse, false);
   assertValue(tr !== null, "该插一份新的");
-  const text4 = serialize(st.apply(tr!).doc);
-  equal(text4.split(tocEndMarker).length - 1, 1, "新的那一份把结尾标记补上了");
+  const text = serialize(st.apply(tr!).doc);
+  equal(text.split(tocEndMarker).length - 1, 1, "新的那一份把结尾标记补上了");
 });
 
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */

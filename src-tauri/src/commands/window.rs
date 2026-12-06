@@ -106,9 +106,9 @@ pub async fn nota_window_open_settings(_app: tauri::AppHandle) -> Result<()> {
             ));
         }
     }
-    let mut snapshot = crate::session::read_2();
+    let mut snapshot = crate::session::read_current();
     snapshot.windows.settings = true;
-    crate::session::write_2(&snapshot).map_err(NotaError::other)?;
+    crate::session::save(&snapshot).map_err(NotaError::other)?;
     window_host::launch_settings(std::process::id())
         .await
         .map(|_| ())
@@ -142,9 +142,9 @@ pub fn nota_window_prepare_settings(_app: tauri::AppHandle) -> Result<()> {
 #[tauri::command]
 pub fn nota_window_hide_settings(app: tauri::AppHandle) -> Result<()> {
     if window_host::current_role() == Some(WindowRole::Settings) {
-        let mut snapshot = crate::session::read_2();
+        let mut snapshot = crate::session::read_current();
         snapshot.windows.settings = false;
-        crate::session::write_2(&snapshot).map_err(NotaError::other)?;
+        crate::session::save(&snapshot).map_err(NotaError::other)?;
         app.exit(0);
     }
     Ok(())
@@ -152,9 +152,9 @@ pub fn nota_window_hide_settings(app: tauri::AppHandle) -> Result<()> {
 
 #[tauri::command]
 pub async fn nota_window_open_about() -> Result<()> {
-    let mut snapshot = crate::session::read_2();
+    let mut snapshot = crate::session::read_current();
     snapshot.windows.about = true;
-    crate::session::write_2(&snapshot).map_err(NotaError::other)?;
+    crate::session::save(&snapshot).map_err(NotaError::other)?;
     window_host::launch(WindowRole::About, None)
         .await
         .map(|_| ())
@@ -168,9 +168,9 @@ pub fn nota_window_prepare_about(_app: tauri::AppHandle) -> Result<()> {
 #[tauri::command]
 pub fn nota_window_hide_about(app: tauri::AppHandle) -> Result<()> {
     if window_host::current_role() == Some(WindowRole::About) {
-        let mut snapshot = crate::session::read_2();
+        let mut snapshot = crate::session::read_current();
         snapshot.windows.about = false;
-        crate::session::write_2(&snapshot).map_err(NotaError::other)?;
+        crate::session::save(&snapshot).map_err(NotaError::other)?;
         app.exit(0);
     }
     Ok(())

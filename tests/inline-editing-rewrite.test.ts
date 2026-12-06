@@ -103,12 +103,12 @@ function sourceOf(state: EditorState): string {
 function semanticSpans(state: EditorState): Array<{ text: string; strong: boolean }> {
   const spans: Array<{ text: string; strong: boolean }> = [];
   state.doc.firstChild?.forEach((child) => {
-    const text4 = child.isText ? child.text ?? "" : "";
-    if (!text4) return;
+    const text = child.isText ? child.text ?? "" : "";
+    if (!text) return;
     const isStrong = child.isText && strong.isInSet(child.marks) !== undefined;
     const previous = spans.at(-1);
-    if (previous && previous.strong === isStrong) previous.text += text4;
-    else spans.push({ text: text4, strong: isStrong });
+    if (previous && previous.strong === isStrong) previous.text += text;
+    else spans.push({ text: text, strong: isStrong });
   });
   return spans;
 }
@@ -482,12 +482,12 @@ testCase("literal dollar input keeps the caret after the typed character", () =>
 testCase("空 Markdown 对在一次退格或 Delete 中整对消失", () => {
   equal(
     JSON.stringify(emptyInlinePairEdit("**", 1, "backward")),
-    JSON.stringify({ from: 0, to2: 2, caret: 0 }),
+    JSON.stringify({ from: 0, to: 2, caret: 0 }),
     "Backspace pair",
   );
   equal(
     JSON.stringify(emptyInlinePairEdit("$$", 0, "forward")),
-    JSON.stringify({ from: 0, to2: 2, caret: 0 }),
+    JSON.stringify({ from: 0, to: 2, caret: 0 }),
     "Delete pair",
   );
   equal(emptyInlinePairEdit("``", 1, "backward"), null, "backtick pair");

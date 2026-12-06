@@ -267,7 +267,7 @@ type StringConvertOption = ReturnType<typeof remarkStringifyOptionsCtx._typeInfo
 
 type PlaceManageDevice = NonNullable<NonNullable<StringConvertOption["handlers"]>["text"]>;
 
-type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"inline marks", undefined>>[1];
+type RemarkPluginFactory = Parameters<typeof $remark<"inline marks", undefined>>[1];
 
 
 
@@ -417,7 +417,7 @@ const blockLevelNode: ReadonlySet<string> = new Set([
   "yaml",
 ]);
 
-function andBelowDrawLine(child: MarkdownNode[]): MarkdownNode[] {
+function mergeInlineHtmlPairs(child: MarkdownNode[]): MarkdownNode[] {
   const output2: MarkdownNode[] = [];
   let i = 0;
   while (i < child.length) {
@@ -483,7 +483,7 @@ function heavyWrite(child: MarkdownNode[], want: ReadonlySet<MarkNodeName>): Mar
     if (isContainer(child2)) child2.children = heavyWrite(child2.children, want);
     output2.push(child2);
   }
-  return andBelowDrawLine(output2);
+  return mergeInlineHtmlPairs(output2);
 }
 
 
@@ -521,15 +521,15 @@ export function inlineMarkParse(flag: InlineExtensionFlags) {
 
 
 
-  const convertReplaceDevicePlugin: ReturnType<ConvertReplaceDeviceWorkFactory> = () => (tree, file) => {
+  const remarkPlugin: ReturnType<RemarkPluginFactory> = () => (tree, file) => {
     void file;
     // CommonMark/GFM already applied the standard left/right-flanking
     // delimiter-run algorithm while parsing. Keep that tree intact instead of
     // replacing it with an editor-specific nearest-delimiter interpretation.
     inlineMarkTransformer(flag)(tree as MarkdownNode);
   };
-  const workFactory: ConvertReplaceDeviceWorkFactory = () => convertReplaceDevicePlugin;
-  return $remark("inline marks", workFactory);
+  const pluginFactory: RemarkPluginFactory = () => remarkPlugin;
+  return $remark("inline marks", pluginFactory);
 }
 
 
@@ -717,7 +717,7 @@ type textHandler = NonNullable<NonNullable<StringConvertOption["handlers"]>["tex
 
 
 
-const isConvertMeaningOfLineFirstEqualNumber = /(^|\n)\\(==(?=\S)[^=\n]*?\S==)/g;
+const escapedHighlightDelimiter = /(^|\n)\\(==(?=\S)[^=\n]*?\S==)/g;
 
 
 
@@ -750,10 +750,13 @@ const isConvertMeaningOfLineFirstEqualNumber = /(^|\n)\\(==(?=\S)[^=\n]*?\S==)/g
 
 
 
-export function notConvertMeaningLineFirstEqualNumber(source?: textHandler): textHandler {
+export function preserveEscapedHighlightDelimiters(source?: textHandler): textHandler {
   return (node, parent, state, info) => {
     if (!source) return node.value ?? "";
-    return source(node, parent, state, info).replace(isConvertMeaningOfLineFirstEqualNumber, "$1$2");
+    return source(node, parent, state, info).replace(
+      escapedHighlightDelimiter,
+      "$1$2",
+    );
   };
 }
 

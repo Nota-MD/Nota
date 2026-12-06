@@ -40,7 +40,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { DocumentTypographyVars, characterNumberScopeEnclose, paragraphDistanceScopeEnclose, lineDistanceScopeEnclose } from "../src/styles/doc-typography";
+import {
+  documentTypographyVars,
+  FONT_SIZE_RANGE,
+  PARAGRAPH_GAP_RANGE,
+  LINE_HEIGHT_RANGE,
+} from "../src/styles/doc-typography";
 import type { DocumentSettings } from "../src/bridge/types";
 
 /* ── 一支极小的测试工装（与 `accent.test.ts` / `atom-space.test.ts` 同一套长相）── */
@@ -49,9 +54,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -62,8 +67,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -117,13 +122,13 @@ function rustDefaultValue(field: string): number {
 group("默认（四项全关）");
 
 testCase("四项全关时返回空对象——让文档主题说话", () => {
-  equal(Object.keys(DocumentTypographyVars(allClosed())).length, 0, "关着就不该写变量");
+  equal(Object.keys(documentTypographyVars(allClosed())).length, 0, "关着就不该写变量");
 });
 
 testCase("设置还没读回来（undefined）时也什么都不写", () => {
   // ⚠️ 不是"按默认值写一遍"：启动那一小会儿写下去的排版，是真设置到达之前
   // 用户没选过的东西。
-  equal(Object.keys(DocumentTypographyVars(undefined)).length, 0, "不知道就别写");
+  equal(Object.keys(documentTypographyVars(undefined)).length, 0, "不知道就别写");
 });
 
 /* ── 第 2 组：默认值与别处的默认值**必须一致**（这一组是这份测试的重点）── */
@@ -152,15 +157,15 @@ testCase("把默认值原样打开，算出来的值**与 CSS 兜底值逐字相
   // `175 / 100` 在 JS 里是 `1.75`，但换成 `1.7` / `1.7500000000000002` 这种
   // 写法一样能过上面那条（前者是四舍五入的错、后者是浮点尾巴），
   // 而它们都会让"打开开关"这个动作在视觉上出问题（前者真的会变矮）。
-  const output2 = DocumentTypographyVars({
+  const styles = documentTypographyVars({
     ...allClosed(),
     custom_line_height: true,
     custom_paragraph_gap: true,
     custom_font_size: true,
   });
-  equal(output2["--doc-line-height"], "1.75", "行距");
-  equal(output2["--doc-para-gap"], "0.85em", "段距");
-  equal(output2["--doc-font-size"], "1.02em", "字号");
+  equal(styles["--doc-line-height"], "1.75", "行距");
+  equal(styles["--doc-para-gap"], "0.85em", "段距");
+  equal(styles["--doc-font-size"], "1.02em", "字号");
 });
 
 /* ── 第 3 组：每一项各写各的变量，关着的那项不写 ───────────────────── */
@@ -168,13 +173,17 @@ testCase("把默认值原样打开，算出来的值**与 CSS 兜底值逐字相
 group("四项各写各的");
 
 testCase("只开行距时，只有 `--doc-line-height` 出现", () => {
-  const output2 = DocumentTypographyVars({ ...allClosed(), custom_line_height: true, line_height: 200 });
-  equal(Object.keys(output2).length, 1, "只该有一个变量");
-  equal(output2["--doc-line-height"], "2", "200 → 2");
+  const styles = documentTypographyVars({
+    ...allClosed(),
+    custom_line_height: true,
+    line_height: 200,
+  });
+  equal(Object.keys(styles).length, 1, "只该有一个变量");
+  equal(styles["--doc-line-height"], "2", "200 → 2");
 });
 
 testCase("四项全开时四个变量都在，且不串门", () => {
-  const output2 = DocumentTypographyVars({
+  const styles = documentTypographyVars({
     custom_line_height: true,
     line_height: 160,
     custom_paragraph_gap: true,
@@ -184,10 +193,13 @@ testCase("四项全开时四个变量都在，且不串门", () => {
     custom_font_size: true,
     font_size: 115,
   });
-  equal(output2["--doc-line-height"], "1.6", "行距");
-  equal(output2["--doc-para-gap"], "1.2em", "段距");
-  equal(output2["--doc-font-size"], "1.15em", "字号");
-  assertion((output2["--font-doc"] ?? "").includes("serif"), `字体该是衬线栈，实际 ${output2["--font-doc"]}`);
+  equal(styles["--doc-line-height"], "1.6", "行距");
+  equal(styles["--doc-para-gap"], "1.2em", "段距");
+  equal(styles["--doc-font-size"], "1.15em", "字号");
+  assertion(
+    (styles["--font-doc"] ?? "").includes("serif"),
+    `字体该是衬线栈，实际 ${styles["--font-doc"]}`,
+  );
 });
 
 testCase("三档字体各自成栈，且**每档都带通用族兜底**", () => {
@@ -196,8 +208,12 @@ testCase("三档字体各自成栈，且**每档都带通用族兜底**", () => 
     ["serif", "serif"],
     ["mono", "monospace"],
   ] as const) {
-    const output2 = DocumentTypographyVars({ ...allClosed(), custom_font: true, font: level });
-    const stack = output2["--font-doc"] ?? "";
+    const styles = documentTypographyVars({
+      ...allClosed(),
+      custom_font: true,
+      font: level,
+    });
+    const stack = styles["--font-doc"] ?? "";
     assertion(stack.length > 0, `${level} 该有一个栈`);
     // ⚠️ 兜底那一段是**必须**的：前面那些具名字体在这台机器上多半不存在，
     // 没有兜底就落到浏览器的默认字体上——不报错，只是看着不对。
@@ -208,7 +224,15 @@ testCase("三档字体各自成栈，且**每档都带通用族兜底**", () => 
 
 testCase("等宽那一档交给外壳的代码字体（不抄一份字体栈过来）", () => {
   // ⚠️ 抄一份过来的话，哪天 `--font-mono` 换了，正文和代码块就各走各的。
-  equal(DocumentTypographyVars({ ...allClosed(), custom_font: true, font: "mono" })["--font-doc"], "var(--font-mono)", "等宽");
+  equal(
+    documentTypographyVars({
+      ...allClosed(),
+      custom_font: true,
+      font: "mono",
+    })["--font-doc"],
+    "var(--font-mono)",
+    "等宽",
+  );
 });
 
 /* ── 第 4 组：越界的值不许把正文推坏 ───────────────────────────────── */
@@ -216,7 +240,7 @@ testCase("等宽那一档交给外壳的代码字体（不抄一份字体栈过�
 group("夹范围");
 
 testCase("手改 settings.toml 写出来的越界值会被夹回去", () => {
-  const output2 = DocumentTypographyVars({
+  const styles = documentTypographyVars({
     custom_line_height: true,
     line_height: 9999,
     custom_paragraph_gap: true,
@@ -226,21 +250,41 @@ testCase("手改 settings.toml 写出来的越界值会被夹回去", () => {
     custom_font_size: true,
     font_size: 9999,
   });
-  equal(output2["--doc-line-height"], String(lineDistanceScopeEnclose.max / 100), "行距夹到上限");
-  equal(output2["--doc-para-gap"], `${paragraphDistanceScopeEnclose.max / 100}em`, "段距夹到上限");
-  equal(output2["--doc-font-size"], `${characterNumberScopeEnclose.max / 100}em`, "字号夹到上限");
+  equal(styles["--doc-line-height"], String(LINE_HEIGHT_RANGE.max / 100), "行距夹到上限");
+  equal(styles["--doc-para-gap"], `${PARAGRAPH_GAP_RANGE.max / 100}em`, "段距夹到上限");
+  equal(styles["--doc-font-size"], `${FONT_SIZE_RANGE.max / 100}em`, "字号夹到上限");
 });
 
 testCase("段距 0 是**正当取值**，不许被当成「没设」", () => {
   // ⚠️ 这一条盯的是"拿 0 当哨兵"那种改法：段距 0（段落挨着）与"跟随主题"
   // 是两件事，撞在同一个数上就会让选紧凑排版的人得到主题的间距。
-  const output2 = DocumentTypographyVars({ ...allClosed(), custom_paragraph_gap: true, paragraph_gap: 0 });
-  equal(output2["--doc-para-gap"], "0em", "0 就该是 0");
+  const styles = documentTypographyVars({
+    ...allClosed(),
+    custom_paragraph_gap: true,
+    paragraph_gap: 0,
+  });
+  equal(styles["--doc-para-gap"], "0em", "0 就该是 0");
 });
 
 testCase("负数/小数会被夹回去（`-5` → 下限，`102.6` → 103）", () => {
-  equal(DocumentTypographyVars({ ...allClosed(), custom_line_height: true, line_height: -5 })["--doc-line-height"], String(lineDistanceScopeEnclose.min / 100), "负数夹到下限");
-  equal(DocumentTypographyVars({ ...allClosed(), custom_font_size: true, font_size: 102.6 })["--doc-font-size"], "1.03em", "小数四舍五入");
+  equal(
+    documentTypographyVars({
+      ...allClosed(),
+      custom_line_height: true,
+      line_height: -5,
+    })["--doc-line-height"],
+    String(LINE_HEIGHT_RANGE.min / 100),
+    "负数夹到下限",
+  );
+  equal(
+    documentTypographyVars({
+      ...allClosed(),
+      custom_font_size: true,
+      font_size: 102.6,
+    })["--doc-font-size"],
+    "1.03em",
+    "小数四舍五入",
+  );
 });
 
 /* ── 收尾 ──────────────────────────────────────────────────────────── */

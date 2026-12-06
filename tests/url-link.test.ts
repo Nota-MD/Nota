@@ -35,9 +35,9 @@
  */
 
 import {
-  DangerousProtocol,
+  hasDangerousProtocol,
   NormalizeLink,
-  NormalizeUrl,
+  normalizeUrl,
   NormalizeBrowserUrl,
   normalizeExplicitLinkDestination,
   validateExplicitLinkDestination,
@@ -75,9 +75,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -88,8 +88,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -110,24 +110,24 @@ testCase("黑名单里的都拦下", () => {
     "file:///etc/passwd",
     "blob:https://a.com/xxx",
   ]) {
-    equal(DangerousProtocol(broken), true, broken);
-    equal(NormalizeUrl(broken), null, `${broken} 不该被当网址`);
+    equal(hasDangerousProtocol(broken), true, broken);
+    equal(normalizeUrl(broken), null, `${broken} 不该被当网址`);
   }
 });
 
 testCase("⚠️ 大小写与空白绕不过去（`java\\tscript:` 也是它）", () => {
   // ⚠️ 浏览器解析 `href` 时会把里面的制表符与换行吃掉，它**仍然是**一条
   // `javascript:`。只判字符串开头就会从这道闸底下钻过去。
-  equal(DangerousProtocol("JaVaScRiPt:alert(1)"), true, "大小写");
-  equal(DangerousProtocol("java\tscript:alert(1)"), true, "制表符");
-  equal(DangerousProtocol("java\nscript:alert(1)"), true, "换行");
-  equal(DangerousProtocol(" javascript:alert(1)"), true, "前导空格");
+  equal(hasDangerousProtocol("JaVaScRiPt:alert(1)"), true, "大小写");
+  equal(hasDangerousProtocol("java\tscript:alert(1)"), true, "制表符");
+  equal(hasDangerousProtocol("java\nscript:alert(1)"), true, "换行");
+  equal(hasDangerousProtocol(" javascript:alert(1)"), true, "前导空格");
 });
 
 testCase("⚠️ `mailto:` / `tel:` **放行**（它们是正当协议）", () => {
-  equal(DangerousProtocol("mailto:a@b.c"), false, "mailto");
-  equal(DangerousProtocol("tel:+8613800000000"), false, "tel");
-  equal(DangerousProtocol("https://a.com"), false, "https");
+  equal(hasDangerousProtocol("mailto:a@b.c"), false, "mailto");
+  equal(hasDangerousProtocol("tel:+8613800000000"), false, "tel");
+  equal(hasDangerousProtocol("https://a.com"), false, "https");
 });
 
 /* ── 二、正规化网址（认哪些）────────────────────────────────────────── */
@@ -135,14 +135,14 @@ testCase("⚠️ `mailto:` / `tel:` **放行**（它们是正当协议）", () =
 group("二、正规化网址");
 
 testCase("带协议的**原样**给出", () => {
-  equal(NormalizeUrl("https://a.com/b?c=1#d"), "https://a.com/b?c=1#d", "https");
-  equal(NormalizeUrl("http://a.com"), "http://a.com", "http 也认");
-  equal(NormalizeUrl("HTTPS://A.COM/B"), "HTTPS://A.COM/B", "大小写原样（可用性不受影响）");
+  equal(normalizeUrl("https://a.com/b?c=1#d"), "https://a.com/b?c=1#d", "https");
+  equal(normalizeUrl("http://a.com"), "http://a.com", "http 也认");
+  equal(normalizeUrl("HTTPS://A.COM/B"), "HTTPS://A.COM/B", "大小写原样（可用性不受影响）");
 });
 
 testCase("`www.` 开头的补 https", () => {
-  equal(NormalizeUrl("www.nota.app"), "https://www.nota.app", "www");
-  equal(NormalizeUrl("www.nota.app/a/b"), "https://www.nota.app/a/b", "带路径");
+  equal(normalizeUrl("www.nota.app"), "https://www.nota.app", "www");
+  equal(normalizeUrl("www.nota.app/a/b"), "https://www.nota.app/a/b", "带路径");
 });
 
 testCase("邮箱与显式 mailto 地址", () => {
@@ -152,45 +152,45 @@ testCase("邮箱与显式 mailto 地址", () => {
 });
 
 testCase("前后的空白算干净（trim 掉）", () => {
-  equal(NormalizeUrl("  https://a.com  "), "https://a.com", "两侧空白");
+  equal(normalizeUrl("  https://a.com  "), "https://a.com", "两侧空白");
 });
 
 testCase("⚠️ 裸域名**一律不认**（这是故意的，不是漏了）", () => {
   // 认了的话 `README.md` / `node.js` / `index.html` / `图.png` / `v1.2`
   // 全会变成链接。GitHub 认裸域名，代价正是这几类误报。
-  for (const text4 of ["example.com", "README.md", "node.js", "index.html", "v1.2", "a.b"]) {
-    equal(NormalizeUrl(text4), null, text4);
+  for (const text of ["example.com", "README.md", "node.js", "index.html", "v1.2", "a.b"]) {
+    equal(normalizeUrl(text), null, text);
   }
 });
 
 testCase("中间有空白的不认（「看这里 https://a.com 很有意思」不能整段变链接）", () => {
-  equal(NormalizeUrl("https://a.com 很有意思"), null, "带尾巴文字");
-  equal(NormalizeUrl("看 https://a.com"), null, "带前缀文字");
+  equal(normalizeUrl("https://a.com 很有意思"), null, "带尾巴文字");
+  equal(normalizeUrl("看 https://a.com"), null, "带前缀文字");
 });
 
 testCase("localhost 与 IPv4 放行", () => {
-  equal(NormalizeUrl("http://localhost:5273/"), "http://localhost:5273/", "localhost+端口");
-  equal(NormalizeUrl("http://127.0.0.1:8000"), "http://127.0.0.1:8000", "IPv4");
+  equal(normalizeUrl("http://localhost:5273/"), "http://localhost:5273/", "localhost+端口");
+  equal(normalizeUrl("http://127.0.0.1:8000"), "http://127.0.0.1:8000", "IPv4");
 });
 
 testCase("⚠️ `www.v2` / `www.1` 这种半截不认（最后一段要 ≥2 个字母）", () => {
-  equal(NormalizeUrl("www.v2"), null, "一位 TLD");
-  equal(NormalizeUrl("www.x"), null, "一位字母 TLD");
-  equal(NormalizeUrl("www.nota.app"), "https://www.nota.app", "正常域名");
+  equal(normalizeUrl("www.v2"), null, "一位 TLD");
+  equal(normalizeUrl("www.x"), null, "一位字母 TLD");
+  equal(normalizeUrl("www.nota.app"), "https://www.nota.app", "正常域名");
 });
 
 testCase("没写完的 / 别的写法一律不认", () => {
-  equal(NormalizeUrl("https://"), null, "光协议");
-  equal(NormalizeUrl("//a.com"), null, "协议相对写法");
-  equal(NormalizeUrl("ftp://a.com"), null, "ftp");
-  equal(NormalizeUrl(""), null, "空串");
-  equal(NormalizeUrl("   "), null, "全空白");
+  equal(normalizeUrl("https://"), null, "光协议");
+  equal(normalizeUrl("//a.com"), null, "协议相对写法");
+  equal(normalizeUrl("ftp://a.com"), null, "ftp");
+  equal(normalizeUrl(""), null, "空串");
+  equal(normalizeUrl("   "), null, "全空白");
 });
 
 testCase("`是裸URL` 与 `正规化网址` 是同一个答案", () => {
   // ⚠️ 两路（打字 / 粘贴）共用一条判据，测试也钉住这一点。
-  for (const text4 of ["https://a.com", "www.a.com", "a.com", "", "javascript:x"]) {
-    equal(isBareURL(text4), NormalizeUrl(text4) !== null, text4);
+  for (const text of ["https://a.com", "www.a.com", "a.com", "", "javascript:x"]) {
+    equal(isBareURL(text), normalizeUrl(text) !== null, text);
   }
 });
 

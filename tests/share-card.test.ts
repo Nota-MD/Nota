@@ -52,12 +52,12 @@ function equal(actual: unknown, expected: unknown, message: string): void {
   }
 }
 
-function count(text4: string, part: string): number {
-  return text4.split(part).length - 1;
+function count(text: string, part: string): number {
+  return text.split(part).length - 1;
 }
 
-const measure = (text4: string, size: number, weight: number) =>
-  Array.from(text4).reduce((sum, character) => sum + (/[A-Z]/.test(character) ? 0.68 : 0.61), 0) *
+const measure = (text: string, size: number, weight: number) =>
+  Array.from(text).reduce((sum, character) => sum + (/[A-Z]/.test(character) ? 0.68 : 0.61), 0) *
   size *
   (weight >= 700 ? 1.02 : 1);
 
@@ -113,8 +113,8 @@ function heatCard(): PanelShare {
     xMinor: 0,
     heat: computeHeatmap(
       [
-        { date: "2026-09-27", value2: 100 },
-        { date: "2026-09-26", value2: 50 },
+        { date: "2026-09-27", value: 100 },
+        { date: "2026-09-26", value: 50 },
       ],
       "2026-09-27",
       8,
@@ -148,8 +148,8 @@ async function main(): Promise<void> {
 
   await testCase("标题、日期、大数字、单位、页脚都在且标题只出现一次", () => {
     const svg = render(roundCard(), { identity });
-    for (const text4 of ["写作统计", "2026年9月27日 22:07", "本轮平均速度", "13", "字 / 分钟", "这一轮，你写下了 100 个字"]) {
-      assertion(svg.includes(text4), `缺少文案：${text4}`);
+    for (const text of ["写作统计", "2026年9月27日 22:07", "本轮平均速度", "13", "字 / 分钟", "这一轮，你写下了 100 个字"]) {
+      assertion(svg.includes(text), `缺少文案：${text}`);
     }
     equal(count(svg, ">写作统计</text>"), 1, "标题重复");
   });

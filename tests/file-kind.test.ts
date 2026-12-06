@@ -35,12 +35,12 @@ import { join } from "node:path";
 import {
   markdownExtensions,
   extension,
-  isLargeTextItem,
+  isLargeText,
   actualMode,
-  largeTextItemThresholdValue,
+  LARGE_TEXT_THRESHOLD,
   isMarkdownExtension,
   recognizeTextItemType,
-  lowerLevelReason,
+  fileKindReason,
 } from "@/editor/file-kind";
 
 /* ── 一支极小的测试工装（与 `auto-correct.test.ts` 同一套长相）── */
@@ -49,9 +49,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -62,8 +62,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -93,9 +93,9 @@ function readHostExtensionTable(): string[] {
   if (!fn) throw new Error("源码里找不到 fn is_markdown");
   const numberGroup = /\[([\s\S]*?)\]/.exec(fn[0]);
   if (!numberGroup) throw new Error("is_markdown 里找不到那张数组");
-  const output2: string[] = [];
-  for (const m of numberGroup[1]!.matchAll(/"\.([A-Za-z0-9]+)"/g)) output2.push(m[1]!);
-  return output2;
+  const output: string[] = [];
+  for (const m of numberGroup[1]!.matchAll(/"\.([A-Za-z0-9]+)"/g)) output.push(m[1]!);
+  return output;
 }
 
 testCase("⚠️ `markdownExtensions` 必须与 `commands/workspace.rs::is_markdown` 一字不差", () => {
@@ -128,8 +128,8 @@ testCase("`ui/useFileDrop.ts` 与 `ui/useDocuments.ts` 都得**引**这张表，
     ["useFileDrop.ts", "isMarkdownExtension"],
     ["useDocuments.ts", "markdownExtensions"],
   ] as const) {
-    const source3 = readFileSync(join("src", "ui", textItem), "utf8");
-    if (!source3.includes(`from "@/editor/file-kind"`) || !source3.includes(name2)) {
+    const source = readFileSync(join("src", "ui", textItem), "utf8");
+    if (!source.includes(`from "@/editor/file-kind"`) || !source.includes(name2)) {
       throw new Error(`${textItem} 没有引 \`${name2}\`——后缀单子只能有一份`);
     }
   }
@@ -174,43 +174,43 @@ testCase("`isMarkdownExtension` 认那六种，别的一律不认", () => {
 group("三、降级缘由（先看名字，再看大小）");
 
 testCase("Markdown 且不大 → 不降级", () => {
-  equal(lowerLevelReason("/a/稿子.md", 1000), null, "正常的 Markdown");
+  equal(fileKindReason("/a/稿子.md", 1000), null, "正常的 Markdown");
 });
 
 testCase("不是 Markdown → `text`（跟大小无关）", () => {
   // ⚠️ 小文件也要降级：一个 200 字节的 `.py` 拿 CommonMark 去读照样是错的。
-  equal(lowerLevelReason("/a/foo.py", 200), "text", "小 .py");
-  equal(lowerLevelReason("/a/foo.py", largeTextItemThresholdValue + 1), "text", "大 .py 也报 text 而不是 large");
+  equal(fileKindReason("/a/foo.py", 200), "text", "小 .py");
+  equal(fileKindReason("/a/foo.py", LARGE_TEXT_THRESHOLD + 1), "text", "大 .py 也报 text 而不是 large");
 });
 
 testCase("⚠️ 两条缘由的**优先级**：不是 Markdown 就报 `text`，不报 `large`", () => {
   // ⚠️ 顺序反过来的症状：拖一篇巨大的 `.py` 进来，提示条说"文件太大"——
   // 而真正的原因是**它根本不是 Markdown**，用户会去想办法把它改小。
-  equal(lowerLevelReason("/a/big.py", 999_999_999), "text", "巨大但不是 Markdown");
+  equal(fileKindReason("/a/big.py", 999_999_999), "text", "巨大但不是 Markdown");
 });
 
 testCase("⚠️ 还没存盘的新文档（`path` 是 `null`）按 Markdown 算，但大小照判", () => {
   // ⚠️ `Document.path` 就是 `string | null`，新建那份是 `null`。写成
   // `认文件类型(路径)` 的话这里会**崩**（`null.split` 报错），而崩的位置是
   // `App.tsx` 的渲染里——整块界面白屏，跟"文件名"这件事看不出关系。
-  equal(lowerLevelReason(null, 1000), null, "新建的空白文档");
+  equal(fileKindReason(null, 1000), null, "新建的空白文档");
   equal(
-    lowerLevelReason(null, largeTextItemThresholdValue + 1),
+    fileKindReason(null, LARGE_TEXT_THRESHOLD + 1),
     "large",
     "粘进来的一篇超大文档，没名字也降级",
   );
 });
 
 testCase("Markdown 但太大 → `large`", () => {
-  equal(lowerLevelReason("/a/大稿.md", largeTextItemThresholdValue + 1), "large", "超过阈值");
+  equal(fileKindReason("/a/大稿.md", LARGE_TEXT_THRESHOLD + 1), "large", "超过阈值");
 });
 
 testCase("⚠️ 阈值那一刻：**正好等于不算超**", () => {
   // ⚠️ 写成 `>=` 的症状：正好到阈值的那一份会掉进源码模式，而
   // 往下数一个字又回到富文本——用户会遇到"删一个字就好了"这种怪事。
-  equal(isLargeTextItem(largeTextItemThresholdValue), false, "正好等于");
-  equal(isLargeTextItem(largeTextItemThresholdValue + 1), true, "多一个字");
-  equal(isLargeTextItem(0), false, "空文档");
+  equal(isLargeText(LARGE_TEXT_THRESHOLD), false, "正好等于");
+  equal(isLargeText(LARGE_TEXT_THRESHOLD + 1), true, "多一个字");
+  equal(isLargeText(0), false, "空文档");
 });
 
 testCase("`实际模式`：没缘由就照用户设的，有缘由一律 `source`", () => {

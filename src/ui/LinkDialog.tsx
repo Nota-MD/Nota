@@ -61,7 +61,7 @@ export function LinkDialog({
     onAnswer({ kind: "set", label: name, href: a });
   };
 
-  const returnCarOrBackOutput = (e: KeyboardEvent<HTMLInputElement>) => {
+  const handleSubmitKeys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
       raiseHandoff();
@@ -98,7 +98,7 @@ export function LinkDialog({
           value={name}
           placeholder={t("Shown in the document")}
           onChange={(e) => setName(e.target.value)}
-          onKeyDown={returnCarOrBackOutput}
+          onKeyDown={handleSubmitKeys}
         />
 
         <label className="prompt-label" htmlFor="nota-link-href">
@@ -113,7 +113,7 @@ export function LinkDialog({
           value={address}
           placeholder={t("https://example.com, or #anchor-on-this-page")}
           onChange={(e) => setAddress(e.target.value)}
-          onKeyDown={returnCarOrBackOutput}
+          onKeyDown={handleSubmitKeys}
         />
 
         <div className="confirm-actions">

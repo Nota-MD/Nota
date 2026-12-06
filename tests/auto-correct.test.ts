@@ -52,9 +52,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -65,8 +65,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -183,13 +183,13 @@ testCase("表里没有「一变二」的条目", () => {
 group("四、词尾正则的边界");
 
 /** 取匹配到的那个词（没匹配上给 null）。 */
-function match(text4: string): string | null {
-  const m = wordTailCorrectRule.exec(text4);
+function match(text: string): string | null {
+  const m = wordTailCorrectRule.exec(text);
   return m ? m[1]! : null;
 }
 
-function matchedWhitespace(text4: string): string | null {
-  const m = wordTailCorrectRule.exec(text4);
+function matchedWhitespace(text: string): string | null {
+  const m = wordTailCorrectRule.exec(text);
   return m ? m[2]! : null;
 }
 

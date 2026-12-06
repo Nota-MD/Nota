@@ -67,7 +67,7 @@ export const tocEndMarker = "<!-- /nota:toc -->";
 
 
 
-export function isItemRecordMark(source: string): boolean {
+export function isTableOfContentsMarker(source: string): boolean {
   const clean = source.trim();
   return clean === tocStartMarker || clean === tocEndMarker;
 }
@@ -119,7 +119,7 @@ export function anchor(text2: string, alreadyUse: Set<string>): string {
 
 
 
-export function generateBecomeItemRecord(headings: readonly OutlineItem[]): string | null {
+export function generateTableOfContents(headings: readonly OutlineItem[]): string | null {
   if (headings.length === 0) return null;
   const mostLight = Math.min(...headings.map((t) => t.level));
   const alreadyUse = new Set<string>();
@@ -156,8 +156,8 @@ export function tocBlockText(columnTable: string): string {
 
 
 
-export function computeItemRecordBlock(markdown: string, strict: boolean): string | null {
-  const columnTable = generateBecomeItemRecord(extractOutline(markdown, strict));
+export function computeTableOfContentsBlock(markdown: string, strict: boolean): string | null {
+  const columnTable = generateTableOfContents(extractOutline(markdown, strict));
   return columnTable === null ? null : tocBlockText(columnTable);
 }
 
@@ -172,12 +172,12 @@ export function computeItemRecordBlock(markdown: string, strict: boolean): strin
 
 
 
-export function findItemRecord(markdown: string): { start5: number; end2: number } | null {
-  const start5 = markdown.indexOf(tocStartMarker);
-  if (start5 === -1) return null;
-  const tailStart = markdown.indexOf(tocEndMarker, start5 + tocStartMarker.length);
+export function findTableOfContentsBlock(markdown: string): { from: number; to: number } | null {
+  const from = markdown.indexOf(tocStartMarker);
+  if (from === -1) return null;
+  const tailStart = markdown.indexOf(tocEndMarker, from + tocStartMarker.length);
   if (tailStart === -1) return null;
-  return { start5, end2: tailStart + tocEndMarker.length };
+  return { from, to: tailStart + tocEndMarker.length };
 }
 
 
@@ -187,7 +187,7 @@ export function findItemRecord(markdown: string): { start5: number; end2: number
 
 
 export function replaceTableOfContentsBlock(markdown: string, newValueBlock: string): string | null {
-  const range = findItemRecord(markdown);
+  const range = findTableOfContentsBlock(markdown);
   if (!range) return null;
-  return markdown.slice(0, range.start5) + newValueBlock + markdown.slice(range.end2);
+  return markdown.slice(0, range.from) + newValueBlock + markdown.slice(range.to);
 }

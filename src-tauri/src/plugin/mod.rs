@@ -474,7 +474,7 @@ impl PluginHost {
         }
     }
 
-    fn can_drop_use(&self, plugin_id: &str) -> Result<&LuaPlugin> {
+    fn loaded_plugin_for_command(&self, plugin_id: &str) -> Result<&LuaPlugin> {
         let plugin = self
             .get(plugin_id)
             .ok_or_else(|| NotaError::other(format!("Extension not found: {plugin_id}")))?;
@@ -499,11 +499,12 @@ impl PluginHost {
         command: &str,
         args: mlua::Value,
     ) -> Result<mlua::Value> {
-        self.can_drop_use(plugin_id)?.call_command(command, args)
+        self.loaded_plugin_for_command(plugin_id)?
+            .call_command(command, args)
     }
 
     pub fn panel_content(&self, plugin_id: &str, panel_id: &str) -> Result<serde_json::Value> {
-        let plugin = self.can_drop_use(plugin_id)?;
+        let plugin = self.loaded_plugin_for_command(plugin_id)?;
         crate::lua::api::ui::render_panel_content(&plugin.lua, plugin_id, panel_id)
     }
 
@@ -545,7 +546,7 @@ impl PluginHost {
 
     pub fn menus(&self) -> Vec<PluginMenuItem> {
         self.generate_small()
-            .flat_map(|p| read_extract_single(&p.lua, &p.manifest.meta.id))
+            .flat_map(|p| read_registered_menu_items(&p.lua, &p.manifest.meta.id))
             .collect()
     }
 
@@ -701,7 +702,7 @@ pub(crate) fn read_panels(lua: &Lua, plugin_id: &str) -> Vec<PluginPanel> {
         .collect()
 }
 
-pub(crate) fn read_extract_single(lua: &Lua, plugin_id: &str) -> Vec<PluginMenuItem> {
+pub(crate) fn read_registered_menu_items(lua: &Lua, plugin_id: &str) -> Vec<PluginMenuItem> {
     declaration(lua, REG_MENUS)
         .into_iter()
         .map(|s| PluginMenuItem {
@@ -727,7 +728,7 @@ fn read_prompt(t: &mlua::Table) -> Option<PluginPrompt> {
 
     let second_arg = t.get::<String>("secondArg").unwrap_or_default();
     let second_label = t.get::<String>("secondLabel").unwrap_or_default();
-    let two_all_give = !second_arg.is_empty() && !second_label.is_empty();
+    let has_second_field = !second_arg.is_empty() && !second_label.is_empty();
     Some(PluginPrompt {
         arg,
         label: t
@@ -738,17 +739,17 @@ fn read_prompt(t: &mlua::Table) -> Option<PluginPrompt> {
         placeholder: t.get::<String>("placeholder").unwrap_or_default(),
         hint: t.get::<String>("hint").unwrap_or_default(),
         secret: t.get::<bool>("secret").unwrap_or(false),
-        second_arg: if two_all_give {
+        second_arg: if has_second_field {
             second_arg
         } else {
             String::new()
         },
-        second_label: if two_all_give {
+        second_label: if has_second_field {
             second_label
         } else {
             String::new()
         },
-        second_placeholder: if two_all_give {
+        second_placeholder: if has_second_field {
             t.get::<String>("secondPlaceholder").unwrap_or_default()
         } else {
             String::new()

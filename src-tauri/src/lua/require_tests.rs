@@ -18,7 +18,7 @@ fn receive_probe(directory_2: &std::path::Path) {
 }
 
 fn pending_require_sandbox_item(name: &str) -> (Lua, std::path::PathBuf) {
-    let lua = should_render_lua().expect("沙箱该建得起来");
+    let lua = create_lua_sandbox().expect("沙箱该建得起来");
     let directory_2 = plugin_directory(name);
     install_require(&lua, &directory_2).expect("装 require");
     (lua, directory_2)
@@ -156,6 +156,25 @@ fn require_rejects_symlink_escape() {
     }
 
     let _ = std::fs::remove_file(&wai_surface);
+    receive_probe(&root_2);
+}
+
+#[test]
+fn require_rejects_oversized_module_sources() {
+    let (lua, root_2) = pending_require_sandbox_item("oversized");
+    let path = root_2.join("huge.lua");
+    std::fs::write(
+        &path,
+        "x".repeat((LUA_MODULE_SOURCE_LIMIT_BYTES + 1) as usize),
+    )
+    .expect("write oversized module");
+
+    let error = require_error(&lua, "huge");
+    assert!(
+        error.contains("Lua source limit"),
+        "expected the module source limit to reject the file, got: {error}"
+    );
+
     receive_probe(&root_2);
 }
 

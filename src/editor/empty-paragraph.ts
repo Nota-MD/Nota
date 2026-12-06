@@ -189,7 +189,7 @@ export const paragraphWithoutBlankLine = paragraphSchema.extendSchema(
 
 
 
-export const documentMustNotExportEmptyRoot = $nodeSchema("doc", (ctx) => {
+export const emptyDocumentSchema = $nodeSchema("doc", (ctx) => {
   const upstream = ctx.get(nodesCtx).find(([id]) => id === "doc")?.[1];
   if (!upstream) {
 
@@ -199,10 +199,10 @@ export const documentMustNotExportEmptyRoot = $nodeSchema("doc", (ctx) => {
 
 
   type SerializeState = Parameters<typeof upstream.toMarkdown.runner>[0];
-  type documentNode = Parameters<typeof upstream.toMarkdown.runner>[1];
+  type DocumentNode = Parameters<typeof upstream.toMarkdown.runner>[1];
 
 
-  const allParagraphsEmpty = (doc: documentNode): boolean => {
+  const allParagraphsEmpty = (doc: DocumentNode): boolean => {
     if (doc.content.size === 0) return true;
     let allEmpty = true;
     doc.content.forEach((block) => {
@@ -215,7 +215,7 @@ export const documentMustNotExportEmptyRoot = $nodeSchema("doc", (ctx) => {
     ...upstream,
     toMarkdown: {
       ...upstream.toMarkdown,
-      runner: (state: SerializeState, node: documentNode) => {
+      runner: (state: SerializeState, node: DocumentNode) => {
 
 
 

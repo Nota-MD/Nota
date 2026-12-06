@@ -68,20 +68,20 @@ use settings::Settings;
 use state::AppState;
 use tauri::{Emitter, Manager};
 
-fn match_only_webkit_render_start() {
+fn configure_webkit_rendering() {
     if !cfg!(target_os = "linux") {
         return;
     }
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some() {
         return;
     }
-    let by_full_return_derive = std::env::var("NOTA_SAFE_RENDERING").is_ok_and(|v| {
+    let safe_rendering = std::env::var("NOTA_SAFE_RENDERING").is_ok_and(|value| {
         matches!(
-            v.trim().to_ascii_lowercase().as_str(),
+            value.trim().to_ascii_lowercase().as_str(),
             "1" | "true" | "yes" | "on"
         )
     });
-    if !by_full_return_derive {
+    if !safe_rendering {
         crate::debug_log!("[nota] WebKitGTK using default DMA-BUF/GPU rendering");
         return;
     }
@@ -115,7 +115,7 @@ fn record_path_linux_display_backend() {
 }
 
 #[cfg(target_os = "linux")]
-fn match_only_webview_replace_store(app: &tauri::AppHandle) {
+fn configure_webkit_cache_model(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -155,7 +155,7 @@ fn apply_bundled_window_icon(app: &tauri::AppHandle) {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn match_only_webview_replace_store(_app: &tauri::AppHandle) {}
+fn configure_webkit_cache_model(_app: &tauri::AppHandle) {}
 
 pub fn run() {
     let window_role = window_host::current_role();
@@ -183,7 +183,7 @@ pub fn run() {
     }
 
     crate::debug_log!("[nota] debug mode enabled (NOTA_DEBUG); log output is normally suppressed");
-    match_only_webkit_render_start();
+    configure_webkit_rendering();
     record_path_linux_display_backend();
 
     if cli::wants_debug_log(std::env::args_os()) {
@@ -439,7 +439,7 @@ pub fn run() {
                 }
             }
             app.manage(plugin::DeferredDiscovery::new(resource_dir, base));
-            match_only_webview_replace_store(app.handle());
+            configure_webkit_cache_model(app.handle());
 
 
 
@@ -896,12 +896,12 @@ fn should_prompt_before_close(window: &tauri::Window) -> bool {
     let Some(state) = window.try_state::<AppState>() else {
         return false;
     };
-    let has_position_save = state
+    let has_unsaved_changes = state
         .documents
         .lock()
         .map(|docs| docs.has_unsaved())
         .unwrap_or(false);
-    if !has_position_save {
+    if !has_unsaved_changes {
         return false;
     }
     state

@@ -90,10 +90,15 @@ export type candidate = {
 
 
 
-type HandWriteItem = readonly [name3: string, insert: string, sample: string, description: string];
+type HandWrittenCommand = readonly [
+  commandName: string,
+  insert: string,
+  sample: string,
+  description: string,
+];
 
 
-const normalUseName = new Set([
+const commonCommandNames = new Set([
   "frac",
   "sqrt",
   "sum",
@@ -110,7 +115,7 @@ const normalUseName = new Set([
 
 
 
-const handWriteTable: readonly HandWriteItem[] = [
+const handWrittenCommands: readonly HandWrittenCommand[] = [
 
   ["frac", "\\frac{}{}", "\\frac{a}{b}", "fraction"],
   ["dfrac", "\\dfrac{}{}", "\\dfrac{a}{b}", "display fraction"],
@@ -258,16 +263,16 @@ export const candidateLimit = 10;
 
 
 
-function handWriteCandidate(item4: HandWriteItem): candidate {
-  const [name3, insert, sample, description] = item4;
-  const command = `\\${name3}`;
-  const assertValueInsert = insert === "" ? command : insert;
+function handWrittenCandidate(item: HandWrittenCommand): candidate {
+  const [commandName, insert, sample, description] = item;
+  const command = `\\${commandName}`;
+  const insertion = insert === "" ? command : insert;
   return {
     command,
     description,
-    insert: assertValueInsert,
-    sample: sample === "" ? assertValueInsert : sample,
-    normalUse: normalUseName.has(name3),
+    insert: insertion,
+    sample: sample === "" ? insertion : sample,
+    normalUse: commonCommandNames.has(commandName),
     family: "command",
   };
 }
@@ -278,13 +283,13 @@ function handWriteCandidate(item4: HandWriteItem): candidate {
 
 
 
-function numberParameter(expand2: string): number {
-  let large = 0;
-  for (const match2 of expand2.matchAll(/#(\d)/g)) {
-    const ordinal = Number(match2[1]);
-    if (ordinal > large) large = ordinal;
+function numberParameter(expansion: string): number {
+  let highest = 0;
+  for (const match of expansion.matchAll(/#(\d)/g)) {
+    const ordinal = Number(match[1]);
+    if (ordinal > highest) highest = ordinal;
   }
-  return large;
+  return highest;
 }
 
 
@@ -294,22 +299,22 @@ function numberParameter(expand2: string): number {
 
 
 
-function physicsCandidatePlural(): candidate[] {
-  const output2: candidate[] = [];
-  for (const [command, expand2] of Object.entries(PHYSICS_MACROS)) {
-    const parameterMeasure = numberParameter(expand2);
-    output2.push({
+function physicsCandidates(): candidate[] {
+  const candidates: candidate[] = [];
+  for (const [command, expansion] of Object.entries(PHYSICS_MACROS)) {
+    const parameterCount = numberParameter(expansion);
+    candidates.push({
       command,
-      description: parameterMeasure
-        ? `physics macro with ${parameterMeasure} argument(s)`
+      description: parameterCount
+        ? `physics macro with ${parameterCount} argument(s)`
         : "physics macro without arguments",
-      insert: command + "{}".repeat(parameterMeasure),
+      insert: command + "{}".repeat(parameterCount),
       sample: PHYSICS_SAMPLES[command as keyof typeof PHYSICS_SAMPLES] ?? command,
       normalUse: false,
       family: "physics",
     });
   }
-  return output2;
+  return candidates;
 }
 
 
@@ -337,23 +342,23 @@ const physicsName = new Set(Object.keys(PHYSICS_MACROS));
 
 
 
-export function createCommandTable(hasphysics: boolean): candidate[] {
-  const handWrite = handWriteTable.map(handWriteCandidate);
-  const output2 = hasphysics ? handWrite.filter((item4) => !physicsName.has(item4.command)) : handWrite;
-  if (hasphysics) output2.push(...physicsCandidatePlural());
-  return output2;
+export function createCommandTable(hasPhysics: boolean): candidate[] {
+  const handWritten = handWrittenCommands.map(handWrittenCandidate);
+  const candidates = hasPhysics
+    ? handWritten.filter((item) => !physicsName.has(item.command))
+    : handWritten;
+  if (hasPhysics) candidates.push(...physicsCandidates());
+  return candidates;
 }
 
 
 export type WhenScene = {
-
-  start5: number;
-
+  start: number;
   word: string;
 };
 
 
-const isCharacterMother = (character2: string): boolean => /^[A-Za-z]$/.test(character2);
+const isAsciiLetter = (character: string): boolean => /^[A-Za-z]$/.test(character);
 
 
 
@@ -366,23 +371,28 @@ const isCharacterMother = (character2: string): boolean => /^[A-Za-z]$/.test(cha
 
 
 
-export function findCurrent(source3: string, cursor: number): WhenScene | null {
-  if (cursor <= 0 || cursor > source3.length) return null;
+export function findCurrent(source: string, cursor: number): WhenScene | null {
+  if (cursor <= 0 || cursor > source.length) return null;
 
   let i = cursor;
 
 
 
-  while (i > 0 && isCharacterMother(source3.charAt(i - 1))) i--;
+  while (i > 0 && isAsciiLetter(source.charAt(i - 1))) i--;
   if (i === 0) return null;
-  if (source3[i - 1] !== "\\") return null;
+  if (source[i - 1] !== "\\") return null;
 
 
-  let connectActiveOf = 0;
-  while (i - 2 - connectActiveOf >= 0 && source3[i - 2 - connectActiveOf] === "\\") connectActiveOf++;
-  if (connectActiveOf % 2 === 1) return null;
+  let precedingSlashes = 0;
+  while (
+    i - 2 - precedingSlashes >= 0 &&
+    source[i - 2 - precedingSlashes] === "\\"
+  ) {
+    precedingSlashes++;
+  }
+  if (precedingSlashes % 2 === 1) return null;
 
-  return { start5: i - 1, word: source3.slice(i, cursor) };
+  return { start: i - 1, word: source.slice(i, cursor) };
 }
 
 
@@ -400,11 +410,19 @@ export function findCurrent(source3: string, cursor: number): WhenScene | null {
 
 
 
-export function pickCandidate(table2: readonly candidate[], word: string, limit = candidateLimit): candidate[] {
-  if (word === "") return table2.filter((item4) => item4.normalUse).slice(0, limit);
+export function pickCandidate(
+  commands: readonly candidate[],
+  word: string,
+  limit = candidateLimit,
+): candidate[] {
+  if (word === "") {
+    return commands.filter((item) => item.normalUse).slice(0, limit);
+  }
 
   const smallWord = word.toLowerCase();
-  const middle = table2.filter((item4) => item4.command.slice(1).toLowerCase().startsWith(smallWord));
+  const middle = commands.filter((item) =>
+    item.command.slice(1).toLowerCase().startsWith(smallWord),
+  );
   return [...middle]
     .sort((alpha, beta) => alpha.command.length - beta.command.length || alpha.command.localeCompare(beta.command))
     .slice(0, limit);
@@ -412,8 +430,7 @@ export function pickCandidate(table2: readonly candidate[], word: string, limit 
 
 
 export type ReceiveBelow = {
-  source3: string;
-
+  source: string;
   cursor: number;
 };
 
@@ -427,11 +444,17 @@ export type ReceiveBelow = {
 
 
 
-export function setUse(source3: string, cursor: number, WhenScene: WhenScene, item4: candidate): ReceiveBelow {
-  const newValueSource2 = source3.slice(0, WhenScene.start5) + item4.insert + source3.slice(cursor);
-  const hole = item4.insert.indexOf("{}");
+export function setUse(
+  source: string,
+  cursor: number,
+  scene: WhenScene,
+  item: candidate,
+): ReceiveBelow {
+  const nextSource =
+    source.slice(0, scene.start) + item.insert + source.slice(cursor);
+  const hole = item.insert.indexOf("{}");
   return {
-    source3: newValueSource2,
-    cursor: WhenScene.start5 + (hole >= 0 ? hole + 1 : item4.insert.length),
+    source: nextSource,
+    cursor: scene.start + (hole >= 0 ? hole + 1 : item.insert.length),
   };
 }

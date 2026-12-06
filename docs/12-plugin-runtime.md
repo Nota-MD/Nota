@@ -1,6 +1,6 @@
 # 12 · Plugin Runtime
 
-> Last synced: 2026-09-26
+> Last synced: 2026-12-06
 >
 > This document explains **why**: why Lua, why one `Lua` state per plugin, where exactly the sandbox wall is drawn,
 > and **what holes exist in the wall**.
@@ -48,7 +48,7 @@ is usually greater than technical metrics.
 | **Dynamic typing** | Misspelled capability names, misspelled command names, misremembered function signatures—**all are only discovered at runtime**. All the host can do is write clear error messages (`docs/11` §2.2, §6.5) |
 | **A new language to learn** | For users who only write frontend/backend, Lua's tables/metatables/`pcall` are a separate set of things to learn. That is why the **four** built-in plugins in `plugins/` (Git / AI assistant / Slidev presentation / **writing statistics**) **also serve as samples**—copying is faster than reading documentation. ⚠️ As of 2026-09-26 it went from three to four: writing statistics is the **smallest** one (it requests only two capabilities), so it is faster to get started with than the 999-line Git one |
 | **The host API must manually maintain two layers of criteria** | Every time a `nota.*` member is added, the capability must be checked once in "whether the table is installed" and once in "whether the member is installed". ⚠️ **BUG-8 is exactly one item missed by this manual maintenance** (§4.3) |
-| **Same process** (§5, §6) | Fault isolation is achieved; security isolation **was once not achieved, and has been achieved since 2026-09-22** (BUG-10). ⚠️ But **memory and infinite loops are still not isolated** |
+| **Same process** (§5, §6) | Fault isolation is achieved; security isolation has been in place since 2026-09-22 (BUG-10). Lua-level runaway execution is now bounded by a per-plugin memory limit and instruction budget. A native crash or host-level OOM below the Lua allocation boundary can still terminate the process |
 
 ---
 
@@ -86,7 +86,7 @@ The module comment of `src-tauri/src/lua/mod.rs` writes this comparison into the
 
 1. **Isolation**: one plugin crashing its script (stack overflow, thrown error) does not affect other plugins, nor the host.
 ⚠️ Note the phrase "stack overflow" in the original text—in fact, a Lua-level stack overflow is turned into an error by `pcall`,
-while **C stack overflow / OOM / `os.exit()` are not within the isolation scope** (§5).
+while **C stack overflow / host-level OOM / `os.exit()` are not within the isolation scope** (§5).
 2. **Capability granting is natural**: the `nota.document` table **exists only when the plugin has requested
 `document.read`/`document.write`**—it is not "exists but errors when called". For a plugin that has not requested
 `process.git`, the `nota.git` table is `nil`, so "you cannot write it and cannot bypass it".
@@ -103,7 +103,7 @@ The sentence in the module comment "what a script can do = what the manifest req
 
 | Cost | Description |
 |---|---|
-| **Memory**: one interpreter + one standard library per plugin | There are only two built-in plugins, so it is imperceptible; ⚠️ **no upper limit, no pooling, no shared read-only segments**. Users with dozens of plugins will see memory rise linearly with the number of plugins |
+| **Memory**: one interpreter + one standard library per plugin | Each state has an independent 64 MiB Lua allocation ceiling and no pooling or shared read-only segments. Users with dozens of plugins can still see aggregate memory rise linearly with the number of plugins |
 | **No shared memory across plugins** | Collaboration between plugins can only go through the host (and that half of the host is not implemented yet, see `docs/11` §7) |
 | **Repeated table construction** | Each plugin's `nota.*` is rebuilt from scratch (`api::build`). The command table, panel table, and menu table are also one copy per plugin |
 | **Compiled chunks cannot be shared** | Each state `load`s the entry script from scratch |
@@ -386,7 +386,7 @@ is said by the plugin—see `docs/13` §8.5).
 | Why | Synchronous Tauri commands run on the main thread; the plugin's Lua starts `git` subprocesses and sends HTTP, and running that on the main thread **freezes the UI**—the window does not repaint, buttons do not respond, and the symptom is an unresponsive interface |
 | What makes it movable | mlua's `send` feature (§3) |
 | Lock semantics | ⚠️ **Moving it out did not change the lock**: it is still "hold the `plugins` lock the whole time this plugin's code runs," so the lock-order invariant of `docs/03` still holds |
-| How long one call takes | **No timeout watchdog** (§6). A Lua infinite loop hangs that IPC forever; the symptom is a button spinning forever, with no cancel entry point |
+| How long one call takes | Every host entry rearms a 10,000,000-instruction Lua VM budget. Infinite Lua loops and runaway created coroutines fail with a budget error instead of hanging the IPC forever (§6.1). Time spent inside blocking host functions is governed by each API's own limits |
 
 📌 **Windows subprocess windows**: `git`, `nota.devserver` sessions, and other host external commands in `render`
 are uniformly launched from `proc::background_command`, using `CREATE_NO_WINDOW`. Therefore background work will not
@@ -576,12 +576,13 @@ but **the fix is not exactly the same as the recommended approach in §5.7 below
 | **Plugins** are isolated from each other | ✅ Holds (one `Lua` state per plugin, §2) | ✅ |
 | A plugin **erroring** does not take down the host | ✅ Holds (the chunk runs wrapped in `pcall`, §7) | ✅ |
 | **"What a plugin can do = what the manifest applies for, with no bypass"** | ❌ **Does not hold**; the bypass is something as wide as `os.execute` | ✅ **Holds**—`io`/`os`/`package`/`require`/`loadfile`/`dofile`/`debug` are all `nil`, pinned by 4 test cases (`docs/06` §6.1 `lua::tests`) |
-| The host does not fall when a plugin **blows up memory** | ❌ Does not hold (§6) | ❌ Still does not hold |
+| The host does not fall when a plugin **blows up Lua memory** | ✅ Holds up to the per-state ceiling (§6.1) | ✅ Holds for Lua allocations |
 | The host does not fall when a plugin **loops forever** | ❌ Does not hold (§6) | ❌ Still does not hold |
 
 **The accurate positioning when unfixed was**: Nota's plugins **are "user-trusted code", at the same trust level as Folio's `.so` plugins**
 **—the difference is only that** fault isolation is better**, **not that** security isolation is better**.
-This positioning has now changed: **both fault isolation and security isolation hold**, but **the latter two items (memory, infinite loop) still do not hold**,
+This positioning has changed: **fault isolation, security isolation, Lua memory isolation and Lua instruction-budget isolation hold**.
+The remaining boundary is native code and host functions: a C-level crash can still terminate Nota, and slow host I/O is bounded by each API rather than the VM hook.
 so the conclusion "plugins are trusted code" **only holds for these two items**.
 
 ### 5.7 Fix approach (this file originally only recorded it and did not touch the source; on 2026-09-22 it was implemented per the A+ below)
@@ -846,25 +847,39 @@ the single gate) is written in `docs/13` §10.1.
 
 ---
 
-## 6. ⚠️ Things explicitly not implemented
+## 6. ⚠️ Runtime boundaries
 
 This table is a "current-state list", not a TODO list—**every entry is a fact observable right now**.
 
 | Item | Current state | What happens now |
 |---|---|---|
 | **Plugin and host in the same process** | Fact. `LuaPlugin` is just a struct in the host process | `os.exit()` in the plugin (**it's there**, §5.2) → **the entire Nota exits**. The plugin triggers one C-level crash → the host goes down with it |
-| **No memory limit** | None | One `while true do t[#t+1] = string.rep("x", 1e6) end` can OOM the process |
-| **No CPU limit / no timeout watchdog** | None | An infinite-loop command callback **hangs forever** the IPC call that invoked it. The frontend is `invoke(...)` waiting on a Promise, the symptom is that button spinning forever, **and there's no "cancel" entry point** |
-| **No instruction-count hook** | None. **The only `debug` that could implement this happens to be the only blocked library** (§5.3) | To add protections like "limit execution steps", you'd need to first turn `debug` back on (`new_with` will reject outright—see the safety check in §5.3), so this one isn't simple to implement |
+| **Per-state Lua memory ceiling** | 64 MiB (`LUA_MEMORY_LIMIT_BYTES`) | Allocation past the ceiling returns `mlua::Error::MemoryError`; the plugin command fails and the host stays alive |
+| **Per-entry VM instruction budget** | 10,000,000 instructions, checked every 10,000 VM instructions | Infinite loops in the main state, `coroutine.create` and `coroutine.wrap` fail with `extension execution budget exceeded`; the next host entry rearms the budget |
+| **Module source ceiling** | 1 MiB per entry or `require` module | Oversized Lua source is rejected before parsing and cannot multiply into a large compiled chunk |
 | **No permission prompt** | Installing a plugin pops no dialog | The capabilities in the manifest are only listed on the sidebar "Plugins" page (`docs/11` §6.2), **the user has to check it themselves**. ⚠️ Combined with §5, this list today still **underestimates** what the plugin can actually do |
 | ~~**Uninstall not thorough**~~ ✅ **Settled 2026-09-25** | Disabling (`set_enabled(false)`) now **runs `on_unload` and throws away the entire Lua state**, and plugins disabled at startup don't get new state either (`LuaPlugin::disabled`) | The cost shifted direction: **re-enabling reruns `on_load`**, so `on_load` must be idempotent (`docs/11` §1.6.7) |
 | **Plugin settings are plaintext** | `~/.config/nota/plugin-settings/<id>.toml`, 0600 | See §4.5. **This is a decision, not a debt**—it shouldn't be "fixed" into encryption |
 | ~~`nota.http` / `nota.settings` are fake tables~~ | ✅ **Became real on 2026-09-24** | See the history in §4.4. Now only **runtime** constraints like "no traffic limit" remain: the plugin can keep sending requests, the host neither counts nor blocks |
 
-⚠️ **Comparison with Folio's two locks**: Folio's Lua extension sandbox has **memory** and **time** locks,
-Nota has **neither**. This isn't "haven't gotten around to it", it's that **the current design doesn't treat the sandbox as a boundary**
-(the sentence in §5 is the other side of the same thing): since it can't be guaranteed that the plugin only does what's in the manifest,
-then "limiting how much it does" has no footing yet. **First settle §5.7, then talk about these two locks.**
+⚠️ **Comparison with Folio's two locks**: Folio's Lua extension sandbox has memory and time locks.
+Nota now has the equivalent Lua-level controls, implemented by the host rather than by an extension:
+
+- memory is enforced by the Lua allocator through `Lua::set_memory_limit`;
+- execution time is bounded in VM instructions rather than wall-clock time, so scheduling noise does not make results non-reproducible;
+- the instruction hook is global to the state and is also installed on coroutine threads created through the standard `coroutine` table;
+- every host entry rearms the budget: entry evaluation, `on_load`, command calls, panel renders and `on_unload`.
+
+### 6.1 Quota ownership and reset points
+
+Quotas belong to **one plugin state**, never to one extension package or one command. Dropping the `LuaPlugin`
+drops the interpreter, allocator state and quota together. A command cannot consume another plugin's budget.
+
+The budget resets when control enters Lua from Rust. `require` modules, `on_load`, callbacks and nested coroutines
+executed inside that entry share the same remaining budget. This prevents a plugin from resetting the counter from Lua.
+
+The VM budget does not interrupt a blocking Rust host function. Network, filesystem, package, panel-size and data
+limits remain separate host-side controls; neither mechanism substitutes for the other.
 
 ---
 
@@ -902,7 +917,7 @@ the former guarantees "one broken plugin doesn't drag down the host" (the mechan
 The gate changes the latter, **it doesn't weaken the former**.
 
 ⚠️ **Where the boundary of "error isolation" is**: `pcall` can catch Lua's `error()`,
-Can catch `attempt to index a nil value`, **cannot catch** `os.exit()`, processes being killed by the OOM killer,
+Can catch `attempt to index a nil value`, **cannot catch** `os.exit()`, native aborts, or allocations made outside the Lua allocator,
 C-layer abort. The reason the items in §6 are "not implemented" rather than "won't happen" is precisely this boundary.
 
 📌 **Development-time hot reload (2026-11-01)**: After the developer enables "Lua extension self-refresh" in developer mode,

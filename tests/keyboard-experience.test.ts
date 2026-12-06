@@ -263,7 +263,7 @@ testCase("the editor, settings and click path are wired to the same switch", () 
 
 testCase("styles reveal both media kinds without touching document text", () => {
   const marks = readFileSync("src/styles/marks.css", "utf8");
-  const source3 = readFileSync("src/editor/keyboard-experience.ts", "utf8");
+  const source = readFileSync("src/editor/keyboard-experience.ts", "utf8");
   const reveal = readFileSync("src/editor/link-source-reveal.ts", "utf8");
   const video = readFileSync("src/styles/video.css", "utf8");
   equal(marks.includes(".nota-keyboard-link-source"), true, "link source style");
@@ -285,29 +285,29 @@ testCase("styles reveal both media kinds without touching document text", () => 
     true,
     "input text sits over the mirror",
   );
-  equal(source3.includes("fitInlineSourceWidth"), true, "source uses measured text width");
-  equal(source3.includes("input.size ="), false, "source no longer uses character columns");
-  equal(source3.includes("if (!box.isConnected) return;"), true, "detached widget is not measured");
-  equal(source3.includes('input.addEventListener("focus", resize)'), true, "refocus remeasures");
-  equal(source3.includes("redrawAfterMount"), true, "reattach remeasures");
-  equal(source3.includes("event.stopPropagation()"), true, "source events do not reach Vim");
-  equal(source3.includes("handleDOMEvents"), true, "click can focus the source surface");
-  equal(source3.includes("keyboardLinkPreviewClass"), true, "whole preview is a click target");
+  equal(source.includes("fitInlineSourceWidth"), true, "source uses measured text width");
+  equal(source.includes("input.size ="), false, "source no longer uses character columns");
+  equal(source.includes("if (!box.isConnected) return;"), true, "detached widget is not measured");
+  equal(source.includes('input.addEventListener("focus", resize)'), true, "refocus remeasures");
+  equal(source.includes("redrawAfterMount"), true, "reattach remeasures");
+  equal(source.includes("event.stopPropagation()"), true, "source events do not reach Vim");
+  equal(source.includes("handleDOMEvents"), true, "click can focus the source surface");
+  equal(source.includes("keyboardLinkPreviewClass"), true, "whole preview is a click target");
   equal(
-    source3.includes("linkTailInputPosition(view.state)"),
+    source.includes("linkTailInputPosition(view.state)"),
     true,
     "WebKit DOM drift is corrected at the link tail",
   );
-  equal(source3.includes('pendingDirection = "position"'), true, "click uses the link selection");
-  equal(source3.includes("focusLatestWhenReady"), true, "focus waits across layout frames");
+  equal(source.includes('pendingDirection = "position"'), true, "click uses the link selection");
+  equal(source.includes("focusLatestWhenReady"), true, "focus waits across layout frames");
   equal(
-    source3.includes("focusLatestWhenReady(view, direction)"),
+    source.includes("focusLatestWhenReady(view, direction)"),
     true,
     "the first Left at a link edge does not focus the new source editor",
   );
-  equal(source3.includes('"nota-focus-link-source"'), true, "direct source focus event");
+  equal(source.includes('"nota-focus-link-source"'), true, "direct source focus event");
   equal(
-    source3.includes(".setMeta(VIM_INPUT_META, true)"),
+    source.includes(".setMeta(VIM_INPUT_META, true)"),
     true,
     "source commits survive Vim transaction filtering",
   );
@@ -356,8 +356,8 @@ testCase("styles reveal both media kinds without touching document text", () => 
     "the keyboard-link mirror does not inherit the theme link color",
   );
   equal(
-    source3.includes("--nota-inline-link-color") &&
-      source3.includes("getComputedStyle(anchor).color"),
+    source.includes("--nota-inline-link-color") &&
+      source.includes("getComputedStyle(anchor).color"),
     true,
     "link source editing does not snapshot the rendered link color",
   );

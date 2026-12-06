@@ -126,41 +126,41 @@ export {
 
 export function scanOneParagraph(
   doc: PMNode,
-  position2: number,
+  offset: number,
   type: MarkType,
-): { from: number; to2: number } | null {
-  const position = doc.resolve(position2);
+): { from: number; to: number } | null {
+  const position = doc.resolve(offset);
   const parent = position.parent;
 
   if (!parent.inlineContent) return null;
 
 
-  const children2: { from: number; withValue: boolean }[] = [];
+  const children: { from: number; withValue: boolean }[] = [];
   let length = 0;
   for (let i = 0; i < parent.childCount; i++) {
-    const child2 = parent.child(i);
-    const width = child2.isText === true ? ((child2.text as string).length) : child2.nodeSize;
+    const child = parent.child(i);
+    const width = child.isText === true ? ((child.text as string).length) : child.nodeSize;
 
 
 
 
 
-    children2.push({ from: length, withValue: type.isInSet(child2.marks) !== undefined });
+    children.push({ from: length, withValue: type.isInSet(child.marks) !== undefined });
     length += width;
   }
   if (length <= 0) return null;
 
 
   const withValue = (j: number): boolean => {
-    for (let i = children2.length - 1; i >= 0; i--) {
-      const child2 = children2[i];
-      if (child2 && j >= child2.from) return child2.withValue;
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (child && j >= child.from) return child.withValue;
     }
     return false;
   };
 
   const blockFirst = position.start();
-  const cursor = Math.min(Math.max(position2 - blockFirst, 0), length);
+  const cursor = Math.min(Math.max(offset - blockFirst, 0), length);
 
 
 
@@ -176,10 +176,10 @@ export function scanOneParagraph(
   if (!((cursor < length && withValue(cursor)) || (cursor > 0 && withValue(cursor - 1)))) return null;
 
   let from = cursor;
-  let to2 = cursor;
+  let to = cursor;
   while (from > 0 && withValue(from - 1)) from--;
-  while (to2 < length && withValue(to2)) to2++;
-  return { from: blockFirst + from, to2: blockFirst + to2 };
+  while (to < length && withValue(to)) to++;
+  return { from: blockFirst + from, to: blockFirst + to };
 }
 
 
@@ -194,11 +194,11 @@ let reportPassMissingName = false;
 
 function checkMissingName(marks: Record<string, MarkType | undefined>): void {
   if (reportPassMissingName) return;
-  const missing2 = noticeTable.filter(({ name3 }) => !marks[name3]).map(({ name3 }) => name3);
-  if (!missing2.length) return;
+  const missing = noticeTable.filter(({ name }) => !marks[name]).map(({ name }) => name);
+  if (!missing.length) return;
   reportPassMissingName = true;
   console.warn(
-    `[nota] Inline mark hints are unavailable because these marks are missing: ${missing2.join(", ")}. ` +
+    `[nota] Inline mark hints are unavailable because these marks are missing: ${missing.join(", ")}. ` +
       "Hint table: src/editor/mark-hint.ts. The italic mark id is `emphasis`, not `em`.",
   );
 }
@@ -240,27 +240,27 @@ export function inlineCompositionAnchor(
   syntaxType: NodeType,
 ): InlineCompositionAnchor | null {
   if (!state.selection.empty) return null;
-  const position2 = state.selection.from;
+  const position = state.selection.from;
   const marks = state.schema.marks as Record<string, MarkType | undefined>;
-  for (const { name3 } of noticeTable) {
-    const type = marks[name3];
+  for (const { name } of noticeTable) {
+    const type = marks[name];
     if (!type) continue;
-    const active = findActiveMarkRange(state.doc, position2, type, syntaxType);
+    const active = findActiveMarkRange(state.doc, position, type, syntaxType);
     if (!active) continue;
-    if (active.leftMarker && position2 === active.leftMarker.from) {
+    if (active.leftMarker && position === active.leftMarker.from) {
       return {
-        name: name3,
+        name: name,
         side: "before",
         markerFrom: active.leftMarker.from,
-        markerTo: active.leftMarker.to2,
+        markerTo: active.leftMarker.to,
       };
     }
-    if (active.rightMarker && position2 === active.rightMarker.to2) {
+    if (active.rightMarker && position === active.rightMarker.to) {
       return {
-        name: name3,
+        name: name,
         side: "after",
         markerFrom: active.rightMarker.from,
-        markerTo: active.rightMarker.to2,
+        markerTo: active.rightMarker.to,
       };
     }
   }
@@ -322,21 +322,21 @@ export function relocateComposedText(
   if (!active) return null;
 
   if (anchor.side === "after") {
-    if (!active.rightMarker || caret > active.to2) return null;
+    if (!active.rightMarker || caret > active.to) return null;
     const from = caret - committed.length;
     if (from < active.from) return null;
     if (state.doc.textBetween(from, caret, "\uFFFC", "\uFFFC") !== committed) {
       return null;
     }
     const tr = state.tr.delete(from, caret);
-    const insertAt = tr.mapping.map(active.rightMarker.to2, 1);
+    const insertAt = tr.mapping.map(active.rightMarker.to, 1);
     tr.setStoredMarks([]);
     tr.insertText(committed, insertAt, insertAt);
     tr.setSelection(TextSelection.create(tr.doc, insertAt + committed.length));
     return tr;
   }
 
-  if (!active.leftMarker || caret > active.to2) return null;
+  if (!active.leftMarker || caret > active.to) return null;
   if (state.doc.textBetween(active.from, caret, "\uFFFC", "\uFFFC") !== committed) {
     return null;
   }
@@ -351,13 +351,13 @@ export function relocateComposedText(
 
 export function listSyntaxMarkers(doc: PMNode, syntaxType: NodeType): SyntaxMarkerRange[] {
   const single: SyntaxMarkerRange[] = [];
-  doc.descendants((node, position2) => {
+  doc.descendants((node, position) => {
     if (node.type !== syntaxType) return true;
     const attrs = node.attrs as Partial<SyntaxNodeAttribute>;
     single.push({
-      from: position2,
-      to2: position2 + node.nodeSize,
-      text4: typeof attrs.symbol === "string" ? attrs.symbol : "*",
+      from: position,
+      to: position + node.nodeSize,
+      text: typeof attrs.symbol === "string" ? attrs.symbol : "*",
       syntax: typeof attrs.syntax === "string" ? attrs.syntax : "",
       side: attrs.side === "right" ? "right" : "left",
     });
@@ -368,12 +368,12 @@ export function listSyntaxMarkers(doc: PMNode, syntaxType: NodeType): SyntaxMark
     const last = output2.at(-1);
     if (
       last &&
-      last.to2 === marker.from &&
+      last.to === marker.from &&
       last.syntax === marker.syntax &&
       last.side === marker.side
     ) {
-      last.to2 = marker.to2;
-      last.text4 += marker.text4;
+      last.to = marker.to;
+      last.text += marker.text;
     } else {
       output2.push({ ...marker });
     }
@@ -398,8 +398,8 @@ function syncInlineMarkers(
   const marks = state.schema.marks as Record<string, MarkType | undefined>;
   const activeMarks: Mark[] = [];
   const missingByKey = new Map<string, {
-    position2: number;
-    text4: string;
+    position: number;
+    text: string;
     syntax: string;
     side: "left" | "right";
   }>();
@@ -411,11 +411,11 @@ function syncInlineMarkers(
         state.selection.from + 1,
         state.selection.to - 1,
       ].filter(
-        (position2) =>
-          position2 >= 0 && position2 <= state.doc.content.size,
+        (position) =>
+          position >= 0 && position <= state.doc.content.size,
       );
-  for (const { name3 } of noticeTable) {
-    const type = marks[name3];
+  for (const { name } of noticeTable) {
+    const type = marks[name];
     if (!type) continue;
     for (const cursor of cursors) {
       const active = findActiveMarkRange(
@@ -428,31 +428,31 @@ function syncInlineMarkers(
       if (
         state.selection.empty &&
         state.selection.from >= active.from &&
-        state.selection.from <= active.to2
+        state.selection.from <= active.to
       ) {
         activeMarks.push(type.create());
       }
       if (!active.leftMarker) {
         const item = {
-          position2: active.from,
-          text4: active.left,
-          syntax: name3,
+          position: active.from,
+          text: active.left,
+          syntax: name,
           side: "left" as const,
         };
         missingByKey.set(
-          `${item.syntax}:${item.position2}:${item.side}`,
+          `${item.syntax}:${item.position}:${item.side}`,
           item,
         );
       }
       if (!active.rightMarker) {
         const item = {
-          position2: active.to2,
-          text4: active.right,
-          syntax: name3,
+          position: active.to,
+          text: active.right,
+          syntax: name,
           side: "right" as const,
         };
         missingByKey.set(
-          `${item.syntax}:${item.position2}:${item.side}`,
+          `${item.syntax}:${item.position}:${item.side}`,
           item,
         );
       }
@@ -481,13 +481,13 @@ function syncInlineMarkers(
   let fromShift = 0;
   let toShift = 0;
   const tr = state.tr;
-  for (const item of missing.sort((a, b) => b.position2 - a.position2)) {
-    const mapped = tr.mapping.map(item.position2, 1);
+  for (const item of missing.sort((a, b) => b.position - a.position)) {
+    const mapped = tr.mapping.map(item.position, 1);
     if (mapped < selectionFrom || (item.side === "left" && mapped === selectionFrom)) {
-      fromShift += item.text4.length;
+      fromShift += item.text.length;
     }
-    if (mapped < selectionTo) toShift += item.text4.length;
-    const nodes = Array.from(item.text4).map((symbol) =>
+    if (mapped < selectionTo) toShift += item.text.length;
+    const nodes = Array.from(item.text).map((symbol) =>
       syntaxType.create({
         syntax: item.syntax,
         side: item.side,
@@ -497,8 +497,8 @@ function syncInlineMarkers(
     tr.insert(mapped, Fragment.fromArray(nodes));
   }
   if (tr.docChanged) {
-    const clampPosition = (position2: number): number =>
-      Math.max(0, Math.min(tr.doc.content.size, position2));
+    const clampPosition = (position: number): number =>
+      Math.max(0, Math.min(tr.doc.content.size, position));
     const from = TextSelection.near(
       tr.doc.resolve(clampPosition(selectionFrom + fromShift)),
       1,
@@ -548,16 +548,16 @@ export function createMarkHintPlugin(
 ): Plugin {
   let compositionAnchor: InlineCompositionAnchor | null = null;
   let compositionTimer: number | null = null;
-  const pinDomCaret = (view: EditorView, position2: number) => {
+  const pinDomCaret = (view: EditorView, position: number) => {
     const markerAt = (pos: number): Element | null => {
       const node = view.nodeDOM(pos);
       return node instanceof Element && node.classList.contains(noticeClass) ? node : null;
     };
-    const before = position2 > 0 ? markerAt(position2 - 1) : null;
-    const after = markerAt(position2);
+    const before = position > 0 ? markerAt(position - 1) : null;
+    const after = markerAt(position);
     const marker = before ?? after;
     if (!marker?.parentNode) {
-      pinDomCaretAt(view, position2);
+      pinDomCaretAt(view, position);
       return;
     }
     const index = Array.prototype.indexOf.call(marker.parentNode.childNodes, marker);
@@ -826,18 +826,18 @@ export const literalInlineInput = (autoPair: boolean) => $prose(
   () =>
     new Plugin({
       props: {
-        handleTextInput: (view, from, to2, text4) => {
+        handleTextInput: (view, from, to, text) => {
           if (
             view.composing ||
-            text4.length !== 1 ||
-            !"*_=~^`$\\".includes(text4) ||
+            text.length !== 1 ||
+            !"*_=~^`$\\".includes(text) ||
             view.state.selection.$from.parent.type.spec.code
           ) {
             return false;
           }
           const syntaxType = view.state.schema.nodes.notaSyntax;
           const escapeType = view.state.schema.nodes.notaEscape;
-          if (text4 === "\\") {
+          if (text === "\\") {
 
 
 
@@ -846,8 +846,8 @@ export const literalInlineInput = (autoPair: boolean) => $prose(
                 view.state,
                 syntaxType,
                 from,
-                to2,
-                text4,
+                to,
+                text,
                 escapeType,
                 true,
               );
@@ -857,7 +857,7 @@ export const literalInlineInput = (autoPair: boolean) => $prose(
                 return true;
               }
             }
-            const tr = insertPlainInlineText(view.state, from, to2, text4);
+            const tr = insertPlainInlineText(view.state, from, to, text);
             view.dispatch(tr.scrollIntoView());
             return true;
           }
@@ -866,8 +866,8 @@ export const literalInlineInput = (autoPair: boolean) => $prose(
               view.state,
               syntaxType,
               from,
-              to2,
-              text4,
+              to,
+              text,
               escapeType,
               false,
               autoPair,
@@ -878,7 +878,7 @@ export const literalInlineInput = (autoPair: boolean) => $prose(
               return true;
             }
           }
-          view.dispatch(view.state.tr.insertText(text4, from, to2).scrollIntoView());
+          view.dispatch(view.state.tr.insertText(text, from, to).scrollIntoView());
           pinDomCaretAfterInput(view);
           return true;
         },

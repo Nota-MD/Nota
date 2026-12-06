@@ -155,10 +155,13 @@ export type alignmentValue = "left" | "center" | "right";
 export type columnAlignment = alignmentValue | null;
 
 
-export type cell = { text2: string; start4: number; endPoint: number };
+export type TableCellSlice = { text: string; start: number; end: number };
 
 
-export type tablePredicate = { header: cell[]; align: columnAlignment[] };
+export type tablePredicate = {
+  header: TableCellSlice[];
+  align: columnAlignment[];
+};
 
 
 
@@ -192,10 +195,10 @@ export function matchCoverHoldWholeParagraph(match2: string, paragraphText: stri
 
 
 
-export function shrinkEnterPassDark(line3: string): boolean {
+export function hasIndentAtLeastFourColumns(line: string): boolean {
   let width = 0;
-  for (let i = 0; i < line3.length; i++) {
-    const character = line3.charAt(i);
+  for (let i = 0; i < line.length; i++) {
+    const character = line.charAt(i);
     if (character === " ") width += 1;
     else if (character === "\t") width += 4;
     else break;
@@ -214,23 +217,23 @@ export function shrinkEnterPassDark(line3: string): boolean {
 
 
 
-export function splitTableCells(line3: string): cell[] {
-  const range: { start5: number; end2: number }[] = [];
-  let start5 = 0;
-  for (let i = 0; i < line3.length; i++) {
-    const character = line3.charAt(i);
+export function splitTableCells(line: string): TableCellSlice[] {
+  const range: { start: number; end: number }[] = [];
+  let start = 0;
+  for (let i = 0; i < line.length; i++) {
+    const character = line.charAt(i);
     if (character === "\\") {
       i += 1;
       continue;
     }
     if (character === "|") {
-      range.push({ start5, end2: i });
-      start5 = i + 1;
+      range.push({ start, end: i });
+      start = i + 1;
     }
   }
-  range.push({ start5, end2: line3.length });
+  range.push({ start, end: line.length });
 
-  const isWhitespaceParagraph = (paragraph2: { start5: number; end2: number }) => line3.slice(paragraph2.start5, paragraph2.end2).trim() === "";
+  const isWhitespaceParagraph = (paragraphSegment: { start: number; end: number }) => line.slice(paragraphSegment.start, paragraphSegment.end).trim() === "";
 
 
 
@@ -239,12 +242,12 @@ export function splitTableCells(line3: string): cell[] {
   if (range.length > 0 && isWhitespaceParagraph(range[0]!)) range.shift();
   if (range.length > 0 && isWhitespaceParagraph(range[range.length - 1]!)) range.pop();
 
-  return range.map((paragraph2) => {
-    let left = paragraph2.start5;
-    let right = paragraph2.end2;
-    while (left < right && isWhitespace(line3.charAt(left))) left += 1;
-    while (right > left && isWhitespace(line3.charAt(right - 1))) right -= 1;
-    return { text2: line3.slice(left, right), start4: left, endPoint: right };
+  return range.map((paragraphSegment) => {
+    let left = paragraphSegment.start;
+    let right = paragraphSegment.end;
+    while (left < right && isWhitespace(line.charAt(left))) left += 1;
+    while (right > left && isWhitespace(line.charAt(right - 1))) right -= 1;
+    return { text: line.slice(left, right), start: left, end: right };
   });
 }
 
@@ -254,18 +257,18 @@ export function splitTableCells(line3: string): cell[] {
 
 
 
-export function isHeaderRow(line3: string): cell[] | null {
-  if (shrinkEnterPassDark(line3)) return null;
-  if (line3.trim() === "") return null;
-  const cell = splitTableCells(line3);
-  return cell.length > 0 ? cell : null;
+export function isHeaderRow(line: string): TableCellSlice[] | null {
+  if (hasIndentAtLeastFourColumns(line)) return null;
+  if (line.trim() === "") return null;
+  const cells = splitTableCells(line);
+  return cells.length > 0 ? cells : null;
 }
 
 
-export function isSingleLineTable(line3: string): cell[] | null {
-  if (determineSeparatorLine(line3) !== null) return null;
-  const cell2 = isHeaderRow(line3);
-  return cell2 && cell2.length >= 2 ? cell2 : null;
+export function isSingleLineTable(line: string): TableCellSlice[] | null {
+  if (determineSeparatorLine(line) !== null) return null;
+  const cells = isHeaderRow(line);
+  return cells && cells.length >= 2 ? cells : null;
 }
 
 
@@ -275,21 +278,29 @@ export function isSingleLineTable(line3: string): cell[] | null {
 
 
 
-export function determineSeparatorLine(line3: string): columnAlignment[] | null {
-  if (shrinkEnterPassDark(line3)) return null;
-  if (!line3.includes("|") && !line3.includes(":")) return null;
+export function determineSeparatorLine(line: string): columnAlignment[] | null {
+  if (hasIndentAtLeastFourColumns(line)) return null;
+  if (!line.includes("|") && !line.includes(":")) return null;
 
-  const cell = splitTableCells(line3);
-  if (cell.length === 0) return null;
+  const cells = splitTableCells(line);
+  if (cells.length === 0) return null;
 
   const align: columnAlignment[] = [];
-  for (const cell2 of cell) {
-    const match = /^(:?)(-+)(:?)$/.exec(cell2.text2);
+  for (const cell of cells) {
+    const match = /^(:?)(-+)(:?)$/.exec(cell.text);
     if (!match) return null;
-    const hasLeftEmergeNumber = match[1] === ":";
-    const hasRightEmergeNumber = match[3] === ":";
+    const hasLeftColon = match[1] === ":";
+    const hasRightColon = match[3] === ":";
 
-    align.push(hasLeftEmergeNumber && hasRightEmergeNumber ? "center" : hasLeftEmergeNumber ? "left" : hasRightEmergeNumber ? "right" : null);
+    align.push(
+      hasLeftColon && hasRightColon
+        ? "center"
+        : hasLeftColon
+          ? "left"
+          : hasRightColon
+            ? "right"
+            : null,
+    );
   }
   return align;
 }
@@ -307,9 +318,9 @@ export function isTwoRowTable(headerRow: string, separatorLine: string): tablePr
 }
 
 
-function allPlainText(paragraph2: PMNode): boolean {
-  for (let i = 0; i < paragraph2.childCount; i++) {
-    if (!paragraph2.child(i).isText) return false;
+function allPlainText(paragraphSegment: PMNode): boolean {
+  for (let i = 0; i < paragraphSegment.childCount; i++) {
+    if (!paragraphSegment.child(i).isText) return false;
   }
   return true;
 }
@@ -328,12 +339,12 @@ function getType(schema: Schema) {
     return null;
   }
   return {
-    table2: table,
+    table,
     headerRow: table_header_row,
     header: table_header,
-    line3: table_row,
-    cell2: table_cell,
-    paragraph: paragraph,
+    row: table_row,
+    cell: table_cell,
+    paragraph,
   };
 }
 
@@ -375,22 +386,30 @@ function tryConvertTable(state: EditorState, separator: ResolvedPos, separatorLi
 
 
 
-  const headerCell = determineEvidence.header.map((cell2, order) =>
+  const headerCell = determineEvidence.header.map((cell, order) =>
     type.header.create(
       { alignment: determineEvidence.align[order] ?? null },
       type.paragraph.create(
         null,
-        state.doc.slice(aboveParagraphContentStart + cell2.start4, aboveParagraphContentStart + cell2.endPoint).content,
+        state.doc
+          .slice(
+            aboveParagraphContentStart + cell.start,
+            aboveParagraphContentStart + cell.end,
+          )
+          .content,
       ),
     ),
   );
 
   const dataCell = determineEvidence.align.map((align) =>
-    type.cell2.create({ alignment: align }, type.paragraph.create()),
+    type.cell.create({ alignment: align }, type.paragraph.create()),
   );
 
   const headerRowNode = type.headerRow.create(null, headerCell);
-  const table = type.table2.create(null, [headerRowNode, type.line3.create(null, dataCell)]);
+  const table = type.table.create(null, [
+    headerRowNode,
+    type.row.create(null, dataCell),
+  ]);
 
   const tr = state.tr.replaceWith(aboveParagraphStart, separator.after(1), table);
 
@@ -413,27 +432,31 @@ export function trySingleLineTable(state: EditorState, line: ResolvedPos): Trans
   const localParagraph = line.parent;
   if (!localParagraph.isTextblock || !allPlainText(localParagraph)) return null;
 
-  const cell2 = isSingleLineTable(localParagraph.textContent);
-  if (!cell2) return null;
+  const cells = isSingleLineTable(localParagraph.textContent);
+  if (!cells) return null;
   const type = getType(state.schema);
   if (!type) return null;
 
   const paragraphStart = line.before(1);
   const contentStart = paragraphStart + 1;
-  const headerCell = cell2.map((valueCell) =>
+  const headerCell = cells.map((valueCell) =>
     type.header.create(
       { alignment: null },
       type.paragraph.create(
         null,
-        state.doc.slice(contentStart + valueCell.start4, contentStart + valueCell.endPoint).content,
+        state.doc
+          .slice(contentStart + valueCell.start, contentStart + valueCell.end)
+          .content,
       ),
     ),
   );
-  const dataCell = cell2.map(() => type.cell2.create({ alignment: null }, type.paragraph.create()));
+  const dataCell = cells.map(() =>
+    type.cell.create({ alignment: null }, type.paragraph.create()),
+  );
   const headerRowNode = type.headerRow.create(null, headerCell);
-  const table = type.table2.create(null, [
+  const table = type.table.create(null, [
     headerRowNode,
-    type.line3.create(null, dataCell),
+    type.row.create(null, dataCell),
   ]);
 
   const tr = state.tr.replaceWith(paragraphStart, line.after(1), table);

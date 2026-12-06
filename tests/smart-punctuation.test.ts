@@ -69,9 +69,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -82,8 +82,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -104,8 +104,8 @@ function set(change2: Partial<punctuationSettings>): punctuationSettings {
 }
 
 /** 只取命中的替身字符，省得每条都写一长串对象。 */
-function replacePlural(text4: string, settings: punctuationSettings = DefaultPunctuationSettings): string[] {
-  return scanPunctuation(text4, settings).map((h) => h.replace);
+function replacePlural(text: string, settings: punctuationSettings = DefaultPunctuationSettings): string[] {
+  return scanPunctuation(text, settings).map((h) => h.replace);
 }
 
 /** 一份手搓的最小文档（只有 `doc`/`paragraph`/`text`），用来钉位置换算。 */
@@ -201,8 +201,8 @@ testCase("三个点变成省略号", () => {
 });
 
 testCase("四个点只吃前三个", () => {
-  const output2 = scanPunctuation("....", DefaultPunctuationSettings);
-  same(output2, [{ start6: 0, end3: 3, replace: "…" }], "只一条、只吃三个");
+  const output = scanPunctuation("....", DefaultPunctuationSettings);
+  same(output, [{ start: 0, end: 3, replace: "…" }], "只一条、只吃三个");
 });
 
 testCase("双引号成对：前一个是空白就当开引号", () => {
@@ -238,12 +238,12 @@ testCase("单独关掉省略号：短横照动、省略号不动", () => {
 });
 
 testCase("命中的偏移是文本内的，且互不重叠", () => {
-  const output2 = scanPunctuation("--x---y", DefaultPunctuationSettings);
+  const output = scanPunctuation("--x---y", DefaultPunctuationSettings);
   same(
-    output2,
+    output,
     [
-      { start6: 0, end3: 2, replace: "–" },
-      { start6: 3, end3: 6, replace: "—" },
+      { start: 0, end: 2, replace: "–" },
+      { start: 3, end: 6, replace: "—" },
     ],
     "两处、从前往后",
   );
@@ -328,20 +328,20 @@ testCase("模式变了之后挂的规则条数跟着变", () => {
 group("五、横线骨架那道守卫（`只有横线骨架`）");
 
 testCase("整行只有骨架字符时不转换：分割线那一类", () => {
-  for (const text4 of ["", "  ", "---", "----", "  --  "]) {
-    equal(isTableDelimiterOnly(text4), true, `「${text4}」该被豁免`);
+  for (const text of ["", "  ", "---", "----", "  --  "]) {
+    equal(isTableDelimiterOnly(text), true, `「${text}」该被豁免`);
   }
 });
 
 testCase("表格行也豁免：竖线与对齐冒号都算骨架", () => {
-  for (const text4 of ["|", "| --", "| ---", "| --- | ---", "| :--- | ---:", "-- | --", " : --"]) {
-    equal(isTableDelimiterOnly(text4), true, `「${text4}」该被豁免`);
+  for (const text of ["|", "| --", "| ---", "| --- | ---", "| :--- | ---:", "-- | --", " : --"]) {
+    equal(isTableDelimiterOnly(text), true, `「${text}」该被豁免`);
   }
 });
 
 testCase("行里已经有字就照转（数据格里的 `--` 本来就该变 `–`）", () => {
-  for (const text4 of ["a--b", "他说 --", "| a | --", "- a --", "| a | b | --"]) {
-    equal(isTableDelimiterOnly(text4), false, `「${text4}」不该被豁免`);
+  for (const text of ["a--b", "他说 --", "| a | --", "- a --", "| a | b | --"]) {
+    equal(isTableDelimiterOnly(text), false, `「${text}」不该被豁免`);
   }
 });
 
@@ -350,9 +350,9 @@ testCase("⚠️ 敲分隔行的**每一个瞬间**都豁免得住（BUG-51 的�
   // 就会命中（`-{2}$`），所以"每个以 `--` / `---` 收尾的前缀"都必须是骨架——
   // 漏一个，那一行就会变成 `| –- |`，表格再也建不出来（盘上真写出过
   // `\| –- | –- |`）。⚠️ 两个变体都在：普通分隔行、带对齐冒号的。
-  for (const line3 of ["| --- | --- |", "| :--- | ---:", "-- | ---"]) {
-    for (let i = 1; i <= line3.length; i++) {
-      const prefixText = line3.slice(0, i);
+  for (const line of ["| --- | --- |", "| :--- | ---:", "-- | ---"]) {
+    for (let i = 1; i <= line.length; i++) {
+      const prefixText = line.slice(0, i);
       if (!/-{2,3}$/.test(prefixText)) continue; // 只有"规则会命中的那几刀"才算
       equal(isTableDelimiterOnly(prefixText), true, `敲到「${prefixText}」时被豁免`);
     }

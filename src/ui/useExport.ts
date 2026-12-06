@@ -48,7 +48,7 @@ import {
 } from "@/bridge/ipc";
 import { exportHtml, defaultExportName } from "@/editor/export";
 import { htmlToPngBase64 } from "@/ui/export-image";
-import { numberLearnCodeBlockConvertCommonStyle } from "@/editor/math-code";
+import { convertMathCodeBlocks } from "@/editor/math-code";
 import { documentThemeLooksDark } from "@/styles/theme-contrast";
 import type { Dialogs } from "@/ui/useDialogs";
 import { useT } from "@/i18n";
@@ -193,7 +193,7 @@ export function useExport(w: exportWiring): exportApi {
 
 
 
-  const canAbleWantFixedPosition = useCallback(
+  const openAfterExport = useCallback(
     async (path: string, override?: boolean) => {
       if (!(override ?? exportSettings.open_after_export)) return;
       try {
@@ -258,12 +258,12 @@ export function useExport(w: exportWiring): exportApi {
         const written = await api.export.write(picked, html);
 
         toast(t("Exported to {0}", written), "success");
-        await canAbleWantFixedPosition(written);
+        await openAfterExport(written);
       } catch (e) {
         toast(t("Could not export: {0}", String(e)), "error");
       }
     },
-    [activeId, docs, getMarkdown, readThemeCss, toast, defaultDrop, canAbleWantFixedPosition],
+    [activeId, docs, getMarkdown, readThemeCss, toast, defaultDrop, openAfterExport],
   );
 
   const exportImage = useCallback(async () => {
@@ -286,11 +286,11 @@ export function useExport(w: exportWiring): exportApi {
       if (!picked) return;
       const written = await api.export.writeBytes(picked, base64);
       toast(t("Exported to {0}", written), "success");
-      await canAbleWantFixedPosition(written);
+      await openAfterExport(written);
     } catch (e) {
       toast(t("Could not export: {0}", String(e)), "error");
     }
-  }, [activeId, docs, getMarkdown, readThemeCss, toast, defaultDrop, canAbleWantFixedPosition, t]);
+  }, [activeId, docs, getMarkdown, readThemeCss, toast, defaultDrop, openAfterExport, t]);
 
   const print = useCallback(async () => {
     const doc = docs.find((d) => d.id === activeId);
@@ -383,7 +383,7 @@ export function useExport(w: exportWiring): exportApi {
           : [exportSettings.pandoc_args];
         const result2 = await api.pandoc.export({
           format: format.id,
-          markdown: numberLearnCodeBlockConvertCommonStyle(text),
+          markdown: convertMathCodeBlocks(text),
           target: picked,
           docPath: doc.path,
           html,
@@ -400,7 +400,7 @@ export function useExport(w: exportWiring): exportApi {
 
 
         toast(t("Exported to {0}. {1}", result2.path, result2.note), "success");
-        await canAbleWantFixedPosition(result2.path, exporter?.open_after_export);
+        await openAfterExport(result2.path, exporter?.open_after_export);
       } catch (e) {
         toast(t("Could not export: {0}", String(e)), "error");
       }
@@ -412,7 +412,7 @@ export function useExport(w: exportWiring): exportApi {
       exportSettings.pandoc_args,
       toast,
       defaultDrop,
-      canAbleWantFixedPosition,
+      openAfterExport,
     ],
   );
 

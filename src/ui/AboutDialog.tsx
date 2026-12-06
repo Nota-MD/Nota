@@ -330,12 +330,12 @@ export function AboutDialog({
     </table>
   );
 
-  type LineRecordNumber = "next" | "external" | "back";
+  type AboutRowKind = "next" | "external" | "back";
 
 
   const lineShell = (
     line3: { key: string; label: string },
-    recordNumber: Exclude<LineRecordNumber, "back">,
+    recordNumber: Exclude<AboutRowKind, "back">,
     point: () => void,
   ) => (
     <button type="button" className="about-row" accessKey={line3.key} onClick={point}>

@@ -44,9 +44,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -57,8 +57,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -149,16 +149,16 @@ function convertkebab(changeBody: string): string {
  * 断言都是"读出来的集合必须**正好等于**期望的那几个"，读少了会当场 FAIL，
  * 不会静默放过。
  */
-function readTokenEnumerate(name3: string): { kebab: boolean; changeBody: string[]; fallback2: string | null } {
+function readTokenEnumerate(name: string): { kebab: boolean; changeBody: string[]; fallback2: string | null } {
   // ⚠️ `((?:#[^\n]*\n)*)` 要**把几条属性行全收进来**：`derive` 一条、`serde`
   // 一条，第 2 条才是 `rename_all`。只抓第一行的话这条断言会**永远说"没写
   // kebab-case"**——这正是它第一版踩的那一脚（测试自己错了，比不写还糟：
   // 它会逼着下一个人去"修"一段本来正确的代码）。
-  const tokenEnumerate = new RegExp(`((?:#[^\\n]*\\n)*)pub enum ${name3} \\{([\\s\\S]*?)\\n\\}`).exec(rUSTSource);
-  if (!tokenEnumerate) throw new Error(`源码里找不到 pub enum ${name3}`);
+  const tokenEnumerate = new RegExp(`((?:#[^\\n]*\\n)*)pub enum ${name} \\{([\\s\\S]*?)\\n\\}`).exec(rUSTSource);
+  if (!tokenEnumerate) throw new Error(`源码里找不到 pub enum ${name}`);
   const changeBody: string[] = [];
-  for (const line3 of tokenEnumerate[2]!.split("\n")) {
-    const go = line3.trim();
+  for (const line of tokenEnumerate[2]!.split("\n")) {
+    const go = line.trim();
     if (go === "" || go.startsWith("///") || go.startsWith("#[")) continue;
     const nameGoCommaNumber = go.replace(/,$/, "");
     if (/^[A-Za-z][A-Za-z0-9]*$/.test(nameGoCommaNumber)) changeBody.push(nameGoCommaNumber);
@@ -167,7 +167,7 @@ function readTokenEnumerate(name3: string): { kebab: boolean; changeBody: string
   // 只认一种的话，哪天有人换个写法，这条断言会**静默落空**（`缺省` 变成
   // `null`），而下面那条"默认档一致"的断言只会说"实际是空串"，看不出所以然。
   const fallback2 = new RegExp(
-    `impl Default for ${name3} \\{[\\s\\S]*?(?:Self|${name3})::([A-Za-z0-9]+)`,
+    `impl Default for ${name} \\{[\\s\\S]*?(?:Self|${name})::([A-Za-z0-9]+)`,
   ).exec(rUSTSource);
   return {
     kebab: /rename_all\s*=\s*"kebab-case"/.test(tokenEnumerate[1]!),
@@ -181,8 +181,8 @@ testCase("⚠️ 两个枚举都写着 `kebab-case`（没有它，线上取值�
   // （`"Modified"`）。少了 `rename_all`，这边发 `"modified"` 会反序列化失败，
   // 而失败的那一格是 `Option<TreeSort>`——整条 `tree` 命令报错，症状是
   // **整个文件树打不开**，却和"排序"这个动作看不出关系。
-  for (const name3 of ["TreeSort", "FileFilter"]) {
-    if (!readTokenEnumerate(name3).kebab) throw new Error(`${name3} 上没有 rename_all = "kebab-case"`);
+  for (const name of ["TreeSort", "FileFilter"]) {
+    if (!readTokenEnumerate(name).kebab) throw new Error(`${name} 上没有 rename_all = "kebab-case"`);
   }
 });
 

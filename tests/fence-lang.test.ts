@@ -15,14 +15,14 @@ function equal(actual: unknown, expected: unknown, description: string): void {
   }
 }
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (e) {
     fail++;
-    console.log(`  ✘ ${name3}\n      ${e instanceof Error ? e.message : String(e)}`);
+    console.log(`  ✘ ${name}\n      ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
@@ -40,7 +40,7 @@ testCase("mat 按前缀给出三行，排除包含匹配的长尾", () => {
   const candidate = encloseBarLanguageCandidate(
     "mat",
     ["math", "mathematica", "matlab", "mathml", "asmatmel", "latex"],
-    (name3) => [name3],
+    (name) => [name],
   );
   equal(candidate.join(","), "math,mathematica,matlab", "候选与顺序");
 });
@@ -49,14 +49,14 @@ testCase("别名命中仍返回代表语言，完全命中排最前", () => {
   const candidate = encloseBarLanguageCandidate(
     "tex",
     ["math", "textile", "latex"],
-    (name3) =>
-      name3 === "math" ? ["math", "latex", "tex"] : name3 === "latex" ? ["latex"] : [name3],
+    (name) =>
+      name === "math" ? ["math", "latex", "tex"] : name === "latex" ? ["latex"] : [name],
   );
   equal(candidate[0], "math", "tex 别名对应的代表语言排第一");
 });
 
 testCase("空查询不给候选，避免刚敲 ``` 就弹整张表", () => {
-  equal(encloseBarLanguageCandidate("", ["math", "matlab"], (name3) => [name3]).length, 0, "空查询");
+  equal(encloseBarLanguageCandidate("", ["math", "matlab"], (name) => [name]).length, 0, "空查询");
 });
 
 testCase("候选显示时 Enter / Tab / Space 提交，方向键选择，Escape 关闭", () => {

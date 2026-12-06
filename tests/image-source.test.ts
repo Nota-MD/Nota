@@ -17,10 +17,10 @@ let fail = 0;
 
 async function testCase(
   name: string,
-  body3: () => void | Promise<void>,
+  body: () => void | Promise<void>,
 ): Promise<void> {
   try {
-    await body3();
+    await body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {

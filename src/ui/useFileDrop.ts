@@ -56,7 +56,7 @@ import type { FilesSettings } from "@/bridge/types";
 import { t as FlipTranslate, useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 import { isMarkdownExtension } from "@/editor/file-kind";
-import { isImageSliceTextItem } from "@/editor/image-kind";
+import { isImageExtension } from "@/editor/image-kind";
 
 
 const maxPerCall = 12;
@@ -153,7 +153,7 @@ export function useFileDrop(w: DragReleaseWiring): void {
         const k = kindClass[i];
         if (k === "missing") return void loseDone.push(path);
         if (k === "dir") return void textItemClamp.push(path);
-        if (isImageSliceTextItem(path)) return void imageSlice.push(path);
+        if (isImageExtension(path)) return void imageSlice.push(path);
 
 
 

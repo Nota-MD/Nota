@@ -18,9 +18,9 @@ import { fakeElement } from "./fake-dom";
 let pass = 0;
 let fail = 0;
 
-function testCase(name: string, body3: () => void | Promise<void>): void {
+function testCase(name: string, body: () => void | Promise<void>): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (error) {

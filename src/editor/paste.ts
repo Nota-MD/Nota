@@ -110,18 +110,18 @@ export interface PastedTable {
   align?: columnAlignment[];
 }
 
-function splitDelimitedLine(line3: string, delimiter: string): string[] | null {
+function splitDelimitedLine(line: string, delimiter: string): string[] | null {
   const cells: string[] = [];
   let current = "";
   let quoted = false;
-  for (let i = 0; i < line3.length; i++) {
-    const character = line3[i]!;
+  for (let i = 0; i < line.length; i++) {
+    const character = line[i]!;
     if (quoted) {
       if (character !== '"') {
         current += character;
         continue;
       }
-      if (line3[i + 1] === '"') {
+      if (line[i + 1] === '"') {
         current += '"';
         i++;
         continue;
@@ -164,16 +164,16 @@ function trimTableOuterEmptyColumns(rows: string[][]): string[][] {
 
 
 
-export function recognizePastedTable(text4: string): PastedTable | null {
-  if (!text4.trim() || text4.length > codePasteLimit) return null;
-  const lines = text4.replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "").split("\n");
-  if (lines.length < 2 || lines.some((line3) => line3.trim() === "")) return null;
+export function recognizePastedTable(text: string): PastedTable | null {
+  if (!text.trim() || text.length > codePasteLimit) return null;
+  const lines = text.replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "").split("\n");
+  if (lines.length < 2 || lines.some((line) => line.trim() === "")) return null;
   if (lines.length >= 2 && isTwoRowTable(lines[0] ?? "", lines[1] ?? "")) {
-    const header = splitTableCells(lines[0] ?? "").map((cell) => cell.text2);
+    const header = splitTableCells(lines[0] ?? "").map((cell) => cell.text);
     const align = determineSeparatorLine(lines[1] ?? "");
     if (!align || header.length !== align.length) return null;
-    const body = lines.slice(2).map((line3) =>
-      splitTableCells(line3).map((cell) => cell.text2),
+    const body = lines.slice(2).map((line) =>
+      splitTableCells(line).map((cell) => cell.text),
     );
     if (body.some((row) => row.length !== header.length)) return null;
     if (body.length === 0) body.push(header.map(() => ""));
@@ -186,8 +186,8 @@ export function recognizePastedTable(text4: string): PastedTable | null {
     ["comma", ","],
   ];
   for (const [delimiter, character] of delimiters) {
-    if (!lines.some((line3) => line3.includes(character))) continue;
-    const parsed = lines.map((line3) => splitDelimitedLine(line3, character));
+    if (!lines.some((line) => line.includes(character))) continue;
+    const parsed = lines.map((line) => splitDelimitedLine(line, character));
     if (parsed.some((row) => row === null)) continue;
     const rows = trimTableOuterEmptyColumns(parsed as string[][]);
     if (rows.length < 2) continue;
@@ -207,15 +207,15 @@ export function recognizePastedTable(text4: string): PastedTable | null {
 
 
 
-export function looksLikeSingleLineCode(text4: string): boolean {
-  const source3 = text4.trim();
-  if (!source3 || source3.includes("\n")) return false;
-  if (/^(?:SELECT|INSERT|UPDATE|DELETE|CREATE\s+TABLE)\b/i.test(source3)) return true;
-  if (/^(?:const|let|var|function|class|interface|type|def|fn|pub\s+fn)\b/.test(source3)) return true;
-  if (/^(?:#include|using\s+namespace|import\s+[\w.{*])/.test(source3)) return true;
-  if (/^[\[{]/.test(source3)) {
+export function looksLikeSingleLineCode(text: string): boolean {
+  const source = text.trim();
+  if (!source || source.includes("\n")) return false;
+  if (/^(?:SELECT|INSERT|UPDATE|DELETE|CREATE\s+TABLE)\b/i.test(source)) return true;
+  if (/^(?:const|let|var|function|class|interface|type|def|fn|pub\s+fn)\b/.test(source)) return true;
+  if (/^(?:#include|using\s+namespace|import\s+[\w.{*])/.test(source)) return true;
+  if (/^[\[{]/.test(source)) {
     try {
-      const parsed = JSON.parse(source3) as unknown;
+      const parsed = JSON.parse(source) as unknown;
       return parsed !== null && typeof parsed === "object";
     } catch {
       return false;
@@ -225,19 +225,19 @@ export function looksLikeSingleLineCode(text4: string): boolean {
 }
 
 
-export function looksLikeMarkdownSource(text4: string): boolean {
-  const source3 = text4.replace(/\r\n?/g, "\n").trim();
-  if (!source3) return false;
-  if (/^---\n[\s\S]*\n---(?:\n|$)/.test(source3)) return true;
-  if (/^(?:```|~~~)[^\n]*\n[\s\S]*\n(?:```|~~~)\s*$/m.test(source3)) return true;
-  const lines = source3.split("\n");
+export function looksLikeMarkdownSource(text: string): boolean {
+  const source = text.replace(/\r\n?/g, "\n").trim();
+  if (!source) return false;
+  if (/^---\n[\s\S]*\n---(?:\n|$)/.test(source)) return true;
+  if (/^(?:```|~~~)[^\n]*\n[\s\S]*\n(?:```|~~~)\s*$/m.test(source)) return true;
+  const lines = source.split("\n");
   if (lines.length >= 2 && isTwoRowTable(lines[0] ?? "", lines[1] ?? "")) return true;
   const signals = [
     /^#{1,6}\s+\S/m,
     /^>\s+\S/m,
     /^(?:[-+*]|\d+\.)\s+\S/m,
     /!?\[[^\]]*]\([^)]*\)/m,
-  ].filter((rule) => rule.test(source3)).length;
+  ].filter((rule) => rule.test(source)).length;
   return signals >= 2;
 }
 
@@ -249,31 +249,31 @@ function pasteBecomeTable(
   const schema = view.state.schema;
   const { table: tableType, table_header_row, table_header, table_row, table_cell, paragraph } = schema.nodes;
   if (!tableType || !table_header_row || !table_header || !table_row || !table_cell || !paragraph) return false;
-  const inlineCell = (text4: string) => {
-    if (text4 === "") return null;
+  const inlineCell = (text: string) => {
+    if (text === "") return null;
     try {
-      const parsed = parse(text4.replace(/\r\n?/g, "\n"));
-      const first2 = parsed.firstChild;
+      const parsed = parse(text.replace(/\r\n?/g, "\n"));
+      const first = parsed.firstChild;
 
 
 
-      if (first2?.type.name === "paragraph") return first2.content;
+      if (first?.type.name === "paragraph") return first.content;
     } catch {
 
     }
-    return schema.text(text4);
+    return schema.text(text);
   };
-  const cell2 = (text4: string, type: NodeType, alignment: columnAlignment = null) =>
-    type.create({ alignment }, paragraph.create(null, inlineCell(text4)));
+  const createCell = (text: string, type: NodeType, alignment: columnAlignment = null) =>
+    type.create({ alignment }, paragraph.create(null, inlineCell(text)));
   const [header = [], ...body] = table.rows;
   const headerRow = table_header_row.create(
     null,
-    header.map((text4, column) => cell2(text4, table_header, table.align?.[column] ?? null)),
+    header.map((text, column) => createCell(text, table_header, table.align?.[column] ?? null)),
   );
   const bodyRows = body.map((row) =>
     table_row.create(
       null,
-      row.map((text4, column) => cell2(text4, table_cell, table.align?.[column] ?? null)),
+      row.map((text, column) => createCell(text, table_cell, table.align?.[column] ?? null)),
     ),
   );
   const node = tableType.create(null, [headerRow, ...bodyRows]);
@@ -297,19 +297,19 @@ function pasteBecomeTable(
 
 
 
-function pasteBecomeCodeBlock(view: EditorView, text2: string): boolean {
+function pasteBecomeCodeBlock(view: EditorView, text: string): boolean {
   const schema = view.state.schema;
   const codeBlock = schema.nodes.code_block;
   if (!codeBlock) return false;
-  const language = guessCodeLanguage(text2);
-  const node = codeBlock.create({ language: language }, text2 === "" ? undefined : schema.text(text2));
+  const language = guessCodeLanguage(text);
+  const node = codeBlock.create({ language: language }, text === "" ? undefined : schema.text(text));
   dispatchPaste(view, view.state.tr.replaceSelectionWith(node));
   return true;
 }
 
 
-function pasteBecomeMarkdown(view: EditorView, parse: (markdown: string) => PMNode, text2: string): boolean {
-  const parsed = parse(text2.replace(/\r\n?/g, "\n"));
+function pasteBecomeMarkdown(view: EditorView, parse: (markdown: string) => PMNode, text: string): boolean {
+  const parsed = parse(text.replace(/\r\n?/g, "\n"));
   if (!parsed || parsed.type.name !== "doc") return false;
   const slice = new Slice(parsed.content, 0, 0);
   try {
@@ -352,8 +352,8 @@ export function pastePlacementPlugin(autoLinks = true) {
     ctx.update(editorViewOptionsCtx, (prev) => ({
       ...prev,
       transformPastedHTML: (html: string, view: EditorView) => {
-        const first2 = prev.transformPastedHTML ? prev.transformPastedHTML(html, view) : html;
-        return sanitizePastedHtml(first2).html;
+        const first = prev.transformPastedHTML ? prev.transformPastedHTML(html, view) : html;
+        return sanitizePastedHtml(first).html;
       },
     }));
 
@@ -361,22 +361,22 @@ export function pastePlacementPlugin(autoLinks = true) {
       key: pastePluginKey,
       props: {
         handlePaste: (view, event) => {
-          const numberEvidence = event.clipboardData;
-          if (!numberEvidence) return false;
+          const clipboard = event.clipboardData;
+          if (!clipboard) return false;
           if (!view.props.editable?.(view.state)) return false;
 
-          const start4 = view.state.selection.$from;
-          if (start4.parent.type.spec.code) return false;
-          if (start4.marks().some((m) => m.type.spec.code)) return false;
+          const start = view.state.selection.$from;
+          if (start.parent.type.spec.code) return false;
+          if (start.marks().some((m) => m.type.spec.code)) return false;
 
-          const uriList = (numberEvidence.getData("text/uri-list") ?? "")
+          const uriList = (clipboard.getData("text/uri-list") ?? "")
             .split(/\r?\n/)
             .map((line) => line.trim())
             .filter((line) => line !== "" && !line.startsWith("#"));
-          const plainTextData = numberEvidence.getData("text/plain") ?? "";
+          const plainTextData = clipboard.getData("text/plain") ?? "";
           const plainText = plainTextData || (uriList.length === 1 ? (uriList[0] ?? "") : "");
-          const html = numberEvidence.getData("text/html");
-          const dollarNumberEvidence = numberEvidence.getData("vscode-editor-data");
+          const html = clipboard.getData("text/html");
+          const vscodeData = clipboard.getData("vscode-editor-data");
 
           // A URL pasted inside `[label](|)` is a link destination, not a
           // standalone auto-link. Keep it as plain source so the explicit-link
@@ -412,7 +412,7 @@ export function pastePlacementPlugin(autoLinks = true) {
             return true;
           }
 
-          if (dollarNumberEvidence) return false;
+          if (vscodeData) return false;
 
 
           const markdownTable = recognizePastedTable(plainText);

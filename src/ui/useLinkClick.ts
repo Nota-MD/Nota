@@ -31,7 +31,7 @@ import { useEffect } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { RefObject } from "react";
 
-import { DangerousProtocol, NormalizeBrowserUrl } from "@/editor/url-link";
+import { hasDangerousProtocol, NormalizeBrowserUrl } from "@/editor/url-link";
 import type { CommandPayload, EditorCommand } from "@/editor/create";
 import type { Dialogs } from "@/ui/useDialogs";
 import type { Toast } from "@/ui/Toasts";
@@ -63,7 +63,7 @@ export function findLink(node: Node | null): LinkTarget | null {
 }
 
 
-export function cursorPlaceThatItemLink(): LinkTarget | null {
+export function linkAtSelection(): LinkTarget | null {
   return findLink(typeof window === "undefined" ? null : (window.getSelection()?.anchorNode ?? null));
 }
 
@@ -93,7 +93,7 @@ function openRawHtmlLink(
   t: (source: string, ...parameter: (string | number)[]) => string,
 ): void {
   const address = href.trim();
-  if (!address || DangerousProtocol(address)) return;
+  if (!address || hasDangerousProtocol(address)) return;
   if (address.startsWith("#")) return;
   const browserUrl = NormalizeBrowserUrl(address);
   if (browserUrl) {

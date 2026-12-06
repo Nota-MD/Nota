@@ -92,7 +92,10 @@ import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 
-import { notConvertMeaningLineFirstVerticalLine, isTableSeparatorRow } from "../src/editor/table-pipe";
+import {
+  preserveEscapedTablePipes,
+  isTableSeparatorRow,
+} from "../src/editor/table-pipe";
 
 /* ── 一支极小的测试工装（与 `atom-space.test.ts` / `math-delim.test.ts` 同一套长相）── */
 
@@ -101,14 +104,14 @@ let failure = 0;
 const failureList: string[] = [];
 let currentGroup = "";
 
-function group(name3: string): void {
-  currentGroup = name3;
-  console.log(`\n── ${name3} ${"─".repeat(Math.max(0, 56 - name3.length))}`);
+function group(name: string): void {
+  currentGroup = name;
+  console.log(`\n── ${name} ${"─".repeat(Math.max(0, 56 - name.length))}`);
 }
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     passed++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -133,75 +136,75 @@ const assertValueSource = defaultHandlers.text;
 group("一、`下一行像分隔行`：什么时候才需要留着转义");
 
 /** 造一颗段落节点（`children` 就是给的那几颗）。 */
-const paragraph2 = (...children: unknown[]) => ({ type: "paragraph", children });
+const paragraph = (...children: unknown[]) => ({ type: "paragraph", children });
 
 testCase("下一行是正经分隔行 → `true`（留着）", () => {
-  const text2 = { type: "text", value: "| 1 | 2 |" };
-  equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, { type: "text", value: "--- | ---" })), true, "像");
+  const text = { type: "text", value: "| 1 | 2 |" };
+  equal(isTableSeparatorRow(text, paragraph(text, { type: "break" }, { type: "text", value: "--- | ---" })), true, "像");
 });
 
 testCase("省略开头/结尾的竖线也算像（`:-:` / `-` 这几种写法）", () => {
-  for (const line3 of ["--- | ---", ":--- | ---:", "-", " :- | - "]) {
-    const text2 = { type: "text", value: "| 1 |" };
-    equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, { type: "text", value: line3 })), true, line3);
+  for (const line of ["--- | ---", ":--- | ---:", "-", " :- | - "]) {
+    const text = { type: "text", value: "| 1 |" };
+    equal(isTableSeparatorRow(text, paragraph(text, { type: "break" }, { type: "text", value: line })), true, line);
   }
 });
 
 testCase("下一行是普通文字 → `false`（放掉）", () => {
-  const text2 = { type: "text", value: "| 1 | 2 |" };
-  equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, { type: "text", value: "正文" })), false, "不像");
+  const text = { type: "text", value: "| 1 | 2 |" };
+  equal(isTableSeparatorRow(text, paragraph(text, { type: "break" }, { type: "text", value: "正文" })), false, "不像");
 });
 
 testCase("⚠️ 下一行没有 `-` 的一律不像（空行、`| 1 |`、`|` 都不行）", () => {
-  for (const line3 of ["", "| 1 |", "|", " : | : "]) {
-    const text2 = { type: "text", value: "| 1 |" };
-    equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, { type: "text", value: line3 })), false, JSON.stringify(line3));
+  for (const line of ["", "| 1 |", "|", " : | : "]) {
+    const text = { type: "text", value: "| 1 |" };
+    equal(isTableSeparatorRow(text, paragraph(text, { type: "break" }, { type: "text", value: line })), false, JSON.stringify(line));
   }
 });
 
 testCase("这一颗就是这一段最后一行（后面没有兄弟）→ 下一行是空行 ⇒ `false`", () => {
-  const text2 = { type: "text", value: "| 1 | 2 |" };
-  equal(isTableSeparatorRow(text2, paragraph2({ type: "text", value: "甲" }, { type: "break" }, text2)), false, "段尾");
+  const text = { type: "text", value: "| 1 | 2 |" };
+  equal(isTableSeparatorRow(text, paragraph({ type: "text", value: "甲" }, { type: "break" }, text)), false, "段尾");
 });
 
 testCase("⚠️ 下一行上夹着一颗**行内节点** ⇒ `false`（一定不像）", () => {
   // 分隔行整行只有 `|`、`-`、`:`、空白，而每种行内节点的写法里都有别的字符
   // （公式的 `$`、粗体的 `*`、图片的 `!`…）——所以这一支是**确凿的**，不是"说不准"。
-  const text2 = { type: "text", value: "| 1 | 2 |" };
+  const text = { type: "text", value: "| 1 | 2 |" };
   for (const token of [
     { type: "inlineMath", value: "你好" },
     { type: "html", value: "<b>" },
     { type: "emphasis", children: [{ type: "text", value: "甲" }] },
   ]) {
-    equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, token)), false, token.type);
+    equal(isTableSeparatorRow(text, paragraph(text, { type: "break" }, token)), false, token.type);
   }
 });
 
 testCase("⚠️ 同一行里跟在我后面的兄弟**与我无关**（判的是下一行）", () => {
-  const text2 = { type: "text", value: "| 1 | 2 |" };
+  const text = { type: "text", value: "| 1 | 2 |" };
   // `**粗**` 挨在我后面（同一行），再往后才是换行与分隔行：**照样像**。
   equal(
-    isTableSeparatorRow(text2, paragraph2(text2, { type: "emphasis", children: [] }, { type: "break" }, { type: "text", value: "---" })),
+    isTableSeparatorRow(text, paragraph(text, { type: "emphasis", children: [] }, { type: "break" }, { type: "text", value: "---" })),
     true,
     "跳过同一行",
   );
 });
 
 testCase("⚠️ 同一行里那颗兄弟**自己带着换行**（`**甲  \\n乙**`）⇒ `null`（说不准）", () => {
-  const text2 = { type: "text", value: "| 1 | 2 |" };
+  const text = { type: "text", value: "| 1 | 2 |" };
   const coarse = { type: "strong", children: [{ type: "text", value: "甲" }, { type: "break" }] };
-  equal(isTableSeparatorRow(text2, paragraph2(text2, coarse)), null, "说不准");
+  equal(isTableSeparatorRow(text, paragraph(text, coarse)), null, "说不准");
 });
 
 testCase("换行藏在兄弟的 `value` 里（软换行）→ 照样读得出下一行", () => {
-  const text2 = { type: "text", value: "| 1 |" };
-  equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "text", value: "甲\n--- | ---" })), true, "带 \\n 的兄弟");
-  equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "text", value: "甲\n正文" })), false, "带 \\n 的兄弟（普通行）");
+  const text = { type: "text", value: "| 1 |" };
+  equal(isTableSeparatorRow(text, paragraph(text, { type: "text", value: "甲\n--- | ---" })), true, "带 \\n 的兄弟");
+  equal(isTableSeparatorRow(text, paragraph(text, { type: "text", value: "甲\n正文" })), false, "带 \\n 的兄弟（普通行）");
 });
 
 testCase("本行之后的第二行才是分隔行 → 只看**紧接着**那一行", () => {
-  const text2 = { type: "text", value: "| 1 |" };
-  equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, { type: "text", value: "甲\n---" })), false, "下一行是甲");
+  const text = { type: "text", value: "| 1 |" };
+  equal(isTableSeparatorRow(text, paragraph(text, { type: "break" }, { type: "text", value: "甲\n---" })), false, "下一行是甲");
 });
 
 testCase("`parent` 是 `undefined`（`mdast-util-to-markdown` 处理根节点时那一次）→ `null`，也不抛", () => {
@@ -209,13 +212,13 @@ testCase("`parent` 是 `undefined`（`mdast-util-to-markdown` 处理根节点时
 });
 
 testCase("⚠️ 这颗节点压根不在兄弟里（认不出这一段）⇒ `null`（一个字都不许动）", () => {
-  const text2 = { type: "text", value: "| 1 | 2 |" };
-  equal(isTableSeparatorRow(text2, paragraph2({ type: "text", value: "甲" })), null, "找不到我");
+  const text = { type: "text", value: "| 1 | 2 |" };
+  equal(isTableSeparatorRow(text, paragraph({ type: "text", value: "甲" })), null, "找不到我");
 });
 
 testCase("没有 `value` 的节点 → 按空串算，不抛", () => {
   const emptyValue = { type: "text" };
-  equal(isTableSeparatorRow(emptyValue, paragraph2(emptyValue)), false, "没有 value");
+  equal(isTableSeparatorRow(emptyValue, paragraph(emptyValue)), false, "没有 value");
 });
 
 /* ── 二、包装那一层 ──────────────────────────────────────────────────── */
@@ -234,14 +237,14 @@ const fakestate = (stack: string[] = ["root", "paragraph"]) => ({ stack: stack }
  * `children` 的假父，判据看到的是"认不出这一段"，那就是另一个出口了。
  */
 function run(
-  value2: string,
+  value: string,
   stack: string[] = ["root", "paragraph"],
   parent?: unknown,
   node?: unknown,
 ): string {
-  const PlaceManageDevice = notConvertMeaningLineFirstVerticalLine(fakeSource);
-  const section = (node ?? { type: "text", value: value2 }) as { type: string; value?: string };
-  return PlaceManageDevice(section as never, (parent ?? paragraph2(section)) as never, fakestate(stack) as never, {} as never);
+  const PlaceManageDevice = preserveEscapedTablePipes(fakeSource);
+  const section = (node ?? { type: "text", value: value }) as { type: string; value?: string };
+  return PlaceManageDevice(section as never, (parent ?? paragraph(section)) as never, fakestate(stack) as never, {} as never);
 }
 
 testCase("段落里行首那颗竖线被放回来（用户报的那一条）", () => {
@@ -260,35 +263,35 @@ testCase("⚠️ 表格格子里**不放**（那一颗是格子的分界线，`s
 testCase("⚠️ 跨行 ＋ 下一行**不是**分隔行 ⇒ **放**（用户 2026-10-04 报的那一条）", () => {
   // 用户那两行（硬换行 ＋ 一颗公式）在这一层长这样：我这颗后面跟着 `break`
   // 再跟一颗公式节点——上一版看到"有 break"就一个字不动，病就一直留着。
-  const text2 = { type: "text", value: "| 1 | 2 | 3 |" };
-  const parent = paragraph2(text2, { type: "break" }, { type: "inlineMath", value: "你好" });
-  equal(run("", [], parent, text2), "| 1 | 2 | 3 |", "放回来了");
+  const text = { type: "text", value: "| 1 | 2 | 3 |" };
+  const parent = paragraph(text, { type: "break" }, { type: "inlineMath", value: "你好" });
+  equal(run("", [], parent, text), "| 1 | 2 | 3 |", "放回来了");
 });
 
 testCase("⚠️ 跨行 ＋ 下一行**像分隔行** ⇒ 仍**不放**（保守那一支，钉住它）", () => {
-  const text2 = { type: "text", value: "| 1 | 2 |" };
-  const parent = paragraph2(text2, { type: "break" }, { type: "text", value: "--- | --- | ---" });
-  equal(run("", [], parent, text2), "\\| 1 | 2 |", "保守：留着");
+  const text = { type: "text", value: "| 1 | 2 |" };
+  const parent = paragraph(text, { type: "break" }, { type: "text", value: "--- | --- | ---" });
+  equal(run("", [], parent, text), "\\| 1 | 2 |", "保守：留着");
 });
 
 testCase("值里带换行 ＋ 下一行不是分隔行 ⇒ **放**", () => {
-  const text2 = { type: "text", value: "甲\n| 1 |" };
-  equal(run("", [], paragraph2(text2), text2), "甲\n| 1 |", "放回来了");
+  const text = { type: "text", value: "甲\n| 1 |" };
+  equal(run("", [], paragraph(text), text), "甲\n| 1 |", "放回来了");
 });
 
 testCase("⚠️ 认不出这一段（这颗节点不在兄弟里）⇒ **不放**", () => {
-  const text2 = { type: "text", value: "甲\n| 1 |" };
+  const text = { type: "text", value: "甲\n| 1 |" };
   // ⚠️ 这条同时钉着"行号从**竖线自己**的位置数"：`\n` 之后那颗要是按 `偏移` 数，
   // 行号会少一行、读到的就是它**自己**那一行（`\| 1 |` 不像分隔行 ⇒ 会误放）。
-  equal(run("", [], paragraph2({ type: "text", value: "甲" }), text2), "甲\n\\| 1 |", "说不准：留着");
+  equal(run("", [], paragraph({ type: "text", value: "甲" }), text), "甲\n\\| 1 |", "说不准：留着");
 });
 
 testCase("⚠️ 上游万一加/减了换行（行数对不上）⇒ 一个字都不动", () => {
   // 这条量的是那道"我算错了就停手"的闸：真假原文给的值多一行。
   const manyValueLine = ((node: { value?: string }) => (node.value ?? "").replace(/^/, "\n")) as never;
-  const PlaceManageDevice = notConvertMeaningLineFirstVerticalLine(manyValueLine);
+  const PlaceManageDevice = preserveEscapedTablePipes(manyValueLine);
   const section = { type: "text", value: "\\| 1 | 2 |" };
-  equal(PlaceManageDevice(section as never, paragraph2(section) as never, fakestate() as never, {} as never), "\n\\| 1 | 2 |", "不动");
+  equal(PlaceManageDevice(section as never, paragraph(section) as never, fakestate() as never, {} as never), "\n\\| 1 | 2 |", "不动");
 });
 
 testCase("竖线后面不是空白/`-`/`:` 的（`\\|甲`）——上游没转义它，这边也就不认", () => {
@@ -303,7 +306,7 @@ testCase("`原文` 缺席 → 把节点原值交出去，既不自造一条、�
   // ⚠️ 本仓几条包装（`lax-heading.ts` 那些）都是这个写法：**没有原文就什么都不做**。
   // ⚠️ 但代价要记牢：它连上游的转义也一并省了（真表格里会写出坏字节）——
   // 所以测试和真链路上都必须把原文传进来，文件头第 1 条踩的就是这个坑。
-  const PlaceManageDevice = notConvertMeaningLineFirstVerticalLine(undefined);
+  const PlaceManageDevice = preserveEscapedTablePipes(undefined);
   equal(PlaceManageDevice({ value: "| 1 |" } as never, undefined as never, fakestate() as never, {} as never), "| 1 |", "原样");
 });
 
@@ -384,18 +387,27 @@ const schema = new Schema({
  */
 function createMachine(withLocalRepositoryThatLayer = true) {
   const machine = unified().use(remarkParse).use(remarkGfm);
-  machine.use(remarkStringify, withLocalRepositoryThatLayer ? { handlers: { text: notConvertMeaningLineFirstVerticalLine(assertValueSource) } } : {});
+  machine.use(
+    remarkStringify,
+    withLocalRepositoryThatLayer
+      ? {
+          handlers: {
+            text: preserveEscapedTablePipes(assertValueSource),
+          },
+        }
+      : {},
+  );
   return machine.use(remarkGfm);
 }
 
-function roundtrip(source3: string, withLocalRepositoryThatLayer = true): string {
+function roundtrip(source: string, withLocalRepositoryThatLayer = true): string {
   const machine = createMachine(withLocalRepositoryThatLayer);
-  return SerializerState.create(schema, machine)(ParserState.create(schema, machine)(source3));
+  return SerializerState.create(schema, machine)(ParserState.create(schema, machine)(source));
 }
 
 testCase("⚠️ 对照：**没有**这一层时，用户报的那颗反斜杠真的会被写出来", () => {
-  const output2 = roundtrip("| 1 | 2 | 3 |\n\n正文\n", false);
-  if (!output2.includes("\\|")) throw new Error(`对照没复现出病：${JSON.stringify(output2)}`);
+  const output = roundtrip("| 1 | 2 | 3 |\n\n正文\n", false);
+  if (!output.includes("\\|")) throw new Error(`对照没复现出病：${JSON.stringify(output)}`);
 });
 
 testCase("挂着这一层：`| 1 | 2 | 3 |` 这一段**逐字节不变**（用户报的那一条）", () => {
@@ -403,18 +415,18 @@ testCase("挂着这一层：`| 1 | 2 | 3 |` 这一段**逐字节不变**（用�
 });
 
 testCase("整篇（多段、正文里也有竖线）逐字节不变", () => {
-  const source3 = "| 1 | 2 | 3 |\n\n甲 | 乙\n\n| 单 |\n";
-  equal(roundtrip(source3), source3, "整篇");
+  const source = "| 1 | 2 | 3 |\n\n甲 | 乙\n\n| 单 |\n";
+  equal(roundtrip(source), source, "整篇");
 });
 
 testCase("⚠️ 跨行那两段（软换行/硬换行）**逐字节不变**：上游会转义，本仓放回来", () => {
   // ⚠️ 这一条 2026-10-04 翻了面：第一版在这里断言的是「挂上 === 不挂」（＝认了上游
   // 那颗转义）。现在判据看的是**下一行**——这两段的下一行分别是段尾与空行，
   // 都不像分隔行，所以**放**，结果是"打开再存，一个字节都不差"。
-  for (const source3 of ["甲\n| 1 | 2 |\n", "甲\\\n| 1 | 2 |\n"]) {
-    const notAttach = roundtrip(source3, false);
+  for (const source of ["甲\n| 1 | 2 |\n", "甲\\\n| 1 | 2 |\n"]) {
+    const notAttach = roundtrip(source, false);
     if (!notAttach.includes("\\|")) throw new Error(`上游本该在这儿转义：${JSON.stringify(notAttach)}`);
-    equal(roundtrip(source3, true), source3, `逐字节不变：${JSON.stringify(source3)}`);
+    equal(roundtrip(source, true), source, `逐字节不变：${JSON.stringify(source)}`);
   }
 });
 
@@ -423,22 +435,22 @@ testCase("⚠️ 用户 2026-10-04 的两行（硬换行 ＋ 正文行）**逐�
   // 普通正文行来量"竖线那一半"；`$` 那一半在 `math-delim.test.ts` 里量）。
   // ⚠️ 硬换行用**行尾反斜杠**写（行尾两空格那种上游会改写成反斜杠——那是上游
   // 自己的口径、与这一层无关，见下一条）。
-  const source3 = "| 1 | 2 | 3 |\\\n正文\n";
-  const notAttach = roundtrip(source3, false);
+  const source = "| 1 | 2 | 3 |\\\n正文\n";
+  const notAttach = roundtrip(source, false);
   if (!notAttach.includes("\\|")) throw new Error(`上游本该在这儿转义：${JSON.stringify(notAttach)}`);
-  equal(roundtrip(source3, true), source3, "逐字节不变");
+  equal(roundtrip(source, true), source, "逐字节不变");
 });
 
 testCase("⚠️ 行尾两空格那种硬换行：上游会改写成反斜杠（**与这一层无关**），竖线不许被转义", () => {
-  const source3 = "| 1 | 2 | 3 |  \n正文\n";
-  const output2 = roundtrip(source3, true);
-  equal(output2, "| 1 | 2 | 3 |\\\n正文\n", "只剩上游那一处改写");
-  if (output2.includes("\\|")) throw new Error(`竖线那颗没放回来：${JSON.stringify(output2)}`);
+  const source = "| 1 | 2 | 3 |  \n正文\n";
+  const output = roundtrip(source, true);
+  equal(output, "| 1 | 2 | 3 |\\\n正文\n", "只剩上游那一处改写");
+  if (output.includes("\\|")) throw new Error(`竖线那颗没放回来：${JSON.stringify(output)}`);
 });
 
 testCase("⚠️ 用户那两行的**对照**：不挂这一层，落盘的正是用户报的那颗反斜杠", () => {
-  const source3 = "| 1 | 2 | 3 |  \n$ 你好 $\n";
-  const notAttach = roundtrip(source3, false);
+  const source = "| 1 | 2 | 3 |  \n$ 你好 $\n";
+  const notAttach = roundtrip(source, false);
   if (!notAttach.includes("\\| 1")) throw new Error(`对照没复现出病：${JSON.stringify(notAttach)}`);
 });
 
@@ -447,10 +459,10 @@ testCase("⚠️ 两颗都被转义的伤文件（老毛病留下的）⇒ 放�
   // 于是那份文件既没有表、又多两颗脏字符。两颗一起放之后，重新打开是表，
   // 头一格是干净的 `1`（只放后一颗会得到首格 `| 1` 的残表——判据不许预先改写
   // 下一行那颗 `\`，就是为了这一条）。
-  const source3 = "\\| 1 | 2 |\n\\| --- | --- |\n";
-  const output2 = roundtrip(source3, true);
-  equal(output2, "| 1 | 2 |\n| --- | --- |\n", "两颗都放回来");
-  const tree = unified().use(remarkParse).use(remarkGfm).parse(output2) as { children: { type: string }[] };
+  const source = "\\| 1 | 2 |\n\\| --- | --- |\n";
+  const output = roundtrip(source, true);
+  equal(output, "| 1 | 2 |\n| --- | --- |\n", "两颗都放回来");
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(output) as { children: { type: string }[] };
   equal(tree.children[0]?.type, "table", "重新解析是表");
 });
 
@@ -459,8 +471,8 @@ testCase("⚠️ 行中间那颗竖线**不归它管**：挂着与不挂，输�
   // （反斜杠是给**分词器**看的），重新写出来时它不在行首、上游不需要再转义它
   // ——所以 `甲 \| 乙` 存盘会变成 `甲 | 乙`。⚠️ 这事**早于**本次改动、与它无关；
   // 钉在这里是为了别让人日后把这笔账记到这一层头上。
-  const source3 = "甲 \\| 乙\n";
-  equal(roundtrip(source3, true), roundtrip(source3, false), "两边一致");
+  const source = "甲 \\| 乙\n";
+  equal(roundtrip(source, true), roundtrip(source, false), "两边一致");
 });
 
 /* ── 四、真表格那一路（只用 remark：PM 那套最小 schema 装不下表格）──────── */
@@ -468,8 +480,8 @@ testCase("⚠️ 行中间那颗竖线**不归它管**：挂着与不挂，输�
 group("四、真表格：解析结构不变");
 
 /** 只跑 remark：拿 mdast（**真表格**也能跑，不需要 PM schema）。 */
-function readJoinConstruct(source3: string): unknown {
-  return unified().use(remarkParse).use(remarkGfm).parse(source3);
+function readJoinConstruct(source: string): unknown {
+  return unified().use(remarkParse).use(remarkGfm).parse(source);
 }
 
 /** 去掉位置信息再比结构（列宽对齐会让偏移量合法地变掉，位置不该参与比较）。 */
@@ -483,31 +495,40 @@ function goPosition(n: unknown): unknown {
   return n;
 }
 
-function joinConstruct(source3: string): string {
-  return JSON.stringify(goPosition(readJoinConstruct(source3)));
+function joinConstruct(source: string): string {
+  return JSON.stringify(goPosition(readJoinConstruct(source)));
 }
 
 /** 只用 remark 串一遍（不经 PM schema，所以真表格也能跑）。 */
-function remarkRoundtrip(source3: string, withLocalRepositoryThatLayer = true): string {
+function remarkRoundtrip(source: string, withLocalRepositoryThatLayer = true): string {
   const machine = unified().use(remarkParse).use(remarkGfm);
-  machine.use(remarkStringify, withLocalRepositoryThatLayer ? { handlers: { text: notConvertMeaningLineFirstVerticalLine(assertValueSource) } } : {});
+  machine.use(
+    remarkStringify,
+    withLocalRepositoryThatLayer
+      ? {
+          handlers: {
+            text: preserveEscapedTablePipes(assertValueSource),
+          },
+        }
+      : {},
+  );
   machine.use(remarkGfm);
-  return String(machine.processSync(source3));
+  return String(machine.processSync(source));
 }
 
 testCase("⚠️ 真表格逐字节不变（三行、两列）", () => {
-  const source3 = "| a | b |\n| - | - |\n| 1 | 2 |\n";
-  equal(remarkRoundtrip(source3), source3, "表格");
+  const source = "| a | b |\n| - | - |\n| 1 | 2 |\n";
+  equal(remarkRoundtrip(source), source, "表格");
 });
 
 testCase("⚠️ 格子里那颗竖线**必须留着**：`\\|` 没了，一行就被劈成三格", () => {
-  const source3 = "| a\\|b | c |\n| - | - |\n";
+  const source = "| a\\|b | c |\n| - | - |\n";
   // 分隔行会被按列宽补成等长（`markdown-table` 自己的排版），所以判据是
   // **结构不变**，不是字节不变——但格子里的转义必须一个不少。
-  const output2 = remarkRoundtrip(source3);
-  if (!output2.includes("a\\|b")) throw new Error(`格子里那颗竖线被放回来了：${JSON.stringify(output2)}`);
-  equal(joinConstruct(output2), joinConstruct(source3), "结构不变（还是两列）");
-  const table = readJoinConstruct(output2) as { children: { type: string; children: unknown[] }[] };
+  const output = remarkRoundtrip(source);
+  if (!output.includes("a\\|b")) throw new Error(`格子里那颗竖线被放回来了：${JSON.stringify(output)}`);
+  equal(joinConstruct(output), joinConstruct(source), "结构不变（还是两列）");
+  const table = readJoinConstruct(output) as { children: { type: string; children: unknown[] }[] };
   equal(table.children[0].type, "table", "还是表格");
   equal((table.children[0].children[0] as { children: unknown[] }).children.length, 2, "还是两格");
 });
@@ -519,7 +540,7 @@ testCase("⚠️ 那句「表格出不来」的**后半截不在这颗反斜杠�
   const head2 = "| 1 | 2 | 3 |\n";
   const separator2 = "| - | - | - |\n";
   const broken = remarkRoundtrip(head2, false) + separator2;
-  const getType = (source3: string) => (readJoinConstruct(source3) as { children: { type: string }[] }).children[0]?.type;
+  const getType = (source: string) => (readJoinConstruct(source) as { children: { type: string }[] }).children[0]?.type;
   equal(getType(broken), "table", "带着那颗反斜杠，表**也**成得出来");
   equal(getType(broken), getType(remarkRoundtrip(head2, true) + separator2), "两边一样");
   // ⚠️ 所以这一层修的到底是什么：**文件里多出一颗用户没打过的字符**
@@ -535,8 +556,8 @@ testCase("⚠️ 那句「表格出不来」的**后半截不在这颗反斜杠�
 testCase("⚠️ 表格**可以**从一段的后半截起（`甲` ＋ 表头行 ＋ 分隔行 ⇒ 段落 ＋ 表格）", () => {
   // ⚠️ 判据里那条"别拿位次当免死牌"就是靠这一条立的：我原以为表格必定从段落的
   // 第一行起，**探针推翻了**。
-  const source3 = "甲\n| 1 | 2 |\n| - | - |\n";
-  const tree = readJoinConstruct(source3) as { children: { type: string; children?: unknown[] }[] };
+  const source = "甲\n| 1 | 2 |\n| - | - |\n";
+  const tree = readJoinConstruct(source) as { children: { type: string; children?: unknown[] }[] };
   equal(tree.children.map((n) => n.type), ["paragraph", "table"], "段落 ＋ 表格");
   // ⚠️ 而"分隔行比表头行多一格"就拼不出表——这正是本层能放心放掉转义的**理由**
   // 之一（放掉之后格数关系不变，还是拼不出表）。第一行那个 `\|` 只是把首格
@@ -546,7 +567,7 @@ testCase("⚠️ 表格**可以**从一段的后半截起（`甲` ＋ 表头行 
 });
 
 testCase("⚠️ 各种「长得像表格但不是表格」的形状：结构一律不变", () => {
-  for (const source3 of [
+  for (const source of [
     "| 单 |\n",
     "| - |\n",
     "| 1 | 2 |\n| - | - |\n",
@@ -554,14 +575,14 @@ testCase("⚠️ 各种「长得像表格但不是表格」的形状：结构一
     "| a | b |\n| :- | -: |\n| 1 | 2 |\n",
     "| a | b |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |\n",
   ]) {
-    equal(joinConstruct(remarkRoundtrip(source3)), joinConstruct(source3), `结构不变：${JSON.stringify(source3)}`);
+    equal(joinConstruct(remarkRoundtrip(source)), joinConstruct(source), `结构不变：${JSON.stringify(source)}`);
   }
 });
 
 testCase("⚠️ 七种对齐那一列不许散：`align` 原样回来", () => {
-  const source3 = "| a | b | c |\n| :- | :-: | -: |\n| 1 | 2 | 3 |\n";
-  const output2 = readJoinConstruct(remarkRoundtrip(source3)) as { children: { align?: unknown }[] };
-  equal(output2.children[0].align, ["left", "center", "right"], "对齐");
+  const source = "| a | b | c |\n| :- | :-: | -: |\n| 1 | 2 | 3 |\n";
+  const output = readJoinConstruct(remarkRoundtrip(source)) as { children: { align?: unknown }[] };
+  equal(output.children[0].align, ["left", "center", "right"], "对齐");
 });
 
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */

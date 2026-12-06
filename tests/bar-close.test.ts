@@ -16,9 +16,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -29,8 +29,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n[${name3}]`);
+function group(name: string): void {
+  console.log(`\n[${name}]`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -44,25 +44,25 @@ function assertValue(condition: boolean, description: string): void {
 }
 
 /** Read a source file below `src/`. Paths resolve from the repository root. */
-function read(...paragraph2: string[]): string {
-  return readFileSync(join("src", ...paragraph2), "utf8");
+function read(...paragraph: string[]): string {
+  return readFileSync(join("src", ...paragraph), "utf8");
 }
 
 /** Extract the complete `<button>` block carrying a particular class. */
-function pickPressButton(source3: string, className: string): string {
-  const place = source3.indexOf(`className="${className}"`);
+function pickPressButton(source: string, className: string): string {
+  const place = source.indexOf(`className="${className}"`);
   // Some buttons carry more than one class token.
-  const position3 = place >= 0 ? place : source3.indexOf(className);
+  const position3 = place >= 0 ? place : source.indexOf(className);
   if (position3 < 0) throw new Error(`class \`${className}\` was not found`);
-  const start5 = source3.lastIndexOf("<button", position3);
-  const end = source3.indexOf("</button>", position3);
-  if (start5 < 0 || end < 0) throw new Error(`the <button> for class \`${className}\` could not be extracted`);
-  return source3.slice(start5, end);
+  const start = source.lastIndexOf("<button", position3);
+  const end = source.indexOf("</button>", position3);
+  if (start < 0 || end < 0) throw new Error(`the <button> for class \`${className}\` could not be extracted`);
+  return source.slice(start, end);
 }
 
 /** Count className strings containing a `close` token. */
-function crossOfTokenNumber(source3: string): number {
-  return (source3.match(/className="[^"]*\bclose\b[^"]*"/g) ?? []).length;
+function crossOfTokenNumber(source: string): number {
+  return (source.match(/className="[^"]*\bclose\b[^"]*"/g) ?? []).length;
 }
 
 /* 1. Close controls use consistent markup. */
@@ -71,14 +71,14 @@ group("1. Dismissible bars have one consistent close control");
 
 /** Current close-control surfaces. */
 const twoColumns = [
-  { name3: "status bar", textItem: ["ui", "StatusBar.tsx"], className: "statusbar-close", css: ["styles", "tabs-status.css"] },
+  { name: "status bar", textItem: ["ui", "StatusBar.tsx"], className: "statusbar-close", css: ["styles", "tabs-status.css"] },
 ] as const;
 
 const sourceTable = new Map(twoColumns.map((bar) => [bar.className, read(...bar.textItem)]));
 
 testCase("each dismissible surface has exactly one close class", () => {
   for (const bar of twoColumns) {
-    equal(crossOfTokenNumber(sourceTable.get(bar.className)!), 1, `close-class count in the ${bar.name3}`);
+    equal(crossOfTokenNumber(sourceTable.get(bar.className)!), 1, `close-class count in the ${bar.name}`);
   }
 });
 
@@ -87,7 +87,7 @@ testCase("the retained status-bar close control uses the shared icon", () => {
     const block = pickPressButton(sourceTable.get(bar.className)!, bar.className);
     assertValue(
       block.includes('name="nota-close-symbolic"'),
-      `${bar.name3} close control does not use nota-close-symbolic:\n${block}`,
+      `${bar.name} close control does not use nota-close-symbolic:\n${block}`,
     );
   }
 });
@@ -97,8 +97,8 @@ testCase("the status-bar title and aria-label use the same key", () => {
     const block = pickPressButton(sourceTable.get(bar.className)!, bar.className);
     const notice = /title=\{t\("([^"]+)"\)\}/.exec(block);
     const ideaOutput = /aria-label=\{t\("([^"]+)"\)\}/.exec(block);
-    if (!notice || !ideaOutput) throw new Error(`${bar.name3} close control lacks title or aria-label:\n${block}`);
-    equal(ideaOutput[1], notice[1], `${bar.name3} close-control aria-label and title`);
+    if (!notice || !ideaOutput) throw new Error(`${bar.name} close control lacks title or aria-label:\n${block}`);
+    equal(ideaOutput[1], notice[1], `${bar.name} close-control aria-label and title`);
   }
 });
 
@@ -108,7 +108,7 @@ testCase("the status-bar close label remains translated", () => {
   for (const bar of twoColumns) {
     const block = pickPressButton(sourceTable.get(bar.className)!, bar.className);
     const m = /title=\{t\("([^"]+)"\)\}/.exec(block);
-    assertValue(!!m, `${bar.name3} close-control title could not be extracted`);
+    assertValue(!!m, `${bar.name} close-control title could not be extracted`);
     key.push(m![1]);
     const translateText = new RegExp(`"${m![1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}":\\s*"([^"]+)"`).exec(middleTextTable);
     assertValue(!!translateText, `Chinese translations do not contain \`${m![1]}\``);
@@ -217,15 +217,15 @@ group("3. View-menu shell visibility entries stay adjacent");
 
 /** Split a menu into sections at separator entries. */
 function splitParagraph(items: readonly unknown[]): string[][] {
-  const paragraph2: string[][] = [[]];
+  const paragraph: string[][] = [[]];
   for (const e of items) {
     if (e === "sep") {
-      paragraph2.push([]);
+      paragraph.push([]);
       continue;
     }
-    paragraph2[paragraph2.length - 1].push((e as { id: string }).id);
+    paragraph[paragraph.length - 1].push((e as { id: string }).id);
   }
-  return paragraph2;
+  return paragraph;
 }
 
 const viewMenu = MENUS.find((m) => m.id === "view");

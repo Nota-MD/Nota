@@ -61,7 +61,7 @@ const autosaveDelayMs = 400;
 
 const scrollAutosaveDelayMs = 500;
 
-export interface MeetingSpeechWiring {
+export interface SessionWiring {
 
   docs: readonly Document[];
 
@@ -82,7 +82,7 @@ export interface MeetingSpeechWiring {
 
   newDocument: () => Promise<void>;
 
-  connectAboveCurrentHas: () => Promise<boolean>;
+  connectToLastOpenDocument: () => Promise<boolean>;
 
 
 
@@ -95,7 +95,7 @@ export interface MeetingSpeechWiring {
   toast: (message: string, level?: Toast["level"]) => void;
 }
 
-export interface MeetingSpeechOutputMouth {
+export interface SessionOutput {
 
 
 
@@ -116,24 +116,35 @@ export interface MeetingSpeechOutputMouth {
 
 
 
-  connectAboveMeetingSpeech: (startActionTextItem: string | null, startActionLevel: StartupAction) => Promise<void>;
+  restoreSession: (
+    startupPath: string | null,
+    startupAction: StartupAction,
+  ) => Promise<void>;
 
-  rollActionPosition: (path: string | null | undefined) => number | undefined;
+  scrollForPath: (path: string | null | undefined) => number | undefined;
 
-  recordRollAction: (path: string, compareExample: number) => void;
+  recordScrollPosition: (path: string, ratio: number) => void;
 
   openRecent: (path: string) => Promise<void>;
 
-  forgetRemoveRecent: (path: string) => Promise<void>;
+  forgetRecent: (path: string) => Promise<void>;
 
-  clearEmptyRecent: () => Promise<void>;
+  clearSession: () => Promise<void>;
 }
 
-export function useSession(w: MeetingSpeechWiring): MeetingSpeechOutputMouth {
+export function useSession(wiring: SessionWiring): SessionOutput {
 
 
 
-  const { docs, activeId, openPath, newDocument, connectAboveCurrentHas, setWorkspace, toast } = w;
+  const {
+    docs,
+    activeId,
+    openPath,
+    newDocument,
+    connectToLastOpenDocument,
+    setWorkspace,
+    toast,
+  } = wiring;
 
   const [recent, setRecent] = useState<readonly string[]>([]);
 
@@ -145,41 +156,43 @@ export function useSession(w: MeetingSpeechWiring): MeetingSpeechOutputMouth {
 
 
 
-  const [rollAction, setRollAction] = useState<Record<string, number>>({});
+  const [scrollPositions, setScrollPositions] = useState<Record<string, number>>(
+    {},
+  );
 
 
 
 
-  const thenThread = useRef(false);
+  const readyToPersist = useRef(false);
 
-  const pendingWrite = useRef(new Map<string, number>());
-  const rollActionCountTime = useRef<number | null>(null);
+  const pendingScrollWrites = useRef(new Map<string, number>());
+  const scrollFlushTimer = useRef<number | null>(null);
 
 
-  const isOpen = useCallback((): [string[], string | null] => {
-    const path = docs.map((d) => d.path).filter((p): p is string => !!p);
-    const beforePlatform = docs.find((d) => d.id === activeId)?.path ?? null;
-    return [path, beforePlatform];
+  const openDocuments = useCallback((): [string[], string | null] => {
+    const paths = docs.map((doc) => doc.path).filter((path): path is string => !!path);
+    const activePath = docs.find((doc) => doc.id === activeId)?.path ?? null;
+    return [paths, activePath];
   }, [docs, activeId]);
 
-  const connectAboveMeetingSpeech = useCallback(
-    async (startActionTextItem: string | null, startActionLevel: StartupAction) => {
-      let alreadyAccuratePrepareDocument = false;
+  const restoreSession = useCallback(
+    async (startupPath: string | null, startupAction: StartupAction) => {
+      let restoredDocument = false;
       try {
 
 
 
-        if (!startActionTextItem && startActionLevel === "new-file") {
-          alreadyAccuratePrepareDocument = await connectAboveCurrentHas();
-          if (!alreadyAccuratePrepareDocument) {
+        if (!startupPath && startupAction === "new-file") {
+          restoredDocument = await connectToLastOpenDocument();
+          if (!restoredDocument) {
             await newDocument();
-            alreadyAccuratePrepareDocument = true;
+            restoredDocument = true;
           }
         }
 
-        const MeetingSpeech = await api.session.get();
-        setRecent(MeetingSpeech.recent);
-        setRollAction(MeetingSpeech.scroll);
+        const session = await api.session.get();
+        setRecent(session.recent);
+        setScrollPositions(session.scroll);
 
 
         //
@@ -195,11 +208,11 @@ export function useSession(w: MeetingSpeechWiring): MeetingSpeechOutputMouth {
         //
 
 
-        if (startActionLevel === "last-session" && MeetingSpeech.workspace) {
+        if (startupAction === "last-session" && session.workspace) {
 
 
           void api.workspace
-            .open(MeetingSpeech.workspace)
+            .open(session.workspace)
             .then(setWorkspace)
             .catch((e) => {
               console.warn("[nota] The previous workspace cannot be opened; skipping restore:", e);
@@ -212,20 +225,26 @@ export function useSession(w: MeetingSpeechWiring): MeetingSpeechOutputMouth {
 
 
 
-        if (!startActionTextItem && startActionLevel !== "new-file") {
+        if (!startupPath && startupAction !== "new-file") {
 
 
 
-          const itsRemaining = MeetingSpeech.open.filter((p) => p !== MeetingSpeech.active);
-          for (const p of itsRemaining) {
-            if (await openPath(p)) alreadyAccuratePrepareDocument = true;
+          const remainingPaths = session.open.filter(
+            (path) => path !== session.active,
+          );
+          for (const path of remainingPaths) {
+            if (await openPath(path)) restoredDocument = true;
           }
-          if (MeetingSpeech.active && (await openPath(MeetingSpeech.active))) alreadyAccuratePrepareDocument = true;
+          if (session.active && (await openPath(session.active))) {
+            restoredDocument = true;
+          }
 
 
 
 
-          if (MeetingSpeech.open.length) setRecent((await api.session.get()).recent);
+          if (session.open.length) {
+            setRecent((await api.session.get()).recent);
+          }
         }
 
 
@@ -243,22 +262,28 @@ export function useSession(w: MeetingSpeechWiring): MeetingSpeechOutputMouth {
 
 
 
-        if (!startActionTextItem && !alreadyAccuratePrepareDocument && !(await connectAboveCurrentHas())) await newDocument();
+        if (
+          !startupPath &&
+          !restoredDocument &&
+          !(await connectToLastOpenDocument())
+        ) {
+          await newDocument();
+        }
       } catch (e) {
 
 
         console.warn("[nota] Could not read the session:", e);
-        if (!startActionTextItem && !alreadyAccuratePrepareDocument) {
-          const connectAboveDone = await connectAboveCurrentHas().catch(() => false);
-          if (!connectAboveDone) await newDocument();
+        if (!startupPath && !restoredDocument) {
+          const hasDocument = await connectToLastOpenDocument().catch(() => false);
+          if (!hasDocument) await newDocument();
         }
       } finally {
 
 
-        thenThread.current = true;
+        readyToPersist.current = true;
       }
     },
-    [openPath, newDocument, setWorkspace, connectAboveCurrentHas],
+    [openPath, newDocument, setWorkspace, connectToLastOpenDocument],
   );
 
 
@@ -267,125 +292,121 @@ export function useSession(w: MeetingSpeechWiring): MeetingSpeechOutputMouth {
 
 
 
-  const pathKey = docs
-    .map((d) => d.path)
-    .filter((p): p is string => !!p)
+  const openPathKey = docs
+    .map((doc) => doc.path)
+    .filter((path): path is string => !!path)
     .join("\n");
-  const beforePlatform = docs.find((d) => d.id === activeId)?.path ?? null;
+  const activePath = docs.find((doc) => doc.id === activeId)?.path ?? null;
 
   useEffect(() => {
-    if (!thenThread.current) return;
-    const countTime = window.setTimeout(() => {
+    if (!readyToPersist.current) return;
+    const timer = window.setTimeout(() => {
 
 
 
-      const columnTable = pathKey ? pathKey.split("\n") : [];
-      void api.session.setOpen(columnTable, beforePlatform).catch((e) => {
-        console.warn("[nota] Could not save the session:", e);
+      const paths = openPathKey ? openPathKey.split("\n") : [];
+      void api.session.setOpen(paths, activePath).catch((error) => {
+        console.warn("[nota] Could not save the session:", error);
       });
     }, autosaveDelayMs);
-    return () => window.clearTimeout(countTime);
-  }, [pathKey, beforePlatform]);
+    return () => window.clearTimeout(timer);
+  }, [openPathKey, activePath]);
 
 
 
-  const recordRollAction = useCallback((path: string, compareExample: number) => {
-    if (!thenThread.current) return;
-    pendingWrite.current.set(path, compareExample);
+  const recordScrollPosition = useCallback((path: string, ratio: number) => {
+    if (!readyToPersist.current) return;
+    pendingScrollWrites.current.set(path, ratio);
 
 
 
-    if (rollActionCountTime.current !== null) return;
-    rollActionCountTime.current = window.setTimeout(() => {
-      rollActionCountTime.current = null;
-      const batch2 = new Map(pendingWrite.current);
-      pendingWrite.current.clear();
-      if (batch2.size === 0) return;
+    if (scrollFlushTimer.current !== null) return;
+    scrollFlushTimer.current = window.setTimeout(() => {
+      scrollFlushTimer.current = null;
+      const pendingBatch = new Map(pendingScrollWrites.current);
+      pendingScrollWrites.current.clear();
+      if (pendingBatch.size === 0) return;
 
 
-      setRollAction((table2) => ({ ...table2, ...Object.fromEntries(batch2) }));
-      for (const [p, r] of batch2) {
-        void api.session.setScroll(p, r).catch((e) => {
-          console.warn("[nota] Could not save the scroll position:", e);
+      setScrollPositions((current) => ({
+        ...current,
+        ...Object.fromEntries(pendingBatch),
+      }));
+      for (const [pendingPath, pendingRatio] of pendingBatch) {
+        void api.session.setScroll(pendingPath, pendingRatio).catch((error) => {
+          console.warn("[nota] Could not save the scroll position:", error);
         });
       }
     }, scrollAutosaveDelayMs);
   }, []);
 
-  const rollActionPosition = useCallback(
-
-
-
-
-    (path: string | null | undefined) => (path ? rollAction[path] : undefined),
-    [rollAction],
+  const scrollForPath = useCallback(
+    (path: string | null | undefined) =>
+      path ? scrollPositions[path] : undefined,
+    [scrollPositions],
   );
 
 
 
-  const forgetRemoveRecent = useCallback(async (path: string) => {
-    setRecent((columnTable) => columnTable.filter((p) => p !== path));
+  const forgetRecent = useCallback(async (path: string) => {
+    setRecent((items) => items.filter((item) => item !== path));
     try {
       await api.session.forgetRecent(path);
-    } catch (e) {
-      console.warn("[nota] Could not clear recent items:", e);
+    } catch (error) {
+      console.warn("[nota] Could not clear recent items:", error);
     }
   }, []);
-
   const openRecent = useCallback(
     async (path: string) => {
 
 
 
       if (await openPath(path)) return;
-      await forgetRemoveRecent(path);
+      await forgetRecent(path);
     },
-    [openPath, forgetRemoveRecent],
+    [openPath, forgetRecent],
   );
 
-  const clearEmptyRecent = useCallback(async () => {
+  const clearSession = useCallback(async () => {
 
     setRecent([]);
-    setRollAction({});
+    setScrollPositions({});
     try {
       await api.session.clear();
 
 
 
 
-      const [columnTable, beforePlatform] = isOpen();
-      if (columnTable.length) await api.session.setOpen(columnTable, beforePlatform);
-    } catch (e) {
-      toast(String(e), "error");
+      const [paths, currentPath] = openDocuments();
+      if (paths.length) await api.session.setOpen(paths, currentPath);
+    } catch (error) {
+      toast(String(error), "error");
     }
-  }, [isOpen, toast]);
+  }, [openDocuments, toast]);
 
-  return { recent, connectAboveMeetingSpeech, rollActionPosition, recordRollAction, openRecent, forgetRemoveRecent, clearEmptyRecent };
+  return {
+    recent,
+    restoreSession,
+    scrollForPath,
+    recordScrollPosition,
+    openRecent,
+    forgetRecent,
+    clearSession,
+  };
 }
 
 
-export function textItemName(path: string): string {
-  const paragraph2 = path.split(/[/\\]/).filter(Boolean);
-  return paragraph2[paragraph2.length - 1] ?? path;
+export function fileName(path: string): string {
+  const segments = path.split(/[/\\]/).filter(Boolean);
+  return segments[segments.length - 1] ?? path;
 }
 
 
-
-
-
-
-
-export function parentItemRecordName(path: string): string {
-  const paragraph2 = path.split(/[/\\]/).filter(Boolean);
-  return paragraph2.length >= 2 ? paragraph2[paragraph2.length - 2]! : "";
+export function parentDirectoryName(path: string): string {
+  const segments = path.split(/[/\\]/).filter(Boolean);
+  return segments.length >= 2 ? segments[segments.length - 2]! : "";
 }
-
-
-
-
-
-
 export function recentItemName(path: string): string {
-  const parent = parentItemRecordName(path);
-  return parent ? `${textItemName(path)} — ${parent}` : textItemName(path);
+  const parent = parentDirectoryName(path);
+  return parent ? `${fileName(path)} — ${parent}` : fileName(path);
 }

@@ -169,11 +169,13 @@ const diffBase = diffIndex >= 0 ? process.argv[diffIndex + 1] : "";
 
 const counts = {};
 const matchedLines = {};
+let filesScanned = 0;
 let total = 0;
 let emojiCount = 0;
 for (const root of roots) {
   if (!fs.existsSync(root)) continue;
   for (const file of collect(root)) {
+    filesScanned += 1;
     const key = file.split(path.sep).join("/");
     const text = fs.readFileSync(file, "utf8");
     if (details && process.argv.includes("--ranges") && key.endsWith(".rs")) {
@@ -205,7 +207,13 @@ if (details) {
 }
 
 console.log(
-  JSON.stringify({ files: Object.keys(counts).length, lines: total, emojiLines: emojiCount }),
+  JSON.stringify({
+    scope: roots,
+    filesScanned,
+    offenders: Object.keys(counts).length,
+    violations: total,
+    emojiLines: emojiCount,
+  }),
 );
 
 if (update) {

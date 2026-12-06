@@ -64,9 +64,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -77,8 +77,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -110,9 +110,9 @@ function findRepositoryLibraryRoot(): string {
 const repositoryLibraryRoot = findRepositoryLibraryRoot();
 const iconItemRecord = join(repositoryLibraryRoot, "src", "assets", "lang-icons");
 
-const fileOnDisk = readdirSync(iconItemRecord).filter((name3) => name3.endsWith(".svg"));
+const fileOnDisk = readdirSync(iconItemRecord).filter((name) => name.endsWith(".svg"));
 const onDiskIconName = new Set(
-  fileOnDisk.map((name3) => name3.replace(/^file_type_/, "").replace(/\.svg$/, "")),
+  fileOnDisk.map((name) => name.replace(/^file_type_/, "").replace(/\.svg$/, "")),
 );
 
 const allLanguageIds = new Set<string>(refractor.listLanguages());
@@ -124,7 +124,7 @@ const localRepositoryExtensionExtendLanguage = new Set(["math"]);
 group("一、表里每个图标名，磁盘上都要有那颗 .svg");
 
 testCase("图标名 → 文件（缺一个就说明抄错了名字）", () => {
-  const missing2 = allIconNames().filter((name3) => !onDiskIconName.has(name3));
+  const missing2 = allIconNames().filter((name) => !onDiskIconName.has(name));
   assertion(
     missing2.length === 0,
     `这几个名字在 src/assets/lang-icons/ 里没有对应文件：${missing2.join("、")}\n` +
@@ -135,7 +135,7 @@ testCase("图标名 → 文件（缺一个就说明抄错了名字）", () => {
 
 testCase("文件 → 图标名（磁盘上有、表里没人用的就是白搬来的）", () => {
   const tableEntry = new Set(allIconNames());
-  const nonePersonUse = [...onDiskIconName].filter((name3) => !tableEntry.has(name3));
+  const nonePersonUse = [...onDiskIconName].filter((name) => !tableEntry.has(name));
   assertion(
     nonePersonUse.length === 0,
     `这些文件搬进来了但表里没人用：${nonePersonUse.join("、")}\n` +
@@ -144,9 +144,9 @@ testCase("文件 → 图标名（磁盘上有、表里没人用的就是白搬�
 });
 
 testCase("图标名不许带前缀或后缀（存的是上游文件名的**中段**）", () => {
-  for (const name3 of allIconNames()) {
-    assertion(!name3.startsWith("file_type_"), `「${name3}」不该带 file_type_ 前缀`);
-    assertion(!name3.endsWith(".svg"), `「${name3}」不该带 .svg 后缀`);
+  for (const name of allIconNames()) {
+    assertion(!name.startsWith("file_type_"), `「${name}」不该带 file_type_ 前缀`);
+    assertion(!name.endsWith(".svg"), `「${name}」不该带 .svg 后缀`);
   }
 });
 
@@ -222,7 +222,7 @@ testCase("语言 id 没有重复", () => {
 
 testCase("图标名也没有重复（同名的两组，前一组全白写）", () => {
   const all2 = iconGroup.map(({ icon }) => icon);
-  const heavyRestore = [...new Set(all2.filter((name3, i) => all2.indexOf(name3) !== i))];
+  const heavyRestore = [...new Set(all2.filter((name, i) => all2.indexOf(name) !== i))];
   assertion(heavyRestore.length === 0, `这几个图标名出现在两组里：${heavyRestore.join("、")}`);
 });
 
@@ -270,9 +270,9 @@ testCase("没有真图 ≠ 没有图标：`lang-icon.ts` 那边照旧会画一�
   //  ⚠️ 这一条靠**读源码**判，不是跑它（`lang-icon.ts` 里那两句要 DOM）。
   //     判据是"`languageIcon` 里真图那条路后面还有一条兜底分支"——真有人把
   //     兜底删掉、只留真图的话，400 个语言里 300 多个会连一颗图标都没有。
-  const source3 = readFileSync(join(repositoryLibraryRoot, "src", "editor", "lang-icon.ts"), "utf8");
-  assertion(source3.includes("realLanguageIconURI("), "`lang-icon.ts` 应当先问真图");
-  assertion(source3.includes("shrinkWrite(lang)"), "`lang-icon.ts` 应当留着徽章那条兜底");
+  const source = readFileSync(join(repositoryLibraryRoot, "src", "editor", "lang-icon.ts"), "utf8");
+  assertion(source.includes("realLanguageIconURI("), "`lang-icon.ts` 应当先问真图");
+  assertion(source.includes("shrinkWrite(lang)"), "`lang-icon.ts` 应当留着徽章那条兜底");
 });
 
 group("七、一个语言族只留一行（2026-10-16，朋友报的「代码块语言类型重复」）");

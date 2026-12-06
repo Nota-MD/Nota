@@ -505,7 +505,7 @@ fn run_rpc(
                 "debug": cfg!(debug_assertions),
                 "log_enabled": crate::log::enabled(),
                 "diagnostics": diagnostics,
-                "document_tools": crate::mcp::tools::manifest_2(),
+                "document_tools": crate::mcp::tools::tool_manifest(),
             }))
         }
         "logs.read" => {

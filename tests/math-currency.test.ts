@@ -52,7 +52,7 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import remarkMath from "remark-math";
-import { annotateDollarDelimiterPlugin, notConvertMeaningDollarDollar, inlineMathHandler, inlineMathSpec } from "../src/editor/math-delim";
+import { annotateDollarDelimiterPlugin, preserveEscapedDollar, inlineMathHandler, inlineMathSpec } from "../src/editor/math-delim";
 import {
   findUpstreamMathConstruct,
   strictDollarDelimiterPlugin,
@@ -71,9 +71,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -84,8 +84,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -185,7 +185,7 @@ const schema = new Schema({
 
 /** 序列化那一侧的两条处理器：与 `create.ts` 里挂的是**同一个函数**。 */
 const stringConvert = {
-  handlers: { inlineMath: inlineMathHandler(), text: notConvertMeaningDollarDollar(defaultHandlers.text) },
+  handlers: { inlineMath: inlineMathHandler(), text: preserveEscapedDollar(defaultHandlers.text) },
 };
 
 /** **挂着这一层**的处理机（顺序照 `create.ts`：`remark-math` 在前，我们那条在后）。 */
@@ -205,23 +205,23 @@ const correctAccordingPlaceManageMachine = unified()
 
 const parse = ParserState.create(schema, placeManageMachine);
 const serialize = SerializerState.create(schema, placeManageMachine);
-const roundtrip = (source3: string): string => serialize(parse(source3));
+const roundtrip = (source: string): string => serialize(parse(source));
 
 const correctAccordingParse = ParserState.create(schema, correctAccordingPlaceManageMachine);
 
 /** 文档里那几颗行内公式的**值**（按出现顺序）。 */
 function commonStylePlural(doc: PMNode): string[] {
-  const output2: string[] = [];
+  const output: string[] = [];
   doc.descendants((node) => {
-    if (node.type.name === "math_inline") output2.push(node.textContent);
+    if (node.type.name === "math_inline") output.push(node.textContent);
     return true;
   });
-  return output2;
+  return output;
 }
 
 /** 拿一段源码量出"文档里那几颗公式的值"，用 JSON 比（数组不能拿 `等` 比）。 */
-function measureCommonStyle(source3: string, expected: string[], description: string): void {
-  const actual = commonStylePlural(parse(source3));
+function measureCommonStyle(source: string, expected: string[], description: string): void {
+  const actual = commonStylePlural(parse(source));
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     throw new Error(`${description}：期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(actual)}`);
   }
@@ -230,15 +230,15 @@ function measureCommonStyle(source3: string, expected: string[], description: st
 group("一½、转义美元与行内 HTML");
 
 testCase("escaped dollar stays inside inline math", () => {
-  const source3 = "This expression uses `\\$` to display a dollar sign: $\\sqrt{\\$4}$\n";
-  measureCommonStyle(source3, ["\\sqrt{\\$4}"], "escaped dollar split the formula");
-  equal(roundtrip(source3), source3, "escaped math dollar changed on roundtrip");
+  const source = "This expression uses `\\$` to display a dollar sign: $\\sqrt{\\$4}$\n";
+  measureCommonStyle(source, ["\\sqrt{\\$4}"], "escaped dollar split the formula");
+  equal(roundtrip(source), source, "escaped math dollar changed on roundtrip");
 });
 
 testCase("a dollar inside inline HTML does not open math", () => {
-  const source3 = "To split <span>$</span>100 in half, we calculate $\u200b100/2$\n";
-  measureCommonStyle(source3, ["\u200b100/2"], "HTML dollar opened the next formula");
-  equal(roundtrip(source3), source3, "HTML dollar changed on roundtrip");
+  const source = "To split <span>$</span>100 in half, we calculate $\u200b100/2$\n";
+  measureCommonStyle(source, ["\u200b100/2"], "HTML dollar opened the next formula");
+  equal(roundtrip(source), source, "HTML dollar changed on roundtrip");
 });
 
 /* ── 一、判据（纯函数，不做任何分词）──────────────────────────────────── */
@@ -407,33 +407,33 @@ testCase("`$50，公式 $x+y$ 里` 在没有这一层时被吃成一颗（值 `5
 group("五、往返（解析 → 文档 → 序列化，两个方向都是真代码）");
 
 testCase("判成正文的那些：**逐字节不变**，也不会有反斜杠冒出来", () => {
-  for (const source3 of [
+  for (const source of [
     "价格 $100 和 $200 元",
     "$5 到 $10 不好说",
     "账单 $20,000 和 $30,000 都记着",
     "这东西 $100",
     "$100 和 200$ 元",
   ]) {
-    equal(roundtrip(`${source3}\n`), `${source3}\n`, `往返：${JSON.stringify(source3)}`);
+    equal(roundtrip(`${source}\n`), `${source}\n`, `往返：${JSON.stringify(source)}`);
   }
 });
 
 testCase("⚠️ 两边都稳定：存一次、再打开再存，一模一样（不会一路漂）", () => {
-  for (const source3 of [
+  for (const source of [
     "价格 $100 和 $200 元",
     "$50，公式 $x+y$ 里",
     "$100 降到 $50，公式 $x+y$",
     "$2+2$ 和 $x$",
   ]) {
-    const onePass = roundtrip(`${source3}\n`);
+    const onePass = roundtrip(`${source}\n`);
     const twoPass = roundtrip(onePass);
-    equal(twoPass, onePass, `第二趟：${JSON.stringify(source3)}`);
+    equal(twoPass, onePass, `第二趟：${JSON.stringify(source)}`);
   }
 });
 
 testCase("该渲染的那几条照旧一比一（`dollars` 那几个字节也没被碰）", () => {
-  for (const source3 of ["$x$", "$2+2$", "$0 < x < 1$", "$$100$$", "甲 $a$ 乙 $$b$$ 丙"]) {
-    equal(roundtrip(`${source3}\n`), `${source3}\n`, `往返：${JSON.stringify(source3)}`);
+  for (const source of ["$x$", "$2+2$", "$0 < x < 1$", "$$100$$", "甲 $a$ 乙 $$b$$ 丙"]) {
+    equal(roundtrip(`${source}\n`), `${source}\n`, `往返：${JSON.stringify(source)}`);
   }
 });
 
@@ -452,10 +452,10 @@ testCase("`assemble.ts` 里：`.use(math)` → `.use(dollarDelimiterAnnotationPl
   // ⚠️ 2026-10-07：读的文件从 `create.ts` 换成了 `assemble.ts`——整条 `.use()`
   //    链搬去了那边（`docs/07` 第 89 项）。顺序的判据在哪儿都成立，但"哪一行
   //    在哪一行前面"只有真挂着那条链的文件答得了。
-  const source3 = readFileSync(resolve(process.cwd(), "src/editor/assemble.ts"), "utf8");
-  const numberLearn = source3.indexOf(".use(math)");
-  const mark2 = source3.indexOf(".use(dollarDelimiterAnnotationPlugin)");
-  const receive = source3.indexOf(".use(strictDollarDelimiterPlugin)");
+  const source = readFileSync(resolve(process.cwd(), "src/editor/assemble.ts"), "utf8");
+  const numberLearn = source.indexOf(".use(math)");
+  const mark2 = source.indexOf(".use(dollarDelimiterAnnotationPlugin)");
+  const receive = source.indexOf(".use(strictDollarDelimiterPlugin)");
   if (numberLearn < 0 || mark2 < 0 || receive < 0) {
     throw new Error(`三条里缺了一条：math=${numberLearn} mark=${mark2} receive=${receive}`);
   }

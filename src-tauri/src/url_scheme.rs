@@ -20,11 +20,11 @@ pub fn desktop_surface_item_content(exe: &Path) -> String {
 }
 
 pub fn desktop_surface_item_path() -> crate::error::Result<PathBuf> {
-    let data_directory_value = dirs::data_dir().ok_or(crate::error::NotaError::NoHomeDir)?;
-    Ok(data_directory_value.join("applications").join(DESKTOP_FILE))
+    let data_directory = dirs::data_dir().ok_or(crate::error::NotaError::NoHomeDir)?;
+    Ok(data_directory.join("applications").join(DESKTOP_FILE))
 }
 
-pub fn need_middle_write(existing_content: Option<&str>, new: &str) -> bool {
+pub fn should_write(existing_content: Option<&str>, new: &str) -> bool {
     match existing_content {
         Some(s) => s != new,
         None => true,
@@ -57,7 +57,7 @@ fn register_url_scheme() -> crate::error::Result<()> {
     let target_3 = desktop_surface_item_path()?;
 
     let existing_content = std::fs::read_to_string(&target_3).ok();
-    if !need_middle_write(existing_content.as_deref(), &wanted_content) {
+    if !should_write(existing_content.as_deref(), &wanted_content) {
         return Ok(());
     }
 
@@ -129,10 +129,10 @@ mod tests {
     #[test]
     fn desktop_entry_rewrites_only_when_changed() {
         let text = desktop_surface_item_content(Path::new("/usr/bin/nota"));
-        assert!(!need_middle_write(Some(&text), &text));
-        assert!(need_middle_write(None, &text), "没有这一份，要写");
+        assert!(!should_write(Some(&text), &text));
+        assert!(should_write(None, &text), "没有这一份，要写");
         assert!(
-            need_middle_write(Some("[Desktop Entry]\nName=别的\n"), &text),
+            should_write(Some("[Desktop Entry]\nName=别的\n"), &text),
             "别人占了这个名字也要改写它（那是我们自己的文件名，见文件头）"
         );
     }

@@ -49,14 +49,14 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> NotaResult<Ta
             show_panel_table(lua, &manifest.meta.id, ctx.app.clone()).map_err(mlua_to_nota)?;
         t.set("show", show).map_err(mlua_to_nota)?;
 
-        let and_panel = super::review::and_panel_table(lua, &manifest.meta.id, ctx.app.clone())
+        let review_table = super::review::and_panel_table(lua, &manifest.meta.id, ctx.app.clone())
             .map_err(mlua_to_nota)?;
-        t.set("review", and_panel).map_err(mlua_to_nota)?;
+        t.set("review", review_table).map_err(mlua_to_nota)?;
 
-        let and_panel_change =
-            super::review::and_panel_change_table(lua, &manifest.meta.id, ctx.app.clone())
+        let review_diff =
+            super::review::review_diff_table(lua, &manifest.meta.id, ctx.app.clone())
                 .map_err(mlua_to_nota)?;
-        t.set("review_diff", and_panel_change)
+        t.set("review_diff", review_diff)
             .map_err(mlua_to_nota)?;
     }
 
@@ -260,6 +260,7 @@ pub(crate) fn render_panel_content(
             )));
         };
 
+        crate::lua::rearm_lua_execution_budget(lua)?;
         let value_2 = render.call::<mlua::Value>(()).map_err(|e| NotaError::Lua {
             plugin: plugin_id.to_owned(),
             message: format!("Could not render panel `{panel_id}`: {e}"),

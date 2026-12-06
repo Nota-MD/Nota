@@ -137,22 +137,22 @@ type MdastNode = {
 
 
 
-const isConvertMeaningOfLineFirstVerticalLine = /(^|\n)\\(\|)(?=[\t :-])/g;
+const escapedPipeAtLineStart = /(^|\n)\\(\|)(?=[\t :-])/g;
 
 
-const hardReplaceLine = "break";
-
-
-
+const HARD_BREAK_NODE = "break";
 
 
 
 
-const likeSeparatorLine = /^[\s|:-]*-[\s|:-]*$/;
 
 
-export type BelowValueLineDetermineFixed =
-  | { shape: "known"; line3: string }
+
+const separatorLinePattern = /^[\s|:-]*-[\s|:-]*$/;
+
+
+export type TableSeparatorEvidence =
+  | { shape: "known"; line: string }
   | { shape: "never a separator row" }
   | { shape: "uncertain" };
 
@@ -162,10 +162,10 @@ export type BelowValueLineDetermineFixed =
 
 
 
-function meetingNotMeetingCrossLine(section: MdastNode): boolean {
-  if (section.type === hardReplaceLine) return true;
-  if ((section.value ?? "").includes("\n")) return true;
-  return (section.children ?? []).some(meetingNotMeetingCrossLine);
+function containsLineBreak(node: MdastNode): boolean {
+  if (node.type === HARD_BREAK_NODE) return true;
+  if ((node.value ?? "").includes("\n")) return true;
+  return (node.children ?? []).some(containsLineBreak);
 }
 
 
@@ -174,31 +174,34 @@ function meetingNotMeetingCrossLine(section: MdastNode): boolean {
 
 
 
-export function tightConnectOfThatValueLine(node: MdastNode, parent: MdastNode | undefined): BelowValueLineDetermineFixed {
+export function nextPhysicalLine(
+  node: MdastNode,
+  parent: MdastNode | undefined,
+): TableSeparatorEvidence {
   const siblings = parent?.children;
   if (!Array.isArray(siblings)) return { shape: "uncertain" };
-  let toDone = false;
-  let localLineNotComplete = true;
-  let output2 = "";
-  for (const child2 of siblings) {
-    if (child2 === node) {
-      toDone = true;
+  let foundNode = false;
+  let collectingLine = false;
+  let line = "";
+  for (const sibling of siblings) {
+    if (sibling === node) {
+      foundNode = true;
       continue;
     }
-    if (!toDone) continue;
-    if (child2.type === hardReplaceLine) {
-      if (localLineNotComplete) {
-        localLineNotComplete = false;
-        output2 = "";
+    if (!foundNode) continue;
+    if (sibling.type === HARD_BREAK_NODE) {
+      if (!collectingLine) {
+        collectingLine = true;
+        line = "";
         continue;
       }
-      return { shape: "known", line3: output2 };
+      return { shape: "known", line };
     }
-    if (child2.type !== "text") {
+    if (sibling.type !== "text") {
 
 
-      if (localLineNotComplete) {
-        if (meetingNotMeetingCrossLine(child2)) return { shape: "uncertain" };
+      if (!collectingLine) {
+        if (containsLineBreak(sibling)) return { shape: "uncertain" };
         continue;
       }
 
@@ -208,26 +211,30 @@ export function tightConnectOfThatValueLine(node: MdastNode, parent: MdastNode |
 
       return { shape: "never a separator row" };
     }
-    const value2 = child2.value ?? "";
-    if (localLineNotComplete) {
-      const breakValue = value2.indexOf("\n");
-      if (breakValue < 0) continue;
-      localLineNotComplete = false;
-      const remaining = value2.slice(breakValue + 1);
-      const againBreak = remaining.indexOf("\n");
-      if (againBreak >= 0) return { shape: "known", line3: remaining.slice(0, againBreak) };
-      output2 = remaining;
+    const text = sibling.value ?? "";
+    if (!collectingLine) {
+      const firstBreak = text.indexOf("\n");
+      if (firstBreak < 0) continue;
+      collectingLine = true;
+      const remaining = text.slice(firstBreak + 1);
+      const nextBreak = remaining.indexOf("\n");
+      if (nextBreak >= 0) {
+        return { shape: "known", line: remaining.slice(0, nextBreak) };
+      }
+      line = remaining;
     } else {
-      const breakValue = value2.indexOf("\n");
-      if (breakValue >= 0) return { shape: "known", line3: output2 + value2.slice(0, breakValue) };
-      output2 += value2;
+      const nextBreak = text.indexOf("\n");
+      if (nextBreak >= 0) {
+        return { shape: "known", line: line + text.slice(0, nextBreak) };
+      }
+      line += text;
     }
   }
 
-  if (!toDone) return { shape: "uncertain" };
+  if (!foundNode) return { shape: "uncertain" };
 
 
-  return { shape: "known", line3: localLineNotComplete ? "" : output2 };
+  return { shape: "known", line: collectingLine ? line : "" };
 }
 
 
@@ -236,10 +243,10 @@ export function tightConnectOfThatValueLine(node: MdastNode, parent: MdastNode |
 
 
 export function isTableSeparatorRow(node: MdastNode, parent: MdastNode | undefined): boolean | null {
-  const determine = tightConnectOfThatValueLine(node, parent);
-  if (determine.shape === "uncertain") return null;
-  if (determine.shape === "never a separator row") return false;
-  return likeSeparatorLine.test(determine.line3);
+  const evidence = nextPhysicalLine(node, parent);
+  if (evidence.shape === "uncertain") return null;
+  if (evidence.shape === "never a separator row") return false;
+  return separatorLinePattern.test(evidence.line);
 }
 
 
@@ -248,7 +255,7 @@ export function isTableSeparatorRow(node: MdastNode, parent: MdastNode | undefin
 
 
 
-export function notConvertMeaningLineFirstVerticalLine(source?: textHandler): textHandler {
+export function preserveEscapedTablePipes(source?: textHandler): textHandler {
   return (node, parent, state, info) => {
     if (!source) return node.value ?? "";
     const output = source(node, parent, state, info);
@@ -260,17 +267,21 @@ export function notConvertMeaningLineFirstVerticalLine(source?: textHandler): te
 
     if (localLine.length !== ((node as MdastNode).value ?? "").split("\n").length) return output;
     const parentNode = parent as MdastNode | undefined;
-    return output.replace(isConvertMeaningOfLineFirstVerticalLine, (wholeString, before2: string, verticalLine: string, offset: number) => {
+    return output.replace(
+      escapedPipeAtLineStart,
+      (wholeMatch, prefix: string, escapedPipe: string, offset: number) => {
 
 
-      const lineNumber = output.slice(0, offset + before2.length + 1).split("\n").length - 1;
+      const lineNumber =
+        output.slice(0, offset + prefix.length + 1).split("\n").length - 1;
 
 
       const nextLine = localLine[lineNumber + 1];
       const like = nextLine === undefined
         ? isTableSeparatorRow(node as MdastNode, parentNode)
-        : likeSeparatorLine.test(nextLine);
-      return like === false ? before2 + verticalLine : wholeString;
-    });
+        : separatorLinePattern.test(nextLine);
+      return like === false ? prefix + escapedPipe : wholeMatch;
+      },
+    );
   };
 }

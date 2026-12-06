@@ -78,7 +78,7 @@ export type languagePicker = {
 
   dom: HTMLElement;
 
-  setLanguage2(lang: string): void;
+  setLanguage(lang: string): void;
 
   cancelDestroy(): void;
 };
@@ -472,7 +472,7 @@ export function createLanguagePicker(option: {
 
   return {
     dom: field,
-    setLanguage2: (lang) => {
+    setLanguage: (lang) => {
       if (document.activeElement !== field || !popup) drawCloseCombine(lang);
     },
     cancelDestroy: close,

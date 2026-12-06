@@ -51,7 +51,7 @@ export function bootstrapCodeBlockExit(
 }
 
 /** Target code block when Up/Down should enter it from an adjacent paragraph. */
-export function codeBlockKeyboardEntryPosition(
+export function keyboardEntryPosition(
   state: EditorState,
   key: string,
 ): number | null {

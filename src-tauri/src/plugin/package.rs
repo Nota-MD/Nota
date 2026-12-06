@@ -338,7 +338,7 @@ fn read_before_name(text: &str) -> Result<PackageSignature> {
     })
 }
 
-pub fn read_one_package(path: &Path) -> Result<Package> {
+pub fn load_plugin_package(path: &Path) -> Result<Package> {
     if path.is_dir() {
         return Package::from_directory(path);
     }
@@ -501,11 +501,11 @@ mod tests {
     #[test]
     fn signature_file_does_not_affect_summary() {
         let (p, _) = pending_before_name_package(&[(MANIFEST_FILE, "[plugin]\nid = \"a.b\"\n")]);
-        let only_has_at_and = Package::from_files(p.files_2.clone()).unwrap();
-        assert!(only_has_at_and.before_name.is_none());
+        let package = Package::from_files(p.files_2.clone()).unwrap();
+        assert!(package.before_name.is_none());
         assert_eq!(
             p.summary(),
-            only_has_at_and.summary(),
+            package.summary(),
             "签名文件不该影响摘要"
         );
     }
@@ -608,7 +608,7 @@ mod tests {
     }
 
     #[test]
-    fn enter_field_length_item_date_start() {
+    fn today_is_iso_date() {
         let t = today();
         assert_eq!(t.len(), 10, "实际：{t}");
         let position: Vec<char> = t.chars().collect();

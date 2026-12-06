@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent as keyDiskEvent } from "react";
 
-import { correctRuleWriteBrokenDone, defaultFindOptions, type FindOptions, type FindStatus } from "@/editor/find";
+import {
+  defaultFindOptions,
+  isInvalidRegex,
+  type FindOptions,
+  type FindStatus,
+} from "@/editor/find";
 import { useT } from "@/i18n";
 import { Icon } from "@/ui/Icon";
 
@@ -78,11 +83,11 @@ export function FindBar({
   }, [query, options]);
 
 
-  const writeBrokenDone = correctRuleWriteBrokenDone(query, options);
+  const hasInvalidRegex = isInvalidRegex(query, options);
 
 
   const countNumber =
-    writeBrokenDone
+    hasInvalidRegex
       ? t("Invalid regex")
       : status.query === ""
         ? ""
@@ -91,7 +96,7 @@ export function FindBar({
           : `${status.current} / ${status.total}`;
 
 
-  const groupCharacterMiddle = (e: keyDiskEvent) =>
+  const isImeKeyEvent = (e: keyDiskEvent) =>
     e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
 
   return (
@@ -102,7 +107,7 @@ export function FindBar({
 
 
       onKeyDown={(e) => {
-        if (groupCharacterMiddle(e)) return;
+        if (isImeKeyEvent(e)) return;
         if (e.key === "Escape") {
           e.preventDefault();
           onClose();
@@ -122,12 +127,12 @@ export function FindBar({
           aria-label={t("Search text")}
 
 
-          data-bad={writeBrokenDone || undefined}
+          data-bad={hasInvalidRegex || undefined}
 
-          aria-invalid={writeBrokenDone || undefined}
+          aria-invalid={hasInvalidRegex || undefined}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (groupCharacterMiddle(e)) return;
+            if (isImeKeyEvent(e)) return;
             if (e.key === "Enter") {
               e.preventDefault();
 
@@ -137,7 +142,11 @@ export function FindBar({
         />
 
 
-        <span className="find-count" data-bad={writeBrokenDone || undefined} aria-live="polite">
+        <span
+          className="find-count"
+          data-bad={hasInvalidRegex || undefined}
+          aria-live="polite"
+        >
           {countNumber}
         </span>
         {flagGroup.map((s) => (

@@ -10,9 +10,9 @@ import { extname, join, relative } from "node:path";
 let pass = 0;
 let fail = 0;
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -42,8 +42,8 @@ console.log("\n【界面文案语体】");
 
 testCase("t() 原文不含状态 emoji 和口语化用语", () => {
   for (const path of columnOutput(join(process.cwd(), "src"))) {
-    const source3 = readFileSync(path, "utf8");
-    for (const match2 of source3.matchAll(/\bt\(\s*"([^"\n]*)"/g)) {
+    const source = readFileSync(path, "utf8");
+    for (const match2 of source.matchAll(/\bt\(\s*"([^"\n]*)"/g)) {
       const copy2 = match2[1];
       assertValue(!banEndOfMark.test(copy2), `${relative(process.cwd(), path)}：${copy2}`);
       assertValue(!banEndOfMouthLanguage.test(copy2), `${relative(process.cwd(), path)}：${copy2}`);
@@ -52,19 +52,19 @@ testCase("t() 原文不含状态 emoji 和口语化用语", () => {
 });
 
 testCase("中文界面译文不含状态 emoji", () => {
-  for (const name3 of ["zh-ui.ts", "zh-settings.ts", "zh-runtime.ts"]) {
-    const source3 = readFileSync(join(process.cwd(), "src", "i18n", name3), "utf8");
-    for (const match2 of source3.matchAll(/:\s*"([^"\n]*)"/g)) {
-      assertValue(!banEndOfMark.test(match2[1]), `${name3}：${match2[1]}`);
+  for (const name of ["zh-ui.ts", "zh-settings.ts", "zh-runtime.ts"]) {
+    const source = readFileSync(join(process.cwd(), "src", "i18n", name), "utf8");
+    for (const match2 of source.matchAll(/:\s*"([^"\n]*)"/g)) {
+      assertValue(!banEndOfMark.test(match2[1]), `${name}：${match2[1]}`);
     }
   }
 });
 
 testCase("中文界面译文使用正式、可执行的表达", () => {
-  for (const name3 of ["zh-ui.ts", "zh-settings.ts", "zh-runtime.ts"]) {
-    const source3 = readFileSync(join(process.cwd(), "src", "i18n", name3), "utf8");
-    for (const match2 of source3.matchAll(/:\s*"([^"\n]*)"/g)) {
-      assertValue(!banColloquialChinese.test(match2[1]), `${name3}：${match2[1]}`);
+  for (const name of ["zh-ui.ts", "zh-settings.ts", "zh-runtime.ts"]) {
+    const source = readFileSync(join(process.cwd(), "src", "i18n", name), "utf8");
+    for (const match2 of source.matchAll(/:\s*"([^"\n]*)"/g)) {
+      assertValue(!banColloquialChinese.test(match2[1]), `${name}：${match2[1]}`);
     }
   }
 });

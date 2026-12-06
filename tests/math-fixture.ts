@@ -99,10 +99,10 @@ export const paragraph = (...content: (PMNode | string)[]): PMNode =>
       .map((x) => (typeof x === "string" ? schema.text(x) : x)),
   );
 /** 块公式。 */
-export const block = (value2: string): PMNode => schema.nodes.math_block.create({ value: value2 });
+export const block = (value: string): PMNode => schema.nodes.math_block.create({ value: value });
 /** 行内公式（空串要走 `null`：`schema.text("")` 会抛）。 */
-export const inline = (source3: string): PMNode =>
-  schema.nodes.math_inline.create(null, source3 === "" ? null : schema.text(source3));
+export const inline = (source: string): PMNode =>
+  schema.nodes.math_inline.create(null, source === "" ? null : schema.text(source));
 
 /** 第一个位置：前面那段"公式："之后的第一个位置（测试都用它当块的落点）。 */
 export const blockPosition = paragraph("公式：").nodeSize;
@@ -113,11 +113,11 @@ export const inlinePosition = blockPosition + 1;
  * 假序列化状态：只记下 `toMarkdown.runner` 交给 remark 的 `addNode` 三样。
  * ⚠️ 跑的是**插件自己那份真 runner**，所以"存盘读哪个字段"是它在答。
  */
-export function saveToDiskValueStroke(node: PMNode): { name3: string; value2: string | undefined }[] {
-  const invoke: { name3: string; value2: string | undefined }[] = [];
+export function saveToDiskValueStroke(node: PMNode): { name: string; value: string | undefined }[] {
+  const invoke: { name: string; value: string | undefined }[] = [];
   const state = {
-    addNode(name3: string, _Child: unknown, value2?: string) {
-      invoke.push({ name3, value2 });
+    addNode(name: string, _Child: unknown, value?: string) {
+      invoke.push({ name, value });
       return state;
     },
   };
@@ -145,7 +145,7 @@ export const createBlockView = commonStyleBlockView.view;
  */
 export function createFakeView3(
   doc: PMNode,
-  position2: number,
+  position: number,
   onlyRead: boolean,
   selected: boolean,
   nodeType: PMNode["type"],
@@ -153,7 +153,7 @@ export function createFakeView3(
   const editorDom = new fakeElement("div");
   let state = EditorState.create({
     doc,
-    selection: selected ? NodeSelection.create(doc, position2) : TextSelection.create(doc, position2),
+    selection: selected ? NodeSelection.create(doc, position) : TextSelection.create(doc, position),
   });
   const perspective: { view: NodeView | null } = { view: null };
   const view = {
@@ -169,7 +169,7 @@ export function createFakeView3(
     dispatch: (tr: Transaction): void => {
       const suppressedAt = tr.getMeta(commonStyleCurrentKey) as number | undefined;
       state = state.apply(tr);
-      const newValueNode = state.doc.nodeAt(position2);
+      const newValueNode = state.doc.nodeAt(position);
       // ⚠️ 节点被删掉、或者位置上换成了**别的类型**时，真 ProseMirror 是把
       //    这个视图 `destroy` 掉另建一个（`updateNextNode` 认的是同一个类型），
       //    所以这里绝不能拿新节点去喂 `update`。
@@ -177,7 +177,7 @@ export function createFakeView3(
       const decoration = computeDecorations(
         state,
         suppressedAt ?? null,
-      ).find(position2, position2 + newValueNode.nodeSize) as readonly Decoration[];
+      ).find(position, position + newValueNode.nodeSize) as readonly Decoration[];
       perspective.view?.update?.(newValueNode, decoration);
     },
   };
@@ -187,7 +187,7 @@ export function createFakeView3(
 /** 建一个 NodeView（真构造器，只是喂进去的 view 与 document 是假的）。 */
 export function create(
   node: PMNode,
-  position2: number,
+  position: number,
   onlyRead = false,
   selected = true,
   tailParagraph = true,
@@ -211,15 +211,15 @@ export function create(
         ],
   );
   const formulaPosition = node.type.name === "math_inline"
-    ? position2 + (inlineAffixes.before?.length ?? 0)
-    : position2;
+    ? position + (inlineAffixes.before?.length ?? 0)
+    : position;
   const assertValueNode = doc.nodeAt(formulaPosition);
   if (!assertValueNode) throw new Error(`位置 ${formulaPosition} 上没有节点`);
   const { view, perspective, getState } = createFakeView3(doc, formulaPosition, onlyRead, selected, assertValueNode.type);
   const decoration = computeDecorations(getState()).find(formulaPosition, formulaPosition + assertValueNode.nodeSize) as readonly Decoration[];
   const ConstructCreate = assertValueNode.type.name === "math_block" ? createBlockView : createInlineView;
   perspective.view = ConstructCreate(assertValueNode, view as never, () => formulaPosition, decoration, null as never);
-  return { view, perspective, getState, position2: formulaPosition };
+  return { view, perspective, getState, position: formulaPosition };
 }
 
 /** ⚠️ 给读的人：`假元素` 在 `fake-dom.ts` 里，这里只 re-export 一下——

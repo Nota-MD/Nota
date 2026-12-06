@@ -31,13 +31,13 @@ pub struct PlacementResult {
     pub saved_to: Option<String>,
 
     #[serde(rename = "did")]
-    pub operation_2: image::PlacementOperation,
+    pub operation: image::PlacementOperation,
 
     #[serde(rename = "action")]
-    pub action_2: String,
+    pub action: String,
 
     #[serde(rename = "upload")]
-    pub upload_2: Option<UploadResult>,
+    pub upload_result: Option<UploadResult>,
 }
 
 #[derive(Debug, Serialize)]
@@ -65,38 +65,38 @@ pub async fn nota_image_place(
         InsertionRule::from_settings(&s.image)
     };
 
-    let source_2 = parse_source(source)?;
+    let parsed_source = parse_source(source)?;
 
-    let action_2 = action_name(&rule.action);
+    let action = action_name(&rule.action);
 
     let uploadsettings = read_settings().await?;
     let should_auto_upload = auto_upload_applies(
         &uploadsettings,
-        &source_2,
+        &parsed_source,
         document_has_key(&state, doc_id)?,
     );
 
     let placement_directory = document_directory.clone();
-    let (source_2, placement) = tauri::async_runtime::spawn_blocking(move || {
+    let (parsed_source, placement) = tauri::async_runtime::spawn_blocking(move || {
         let r = image::place(
-            &source_2,
+            &parsed_source,
             &rule,
             placement_directory.as_deref(),
             document_name.as_deref(),
         );
-        (source_2, r)
+        (parsed_source, r)
     })
     .await
     .map_err(|error| NotaError::other(format!("Could not start the image task: {error}")))?;
-    let result_3 = placement?;
+    let placement = placement?;
 
-    let upload_2 = if should_auto_upload {
+    let upload_result = if should_auto_upload {
         Some(
             auto_upload(
                 uploadsettings,
-                source_2,
+                parsed_source,
                 document_directory,
-                result_3.saved_to.clone(),
+                placement.saved_to.clone(),
             )
             .await,
         )
@@ -104,23 +104,23 @@ pub async fn nota_image_place(
         None
     };
 
-    let mut src = result_3.src;
-    let upload_2 = match upload_2 {
-        Some(result_2) => {
-            if let UploadResult::Success { url } = &result_2 {
+    let mut src = placement.src;
+    let upload_result = match upload_result {
+        Some(upload_result_item) => {
+            if let UploadResult::Success { url } = &upload_result_item {
                 src = url.clone();
             }
-            Some(result_2)
+            Some(upload_result_item)
         }
         None => None,
     };
 
     Ok(PlacementResult {
         src,
-        saved_to: result_3.saved_to,
-        operation_2: result_3.operation_2,
-        action_2,
-        upload_2,
+        saved_to: placement.saved_to,
+        operation: placement.operation,
+        action,
+        upload_result,
     })
 }
 
@@ -276,31 +276,31 @@ fn image_target_path(target: &str) -> Result<PathBuf> {
 }
 
 fn copy_image_file(source: &str, target: &str) -> Result<String> {
-    let source_2 = image_source_path(source)?;
+    let parsed_source = image_source_path(source)?;
     let target_2 = image_target_path(target)?;
-    if source_2 == target_2 {
+    if parsed_source == target_2 {
         return Err(NotaError::other(
             "The image source and destination are the same",
         ));
     }
-    std::fs::copy(&source_2, &target_2)
+    std::fs::copy(&parsed_source, &target_2)
         .map_err(|error| NotaError::other(format!("Could not copy the image: {error}")))?;
     Ok(target_2.to_string_lossy().into_owned())
 }
 
 fn move_image_file(source: &str, target: &str) -> Result<String> {
-    let source_2 = image_source_path(source)?;
+    let parsed_source = image_source_path(source)?;
     let target_2 = image_target_path(target)?;
-    if source_2 == target_2 {
+    if parsed_source == target_2 {
         return Ok(target_2.to_string_lossy().into_owned());
     }
     if target_2.exists() {
         return Err(NotaError::other("The image destination already exists"));
     }
-    if std::fs::rename(&source_2, &target_2).is_err() {
-        std::fs::copy(&source_2, &target_2)
+    if std::fs::rename(&parsed_source, &target_2).is_err() {
+        std::fs::copy(&parsed_source, &target_2)
             .map_err(|error| NotaError::other(format!("Could not move the image: {error}")))?;
-        std::fs::remove_file(&source_2).map_err(|error| {
+        std::fs::remove_file(&parsed_source).map_err(|error| {
             NotaError::other(format!("Could not remove the old image: {error}"))
         })?;
     }
@@ -308,8 +308,8 @@ fn move_image_file(source: &str, target: &str) -> Result<String> {
 }
 
 fn delete_image_file(source: &str) -> Result<()> {
-    let source_2 = image_source_path(source)?;
-    std::fs::remove_file(&source_2)
+    let parsed_source = image_source_path(source)?;
+    std::fs::remove_file(&parsed_source)
         .map_err(|error| NotaError::other(format!("Could not delete the image: {error}")))
 }
 

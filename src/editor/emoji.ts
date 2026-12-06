@@ -607,15 +607,15 @@ export const emojiTable: EmojiItem[] = [
 ];
 
 
-export const emojiCategory: string[] = [...new Set(emojiTable.map((item5) => item5.category))];
+export const emojiCategory: string[] = [...new Set(emojiTable.map((candidate) => candidate.category))];
 
 
 
 
 
 const pressShortcode = new Map<string, EmojiItem>();
-for (const item5 of emojiTable) {
-  if (!pressShortcode.has(item5.shortcode)) pressShortcode.set(item5.shortcode, item5);
+for (const candidate of emojiTable) {
+  if (!pressShortcode.has(candidate.shortcode)) pressShortcode.set(candidate.shortcode, candidate);
 }
 
 
@@ -635,9 +635,9 @@ export function checkShortcode(shortcode: string): EmojiItem | null {
 export function findEmoji(prefix: string, limit = 8): EmojiItem[] {
   const small = prefix.toLowerCase();
   const output2: EmojiItem[] = [];
-  for (const item5 of emojiTable) {
-    if (item5.shortcode.startsWith(small)) {
-      output2.push(item5);
+  for (const candidate of emojiTable) {
+    if (candidate.shortcode.startsWith(small)) {
+      output2.push(candidate);
       if (output2.length >= limit) break;
     }
   }
@@ -686,11 +686,11 @@ export function emojiInputRules(open2: boolean) {
   return [
     $inputRule(() =>
       new InputRule(emojiInputRulePattern, (state, match2, start6, end3) => {
-        const item5 = checkShortcode(match2[1]!);
-        if (!item5) return null;
+        const candidate = checkShortcode(match2[1]!);
+        if (!candidate) return null;
 
 
-        return state.tr.insertText(item5.character, start6, end3 - 1);
+        return state.tr.insertText(candidate.character, start6, end3 - 1);
       }, inputRuleOptions),
     ),
   ];
@@ -704,7 +704,7 @@ export const emojiFillAllKey = new PluginKey<FillAllState | null>("notaEmoji");
 
 export interface FillAllState {
 
-  start5: number;
+  start: number;
 
   prefix: string;
 
@@ -730,8 +730,8 @@ export function recognizePrefix(state: EditorState): FillAllState | null {
   if (!select.empty) return null;
   const $from = select.$from;
   if (!$from.parent.isTextblock) return null;
-  const start5 = Math.max(0, $from.parentOffset - returnSee);
-  const prefixText = $from.parent.textBetween(start5, $from.parentOffset, undefined, "￼");
+  const start = Math.max(0, $from.parentOffset - returnSee);
+  const prefixText = $from.parent.textBetween(start, $from.parentOffset, undefined, "￼");
   const match2 = /:([a-zA-Z0-9_+-]{1,})$/.exec(prefixText);
   if (!match2) return null;
   const prefix = match2[1]!;
@@ -742,7 +742,7 @@ export function recognizePrefix(state: EditorState): FillAllState | null {
 
 
 
-    start5: $from.start() + start5 + match2.index,
+    start: $from.start() + start + match2.index,
     candidate,
     selected: 0,
   };
@@ -755,12 +755,16 @@ export function recognizePrefix(state: EditorState): FillAllState | null {
 
 
 
-export function adoptUseCandidate(state: EditorState, state3: FillAllState, ordinalHowManyItem: number): Transaction | null {
-  const item5 = state3.candidate[ordinalHowManyItem];
-  if (!item5) return null;
-  const to2 = state.selection.from;
-  if (to2 < state3.start5) return null;
-  return state.tr.insertText(item5.character, state3.start5, to2);
+export function adoptUseCandidate(
+  state: EditorState,
+  fillState: FillAllState,
+  candidateIndex: number,
+): Transaction | null {
+  const candidate = fillState.candidate[candidateIndex];
+  if (!candidate) return null;
+  const to = state.selection.from;
+  if (to < fillState.start) return null;
+  return state.tr.insertText(candidate.character, fillState.start, to);
 }
 
 
@@ -808,25 +812,25 @@ export function emojiFillAll(open2: boolean) {
         panel.style.top = `${below + height > window.innerHeight - 8 ? Math.max(8, above) : below}px`;
       }
 
-      function draw(view: EditorView, state3: FillAllState) {
+      function draw(view: EditorView, fillState: FillAllState) {
 
-        if (rendered && rendered.start5 === state3.start5 && rendered.prefix === state3.prefix && rendered.selected === state3.selected) {
+        if (rendered && rendered.start === fillState.start && rendered.prefix === fillState.prefix && rendered.selected === fillState.selected) {
           arrangePosition(view);
           return;
         }
         panel.replaceChildren(
-          ...state3.candidate.map((item5, i) => {
-            const line3 = document.createElement("div");
-            line3.className = "nota-emoji-item" + (i === state3.selected ? " is-on" : "");
-            line3.setAttribute("role", "option");
-            line3.setAttribute("aria-selected", String(i === state3.selected));
+          ...fillState.candidate.map((candidate, i) => {
+            const line = document.createElement("div");
+            line.className = "nota-emoji-item" + (i === fillState.selected ? " is-on" : "");
+            line.setAttribute("role", "option");
+            line.setAttribute("aria-selected", String(i === fillState.selected));
             const character2 = document.createElement("span");
             character2.className = "nota-emoji-glyph";
-            character2.textContent = item5.character;
+            character2.textContent = candidate.character;
             const name3 = document.createElement("span");
             name3.className = "nota-emoji-name";
-            name3.textContent = withEmergeNumber(item5.shortcode);
-            line3.append(character2, name3);
+            name3.textContent = withEmergeNumber(candidate.shortcode);
+            line.append(character2, name3);
 
 
 
@@ -834,16 +838,16 @@ export function emojiFillAll(open2: boolean) {
 
 
 
-            line3.addEventListener("mousedown", (e) => {
+            line.addEventListener("mousedown", (e) => {
               e.preventDefault();
-              const tr = adoptUseCandidate(view.state, state3, i);
+              const tr = adoptUseCandidate(view.state, fillState, i);
               if (tr) view.dispatch(tr);
             });
-            return line3;
+            return line;
           }),
         );
         panel.hidden = false;
-        rendered = state3;
+        rendered = fillState;
         arrangePosition(view);
       }
 
@@ -872,25 +876,25 @@ export function emojiFillAll(open2: boolean) {
 
 
             if (event.isComposing) return false;
-            const state3 = emojiFillAllKey.getState(view.state);
-            if (!state3) return false;
+            const fillState = emojiFillAllKey.getState(view.state);
+            if (!fillState) return false;
             switch (event.key) {
               case "ArrowDown":
                 view.dispatch(
-                  view.state.tr.setMeta(emojiFillAllKey, { ...state3, selected: (state3.selected + 1) % state3.candidate.length }),
+                  view.state.tr.setMeta(emojiFillAllKey, { ...fillState, selected: (fillState.selected + 1) % fillState.candidate.length }),
                 );
                 return true;
               case "ArrowUp":
                 view.dispatch(
                   view.state.tr.setMeta(emojiFillAllKey, {
-                    ...state3,
-                    selected: (state3.selected - 1 + state3.candidate.length) % state3.candidate.length,
+                    ...fillState,
+                    selected: (fillState.selected - 1 + fillState.candidate.length) % fillState.candidate.length,
                   }),
                 );
                 return true;
               case "Enter":
               case "Tab": {
-                const tr = adoptUseCandidate(view.state, state3, state3.selected);
+                const tr = adoptUseCandidate(view.state, fillState, fillState.selected);
                 if (!tr) return false;
                 view.dispatch(tr);
                 return true;
@@ -909,8 +913,8 @@ export function emojiFillAll(open2: boolean) {
         view() {
           return {
             update(view) {
-              const state3 = emojiFillAllKey.getState(view.state);
-              if (state3) draw(view, state3);
+              const fillState = emojiFillAllKey.getState(view.state);
+              if (fillState) draw(view, fillState);
               else collapse();
             },
             destroy() {

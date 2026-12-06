@@ -1,9 +1,10 @@
 pub mod api;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use mlua::{Lua, Table};
+use mlua::{HookTriggers, Lua, MultiValue, Table, Thread, VmState};
 
 use crate::document::DocumentStore;
 use crate::error::{NotaError, Result};
@@ -25,20 +26,124 @@ pub struct HostContext {
     pub application_language: String,
 }
 
-const MAIN_SIDE_SUFFIX_BLOCK_REPLACE_STORE: &str = "nota_require_cache";
-const MAIN_SIDE_AT_IMAGE: &str = "nota_require_loading";
+const REQUIRE_CACHE_REGISTRY_KEY: &str = "nota_require_cache";
+const REQUIRE_LOADING_REGISTRY_KEY: &str = "nota_require_loading";
 
-fn install_require(lua: &Lua, root_2: &Path) -> Result<()> {
+const LUA_MEMORY_LIMIT_BYTES: usize = 64 * 1024 * 1024;
+const LUA_INSTRUCTION_BUDGET: u64 = 10_000_000;
+const LUA_HOOK_INTERVAL: u32 = 10_000;
+const LUA_MODULE_SOURCE_LIMIT_BYTES: u64 = 1024 * 1024;
+
+#[derive(Clone)]
+struct LuaExecutionQuota {
+    remaining: Arc<AtomicU64>,
+    budget: u64,
+}
+
+#[derive(Clone, Copy)]
+struct LuaRuntimeLimits {
+    memory_bytes: usize,
+    instruction_budget: u64,
+    hook_interval: u32,
+}
+
+const DEFAULT_LUA_LIMITS: LuaRuntimeLimits = LuaRuntimeLimits {
+    memory_bytes: LUA_MEMORY_LIMIT_BYTES,
+    instruction_budget: LUA_INSTRUCTION_BUDGET,
+    hook_interval: LUA_HOOK_INTERVAL,
+};
+
+fn consume_execution_budget(remaining: &AtomicU64, interval: u64) -> mlua::Result<VmState> {
+    let mut current = remaining.load(Ordering::Acquire);
+    loop {
+        if current == 0 {
+            return Err(mlua::Error::RuntimeError(
+                "extension execution budget exceeded; split the work into smaller host calls"
+                    .to_string(),
+            ));
+        }
+        let next = current.saturating_sub(interval);
+        match remaining.compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return Ok(VmState::Continue),
+            Err(actual) => current = actual,
+        }
+    }
+}
+
+fn guard_coroutine(thread: &Thread, quota: LuaExecutionQuota, interval: u32) -> mlua::Result<()> {
+    let check_interval = u64::from(interval);
+    thread.set_hook(
+        HookTriggers::new().every_nth_instruction(interval),
+        move |_lua, _debug| consume_execution_budget(&quota.remaining, check_interval),
+    )
+}
+
+fn install_guarded_coroutines(
+    lua: &Lua,
+    quota: LuaExecutionQuota,
+    interval: u32,
+) -> mlua::Result<()> {
+    let coroutine: Table = lua.globals().get("coroutine")?;
+
+    let create_quota = quota.clone();
+    coroutine.set(
+        "create",
+        lua.create_function(move |lua, function: mlua::Function| {
+            let thread = lua.create_thread(function)?;
+            guard_coroutine(&thread, create_quota.clone(), interval)?;
+            Ok(thread)
+        })?,
+    )?;
+
+    coroutine.set(
+        "wrap",
+        lua.create_function(move |lua, function: mlua::Function| {
+            let thread = lua.create_thread(function)?;
+            guard_coroutine(&thread, quota.clone(), interval)?;
+            lua.create_function(move |_lua, args: MultiValue| {
+                thread
+                    .resume::<MultiValue>(args)
+                    .map_err(|error| mlua::Error::RuntimeError(error.to_string()))
+            })
+        })?,
+    )?;
+
+    Ok(())
+}
+
+fn read_lua_source(path: &Path, description: &str) -> Result<String> {
+    let metadata = std::fs::metadata(path).map_err(|source| NotaError::Read {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    if metadata.len() > LUA_MODULE_SOURCE_LIMIT_BYTES {
+        return Err(NotaError::other(format!(
+            "{description} `{}` is {} bytes; the Lua source limit is {} bytes",
+            path.display(),
+            metadata.len(),
+            LUA_MODULE_SOURCE_LIMIT_BYTES
+        )));
+    }
+    std::fs::read_to_string(path).map_err(|source| NotaError::Read {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+fn install_require(lua: &Lua, extension_root: &Path) -> Result<()> {
     lua.set_named_registry_value(
-        MAIN_SIDE_SUFFIX_BLOCK_REPLACE_STORE,
+        REQUIRE_CACHE_REGISTRY_KEY,
         lua.create_table().map_err(mlua_err)?,
     )
     .map_err(mlua_err)?;
-    lua.set_named_registry_value(MAIN_SIDE_AT_IMAGE, lua.create_table().map_err(mlua_err)?)
-        .map_err(mlua_err)?;
+    lua.set_named_registry_value(
+        REQUIRE_LOADING_REGISTRY_KEY,
+        lua.create_table().map_err(mlua_err)?,
+    )
+    .map_err(mlua_err)?;
 
-    let root_2 = root_2.to_path_buf();
-    let f = lua
+    let extension_root = extension_root.to_path_buf();
+    let require_function = lua
         .create_function(move |lua, name: String| {
             let name = name.trim().to_string();
 
@@ -53,16 +158,18 @@ fn install_require(lua: &Lua, root_2: &Path) -> Result<()> {
                 )));
             }
 
-            let replace_store: Table = lua.named_registry_value(MAIN_SIDE_SUFFIX_BLOCK_REPLACE_STORE)?;
-            let at_image: Table = lua.named_registry_value(MAIN_SIDE_AT_IMAGE)?;
+            let module_cache: Table =
+                lua.named_registry_value(REQUIRE_CACHE_REGISTRY_KEY)?;
+            let loading_modules: Table =
+                lua.named_registry_value(REQUIRE_LOADING_REGISTRY_KEY)?;
 
-            let old: mlua::Value = replace_store.get(name.as_str())?;
-            if !old.is_nil() {
-                return Ok(old);
+            let cached: mlua::Value = module_cache.get(name.as_str())?;
+            if !cached.is_nil() {
+                return Ok(cached);
             }
 
 
-            if at_image.get::<bool>(name.as_str()).unwrap_or(false) {
+            if loading_modules.get::<bool>(name.as_str()).unwrap_or(false) {
                 return Err(mlua::Error::RuntimeError(format!(
                     "Circular require: `{name}` required itself during evaluation"
                 )));
@@ -75,7 +182,7 @@ fn install_require(lua: &Lua, root_2: &Path) -> Result<()> {
             for candidate in [format!("{module_path}.lua"), format!("{module_path}/init.lua")] {
 
 
-                let path = match crate::lua::api::fs::resolve_in(&root_2, &candidate) {
+                let path = match crate::lua::api::fs::resolve_in(&extension_root, &candidate) {
                     Ok(p) => p,
                     Err(e) => {
                         module_error = e.to_string();
@@ -85,32 +192,32 @@ fn install_require(lua: &Lua, root_2: &Path) -> Result<()> {
                 if !path.is_file() {
                     continue;
                 }
-                let code = std::fs::read_to_string(&path).map_err(|source| {
-                    mlua::Error::RuntimeError(format!("Could not read `{}`: {source}", path.display()))
+                let code = read_lua_source(&path, "Required Lua module").map_err(|error| {
+                    mlua::Error::RuntimeError(error.to_string())
                 })?;
 
-                at_image.set(name.as_str(), true)?;
+                loading_modules.set(name.as_str(), true)?;
 
 
-                let result_3 = lua
+                let module_result = lua
                     .load(&code)
                     .set_name(path.to_string_lossy().as_ref())
                     .eval::<mlua::Value>();
 
 
-                at_image.set(name.as_str(), mlua::Value::Nil)?;
-                let value_2 = result_3?;
+                loading_modules.set(name.as_str(), mlua::Value::Nil)?;
+                let module_value = module_result?;
 
 
 
 
-                let store = if value_2.is_nil() {
+                let stored_value = if module_value.is_nil() {
                     mlua::Value::Boolean(true)
                 } else {
-                    value_2.clone()
+                    module_value.clone()
                 };
-                replace_store.set(name.as_str(), store)?;
-                return Ok(value_2);
+                module_cache.set(name.as_str(), stored_value)?;
+                return Ok(module_value);
             }
 
             Err(mlua::Error::RuntimeError(format!(
@@ -119,7 +226,9 @@ fn install_require(lua: &Lua, root_2: &Path) -> Result<()> {
         })
         .map_err(mlua_err)?;
 
-    lua.globals().set("require", f).map_err(mlua_err)
+    lua.globals()
+        .set("require", require_function)
+        .map_err(mlua_err)
 }
 
 fn mlua_err(e: mlua::Error) -> NotaError {
@@ -128,7 +237,7 @@ fn mlua_err(e: mlua::Error) -> NotaError {
     ))
 }
 
-fn plugin_table_ready_store() -> mlua::StdLib {
+fn sandbox_libraries() -> mlua::StdLib {
     mlua::StdLib::COROUTINE
         | mlua::StdLib::TABLE
         | mlua::StdLib::STRING
@@ -140,13 +249,21 @@ const BLOCKED_GLOBALS: [&str; 7] = [
     "io", "os", "package", "require", "dofile", "loadfile", "debug",
 ];
 
-fn should_render_lua() -> Result<Lua> {
-    should_render_lua_active_error().map_err(NotaError::other)
+fn create_lua_sandbox() -> Result<Lua> {
+    create_lua_sandbox_result().map_err(NotaError::other)
 }
 
-fn should_render_lua_active_error() -> std::result::Result<Lua, String> {
-    let lua = Lua::new_with(plugin_table_ready_store(), mlua::LuaOptions::default())
+fn create_lua_sandbox_result() -> std::result::Result<Lua, String> {
+    create_lua_sandbox_with_limits_result(DEFAULT_LUA_LIMITS)
+}
+
+fn create_lua_sandbox_with_limits_result(
+    limits: LuaRuntimeLimits,
+) -> std::result::Result<Lua, String> {
+    let lua = Lua::new_with(sandbox_libraries(), mlua::LuaOptions::default())
         .map_err(|e| format!("Could not create the Lua state: {e}"))?;
+    lua.set_memory_limit(limits.memory_bytes)
+        .map_err(|e| format!("Could not set the Lua memory limit: {e}"))?;
 
     let globals = lua.globals();
     for name in BLOCKED_GLOBALS {
@@ -155,7 +272,35 @@ fn should_render_lua_active_error() -> std::result::Result<Lua, String> {
             .map_err(|e| format!("Could not remove global `{name}`: {e}"))?;
     }
 
+    let quota = LuaExecutionQuota {
+        remaining: Arc::new(AtomicU64::new(limits.instruction_budget)),
+        budget: limits.instruction_budget,
+    };
+    lua.set_app_data(quota.clone());
+    let hook_quota = quota.clone();
+    let interval = u64::from(limits.hook_interval);
+    lua.set_global_hook(
+        HookTriggers::new().every_nth_instruction(limits.hook_interval),
+        move |_lua, _debug| consume_execution_budget(&hook_quota.remaining, interval),
+    )
+    .map_err(|e| format!("Could not install the Lua execution budget hook: {e}"))?;
+    install_guarded_coroutines(&lua, quota, limits.hook_interval)
+        .map_err(|e| format!("Could not guard Lua coroutines: {e}"))?;
+
     Ok(lua)
+}
+
+pub(crate) fn rearm_lua_execution_budget(lua: &Lua) -> Result<()> {
+    let quota = lua
+        .app_data_ref::<LuaExecutionQuota>()
+        .ok_or_else(|| NotaError::other("The Lua execution quota is unavailable"))?;
+    quota.remaining.store(quota.budget, Ordering::Release);
+    Ok(())
+}
+
+fn create_inactive_lua_state() -> Lua {
+    Lua::new_with(mlua::StdLib::NONE, mlua::LuaOptions::default())
+        .expect("the Lua runtime could not create an empty inactive state")
 }
 
 pub struct LuaPlugin {
@@ -181,13 +326,13 @@ impl LuaPlugin {
     pub fn load(manifest: Manifest, ctx: HostContext) -> Self {
         let language_2 = crate::lua::api::i18n::install_2(&manifest, &ctx.application_language);
 
-        let lua = match should_render_lua() {
+        let lua = match create_lua_sandbox() {
             Ok(lua) => lua,
 
             Err(e) => {
                 return Self {
                     manifest,
-                    lua: Lua::new(),
+                    lua: create_lua_sandbox().unwrap_or_else(|_| create_inactive_lua_state()),
                     language_2,
                     state: PluginState::Failed(format!(
                         "{e} (the sandbox could not be created, so the extension was not loaded)"
@@ -238,7 +383,7 @@ impl LuaPlugin {
         let language_2 = crate::lua::api::i18n::install_2(&manifest, application_language);
         Self {
             manifest,
-            lua: should_render_lua().unwrap_or_else(|_| Lua::new()),
+            lua: create_lua_sandbox().unwrap_or_else(|_| create_inactive_lua_state()),
             language_2,
             state: PluginState::Failed(reason),
             has_unload: false,
@@ -249,7 +394,7 @@ impl LuaPlugin {
         let language_2 = crate::lua::api::i18n::install_2(&manifest, application_language);
         Self {
             manifest,
-            lua: should_render_lua().unwrap_or_else(|_| Lua::new()),
+            lua: create_lua_sandbox().unwrap_or_else(|_| create_inactive_lua_state()),
             language_2,
             state: PluginState::Disabled,
             has_unload: false,
@@ -280,13 +425,11 @@ impl LuaPlugin {
             )));
         }
 
-        let code = std::fs::read_to_string(entry).map_err(|source| NotaError::Read {
-            path: entry.to_path_buf(),
-            source,
-        })?;
+        let code = read_lua_source(entry, "Lua extension entry")?;
 
         let chunk = lua.load(&code).set_name(entry.to_string_lossy().as_ref());
 
+        rearm_lua_execution_budget(lua)?;
         let module: mlua::Value = chunk.eval().map_err(|e| NotaError::Lua {
             plugin: entry.display().to_string(),
             message: e.to_string(),
@@ -310,6 +453,7 @@ impl LuaPlugin {
                     plugin: entry.display().to_string(),
                     message: e.to_string(),
                 })?;
+                rearm_lua_execution_budget(lua)?;
                 f.call::<()>(nota).map_err(|e| NotaError::Lua {
                     plugin: entry.display().to_string(),
                     message: e.to_string(),
@@ -329,6 +473,13 @@ impl LuaPlugin {
             return;
         };
         if let Ok(mlua::Value::Function(f)) = t.get::<mlua::Value>("on_unload") {
+            if let Err(e) = rearm_lua_execution_budget(&self.lua) {
+                crate::debug_log!(
+                    "[nota] plugin {} on_unload could not arm its quota: {e}",
+                    self.manifest.meta.id
+                );
+                return;
+            }
             if let Err(e) = f.call::<()>(()) {
                 crate::debug_log!(
                     "[nota] plugin {} on_unload failed: {e}",
@@ -358,6 +509,7 @@ impl LuaPlugin {
             ))
         })?;
 
+        rearm_lua_execution_budget(&self.lua)?;
         f.call::<mlua::Value>(args).map_err(|e| NotaError::Lua {
             plugin: self.manifest.meta.id.clone(),
             message: e.to_string(),

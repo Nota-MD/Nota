@@ -7,7 +7,7 @@ import {
   imageAddressOfPastedText,
   imageExtensionFromMime,
   imageSliceExtension,
-  isImageSliceTextItem,
+  isImageExtension,
 } from "../src/editor/image-kind";
 
 let pass = 0;
@@ -46,7 +46,7 @@ testCase("支持的后缀表只保留裸小写后缀", () => {
 
 testCase("文件名与 MIME 走同一套后缀表", () => {
   for (const extension of imageSliceExtension) {
-    equal(isImageSliceTextItem(`photo.${extension.toUpperCase()}`), true, extension);
+    equal(isImageExtension(`photo.${extension.toUpperCase()}`), true, extension);
   }
   equal(imageExtensionFromMime("image/png"), "png", "PNG");
   equal(imageExtensionFromMime("image/jpeg"), "jpg", "JPEG");

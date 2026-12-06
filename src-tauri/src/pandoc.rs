@@ -114,7 +114,7 @@ pub(crate) use super::pandoc_probe::parse_2;
 
 #[cfg(test)]
 pub(crate) use super::pandoc_probe::{
-    at_path_inner, can_only_line_file, candidates_directory, find_in_path, probe_with,
+    at_path_inner, is_executable_file, candidates_directory, find_in_path, probe_with,
     speed_main_point_piece, ProbeState, ENGINES,
 };
 #[cfg(test)]
@@ -137,7 +137,7 @@ fn is_utf8(v: &str) -> bool {
     v.contains("utf-8") || v.contains("utf8")
 }
 
-fn not_language_replace_static() -> Option<(&'static str, &'static str)> {
+fn required_c_utf8_environment() -> Option<(&'static str, &'static str)> {
     match effective_language_replace_static() {
         Some(v) if is_utf8(&v) => None,
         _ => Some(("LC_ALL", "C.UTF-8")),
@@ -216,7 +216,7 @@ fn import_with(command: &str, format: ImportFormat, source: &Path) -> Result<Pan
     if let Some(dir) = source.parent() {
         opts = opts.cwd(dir);
     }
-    if let Some((k, v)) = not_language_replace_static() {
+    if let Some((k, v)) = required_c_utf8_environment() {
         opts = opts.env(k, v);
     }
 
@@ -310,7 +310,7 @@ fn export_with(
         opts = opts.env(k, v);
     }
 
-    if let Some((k, v)) = not_language_replace_static() {
+    if let Some((k, v)) = required_c_utf8_environment() {
         opts = opts.env(k, v);
     }
 

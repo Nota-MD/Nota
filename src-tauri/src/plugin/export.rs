@@ -40,7 +40,7 @@ impl PluginHost {
         };
 
         let mut file_data = 0usize;
-        let mut character_boundary_data = 0u64;
+        let mut exported_character_count = 0u64;
         let mut replace_duplicate = std::io::Cursor::new(Vec::new());
         {
             let mut zw = zip::ZipWriter::new(&mut replace_duplicate);
@@ -58,7 +58,7 @@ impl PluginHost {
                     ))
                 })?;
                 file_data += 1;
-                character_boundary_data += f.content_2.len() as u64;
+                exported_character_count += f.content_2.len() as u64;
             }
             if let Some(source_text) = &before_name_source_text {
                 zw.start_file(package::SIGNATURE_FILE, select_item)
@@ -68,7 +68,7 @@ impl PluginHost {
                 zw.write_all(source_text).map_err(|e| {
                     NotaError::other(format!("Could not write the signature block contents: {e}"))
                 })?;
-                character_boundary_data += source_text.len() as u64;
+                exported_character_count += source_text.len() as u64;
             }
 
             zw.finish().map_err(|e| {
@@ -93,7 +93,7 @@ impl PluginHost {
         Ok(ExportReport {
             id: id.to_owned(),
             files: file_data,
-            bytes: character_boundary_data,
+            bytes: exported_character_count,
             signature: before_name_get_item.to_owned(),
             path: crate::paths::path_to_string(target_2)?,
         })
@@ -108,11 +108,11 @@ impl PluginHost {
     }
 }
 
-fn default_package_name(id: &str, half_current: &str) -> String {
+fn default_package_name(id: &str, version: &str) -> String {
     format!(
         "{}-{}{}",
         crate::paths::safe_filename(id),
-        half_current,
+        version,
         package::PACKAGE_EXTENSION
     )
 }

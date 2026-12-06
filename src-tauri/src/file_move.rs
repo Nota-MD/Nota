@@ -111,11 +111,11 @@ mod tests {
 
     impl Sandbox {
         fn new(name: &str) -> Self {
-            let data_directory_value =
+            let data_directory =
                 std::env::temp_dir().join(format!("nota-挪-{}-{name}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&data_directory_value);
-            std::fs::create_dir_all(&data_directory_value).unwrap();
-            Self(data_directory_value)
+            let _ = std::fs::remove_dir_all(&data_directory);
+            std::fs::create_dir_all(&data_directory).unwrap();
+            Self(data_directory)
         }
 
         fn path_3(&self, name: &str) -> PathBuf {

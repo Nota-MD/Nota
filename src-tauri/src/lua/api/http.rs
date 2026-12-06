@@ -327,7 +327,7 @@ fn stream_is(lua: &Lua, spec: &Table, receive_to: &mlua::Function) -> NotaResult
         };
         pending_required.extend_from_slice(&replace_duplicate[..n]);
 
-        while let Some(value_2) = cut_out_complete_validate_segment(&mut pending_required) {
+        while let Some(value_2) = take_complete_utf8_chunk(&mut pending_required) {
             block_data += 1;
             full_document.push_str(&value_2);
 
@@ -372,7 +372,7 @@ fn stream_is(lua: &Lua, spec: &Table, receive_to: &mlua::Function) -> NotaResult
     })
 }
 
-fn cut_out_complete_validate_segment(buf: &mut Vec<u8>) -> Option<String> {
+fn take_complete_utf8_chunk(buf: &mut Vec<u8>) -> Option<String> {
     if buf.is_empty() {
         return None;
     }
@@ -426,7 +426,7 @@ fn check_address(url: &str) -> NotaResult<()> {
         "https" => Ok(()),
         "http" => {
             let main_record = request_origin(rest);
-            if is_return_replace(&main_record) {
+            if is_loopback_host(&main_record) {
                 Ok(())
             } else {
                 Err(NotaError::other(format!(
@@ -455,7 +455,7 @@ fn request_origin(rest: &str) -> String {
     host.split(':').next().unwrap_or(host).to_ascii_lowercase()
 }
 
-fn is_return_replace(host: &str) -> bool {
+fn is_loopback_host(host: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "::1")
 }
 

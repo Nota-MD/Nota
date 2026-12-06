@@ -62,7 +62,7 @@ export function sharedCodeMirrorCaret() {
           view.scrollDOM.addEventListener("scroll", this.whileScrolling, {
             passive: true,
           });
-          window.addEventListener("scroll", this.schedule, true);
+          window.addEventListener("scroll", this.whileScrolling, true);
           window.addEventListener("resize", this.schedule);
           this.schedule();
         }
@@ -86,13 +86,17 @@ export function sharedCodeMirrorCaret() {
           this.animateMotion = false;
           this.view.dom.classList.add(scrollingClass);
           this.caret.hideNow();
+          if (this.frame) {
+            cancelAnimationFrame(this.frame);
+            this.frame = 0;
+          }
           if (this.scrollSettleTimer) window.clearTimeout(this.scrollSettleTimer);
           this.scrollSettleTimer = window.setTimeout(() => {
             this.scrollSettleTimer = 0;
             this.view.dom.classList.remove(scrollingClass);
             this.animateMotion = true;
             this.schedule();
-          }, 80);
+          }, 140);
         };
 
         private readonly beginComposition = (): void => {
@@ -117,7 +121,7 @@ export function sharedCodeMirrorCaret() {
           this.view.dom.removeEventListener("compositionstart", this.beginComposition);
           this.view.dom.removeEventListener("compositionend", this.endComposition);
           this.view.scrollDOM.removeEventListener("scroll", this.whileScrolling);
-          window.removeEventListener("scroll", this.schedule, true);
+          window.removeEventListener("scroll", this.whileScrolling, true);
           window.removeEventListener("resize", this.schedule);
           this.caret.destroy();
         }

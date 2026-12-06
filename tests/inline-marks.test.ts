@@ -59,7 +59,7 @@ import {
   underlineSpec,
   kbdSpec,
   type InlineExtensionFlags,
-  notConvertMeaningLineFirstEqualNumber,
+  preserveEscapedHighlightDelimiters,
   preserveIsolatedStrikethroughTildes,
   gFMOption,
 } from "../src/editor/inline-marks";
@@ -70,9 +70,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -83,8 +83,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -225,7 +225,7 @@ const schema = new Schema({
  * `prev.handlers?.text`，**真的默认实现**。
  */
 const defaultText = ((node: MarkdownNode, _Parent: unknown, state: unknown, info: unknown) =>
-  (state as { safe(value2: string, i: unknown): string }).safe(node.value ?? "", info)) as never;
+  (state as { safe(value: string, i: unknown): string }).safe(node.value ?? "", info)) as never;
 
 /**
  * 一台真处理机：**与 `create.ts` 那条链同形**——`remark-parse` ＋ 本仓那个
@@ -256,14 +256,19 @@ function createPlaceManageMachine(flag: InlineExtensionFlags) {
       // `不转义孤立波浪号(不转义行首等号(原子后的空格(不转义行首井号(…))))`。
       // 这里省掉的 `原子后的空格` / `不转义行首井号` 只认 U+00A0 与 `#`，
       // 本文件一个都不碰——但**波浪号那一条必须在**，BUG-48 就是它。
-      handlers: { ...inlineMarkHandler(), text: preserveIsolatedStrikethroughTildes(notConvertMeaningLineFirstEqualNumber(defaultText)) },
+      handlers: {
+        ...inlineMarkHandler(),
+        text: preserveIsolatedStrikethroughTildes(
+          preserveEscapedHighlightDelimiters(defaultText),
+        ),
+      },
     });
 }
 
 /** 一整趟：markdown → 文档 → markdown。**两个方向都是真代码**。 */
-function roundtrip(source3: string, flag: InlineExtensionFlags = allOpen): string {
+function roundtrip(source: string, flag: InlineExtensionFlags = allOpen): string {
   const machine = createPlaceManageMachine(flag);
-  return SerializerState.create(schema, machine)(ParserState.create(schema, machine)(source3));
+  return SerializerState.create(schema, machine)(ParserState.create(schema, machine)(source));
 }
 
 /* ── 一、`切文本`（纯函数）────────────────────────────────────────────── */
@@ -336,19 +341,19 @@ group("二、`行内标记转换器`（mdast 上的节点类型）");
  * `html:<u>`。写这份测试时先栽过一次（期望里漏了标记内部那颗 `text`，
  * 盯着两串"看起来差不多"的名字看了半天）。
  */
-function convertReplace(source3: MarkdownNode[], flag: InlineExtensionFlags = allOpen): string[] {
-  const tree: MarkdownNode = { type: "root", children: source3 } as unknown as MarkdownNode;
+function convertReplace(source: MarkdownNode[], flag: InlineExtensionFlags = allOpen): string[] {
+  const tree: MarkdownNode = { type: "root", children: source } as unknown as MarkdownNode;
   inlineMarkTransformer(flag)(tree);
-  const output2: string[] = [];
+  const output: string[] = [];
   const walk = (section: MarkdownNode): void => {
-    const value2 = (section as { value?: string }).value;
-    if (section.type === "text" || section.type === "html") output2.push(`${section.type}:${value2 ?? ""}`);
-    else output2.push(section.type);
+    const value = (section as { value?: string }).value;
+    if (section.type === "text" || section.type === "html") output.push(`${section.type}:${value ?? ""}`);
+    else output.push(section.type);
     const children = (section as { children?: MarkdownNode[] }).children;
-    if (Array.isArray(children)) for (const child2 of children) walk(child2);
+    if (Array.isArray(children)) for (const child of children) walk(child);
   };
   walk(tree);
-  return output2;
+  return output;
 }
 
 testCase("文本里的 `==x==` 换成了一颗 `notaHighlight`", () => {
@@ -515,15 +520,15 @@ testCase("按键标签：`<kbd>` 一字不差地存回来", () => {
 });
 
 testCase("一段里四种混着，各回各的", () => {
-  const source3 = "甲 ==高== 乙 X^2^ 丙 H~2~O 丁 <u>下</u> 戊";
-  equal(roundtrip(source3).trim(), source3, "四种混排");
+  const source = "甲 ==高== 乙 X^2^ 丙 H~2~O 丁 <u>下</u> 戊";
+  equal(roundtrip(source).trim(), source, "四种混排");
 });
 
 testCase("⚠️ 文案里带标记符号但不成对 → 一个字都不动", () => {
   // 这类文本在真实文档里到处都是（`a == b`、`2^3`、`x ~ y`、`<u>` 单着写）。
   // 它们**必须**原样回来——序列化器不许"顺手修一下"。
-  for (const source3 of ["a == b == c", "2^3 与 2^4", "甲 ~ 乙", "单着一个 <u> 标签"]) {
-    equal(roundtrip(source3).trim(), source3, `原样：${source3}`);
+  for (const source of ["a == b == c", "2^3 与 2^4", "甲 ~ 乙", "单着一个 <u> 标签"]) {
+    equal(roundtrip(source).trim(), source, `原样：${source}`);
   }
 });
 
@@ -536,8 +541,8 @@ testCase("⚠️ 关掉某项之后，**序列化仍然认得它**（这是不�
 });
 
 testCase("空段落、纯空白、超短串、半截符号：不许抛", () => {
-  for (const source3 of ["", " ", "== ", " ==", "^", "~", "==^~"]) {
-    roundtrip(source3);
+  for (const source of ["", " ", "== ", " ==", "^", "~", "==^~"]) {
+    roundtrip(source);
   }
 });
 
@@ -624,8 +629,8 @@ group("五、手工建的叠加文档（用户在窗口里打字时落到的形�
  * 两种形状**在文件里长得一样**（同一串 markdown），所以两边都得钉。
  */
 function paragraph(...run: [string, string[]][]): PMNode {
-  return schema.node("paragraph", null, run.map(([text4, mark]) =>
-    schema.text(text4, mark.map((name3) => schema.marks[name3]!.create())),
+  return schema.node("paragraph", null, run.map(([text, mark]) =>
+    schema.text(text, mark.map((name) => schema.marks[name]!.create())),
   ));
 }
 
@@ -660,11 +665,11 @@ testCase("删除线里夹一段下划线 → `~~下<u>下</u>下~~`", () => {
  * 标记有没有挪窝**——只比字符串的话，"文案一样但标记换了层"这种会被漏掉。
  */
 function runCollection(document: PMNode): string[] {
-  const output2: string[] = [];
+  const output: string[] = [];
   document.firstChild?.forEach((value) => {
-    output2.push(`${value.text}|${value.marks.map((m) => m.type.name).sort().join("+")}`);
+    output.push(`${value.text}|${value.marks.map((m) => m.type.name).sort().join("+")}`);
   });
-  return output2;
+  return output;
 }
 
 testCase("⚠️ **半重叠**（不是嵌套）：拆成相邻两组，且第二趟一个字都不动", () => {
@@ -679,14 +684,14 @@ testCase("⚠️ **半重叠**（不是嵌套）：拆成相邻两组，且第�
     ["下划线[0,2) ＋ 高亮[1,3)", [["a", ["underline"]], ["b", ["underline", "highlight"]], ["c", ["highlight"]]], "<u>a==b==</u>==c=="],
     ["下标[0,2) ＋ 上标[1,3)", [["a", ["subscript"]], ["b", ["subscript", "superscript"]], ["c", ["superscript"]]], "~a^b^~^c^"],
   ];
-  for (const [name3, run, expectedSource] of example) {
+  for (const [name, run, expectedSource] of example) {
     const original = schema.node("doc", null, [paragraph(...run)]);
     const value = String(SerializerState.create(schema, createPlaceManageMachine(allOpen))(original)).trim();
-    equal(value, expectedSource, `${name3} 的拆法`);
+    equal(value, expectedSource, `${name} 的拆法`);
     // 再打开一趟：源文与**标记集合**都必须与原来一致。
     const returnValue = ParserState.create(schema, createPlaceManageMachine(allOpen))(value);
-    equalColumns(runCollection(returnValue), runCollection(original), `${name3} 再打开后的标记集合`);
-    equal(roundtrip(value).trim(), value, `${name3} 再开再存：一字不差`);
+    equalColumns(runCollection(returnValue), runCollection(original), `${name} 再打开后的标记集合`);
+    equal(roundtrip(value).trim(), value, `${name} 再开再存：一字不差`);
   }
 });
 

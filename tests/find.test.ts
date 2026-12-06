@@ -66,7 +66,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import type { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import {
   clearRemove,
-  correctRuleWriteBrokenDone,
+  isInvalidRegex,
   replaceAll,
   findMatchesInText,
   defaultFindOptions,
@@ -86,9 +86,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -99,8 +99,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -581,22 +581,22 @@ group("八、界面那份判据（正则写坏了）");
 testCase("正则**没开**时，`[` 是字面量——不写坏（它会被转义掉）", () => {
   // ⚠️ 这一格钉的是"别把开关忘了":`[` 在字面量模式里完全合法，
   //    真实文档里查 `[1]` 这种引用标号是常事。
-  equal(correctRuleWriteBrokenDone("[", option()), false, "写坏了没有");
+  equal(isInvalidRegex("[", option()), false, "写坏了没有");
   equal(ranges(findMatchesInText("a[1]", "[1]", option())), "1-4", "引擎照常找得到");
 });
 
 testCase("正则开了、`[` 只敲了一半：写坏", () => {
-  equal(correctRuleWriteBrokenDone("[", option({ regex: true })), true, "写坏了没有");
+  equal(isInvalidRegex("[", option({ regex: true })), true, "写坏了没有");
 });
 
 testCase("空查询不算写坏（刚 `Ctrl+F` 打开、还没打字）", () => {
   // ⚠️ 不排掉这一格的话，查找条一打开就红着脸——`new RegExp("")` 本来合法，
   //    红的是"没查"，而没查不是错。
-  equal(correctRuleWriteBrokenDone("", option({ regex: true })), false, "写坏了没有");
+  equal(isInvalidRegex("", option({ regex: true })), false, "写坏了没有");
 });
 
 testCase("正则开了、写得对的：不写坏", () => {
-  equal(correctRuleWriteBrokenDone("\\d+", option({ regex: true })), false, "写坏了没有");
+  equal(isInvalidRegex("\\d+", option({ regex: true })), false, "写坏了没有");
 });
 
 testCase("⚠️⚠️ 判据与引擎**同源**：`\\p` 在 `u` 旗标下不成立", () => {
@@ -608,7 +608,7 @@ testCase("⚠️⚠️ 判据与引擎**同源**：`\\p` 在 `u` 旗标下不成
   //
   // ⚠️ 后半截是**同源本身**：判据说写坏了，引擎就必须一个结果也给不出——
   // 两边只要有一个不认这条，红框（或"无结果"）就是在撒谎。
-  equal(correctRuleWriteBrokenDone("\\p", option({ regex: true })), true, "写坏了没有");
+  equal(isInvalidRegex("\\p", option({ regex: true })), true, "写坏了没有");
   equal(ranges(findMatchesInText("ap b", "\\p", option({ regex: true }))), "", "引擎给的结果");
 });
 

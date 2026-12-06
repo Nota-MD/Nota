@@ -48,13 +48,13 @@ export const noticeClass = "nota-syntax-marker";
 
 
 
-export const noticeTable: readonly { name3: string; left: string; right: string }[] = [
-  { name3: "strong", left: "**", right: "**" },
-  { name3: "emphasis", left: "*", right: "*" },
-  { name3: "inlineCode", left: "`", right: "`" },
-  { name3: "strike_through", left: "~~", right: "~~" },
+export const noticeTable: readonly { name: string; left: string; right: string }[] = [
+  { name: "strong", left: "**", right: "**" },
+  { name: "emphasis", left: "*", right: "*" },
+  { name: "inlineCode", left: "`", right: "`" },
+  { name: "strike_through", left: "~~", right: "~~" },
   ...markTable.map((spec) => ({
-    name3: spec.label,
+    name: spec.label,
     left: spec.left,
     right: spec.right,
   })),
@@ -141,8 +141,8 @@ function supportedInlineMarks(
 ): Set<InlineMarkName> {
   return new Set(
     noticeTable
-      .filter((spec) => marks[spec.name3])
-      .map((spec) => noticeName(spec.name3)),
+      .filter((spec) => marks[spec.name])
+      .map((spec) => noticeName(spec.name)),
   );
 }
 
@@ -164,26 +164,26 @@ export function inlineSyntaxAndEscapeDecorations(
         state.selection.from + 1,
         state.selection.to - 1,
       ].filter(
-        (position2) =>
-          position2 >= 0 && position2 <= state.doc.content.size,
+        (position) =>
+          position >= 0 && position <= state.doc.content.size,
       );
-  for (const { name3 } of noticeTable) {
-    const type = marks[name3];
+  for (const { name } of noticeTable) {
+    const type = marks[name];
     if (!type) continue;
     for (const cursor of cursors) {
       const active = findActiveMarkRange(state.doc, cursor, type, syntaxType);
       for (const marker of [active?.leftMarker, active?.rightMarker]) {
         if (!marker) continue;
-        for (let position2 = marker.from; position2 < marker.to2; position2++) {
-          activeMarkers.add(position2);
+        for (let position = marker.from; position < marker.to; position++) {
+          activeMarkers.add(position);
         }
       }
     }
   }
 
-  for (const position2 of activeMarkers) {
+  for (const position of activeMarkers) {
     decorations.push(
-      Decoration.node(position2, position2 + 1, {
+      Decoration.node(position, position + 1, {
         class: "nota-syntax-active",
       }),
     );
@@ -193,12 +193,12 @@ export function inlineSyntaxAndEscapeDecorations(
     return decorations.length ? base.add(state.doc, decorations) : base;
   }
 
-  state.doc.descendants((node, position2) => {
+  state.doc.descendants((node, position) => {
     if (node.type !== escapeType) return true;
     const caret = state.selection.from;
-    if (caret >= position2 - 1 && caret <= position2 + node.nodeSize + 1) {
+    if (caret >= position - 1 && caret <= position + node.nodeSize + 1) {
       decorations.push(
-        Decoration.node(position2, position2 + node.nodeSize, {
+        Decoration.node(position, position + node.nodeSize, {
           class: "nota-escape-active",
         }),
       );
@@ -212,11 +212,11 @@ function markNamesOn(
   node: PMNode,
   marks: Record<string, MarkType | undefined>,
 ): InlineMarkName[] | null {
-  const allowed = new Set(noticeTable.map((spec) => spec.name3));
+  const allowed = new Set(noticeTable.map((spec) => spec.name));
   if (node.marks.some((mark) => !allowed.has(mark.type.name))) return null;
   return noticeTable
-    .filter((spec) => marks[spec.name3]?.isInSet(node.marks))
-    .map((spec) => noticeName(spec.name3));
+    .filter((spec) => marks[spec.name]?.isInSet(node.marks))
+    .map((spec) => noticeName(spec.name));
 }
 
 function sameMarks(a: readonly InlineMarkName[], b: readonly InlineMarkName[]): boolean {
@@ -225,18 +225,18 @@ function sameMarks(a: readonly InlineMarkName[], b: readonly InlineMarkName[]): 
 
 function pushSegment(
   segments: InlineSourceSegment[],
-  text4: string,
+  text: string,
   marks: readonly InlineMarkName[],
 ): void {
-  if (!text4) return;
+  if (!text) return;
   const previous = segments.at(-1);
   if (previous && sameMarks(previous.marks, marks)) {
     segments[segments.length - 1] = {
-      text: previous.text + text4,
+      text: previous.text + text,
       marks,
     };
   } else {
-    segments.push({ text: text4, marks });
+    segments.push({ text: text, marks });
   }
 }
 
@@ -260,7 +260,7 @@ export function serializeInlineBlock(
 
   const emit = (side: "left" | "right", names: readonly InlineMarkName[]): void => {
     for (const name of names) {
-      const spec = noticeTable.find((item) => item.name3 === name);
+      const spec = noticeTable.find((item) => item.name === name);
       if (spec) source += side === "left" ? spec.left : spec.right;
     }
   };
@@ -284,13 +284,13 @@ export function serializeInlineBlock(
     emit("left", opening);
     previous = current;
 
-    const text4 = child.text ?? "";
+    const text = child.text ?? "";
     const sourceStart = source.length;
-    for (let offset = 0; offset <= text4.length; offset++) {
+    for (let offset = 0; offset <= text.length; offset++) {
       at.set(documentOffset + offset, sourceStart + offset);
     }
-    source += text4;
-    pushSegment(segments, text4, current);
+    source += text;
+    pushSegment(segments, text, current);
     documentOffset += child.nodeSize;
   }
   emit("right", previous.slice().reverse());
@@ -361,13 +361,13 @@ function addActiveMarkersToTransaction(
 ): void {
   const marks = tr.doc.type.schema.marks as Record<string, MarkType | undefined>;
   const inserts: Array<{
-    position2: number;
+    position: number;
     syntax: string;
     side: "left" | "right";
-    text4: string;
+    text: string;
   }> = [];
-  for (const { name3 } of noticeTable) {
-    const type = marks[name3];
+  for (const { name } of noticeTable) {
+    const type = marks[name];
     if (!type) continue;
     const active = findActiveMarkRange(
       tr.doc,
@@ -378,30 +378,30 @@ function addActiveMarkersToTransaction(
     if (!active) continue;
     if (!active.leftMarker) {
       inserts.push({
-        position2: active.from,
-        syntax: name3,
+        position: active.from,
+        syntax: name,
         side: "left",
-        text4: active.left,
+        text: active.left,
       });
     }
     if (!active.rightMarker) {
       inserts.push({
-        position2: active.to2,
-        syntax: name3,
+        position: active.to,
+        syntax: name,
         side: "right",
-        text4: active.right,
+        text: active.right,
       });
     }
   }
   if (!inserts.length) return;
   const caretBefore = tr.selection.from;
   let caretShift = 0;
-  for (const item of inserts.sort((a, b) => b.position2 - a.position2)) {
-    if (item.position2 <= caretBefore) caretShift += item.text4.length;
-    const nodes = Array.from(item.text4).map((symbol) =>
+  for (const item of inserts.sort((a, b) => b.position - a.position)) {
+    if (item.position <= caretBefore) caretShift += item.text.length;
+    const nodes = Array.from(item.text).map((symbol) =>
       syntaxType.create({ syntax: item.syntax, side: item.side, symbol }),
     );
-    tr.insert(item.position2, Fragment.fromArray(nodes));
+    tr.insert(item.position, Fragment.fromArray(nodes));
   }
   tr.setSelection(TextSelection.create(tr.doc, caretBefore + caretShift));
 }
@@ -409,7 +409,7 @@ function addActiveMarkersToTransaction(
 export interface InlineRewrite {
   /** Offsets in the canonical visible source, not ProseMirror document positions. */
   from: number;
-  to2: number;
+  to: number;
   insert: string;
   /** Optional source caret after the edit, used by paired delimiter input. */
   caret?: number;
@@ -436,7 +436,7 @@ export function rewriteInlineBlock(
   const enabled = supportedInlineMarks(marks);
 
   const start5 = edit.from;
-  const end = edit.to2;
+  const end = edit.to;
   if (start5 === undefined || end === undefined || start5 > end) return null;
   const nextSource =
     snapshot.source.slice(0, start5) +
@@ -461,7 +461,7 @@ export function rewriteInlineBlock(
   const caret = parentStart + (next.sourceToText[caretSource] ?? next.text.length);
   tr.setSelection(TextSelection.create(tr.doc, Math.max(0, Math.min(tr.doc.content.size, caret))));
   addActiveMarkersToTransaction(tr, syntaxType);
-  const exactCaret = caretInsideMarkerFromSource(
+  const exactCaret = caretInsideSourceMarker(
     tr,
     parentStart,
     caretSource,
@@ -480,8 +480,8 @@ function activeInlineMarks(
 ): Mark[] {
   const marks = state.schema.marks as Record<string, MarkType | undefined>;
   const activeMarks: Mark[] = [];
-  for (const { name3 } of noticeTable) {
-    const type = marks[name3];
+  for (const { name } of noticeTable) {
+    const type = marks[name];
     if (!type) continue;
     const active = findActiveMarkRange(
       state.doc,
@@ -492,7 +492,7 @@ function activeInlineMarks(
     if (
       active &&
       state.selection.from >= active.from &&
-      state.selection.from <= active.to2
+      state.selection.from <= active.to
     ) {
       activeMarks.push(type.create());
     }
@@ -515,7 +515,7 @@ function setStoredInlineMarks(tr: Transaction, syntaxType: NodeType): void {
   );
 }
 
-function caretInsideMarkerFromSource(
+function caretInsideSourceMarker(
   tr: Transaction,
   parentStart: number,
   sourceOffset: number,
@@ -531,20 +531,20 @@ function caretInsideMarkerFromSource(
     parentStart + parent.content.size,
   );
 
-  for (const { name3 } of noticeTable) {
-    const type = marks[name3];
+  for (const { name } of noticeTable) {
+    const type = marks[name];
     if (!type) continue;
     const active = findActiveMarkRange(tr.doc, near, type, syntaxType);
     if (!active) continue;
     const contentStart = snapshot.at.get(active.from - parentStart);
-    const contentEnd = snapshot.at.get(active.to2 - parentStart);
+    const contentEnd = snapshot.at.get(active.to - parentStart);
     if (contentStart === undefined || contentEnd === undefined) continue;
 
     const right = active.rightMarker;
     if (
       right &&
       sourceOffset >= contentEnd &&
-      sourceOffset <= contentEnd + right.text4.length
+      sourceOffset <= contentEnd + right.text.length
     ) {
       return right.from + sourceOffset - contentEnd;
     }
@@ -588,7 +588,7 @@ export function normalizeInlineBlock(
     parentStart + (parsed.sourceToText[cursorSource] ?? parsed.text.length);
   tr.setSelection(TextSelection.create(tr.doc, Math.max(0, Math.min(tr.doc.content.size, caret))));
   addActiveMarkersToTransaction(tr, syntaxType);
-  const exactCaret = caretInsideMarkerFromSource(
+  const exactCaret = caretInsideSourceMarker(
     tr,
     parentStart,
     cursorSource,
@@ -631,8 +631,8 @@ export function normalizeInlineBlock(
 
 export interface SyntaxMarkerRange {
   from: number;
-  to2: number;
-  text4: string;
+  to: number;
+  text: string;
   syntax: string;
   side: "left" | "right";
 }
@@ -642,7 +642,7 @@ export interface ActiveMarkRange {
   left: string;
   right: string;
   from: number;
-  to2: number;
+  to: number;
   leftMarker: SyntaxMarkerRange | null;
   rightMarker: SyntaxMarkerRange | null;
 }
@@ -656,11 +656,11 @@ export interface ActiveMarkRange {
 
 export function findActiveMarkRange(
   doc: PMNode,
-  position2: number,
+  position: number,
   type: MarkType,
   syntaxType: NodeType,
 ): ActiveMarkRange | null {
-  const at = doc.resolve(position2);
+  const at = doc.resolve(position);
   let depth = at.depth;
 
 
@@ -670,7 +670,7 @@ export function findActiveMarkRange(
 
   const rows: Array<{
     from: number;
-    to2: number;
+    to: number;
     marked: boolean;
     syntax: SyntaxNodeAttribute | null;
   }> = [];
@@ -681,7 +681,7 @@ export function findActiveMarkRange(
     const attrs = syntax?.attrs as Partial<SyntaxNodeAttribute> | undefined;
     rows.push({
       from: offset,
-      to2: offset + child.nodeSize,
+      to: offset + child.nodeSize,
       marked: child.isText && !syntax && type.isInSet(child.marks) !== undefined,
       syntax: syntax
         ? {
@@ -701,14 +701,14 @@ export function findActiveMarkRange(
     while (end + 1 < rows.length && rows[end + 1]!.marked) end++;
 
     const contentFrom = rows[begin]!.from;
-    const contentTo = rows[end]!.to2;
+    const contentTo = rows[end]!.to;
     const markerGroup = (
       index: number,
       direction: -1 | 1,
       side: "left" | "right",
     ): SyntaxMarkerRange | null => {
       const first = rows[index];
-      const spec = noticeTable.find((item) => item.name3 === type.name);
+      const spec = noticeTable.find((item) => item.name === type.name);
       const expected = spec
         ? Array.from(side === "left" ? spec.left : spec.right).length
         : 0;
@@ -732,8 +732,8 @@ export function findActiveMarkRange(
           : rows.slice(index, edge + 1);
       return {
         from: ordered[0]!.from,
-        to2: ordered.at(-1)!.to2,
-        text4: ordered.map((row) => row.syntax?.symbol ?? "*").join(""),
+        to: ordered.at(-1)!.to,
+        text: ordered.map((row) => row.syntax?.symbol ?? "*").join(""),
         syntax: type.name,
         side,
       };
@@ -776,17 +776,17 @@ export function findActiveMarkRange(
       row < rows.length && rows[row]?.syntax?.side === "right";
       row++
     ) {
-      rightBoundary = rows[row]!.to2;
+      rightBoundary = rows[row]!.to;
     }
-    if (position2 >= leftBoundary && position2 <= rightBoundary) {
-      const spec = noticeTable.find((item) => item.name3 === type.name);
+    if (position >= leftBoundary && position <= rightBoundary) {
+      const spec = noticeTable.find((item) => item.name === type.name);
       if (!spec) return null;
       return {
-        name: spec.name3,
+        name: spec.name,
         left: spec.left,
         right: spec.right,
         from: contentFrom,
-        to2: contentTo,
+        to: contentTo,
         leftMarker,
         rightMarker,
       };

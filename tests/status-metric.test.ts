@@ -58,9 +58,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -71,8 +71,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -116,19 +116,19 @@ const appSource = readFileSync(join("src", "App.tsx"), "utf8");
 function rustChangeBody(): string[] {
   const m = /pub enum StatusMetric\s*\{([\s\S]*?)\n\}/.exec(rustSource);
   if (!m) throw new Error("`appearance.rs` 里找不到 `pub enum StatusMetric { … }`");
-  const name3: string[] = [];
-  for (const line3 of m[1].split("\n")) {
+  const name: string[] = [];
+  for (const line of m[1].split("\n")) {
     // 去掉行尾注释（注释里写过 `Words` 这种词，留着会被当成变体）。
-    const clean = line3.split("//")[0].trim();
+    const clean = line.split("//")[0].trim();
     const v = /^([A-Z][A-Za-z0-9]*)\s*,?$/.exec(clean);
-    if (v) name3.push(v[1]);
+    if (v) name.push(v[1]);
   }
-  return name3;
+  return name;
 }
 
 /** 大驼峰 → snake_case（`Characters` → `characters`）。 */
-function belowDrawLine(name3: string): string {
-  return name3.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+function belowDrawLine(name: string): string {
+  return name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
 }
 
 /** 从 `types-settings.ts` 里抠出 `export type StatusMetric = "…" | …;` 的字面量。 */
@@ -163,8 +163,8 @@ testCase("`StatusMetric` 上有 `#[serde(rename_all = \"snake_case\")]`", () => 
   // ⚠️ 没有这一条的话，序列化出来是 `"Words"`（大驼峰），而前端读写的是
   // `"words"`——**落盘的值前端认不出**，表现是"选完重启又弹回默认"，
   // 而设置文件里明明躺着 `status_metric = "Words"`。
-  const paragraph2 = /#\[serde\(rename_all = "snake_case"\)\]\s*pub enum StatusMetric/.test(rustSource);
-  equal(paragraph2, true, "`StatusMetric` 头上的 `rename_all`");
+  const paragraph = /#\[serde\(rename_all = "snake_case"\)\]\s*pub enum StatusMetric/.test(rustSource);
+  equal(paragraph, true, "`StatusMetric` 头上的 `rename_all`");
 });
 
 testCase("`Appearance` 上有 `#[serde(default)]`", () => {
@@ -263,8 +263,8 @@ testCase("`菜单次序` 覆盖全部四项", () => {
 });
 
 testCase("四项在菜单里不重复", () => {
-  const item2 = menuOrder();
-  equal(new Set(item2).size, item2.length, "去重之后的项数");
+  const item = menuOrder();
+  equal(new Set(item).size, item.length, "去重之后的项数");
 });
 
 testCase("菜单四项的 i18n 键都在代码里以字面量出现", () => {
@@ -272,8 +272,8 @@ testCase("菜单四项的 i18n 键都在代码里以字面量出现", () => {
   // 用的时候 `t(表[m], 数)`。那样 `tools/i18n-check.sh`（它扫的是代码里的
   // 字符串字面量）再也看不见这四条，于是中文表里那四行会被判成"废键"、
   // 整个闸门 FAIL。实测踩过一次。
-  for (const name3 of ["words", "characters", "lines", "minutes"]) {
-    const sentence = `t("{0} ${name3}"`;
+  for (const name of ["words", "characters", "lines", "minutes"]) {
+    const sentence = `t("{0} ${name}"`;
     if (!stateBarSource.includes(sentence)) {
       throw new Error(`\`StatusBar.tsx\` 里找不到字面量 ${sentence}…）——键别收进表里`);
     }

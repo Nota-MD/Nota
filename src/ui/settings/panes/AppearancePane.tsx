@@ -3,7 +3,7 @@ import { useT } from "@/i18n";
 import { accentVars, parseAccent } from "@/styles/accent";
 import { resolveStyle } from "@/styles/applyTheme";
 import { useUiMode } from "@/ui/useUiMode";
-import { recommendedEditorFontSize } from "@/ui/useZoom";
+import { RECOMMENDED_EDITOR_FONT_SIZE } from "@/ui/useZoom";
 import { ColorPicker } from "../ColorPicker";
 import { ActionButton, NumberInput, Radio, Range, Select, SettingRow, SettingsGroup, Toggle } from "../primitives";
 import { paneWriter, type PaneProps } from "./props";
@@ -133,7 +133,7 @@ export function AppearancePane({
   const current = STYLES[settings.ui_style as BuiltinUiStyle];
   const shownFontSize = a.custom_font_size
     ? settings.ui_font_size
-    : recommendedEditorFontSize;
+    : RECOMMENDED_EDITOR_FONT_SIZE;
 
   return (
     <>
@@ -235,7 +235,7 @@ export function AppearancePane({
         title={t("Font size")}
         help={t(
           "Automatic uses the recommended editor size of {0}px. Dragging the slider switches to Custom.",
-          recommendedEditorFontSize,
+          RECOMMENDED_EDITOR_FONT_SIZE,
         )}
       >
         <SettingRow>

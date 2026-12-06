@@ -15,15 +15,15 @@ const syntaxPunctuationPattern = /([*_~=^`])\1*/gu;
  * font shaping path; it does not change the document or Markdown semantics.
  */
 export function plainSyntaxRanges(
-  text4: string,
-): Array<{ from: number; to2: number }> {
-  const ranges: Array<{ from: number; to2: number }> = [];
-  for (const match of text4.matchAll(syntaxPunctuationPattern)) {
+  text: string,
+): Array<{ from: number; to: number }> {
+  const ranges: Array<{ from: number; to: number }> = [];
+  for (const match of text.matchAll(syntaxPunctuationPattern)) {
     const from = match.index;
     let slashes = 0;
-    for (let i = from - 1; i >= 0 && text4[i] === "\\"; i--) slashes++;
+    for (let i = from - 1; i >= 0 && text[i] === "\\"; i--) slashes++;
     if (slashes % 2 === 1) continue;
-    ranges.push({ from, to2: from + match[0].length });
+    ranges.push({ from, to: from + match[0].length });
   }
   return ranges;
 }
@@ -39,23 +39,23 @@ export function inlineSyntaxDecorations(state: EditorState): DecorationSet {
 
   const blockStart = $from.start(depth);
   let offset = 0;
-  block.forEach((child2) => {
-    const excluded = child2.marks.some(
+  block.forEach((child) => {
+    const excluded = child.marks.some(
       (mark) => mark.type.name === "inlineCode" || mark.type.name === "link",
     );
-    if (child2.isText && !excluded) {
-      const text4 = child2.text ?? "";
-      for (const range of plainSyntaxRanges(text4)) {
+    if (child.isText && !excluded) {
+      const text = child.text ?? "";
+      for (const range of plainSyntaxRanges(text)) {
         decorations.push(
           Decoration.inline(
             blockStart + offset + range.from,
-            blockStart + offset + range.to2,
+            blockStart + offset + range.to,
             { class: syntaxTextClass },
           ),
         );
       }
     }
-    offset += child2.nodeSize;
+    offset += child.nodeSize;
   });
   return DecorationSet.create(state.doc, decorations);
 }

@@ -38,7 +38,11 @@
 import { useEffect } from "react";
 
 import { api } from "@/bridge/ipc";
-import { currentLanguageLabel, setCombineWriteFlag, setCombineWriteLanguage } from "@/editor/spell-check";
+import {
+  currentLanguageLabel,
+  setSpellCheckEnabled,
+  setSpellCheckLanguage,
+} from "@/editor/spell-check";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 
@@ -124,7 +128,7 @@ export function useSpellcheck(w: CombineWriteWiring): void {
 
 
     if (open2 === null) return;
-    setCombineWriteFlag(open2);
+    setSpellCheckEnabled(open2);
   }, [open2]);
 
 
@@ -133,7 +137,7 @@ export function useSpellcheck(w: CombineWriteWiring): void {
     if (language === null) return;
 
 
-    setCombineWriteLanguage(language[0] ?? "");
+    setSpellCheckLanguage(language[0] ?? "");
 
     let computeDone = false;
     void (async () => {

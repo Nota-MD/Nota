@@ -97,12 +97,12 @@ export function applyTheme(settings: Settings): () => void {
 
 
 
-    const strongConfigure = accentVars(settings.appearance.accent);
-    if (strongConfigure) {
+    const accentProperties = accentVars(settings.appearance.accent);
+    if (accentProperties) {
       // Imported UI themes load after the built-in sheet. Keep the user's accent
       // above their root declarations, including themes that mark tokens important.
-      for (const [changeMeasure, value2] of Object.entries(strongConfigure)) {
-        root.style.setProperty(changeMeasure, value2, "important");
+      for (const [property, value] of Object.entries(accentProperties)) {
+        root.style.setProperty(property, value, "important");
       }
     } else {
 

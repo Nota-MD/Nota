@@ -316,7 +316,7 @@ fn probe_exit_without_version_is_unknown() {
 }
 
 #[test]
-fn empty_name_zero_not_collapse() {
+fn empty_probe_name_stays_unknown() {
     let out = probe_with("   ");
     assert_eq!(out.state, ProbeState::Unknown);
     assert!(out.message.contains(ENV_CMD), "{}", out.message);
@@ -571,7 +571,7 @@ fn discovers_host_bind_mounts() {
 #[test]
 fn parses_host_pandoc_path() {
     let speed_main = Path::new("/run/host/usr/bin/pandoc");
-    if !can_only_line_file(speed_main) || at_path_inner("pandoc") {
+    if !is_executable_file(speed_main) || at_path_inner("pandoc") {
         return;
     }
     let land = parse_2("pandoc").expect("命令不是空的");

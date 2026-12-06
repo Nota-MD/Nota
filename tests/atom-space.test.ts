@@ -46,9 +46,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -59,8 +59,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -78,9 +78,9 @@ function equal(actual: unknown, expected: unknown, description: string): void {
 group("一、紧跟在行内原子后面那颗 NBSP ⇒ 换成普通空格");
 
 testCase("行内公式（`inlineMath`）后面那颗", () => {
-  const output2 = replaceNbspAfterInlineAtom(Nbsp + "B", "inlineMath");
-  equal(output2, " B", "换出来的是普通空格");
-  equal(output2.charCodeAt(0), 0x20, "码点必须是 0x20，不是 U+00A0");
+  const output = replaceNbspAfterInlineAtom(Nbsp + "B", "inlineMath");
+  equal(output, " B", "换出来的是普通空格");
+  equal(output.charCodeAt(0), 0x20, "码点必须是 0x20，不是 U+00A0");
 });
 
 testCase("图片（`image`）后面那颗", () => {
@@ -156,8 +156,8 @@ testCase("前一个兄弟是公式 ⇒ 传给原文的是换过的值 ` B`", () 
   const { source, received } = recordingTextHandler();
   const localNode = { type: "text", value: Nbsp + "B" };
   const parent = { type: "paragraph", children: [{ type: "inlineMath" }, localNode] };
-  const output2 = SpaceAfterAtom(source)(localNode as never, parent as never, {} as never, {} as never);
-  equal(output2, " B", "换过的值给了原文");
+  const output = SpaceAfterAtom(source)(localNode as never, parent as never, {} as never, {} as never);
+  equal(output, " B", "换过的值给了原文");
   equal(received[0], " B", "原文收到的就是换过的值");
 });
 
@@ -180,8 +180,8 @@ testCase("本节点是**第一个孩子**（位次 0）⇒ 不动", () => {
 testCase("**`parent` 是 `undefined`**（根节点那一次）⇒ 不炸、原样", () => {
   const { source, received } = recordingTextHandler();
   const localNode = { type: "text", value: Nbsp + "B" };
-  const output2 = SpaceAfterAtom(source)(localNode as never, undefined as never, {} as never, {} as never);
-  equal(output2, Nbsp + "B", "原样");
+  const output = SpaceAfterAtom(source)(localNode as never, undefined as never, {} as never, {} as never);
+  equal(output, Nbsp + "B", "原样");
   equal(received[0], Nbsp + "B", "原文也收到原样");
 });
 
@@ -205,13 +205,13 @@ group("四、源码里不许出现裸的 U+00A0（写代码时踩过的坑）");
 
 testCase("`src/editor/atom-space.ts` 里的 U+00A0 只许来自 `\\u00a0` 这个转义", () => {
   const path2 = resolve(process.cwd(), "src/editor/atom-space.ts");
-  const source3 = readFileSync(path2, "utf8");
+  const source = readFileSync(path2, "utf8");
   // 第一版就是这么错的：注释里写例子时手一抖，把真 NBSP 贴进了源码，看是看不出来
   // 的；这一版**又踩了一次**（常量那行直接粘成了真 NBSP）。
-  const position2 = source3.indexOf(Nbsp);
+  const position = source.indexOf(Nbsp);
   assertion(
-    position2 === -1,
-    `源码第 ${position2 === -1 ? 0 : source3.slice(0, position2).split("\n").length} 行有一颗裸的 U+00A0，请改写成 \\u00a0`,
+    position === -1,
+    `源码第 ${position === -1 ? 0 : source.slice(0, position).split("\n").length} 行有一颗裸的 U+00A0，请改写成 \\u00a0`,
   );
   equal(Nbsp, "\u00a0", "常量本身当然还是那颗字符");
 });
@@ -221,6 +221,6 @@ testCase("`src/editor/atom-space.ts` 里的 U+00A0 只许来自 `\\u00a0` 这个
 console.log(`\n${pass} 过 / ${fail} 败`);
 if (failed.length > 0) {
   console.log("败的：");
-  for (const name3 of failed) console.log(`  - ${name3}`);
+  for (const name of failed) console.log(`  - ${name}`);
   process.exit(1);
 }

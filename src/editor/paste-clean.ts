@@ -55,7 +55,7 @@
 import { LanguageFromExtension } from "./lang-guess";
 
 
-export interface ClearManageResult {
+export interface SanitizePastedHtmlResult {
 
   html: string;
 
@@ -72,7 +72,7 @@ export interface ClearManageResult {
 
 
 
-const wholeBlockRemove = new Set([
+const literalBlockTags = new Set([
   "script",
   "style",
   "head",
@@ -101,7 +101,7 @@ const wholeBlockRemove = new Set([
 
 
 
-const loseShell = new Set([
+const ignoredTags = new Set([
   "html",
   "body",
   "span",
@@ -141,7 +141,7 @@ const loseShell = new Set([
 
 
 
-const attributeWhiteNameSingle: Readonly<Record<string, readonly string[]>> = {
+const allowedTagAttributes: Readonly<Record<string, readonly string[]>> = {
   a: ["href", "title"],
   img: ["src", "alt", "title"],
   td: ["colspan", "rowspan"],
@@ -151,7 +151,7 @@ const attributeWhiteNameSingle: Readonly<Record<string, readonly string[]>> = {
 };
 
 
-const emptyElement = new Set([
+const emptyElements = new Set([
   "br",
   "img",
   "hr",
@@ -172,7 +172,7 @@ const emptyElement = new Set([
 
 
 
-const notPackageWrap = new Set([
+const inlineTagNames = new Set([
   "p",
   "div",
   "h1",
@@ -207,7 +207,7 @@ const notPackageWrap = new Set([
 
 
 
-const packageValueContainer = new Set([
+const blockContainerTags = new Set([
   "p",
   "div",
   "h1",
@@ -257,16 +257,16 @@ const htmlStyleToMark: readonly (readonly [RegExp, string])[] = [
 
 
 
-interface label {
-  name3: string;
-  closeCombine: boolean;
-  selfCloseCombine: boolean;
+interface ParsedTag {
+  name: string;
+  closing: boolean;
+  selfClosing: boolean;
   attributeString: string;
 }
 
 
 interface StackItem {
-  name3: string;
+  name: string;
 
 
 
@@ -276,38 +276,38 @@ interface StackItem {
 
 
 
-  outputLabel2: boolean;
-  packageValue: string[];
+  shouldEmitTag: boolean;
+  replacementTags: string[];
 }
 
 
 
 
 
-export function sanitizePastedHtml(html: string): ClearManageResult {
-  const fullTextLineSearch = findLanguageClue(html);
-  let output2 = "";
+export function sanitizePastedHtml(html: string): SanitizePastedHtmlResult {
+  const languageClue = findLanguageClue(html);
+  let output = "";
   let i = 0;
   const stack: StackItem[] = [];
 
-  let loseDarkDegree = 0;
-  let loseName = "";
+  let skippedTagDepth = 0;
+  let skippedTagName = "";
   const n = html.length;
 
   while (i < n) {
     const left = html.indexOf("<", i);
     if (left < 0) {
-      if (loseDarkDegree === 0) output2 += text2(html.slice(i));
+      if (skippedTagDepth === 0) output += decodeText(html.slice(i));
       break;
     }
 
 
     if (!/[a-zA-Z!/?]/.test(html[left + 1] ?? "")) {
-      if (loseDarkDegree === 0) output2 += text2(html.slice(i, left + 1));
+      if (skippedTagDepth === 0) output += decodeText(html.slice(i, left + 1));
       i = left + 1;
       continue;
     }
-    if (loseDarkDegree === 0) output2 += text2(html.slice(i, left));
+    if (skippedTagDepth === 0) output += decodeText(html.slice(i, left));
 
     if (html.startsWith("<!--", left)) {
       const complete = html.indexOf("-->", left + 4);
@@ -320,61 +320,65 @@ export function sanitizePastedHtml(html: string): ClearManageResult {
       continue;
     }
 
-    const tail = findLabelTail(html, left);
+    const tail = findTagEnd(html, left);
     if (tail < 0) {
 
-      if (loseDarkDegree === 0) output2 += text2(html.slice(left));
+      if (skippedTagDepth === 0) output += decodeText(html.slice(left));
       break;
     }
-    const parse2 = parseLabel(html.slice(left, tail + 1));
+    const tag = parseTag(html.slice(left, tail + 1));
     i = tail + 1;
-    if (!parse2) continue;
+    if (!tag) continue;
 
 
-    if (loseDarkDegree > 0) {
-      if (parse2.name3 === loseName) {
-        if (parse2.closeCombine) loseDarkDegree--;
-        else if (!parse2.selfCloseCombine) loseDarkDegree++;
+    if (skippedTagDepth > 0) {
+      if (tag.name === skippedTagName) {
+        if (tag.closing) skippedTagDepth--;
+        else if (!tag.selfClosing) skippedTagDepth++;
       }
       continue;
     }
-    if (wholeBlockRemove.has(parse2.name3)) {
-      if (!parse2.closeCombine && !parse2.selfCloseCombine) {
-        loseDarkDegree = 1;
-        loseName = parse2.name3;
+    if (literalBlockTags.has(tag.name)) {
+      if (!tag.closing && !tag.selfClosing) {
+        skippedTagDepth = 1;
+        skippedTagName = tag.name;
       }
       continue;
     }
 
 
-    const isCommandNameEmptyInterval = parse2.name3.includes(":");
+    const hasNamespace = tag.name.includes(":");
 
-    if (parse2.closeCombine) {
-      const receive = receiveStack(stack, parse2.name3, output2);
-      output2 = receive.output2;
-      if (receive.configureAbove && receive.outputLabel2) output2 += `</${parse2.name3}>`;
+    if (tag.closing) {
+      const closed = closeTagStack(stack, tag.name, output);
+      output = closed.output;
+      if (closed.found && closed.shouldEmitTag) output += `</${tag.name}>`;
       continue;
     }
 
 
-    const isEmpty = emptyElement.has(parse2.name3) || parse2.selfCloseCombine;
+    const isEmpty = emptyElements.has(tag.name) || tag.selfClosing;
 
 
-    const outputLabel2 = !isCommandNameEmptyInterval && !loseShell.has(parse2.name3);
-    const packageValue = readLanguageMeaningPackageWrap(parse2, isCommandNameEmptyInterval);
-    if (outputLabel2) output2 += outputLabel(parse2, fullTextLineSearch);
-    for (const t of packageValue) output2 += `<${t}>`;
-    if (!isEmpty) stack.push({ name3: parse2.name3, outputLabel2, packageValue });
+    const shouldEmitTag = !hasNamespace && !ignoredTags.has(tag.name);
+    const replacementTags = tagReplacements(tag, hasNamespace);
+    if (shouldEmitTag) output += renderTag(tag, languageClue);
+    for (const replacement of replacementTags) output += `<${replacement}>`;
+    if (!isEmpty) {
+      stack.push({ name: tag.name, shouldEmitTag, replacementTags });
+    }
   }
 
 
 
   while (stack.length > 0) {
-    const item5 = stack.pop()!;
-    for (let k = item5.packageValue.length - 1; k >= 0; k--) output2 += `</${item5.packageValue[k]}>`;
-    if (item5.outputLabel2) output2 += `</${item5.name3}>`;
+    const item = stack.pop()!;
+    for (let i = item.replacementTags.length - 1; i >= 0; i--) {
+      output += `</${item.replacementTags[i]}>`;
+    }
+    if (item.shouldEmitTag) output += `</${item.name}>`;
   }
-  return { html: output2, languageClue: fullTextLineSearch };
+  return { html: output, languageClue };
 }
 
 
@@ -386,74 +390,81 @@ export function sanitizePastedHtml(html: string): ClearManageResult {
 
 
 
-function text2(s: string): string {
-  return s.replace(/</g, "&lt;");
+function decodeText(text: string): string {
+  return text.replace(/</g, "&lt;");
 }
 
 
-function findLabelTail(s: string, start5: number): number {
-  let reference = "";
-  for (let i = start5 + 1; i < s.length; i++) {
-    const c = s[i]!;
-    if (reference !== "") {
-      if (c === reference) reference = "";
+function findTagEnd(source: string, start: number): number {
+  let quote = "";
+  for (let i = start + 1; i < source.length; i++) {
+    const character = source[i]!;
+    if (quote !== "") {
+      if (character === quote) quote = "";
       continue;
     }
-    if (c === '"' || c === "'") {
-      reference = c;
+    if (character === '"' || character === "'") {
+      quote = character;
       continue;
     }
-    if (c === ">") return i;
+    if (character === ">") return i;
   }
   return -1;
 }
 
 
-function parseLabel(source: string): label | null {
+function parseTag(source: string): ParsedTag | null {
   const m = /^<\s*(\/?)\s*([a-zA-Z][\w:.-]*)([\s\S]*?)(\/?)\s*>$/.exec(source);
   if (!m) return null;
-  const smallWrite = m[2]!.toLowerCase();
+  const normalizedName = m[2]!.toLowerCase();
   return {
-
-
-
-    name3: replaceName[smallWrite] ?? smallWrite,
-    closeCombine: m[1] === "/",
-    selfCloseCombine: m[4] === "/",
+    name: replaceName[normalizedName] ?? normalizedName,
+    closing: m[1] === "/",
+    selfClosing: m[4] === "/",
     attributeString: m[3] ?? "",
   };
 }
 
 
-function parseAttribute(stringValue: string): [string, string | null][] {
-  const output2: [string, string | null][] = [];
-  const find = /\s([a-zA-Z_:][\w:.-]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g;
-  for (let m = find.exec(stringValue); m; m = find.exec(stringValue)) {
-    const name3 = m[1]!.toLowerCase();
-    let value2 = m[2] ?? null;
-    if (value2 !== null && (value2.startsWith('"') || value2.startsWith("'"))) value2 = value2.slice(1, -1);
-    output2.push([name3, value2]);
+function parseAttributes(source: string): [string, string | null][] {
+  const attributes: [string, string | null][] = [];
+  const pattern =
+    /\s([a-zA-Z_:][\w:.-]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g;
+  for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
+    const name = match[1]!.toLowerCase();
+    let value = match[2] ?? null;
+    if (
+      value !== null &&
+      (value.startsWith('"') || value.startsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    attributes.push([name, value]);
   }
-  return output2;
+  return attributes;
 }
 
 
-function readLanguageMeaningPackageWrap(parse2: label, isCommandNameEmptyInterval: boolean): string[] {
+function tagReplacements(tag: ParsedTag, hasNamespace: boolean): string[] {
 
 
 
 
 
   if (
-    !isCommandNameEmptyInterval &&
-    notPackageWrap.has(parse2.name3) &&
-    !packageValueContainer.has(parse2.name3)
+    !hasNamespace &&
+    inlineTagNames.has(tag.name) &&
+    !blockContainerTags.has(tag.name)
   ) return [];
-  const computedStyle = parseAttribute(parse2.attributeString).find(([k]) => k === "style")?.[1];
+  const computedStyle = parseAttributes(tag.attributeString).find(
+    ([name]) => name === "style",
+  )?.[1];
   if (!computedStyle) return [];
-  const output2: string[] = [];
-  for (const [determineEvidence, labelName] of htmlStyleToMark) if (determineEvidence.test(computedStyle)) output2.push(labelName);
-  return output2;
+  const replacements: string[] = [];
+  for (const [pattern, tagName] of htmlStyleToMark) {
+    if (pattern.test(computedStyle)) replacements.push(tagName);
+  }
+  return replacements;
 }
 
 
@@ -462,26 +473,32 @@ function readLanguageMeaningPackageWrap(parse2: label, isCommandNameEmptyInterva
 
 
 
-function outputLabel(parse2: label, fullTextLineSearch: string | null): string {
-  const allowAllow = attributeWhiteNameSingle[parse2.name3];
-  if (!allowAllow) return `<${parse2.name3}>`;
+function renderTag(tag: ParsedTag, languageClue: string | null): string {
+  const allowedAttributes = allowedTagAttributes[tag.name];
+  if (!allowedAttributes) return `<${tag.name}>`;
   const keep: string[] = [];
-  for (const [k, v] of parseAttribute(parse2.attributeString)) {
-    if (allowAllow.includes(k) && v !== null) keep.push(`${k}="${convertMeaningAttribute(v)}"`);
+  for (const [name, value] of parseAttributes(tag.attributeString)) {
+    if (allowedAttributes.includes(name) && value !== null) {
+      keep.push(`${name}="${escapeAttribute(value)}"`);
+    }
   }
-  if (parse2.name3 === "pre" && !keep.some((a) => a.startsWith("data-language"))) {
+  if (tag.name === "pre" && !keep.some((value) => value.startsWith("data-language"))) {
 
 
 
-    const selfWith = findLanguageClue(parse2.attributeString) ?? fullTextLineSearch;
-    if (selfWith) keep.push(`data-language="${convertMeaningAttribute(selfWith)}"`);
+    const clue = findLanguageClue(tag.attributeString) ?? languageClue;
+    if (clue) keep.push(`data-language="${escapeAttribute(clue)}"`);
   }
-  return keep.length > 0 ? `<${parse2.name3} ${keep.join(" ")}>` : `<${parse2.name3}>`;
+  return keep.length > 0 ? `<${tag.name} ${keep.join(" ")}>` : `<${tag.name}>`;
 }
 
 
-function convertMeaningAttribute(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function escapeAttribute(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 
@@ -495,26 +512,30 @@ function convertMeaningAttribute(s: string): string {
 
 
 
-function receiveStack(
+function closeTagStack(
   stack: StackItem[],
-  name3: string,
-  output2: string,
-): { output2: string; configureAbove: boolean; outputLabel2: boolean } {
-  let k = -1;
-  for (let j = stack.length - 1; j >= 0; j--) {
-    if (stack[j]!.name3 === name3) {
-      k = j;
+  name: string,
+  output: string,
+): { output: string; found: boolean; shouldEmitTag: boolean } {
+  let matchingIndex = -1;
+  for (let index = stack.length - 1; index >= 0; index--) {
+    if (stack[index]!.name === name) {
+      matchingIndex = index;
       break;
     }
   }
-  if (k < 0) return { output2, configureAbove: false, outputLabel2: false };
-  const outputLabel2 = stack[k]!.outputLabel2;
-  for (let j = stack.length - 1; j >= k; j--) {
-    const packageValue = stack[j]!.packageValue;
-    for (let t = packageValue.length - 1; t >= 0; t--) output2 += `</${packageValue[t]}>`;
+  if (matchingIndex < 0) {
+    return { output, found: false, shouldEmitTag: false };
   }
-  stack.length = k;
-  return { output2, configureAbove: true, outputLabel2 };
+  const shouldEmitTag = stack[matchingIndex]!.shouldEmitTag;
+  for (let index = stack.length - 1; index >= matchingIndex; index--) {
+    const replacementTags = stack[index]!.replacementTags;
+    for (let replacement = replacementTags.length - 1; replacement >= 0; replacement--) {
+      output += `</${replacementTags[replacement]}>`;
+    }
+  }
+  stack.length = matchingIndex;
+  return { output, found: true, shouldEmitTag };
 }
 
 

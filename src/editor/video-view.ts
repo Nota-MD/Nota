@@ -1,59 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import { imageSchema } from "@milkdown/kit/preset/commonmark";
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
@@ -72,42 +16,25 @@ import { automaticImageName } from "./image-kind";
 import { shouldHydrateNearViewport } from "./large-doc";
 import { observeNearViewport } from "./viewport-visibility";
 
+export const videoExtensions: readonly string[] = ["mp4", "m4v", "webm", "ogv"];
 
-
-
-
-
-
-
-
-
-export const visionFrequencyExtension: readonly string[] = ["mp4", "m4v", "webm", "ogv"];
-
-
-
-
-
-
-
-
-
-export function IsVideoSource(address: string): boolean {
+export function isVideoSource(address: string): boolean {
   const clean = address.split(/[?#]/, 1)[0] ?? "";
-  return visionFrequencyExtension.includes(extension(clean));
+  return videoExtensions.includes(extension(clean));
 }
 
-
-function text2(value2: unknown): string {
-  return typeof value2 === "string" ? value2 : "";
+function stringValue(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
-
 
 function isExternalPartAddress(address: string): boolean {
   return /^(?:https?:|data:|blob:|asset:)/i.test(address.trim());
 }
 
-
-export function resolveLocalImageSourcePath(address: string, documentPath: string | null): string | null {
+export function resolveLocalImageSourcePath(
+  address: string,
+  documentPath: string | null,
+): string | null {
   return resolveLocalImagePath(address.trim(), documentPath);
 }
 
@@ -140,22 +67,23 @@ function resolveLocalImagePath(
   const slantBar = documentPath.includes("\\") ? "\\" : "/";
   const split = documentPath.lastIndexOf(slantBar);
   if (split < 0) return null;
-  const itemRecord = documentPath.slice(0, split);
-  const paragraph2 = `${itemRecord}${slantBar}${source}`.split(/[\\/]+/);
-  const returnAnd: string[] = [];
-  for (const value of paragraph2) {
+  const documentDirectory = documentPath.slice(0, split);
+  const pathSegments = `${documentDirectory}${slantBar}${source}`.split(
+    /[\\/]+/,
+  );
+  const resolvedSegments: string[] = [];
+  for (const value of pathSegments) {
     if (!value || value === ".") continue;
     if (value === "..") {
-      returnAnd.pop();
+      resolvedSegments.pop();
       continue;
     }
-    returnAnd.push(value);
+    resolvedSegments.push(value);
   }
-  const body2 = returnAnd.join(slantBar);
-  if (UNC) return `\\\\${body2}`;
-  return documentPath.startsWith("/") ? `/${body2}` : body2;
+  const resolvedPath = resolvedSegments.join(slantBar);
+  if (UNC) return `\\\\${resolvedPath}`;
+  return documentPath.startsWith("/") ? `/${resolvedPath}` : resolvedPath;
 }
-
 
 function decodeLocalImageAddress(address: string): string {
   return address.replace(/[^\\/]+/g, (segment) => {
@@ -163,7 +91,8 @@ function decodeLocalImageAddress(address: string): string {
     try {
       const decoded = decodeURIComponent(segment);
       // Decode filename characters while keeping path boundaries intact.
-      if (decoded === "." || decoded === ".." || /[\\/:]|\x00/.test(decoded)) return segment;
+      if (decoded === "." || decoded === ".." || /[\\/:]|\x00/.test(decoded))
+        return segment;
       return decoded;
     } catch {
       return segment;
@@ -200,8 +129,7 @@ export function readLocalImagePreview({
   return image.catch(() => api.image.dataUrl(decodedPath));
 }
 
-interface viewItem {
-
+interface MediaViewItem {
   dom: HTMLElement;
 
   mediaBody: HTMLImageElement | HTMLVideoElement;
@@ -212,29 +140,23 @@ interface viewItem {
 
   deleteBody: HTMLButtonElement;
 
-  isVisionFrequency: boolean;
+  isVideo: boolean;
 
-  represent: number;
+  loadGeneration: number;
 }
 
-
-
-
-
-function createElement(isVisionFrequency: boolean): viewItem {
+function createMediaView(isVideo: boolean): MediaViewItem {
   const errorBody = document.createElement("span");
   errorBody.className = "nota-media-error";
   errorBody.hidden = true;
   const deleteBody = document.createElement("button");
   deleteBody.type = "button";
   deleteBody.className = "nota-media-delete";
-  deleteBody.title = isVisionFrequency ? t("Delete video") : t("Delete image");
+  deleteBody.title = isVideo ? t("Delete video") : t("Delete image");
   deleteBody.setAttribute("aria-label", deleteBody.title);
   deleteBody.textContent = "×";
 
-  if (!isVisionFrequency) {
-
-
+  if (!isVideo) {
     const box = document.createElement("span");
     box.className = "nota-image";
     const sourceIcon = document.createElement("span");
@@ -248,19 +170,14 @@ function createElement(isVisionFrequency: boolean): viewItem {
       sourceBody: null,
       errorBody,
       deleteBody,
-      isVisionFrequency: false,
-      represent: 0,
+      isVideo: false,
+      loadGeneration: 0,
     };
   }
-
-
-
-
 
   const box = document.createElement("span");
   box.className = "nota-video";
   const video = document.createElement("video");
-
 
   video.preload = "metadata";
   video.controls = true;
@@ -273,96 +190,84 @@ function createElement(isVisionFrequency: boolean): viewItem {
     sourceBody: null,
     errorBody,
     deleteBody,
-    isVisionFrequency: true,
-    represent: 0,
+    isVideo: true,
+    loadGeneration: 0,
   };
 }
 
-function setMediaError(item3: viewItem, message: string | null): void {
+function setMediaError(item: MediaViewItem, message: string | null): void {
   const text = message ?? "";
-  if (item3.errorBody.textContent !== text) item3.errorBody.textContent = text;
-  if (item3.errorBody.hidden !== !message) item3.errorBody.hidden = !message;
+  if (item.errorBody.textContent !== text) item.errorBody.textContent = text;
+  if (item.errorBody.hidden !== !message) item.errorBody.hidden = !message;
   const hasError = Boolean(message);
-  if (item3.dom.classList.contains("has-media-error") !== hasError) {
-    item3.dom.classList.toggle("has-media-error", hasError);
+  if (item.dom.classList.contains("has-media-error") !== hasError) {
+    item.dom.classList.toggle("has-media-error", hasError);
   }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
 function writeAttribute(
-  item3: viewItem,
+  item: MediaViewItem,
   node: PMNode,
   documentPath: string | null,
   loadMedia = true,
 ): void {
-  const src = text2(node.attrs.src);
-  const alt = text2(node.attrs.alt);
-  const title = text2(node.attrs.title);
-  const represent = ++item3.represent;
-  item3.mediaBody.hidden = false;
-  item3.deleteBody.hidden = false;
-  item3.dom.classList.remove("has-invalid-source");
-  item3.mediaBody.dataset.notaSource = src;
-  item3.mediaBody.dataset.notaImageSyntax = text2(node.attrs.syntax) || "markdown";
+  const src = stringValue(node.attrs.src);
+  const alt = stringValue(node.attrs.alt);
+  const title = stringValue(node.attrs.title);
+  const loadGeneration = ++item.loadGeneration;
+  item.mediaBody.hidden = false;
+  item.deleteBody.hidden = false;
+  item.dom.classList.remove("has-invalid-source");
+  item.mediaBody.dataset.notaSource = src;
+  item.mediaBody.dataset.notaImageSyntax =
+    stringValue(node.attrs.syntax) || "markdown";
   const zoom = Number(node.attrs.zoom ?? 100);
-  const width = text2(node.attrs.width);
-  const height = text2(node.attrs.height);
-  item3.mediaBody.dataset.notaImageZoom = String(zoom);
-  if (width) item3.mediaBody.setAttribute("width", width);
-  else item3.mediaBody.removeAttribute("width");
-  if (height) item3.mediaBody.setAttribute("height", height);
-  else item3.mediaBody.removeAttribute("height");
-  item3.dom.style.setProperty(
+  const width = stringValue(node.attrs.width);
+  const height = stringValue(node.attrs.height);
+  item.mediaBody.dataset.notaImageZoom = String(zoom);
+  if (width) item.mediaBody.setAttribute("width", width);
+  else item.mediaBody.removeAttribute("width");
+  if (height) item.mediaBody.setAttribute("height", height);
+  else item.mediaBody.removeAttribute("height");
+  item.dom.style.setProperty(
     "--nota-image-zoom",
     String(Number.isFinite(zoom) && zoom > 0 ? zoom / 100 : 1),
   );
 
   if (!loadMedia) {
-    item3.represent += 1;
-    item3.mediaBody.removeAttribute("src");
+    item.loadGeneration += 1;
+    item.mediaBody.removeAttribute("src");
     return;
   }
   const localImage = resolveLocalImagePreviewPaths(src, documentPath);
   if (!localImage) {
-    setMediaError(item3, null);
-    item3.mediaBody.setAttribute("src", src);
+    setMediaError(item, null);
+    item.mediaBody.setAttribute("src", src);
   } else {
-
-
-    item3.mediaBody.removeAttribute("src");
-    setMediaError(item3, null);
+    item.mediaBody.removeAttribute("src");
+    setMediaError(item, null);
     void readLocalImagePreview(localImage)
       .then((address) => {
-        if (item3.represent === represent) item3.mediaBody.setAttribute("src", address);
+        if (item.loadGeneration === loadGeneration) {
+          item.mediaBody.setAttribute("src", address);
+        }
       })
       .catch(() => {
-
-        if (item3.represent === represent) {
-          item3.mediaBody.removeAttribute("src");
-          setMediaError(item3, t("Image could not be loaded: {0}", src));
+        if (item.loadGeneration === loadGeneration) {
+          item.mediaBody.removeAttribute("src");
+          setMediaError(item, t("Image could not be loaded: {0}", src));
         }
       });
   }
- item3.mediaBody.setAttribute("title", title);
-  if (item3.isVisionFrequency) {
-    if (alt) item3.mediaBody.setAttribute("aria-label", alt);
-    else item3.mediaBody.removeAttribute("aria-label");
+  item.mediaBody.setAttribute("title", title);
+  if (item.isVideo) {
+    if (alt) item.mediaBody.setAttribute("aria-label", alt);
+    else item.mediaBody.removeAttribute("aria-label");
   } else {
-    item3.mediaBody.setAttribute("alt", alt);
-    if (item3.sourceBody && document.activeElement !== item3.sourceBody) {
-      item3.sourceBody.value = imageMarkdownSource(node);
-      resizeImageSource(item3.sourceBody);
+    item.mediaBody.setAttribute("alt", alt);
+    if (item.sourceBody && document.activeElement !== item.sourceBody) {
+      item.sourceBody.value = imageMarkdownSource(node);
+      resizeImageSource(item.sourceBody);
     }
   }
 }
@@ -379,26 +284,22 @@ export function imageSourceSelectionRange(
   source: string,
   attributes: { alt?: unknown; syntax?: unknown; zoom?: unknown },
 ): { start: number; end: number } {
-  if (
-    attributes.syntax === "html" ||
-    Number(attributes.zoom ?? 100) !== 100
-  ) {
+  if (attributes.syntax === "html" || Number(attributes.zoom ?? 100) !== 100) {
     return { start: 0, end: source.length };
   }
-  const selectedAlt = text2(attributes.alt).replaceAll("]", "\\]");
+  const selectedAlt = stringValue(attributes.alt).replaceAll("]", "\\]");
   return { start: 2, end: 2 + selectedAlt.length };
 }
 
-
 export function imageMarkdownSource(node: PMNode): string {
   const attributes: ImageSourceAttributes = {
-    src: text2(node.attrs.src),
-    alt: text2(node.attrs.alt),
-    title: text2(node.attrs.title),
+    src: stringValue(node.attrs.src),
+    alt: stringValue(node.attrs.alt),
+    title: stringValue(node.attrs.title),
     syntax: node.attrs.syntax === "html" ? "html" : "markdown",
     zoom: Number(node.attrs.zoom ?? 100),
-    width: text2(node.attrs.width),
-    height: text2(node.attrs.height),
+    width: stringValue(node.attrs.width),
+    height: stringValue(node.attrs.height),
   };
   if (
     attributes.syntax === "html" ||
@@ -414,13 +315,15 @@ export function imageMarkdownSource(node: PMNode): string {
   return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`;
 }
 
-
 export function parseImageMarkdownSource(
   source: string,
 ): ImageSourceAttributes | null {
   const html = imageFromHtmlOnly(source);
   if (html) return html;
-  const match = /^\s*!\[((?:\\.|[^\]])*)\]\(\s*(\S+?)(?:\s+["']((?:\\.|[^"'])*)["'])?\s*\)\s*$/.exec(source);
+  const match =
+    /^\s*!\[((?:\\.|[^\]])*)\]\(\s*(\S+?)(?:\s+["']((?:\\.|[^"'])*)["'])?\s*\)\s*$/.exec(
+      source,
+    );
   if (!match) return null;
   return {
     alt: match[1]!.replaceAll("\\]", "]"),
@@ -431,13 +334,7 @@ export function parseImageMarkdownSource(
   };
 }
 
-
-
-
-
-
-
-export function visionFrequencyView(documentPath: string | null = null) {
+export function videoView(documentPath: string | null = null) {
   return $view(
     imageSchema.node,
     () =>
@@ -446,231 +343,240 @@ export function visionFrequencyView(documentPath: string | null = null) {
         view: EditorView,
         getPos: () => number | undefined,
       ): NodeView => {
-      const initial = createElement(IsVideoSource(text2(initialNode.attrs.src)));
-      const isVisionFrequency = initial.isVisionFrequency;
-      const viewportManaged = shouldHydrateNearViewport(view.state.doc.content.size);
-      let near = !viewportManaged;
-      let stopViewportObserver: (() => void) | null = null;
-      writeAttribute(initial, initialNode, documentPath, near);
-      let currentNode = initialNode;
-      const focusEditorWithoutScroll = () => {
-        view.dom.focus({ preventScroll: true });
-      };
-
-      const removeMedia = (): void => {
-        const position2 = getPos();
-        if (position2 === undefined) return;
-        const node = view.state.doc.nodeAt(position2);
-        if (!node || node.type.name !== "image") return;
-        const tr = view.state.tr.delete(position2, position2 + node.nodeSize);
-        tr.setSelection(TextSelection.near(tr.doc.resolve(position2), -1));
-        view.dispatch(tr);
-        focusEditorWithoutScroll();
-      };
-
-      initial.deleteBody.addEventListener("mousedown", (event) => event.preventDefault());
-      initial.deleteBody.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        removeMedia();
-      });
-      initial.mediaBody.addEventListener("error", () => {
-        setMediaError(
-          initial,
-          t("Image could not be loaded: {0}", text2(currentNode.attrs.src)),
+        const initial = createMediaView(
+          isVideoSource(stringValue(initialNode.attrs.src)),
         );
-      });
-      initial.mediaBody.addEventListener("load", () => setMediaError(initial, null));
-
-      if (viewportManaged) {
-        stopViewportObserver = observeNearViewport(initial.dom, view, (isNear) => {
-          if (!isNear || near) return;
-          near = true;
-          writeAttribute(initial, currentNode, documentPath, true);
-          stopViewportObserver?.();
-          stopViewportObserver = null;
-        });
-      }
-
-      const ensureSourceBody = (): HTMLTextAreaElement => {
-        if (initial.sourceBody) return initial.sourceBody;
-        const source = document.createElement("textarea");
-        source.rows = 1;
-        source.wrap = "soft";
-        source.className = "nota-image-source";
-        source.spellcheck = false;
-        source.autocomplete = "off";
-        source.setAttribute("aria-label", "Image Markdown source");
-        initial.dom.insertBefore(source, initial.mediaBody);
-        initial.sourceBody = source;
-        bindSourceBodyEvents(source);
-        return source;
-      };
-
-      const showSource = (): void => {
-        initial.dom.classList.add("is-selected");
-        const sourceBody = ensureSourceBody();
-        if (!text2(currentNode.attrs.alt)) {
-          const position2 = getPos();
-          if (position2 !== undefined) {
-            view.dispatch(
-              view.state.tr.setNodeMarkup(position2, undefined, {
-                ...currentNode.attrs,
-                alt: automaticImageName(text2(currentNode.attrs.src)),
-              }),
-            );
-          }
-        }
-        const sourceValue = imageMarkdownSource(currentNode);
-        sourceBody.value = sourceValue;
-        resizeImageSource(sourceBody);
-        const selection = imageSourceSelectionRange(
-          sourceValue,
-          currentNode.attrs,
+        const isVideo = initial.isVideo;
+        const viewportManaged = shouldHydrateNearViewport(
+          view.state.doc.content.size,
         );
-        requestAnimationFrame(() => {
-          if (!sourceBody.isConnected) return;
-          sourceBody.focus({ preventScroll: true });
-          sourceBody.setSelectionRange(selection.start, selection.end);
+        let near = !viewportManaged;
+        let stopViewportObserver: (() => void) | null = null;
+        writeAttribute(initial, initialNode, documentPath, near);
+        let currentNode = initialNode;
+        const focusEditorWithoutScroll = () => {
+          view.dom.focus({ preventScroll: true });
+        };
+
+        const removeMedia = (): void => {
+          const position = getPos();
+          if (position === undefined) return;
+          const node = view.state.doc.nodeAt(position);
+          if (!node || node.type.name !== "image") return;
+          const tr = view.state.tr.delete(position, position + node.nodeSize);
+          tr.setSelection(TextSelection.near(tr.doc.resolve(position), -1));
+          view.dispatch(tr);
+          focusEditorWithoutScroll();
+        };
+
+        initial.deleteBody.addEventListener("mousedown", (event) =>
+          event.preventDefault(),
+        );
+        initial.deleteBody.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          removeMedia();
         });
-      };
-
-      initial.mediaBody.addEventListener("mousedown", (event) => {
-        if (initial.isVisionFrequency || !(event instanceof MouseEvent) || event.button !== 0) return;
-        event.preventDefault();
-        showSource();
-      });
-
-      const commitSource = (returnFocus = false): void => {
-        const source = initial.sourceBody;
-        if (!source) return;
-        const parsed = parseImageMarkdownSource(source.value);
-        if (!parsed) {
-          const position2 = getPos();
-          if (position2 === undefined) return;
-          const text4 = source.value;
-          const transaction = view.state.tr.replaceWith(
-            position2,
-            position2 + currentNode.nodeSize,
-            text4 ? view.state.schema.text(text4) : [],
-          );
-          transaction.setSelection(
-            TextSelection.near(
-              transaction.doc.resolve(position2 + text4.length),
-              -1,
+        initial.mediaBody.addEventListener("error", () => {
+          setMediaError(
+            initial,
+            t(
+              "Image could not be loaded: {0}",
+              stringValue(currentNode.attrs.src),
             ),
           );
-          view.dispatch(transaction);
-          if (returnFocus) focusEditorWithoutScroll();
-          return;
-        }
-        const position2 = getPos();
-        if (position2 === undefined) return;
-        view.dispatch(
-          view.state.tr.setNodeMarkup(position2, undefined, {
-            ...currentNode.attrs,
-            ...parsed,
-          }),
-        );
-        if (returnFocus) focusEditorWithoutScroll();
-      };
-
-      const removeImageFromEmptySource = (): void => {
-        removeMedia();
-      };
-
-      function bindSourceBodyEvents(source: HTMLTextAreaElement): void {
-        source.addEventListener("keydown", (event) => {
-          if (event.isComposing || event.keyCode === 229) return;
-          if (event.key === "Enter") {
-            event.preventDefault();
-            commitSource(true);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            source.value = imageMarkdownSource(currentNode);
-            resizeImageSource(source);
-            focusEditorWithoutScroll();
-          }
         });
-        source.addEventListener("input", () => {
-          resizeImageSource(source);
-          if (source.value.trim() === "") {
-            removeImageFromEmptySource();
-            return;
+        initial.mediaBody.addEventListener("load", () =>
+          setMediaError(initial, null),
+        );
+
+        if (viewportManaged) {
+          stopViewportObserver = observeNearViewport(
+            initial.dom,
+            view,
+            (isNear) => {
+              if (!isNear || near) return;
+              near = true;
+              writeAttribute(initial, currentNode, documentPath, true);
+              stopViewportObserver?.();
+              stopViewportObserver = null;
+            },
+          );
+        }
+
+        const ensureSourceBody = (): HTMLTextAreaElement => {
+          if (initial.sourceBody) return initial.sourceBody;
+          const source = document.createElement("textarea");
+          source.rows = 1;
+          source.wrap = "soft";
+          source.className = "nota-image-source";
+          source.spellcheck = false;
+          source.autocomplete = "off";
+          source.setAttribute("aria-label", "Image Markdown source");
+          initial.dom.insertBefore(source, initial.mediaBody);
+          initial.sourceBody = source;
+          bindSourceBodyEvents(source);
+          return source;
+        };
+
+        const showSource = (): void => {
+          initial.dom.classList.add("is-selected");
+          const sourceBody = ensureSourceBody();
+          if (!stringValue(currentNode.attrs.alt)) {
+            const position = getPos();
+            if (position !== undefined) {
+              view.dispatch(
+                view.state.tr.setNodeMarkup(position, undefined, {
+                  ...currentNode.attrs,
+                  alt: automaticImageName(stringValue(currentNode.attrs.src)),
+                }),
+              );
+            }
           }
+          const sourceValue = imageMarkdownSource(currentNode);
+          sourceBody.value = sourceValue;
+          resizeImageSource(sourceBody);
+          const selection = imageSourceSelectionRange(
+            sourceValue,
+            currentNode.attrs,
+          );
+          requestAnimationFrame(() => {
+            if (!sourceBody.isConnected) return;
+            sourceBody.focus({ preventScroll: true });
+            sourceBody.setSelectionRange(selection.start, selection.end);
+          });
+        };
+
+        initial.mediaBody.addEventListener("mousedown", (event) => {
+          if (
+            initial.isVideo ||
+            !(event instanceof MouseEvent) ||
+            event.button !== 0
+          )
+            return;
+          event.preventDefault();
+          showSource();
+        });
+
+        const commitSource = (returnFocus = false): void => {
+          const source = initial.sourceBody;
+          if (!source) return;
           const parsed = parseImageMarkdownSource(source.value);
           if (!parsed) {
-            initial.represent++;
-            setMediaError(initial, null);
-            initial.mediaBody.hidden = true;
-            initial.deleteBody.hidden = true;
-            initial.dom.classList.add("has-invalid-source");
+            const position = getPos();
+            if (position === undefined) return;
+            const text4 = source.value;
+            const transaction = view.state.tr.replaceWith(
+              position,
+              position + currentNode.nodeSize,
+              text4 ? view.state.schema.text(text4) : [],
+            );
+            transaction.setSelection(
+              TextSelection.near(
+                transaction.doc.resolve(position + text4.length),
+                -1,
+              ),
+            );
+            view.dispatch(transaction);
+            if (returnFocus) focusEditorWithoutScroll();
             return;
           }
-          initial.mediaBody.hidden = false;
-          initial.deleteBody.hidden = false;
-          initial.dom.classList.remove("has-invalid-source");
-          const position2 = getPos();
-          if (position2 === undefined) return;
+          const position = getPos();
+          if (position === undefined) return;
           view.dispatch(
-            view.state.tr.setNodeMarkup(position2, undefined, {
+            view.state.tr.setNodeMarkup(position, undefined, {
               ...currentNode.attrs,
               ...parsed,
             }),
           );
-        });
-        source.addEventListener("blur", () => commitSource(false));
-        source.addEventListener("blur", () => {
-          queueMicrotask(() => {
-            if (
-              initial.dom.isConnected &&
-              !initial.dom.contains(document.activeElement)
-            ) {
-              initial.dom.classList.remove("is-selected");
+          if (returnFocus) focusEditorWithoutScroll();
+        };
+
+        function bindSourceBodyEvents(source: HTMLTextAreaElement): void {
+          source.addEventListener("keydown", (event) => {
+            if (event.isComposing || event.keyCode === 229) return;
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commitSource(true);
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              source.value = imageMarkdownSource(currentNode);
+              resizeImageSource(source);
+              focusEditorWithoutScroll();
             }
           });
-        });
-      }
+          source.addEventListener("input", () => {
+            resizeImageSource(source);
+            if (source.value.trim() === "") {
+              removeMedia();
+              return;
+            }
+            const parsed = parseImageMarkdownSource(source.value);
+            if (!parsed) {
+              initial.loadGeneration++;
+              setMediaError(initial, null);
+              initial.mediaBody.hidden = true;
+              initial.deleteBody.hidden = true;
+              initial.dom.classList.add("has-invalid-source");
+              return;
+            }
+            initial.mediaBody.hidden = false;
+            initial.deleteBody.hidden = false;
+            initial.dom.classList.remove("has-invalid-source");
+            const position = getPos();
+            if (position === undefined) return;
+            view.dispatch(
+              view.state.tr.setNodeMarkup(position, undefined, {
+                ...currentNode.attrs,
+                ...parsed,
+              }),
+            );
+          });
+          source.addEventListener("blur", () => commitSource(false));
+          source.addEventListener("blur", () => {
+            queueMicrotask(() => {
+              if (
+                initial.dom.isConnected &&
+                !initial.dom.contains(document.activeElement)
+              ) {
+                initial.dom.classList.remove("is-selected");
+              }
+            });
+          });
+        }
 
-      return {
-        dom: initial.dom,
-        update: (newValueNode: PMNode): boolean => {
+        return {
+          dom: initial.dom,
+          update: (newValueNode: PMNode): boolean => {
+            if (isVideoSource(stringValue(newValueNode.attrs.src)) !== isVideo)
+              return false;
+            currentNode = newValueNode;
+            writeAttribute(initial, newValueNode, documentPath, near);
+            return true;
+          },
+          stopEvent: (event) =>
+            event.target === initial.sourceBody ||
+            event.target === initial.deleteBody ||
+            (!initial.isVideo && event.target === initial.mediaBody),
 
-
-
-
-
-
-          if (IsVideoSource(text2(newValueNode.attrs.src)) !== isVisionFrequency) return false;
-          currentNode = newValueNode;
-          writeAttribute(initial, newValueNode, documentPath, near);
-          return true;
-        },
-        stopEvent: (event) =>
-          event.target === initial.sourceBody ||
-          event.target === initial.deleteBody ||
-          (!initial.isVisionFrequency && event.target === initial.mediaBody),
-
-
-
-        ignoreMutation: () => true,
-        // Programmatic focusAtStart / reload may create a NodeSelection at an
-        // image without any user intent. Keep the source editor closed in that
-        // case; only an explicit click on the image opens it.
-        selectNode: () => {
-          initial.dom.classList.remove("is-selected");
-        },
-        deselectNode: () => {
-          initial.dom.classList.remove("is-selected");
-          if (initial.sourceBody) {
-            initial.sourceBody.value = imageMarkdownSource(currentNode);
-            resizeImageSource(initial.sourceBody);
-          }
-        },
-        destroy: () => {
-          stopViewportObserver?.();
-          stopViewportObserver = null;
-        },
+          ignoreMutation: () => true,
+          // Programmatic focusAtStart / reload may create a NodeSelection at an
+          // image without any user intent. Keep the source editor closed in that
+          // case; only an explicit click on the image opens it.
+          selectNode: () => {
+            initial.dom.classList.remove("is-selected");
+          },
+          deselectNode: () => {
+            initial.dom.classList.remove("is-selected");
+            if (initial.sourceBody) {
+              initial.sourceBody.value = imageMarkdownSource(currentNode);
+              resizeImageSource(initial.sourceBody);
+            }
+          },
+          destroy: () => {
+            stopViewportObserver?.();
+            stopViewportObserver = null;
+          },
         };
       },
   );

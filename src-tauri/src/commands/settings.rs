@@ -254,7 +254,7 @@ fn plugin_rollback_root() -> std::path::PathBuf {
 }
 
 fn package_plugin_id(path: &std::path::Path) -> Result<String> {
-    let package = crate::plugin::package::read_one_package(path)?;
+    let package = crate::plugin::package::load_plugin_package(path)?;
     let manifest = package
         .find(crate::plugin::package::MANIFEST_FILE)
         .ok_or_else(|| {

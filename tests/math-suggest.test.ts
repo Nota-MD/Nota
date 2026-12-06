@@ -53,9 +53,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -66,8 +66,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -92,7 +92,7 @@ function equalColumns(actual: readonly string[], expected: readonly string[], de
 /** 画过的样本（按调用先后）。⚠️ 每个用例起手清一次。 */
 let rendered: string[] = [];
 /** 现在这个弹窗的 `收下后` 收到的东西（收到的次数就是数组长度）。 */
-let receivePass: { source3: string; cursor: number }[] = [];
+let receivePass: { source: string; cursor: number }[] = [];
 /** 报回来的"活动行 id"（`null` 也记）。 */
 let activity: (string | null)[] = [];
 
@@ -122,8 +122,8 @@ function rows(box2: CreateProposalBox): fakeElement[] {
 }
 
 /** 某一行的名字那一格。 */
-function lineName(line3: fakeElement): string {
-  return line3.childNodes.find((c) => c.classList.contains("nota-math-suggest-name"))?.textContent ?? "";
+function lineName(line: fakeElement): string {
+  return line.childNodes.find((c) => c.classList.contains("nota-math-suggest-name"))?.textContent ?? "";
 }
 
 /* ══ 一、开与合 ════════════════════════════════════════════════════════ */
@@ -239,7 +239,7 @@ testCase("回车 = 收下：`吃了`、交出去的是替换后的源码、弹�
   const result3 = box2.keypress("Enter");
   equal(result3.consume, true, "吃掉这个键（不然行内公式那边会当成「退出编辑」）");
   equal(receivePass.length, 1, "只交一次");
-  equal(receivePass[0]?.source3, "x=\\frac{}{}", "替换后的源码");
+  equal(receivePass[0]?.source, "x=\\frac{}{}", "替换后的源码");
   // x0 =1 \2 f3 r4 a5 c6 {7 }8 → 光标在 8（第一个 `{}` 里面）
   equal(receivePass[0]?.cursor, 8, "光标落进第一个 `{}`");
   equal(box2.isOpen(), false, "收下之后弹窗自己收起来");
@@ -254,7 +254,7 @@ testCase("Tab 与回车同一条路", () => {
   const result3 = box2.keypress("Tab");
   equal(result3.consume, true, "吃了");
   equal(receivePass.length, 1, "交了一次");
-  equal(receivePass[0]?.source3, "\\frac{}{}", "源码（与键盘那条路一样，走 `收下后`）");
+  equal(receivePass[0]?.source, "\\frac{}{}", "源码（与键盘那条路一样，走 `收下后`）");
 });
 
 testCase("方向键之后回车收的是**选中那一条**", () => {
@@ -266,7 +266,7 @@ testCase("方向键之后回车收的是**选中那一条**", () => {
   const thinkWant = lineName(rows(box2)[1] as fakeElement);
   const item4 = createCommandTable(false).find((c) => c.command === thinkWant);
   box2.keypress("Enter");
-  equal(receivePass[0]?.source3, item4?.insert, `收的是第二条 ${thinkWant} 的插入体`);
+  equal(receivePass[0]?.source, item4?.insert, `收的是第二条 ${thinkWant} 的插入体`);
 });
 
 testCase("⚠️ Esc 只收弹窗、`吃了`（不拦的话会一路走到「退出编辑」）", () => {
@@ -312,25 +312,25 @@ group("三、鼠标（点一条就收下它）");
 testCase("点第 N 行收下第 N 条（哪怕它不是当前选中那条）", () => {
   const box2 = create();
   box2.feed("\\i", 2);
-  const line3 = rows(box2);
-  assertion(line3.length >= 2, "至少两条才量得出来");
-  const thinkWant = lineName(line3[1] as fakeElement);
+  const line = rows(box2);
+  assertion(line.length >= 2, "至少两条才量得出来");
+  const thinkWant = lineName(line[1] as fakeElement);
   equal(box2.selectionOrder(), 0, "起手选的是第一条（点的那条并不是它）");
 
-  const event = (line3[1] as fakeElement).dispatch("mousedown");
+  const event = (line[1] as fakeElement).dispatch("mousedown");
   equal(event.defaultPrevented, true, "必须 preventDefault（不然焦点会被浏览器拿走）");
   equal(receivePass.length, 1, "交了一次");
-  assertion(receivePass[0]?.source3.startsWith(thinkWant), `收的是第二条 ${thinkWant}，实际 ${receivePass[0]?.source3}`);
+  assertion(receivePass[0]?.source.startsWith(thinkWant), `收的是第二条 ${thinkWant}，实际 ${receivePass[0]?.source}`);
   equal(box2.isOpen(), false, "点完收起来");
 });
 
 testCase("点一条也走同一个出口（收下后拿到的是替换后的源码）", () => {
   const box2 = create();
   box2.feed("\\sq", 3);
-  const line3 = rows(box2);
-  equal(lineName(line3[0] as fakeElement), "\\sqrt", "第一条");
-  (line3[0] as fakeElement).dispatch("mousedown");
-  equal(receivePass[0]?.source3, "\\sqrt{}", "源码");
+  const line = rows(box2);
+  equal(lineName(line[0] as fakeElement), "\\sqrt", "第一条");
+  (line[0] as fakeElement).dispatch("mousedown");
+  equal(receivePass[0]?.source, "\\sqrt{}", "源码");
   equal(receivePass[0]?.cursor, "\\sqrt{".length, "光标在洞里");
 });
 
@@ -341,14 +341,14 @@ group("四、无障碍（读屏器要知道现在指着哪一条）");
 testCase("每一行：`role=option`、有 id、`aria-selected` 跟着选中走", () => {
   const box2 = create();
   box2.feed("\\i", 2);
-  const line3 = rows(box2);
-  assertion(line3.length >= 2, "至少两条才量得出「跟着选中走」");
-  for (const [ordinal, value] of line3.entries()) {
+  const line = rows(box2);
+  assertion(line.length >= 2, "至少两条才量得出「跟着选中走」");
+  for (const [ordinal, value] of line.entries()) {
     equal(value.getAttribute("role"), "option", `第 ${ordinal} 行的 role`);
     equal(value.getAttribute("id"), `nota-math-suggest-item-${ordinal}`, `第 ${ordinal} 行的 id`);
   }
-  equal(line3[0]?.getAttribute("aria-selected"), "true", "第一条选中");
-  equal(line3[1]?.getAttribute("aria-selected"), "false", "第二条没选中");
+  equal(line[0]?.getAttribute("aria-selected"), "true", "第一条选中");
+  equal(line[1]?.getAttribute("aria-selected"), "false", "第二条没选中");
   box2.keypress("ArrowDown");
   // ⚠️ 重新取一遍（`重画列表` 整列重建，手里那几颗是旧的）。
   const after = rows(box2);
@@ -373,10 +373,10 @@ group("五、预览（画什么、画几次、画不出来怎么办）");
 testCase("每一行的预览格里是**那一条的样本**", () => {
   const box2 = create();
   box2.feed("\\sq", 3);
-  const line3 = rows(box2)[0] as fakeElement;
-  const cell2 = line3.childNodes.find((c) => c.classList.contains("nota-math-suggest-sample"));
-  assertion(cell2, "有预览格");
-  equal(cell2?.textContent, "\\sqrt{x}", "画的是样本，不是命令名");
+  const line = rows(box2)[0] as fakeElement;
+  const cell = line.childNodes.find((c) => c.classList.contains("nota-math-suggest-sample"));
+  assertion(cell, "有预览格");
+  equal(cell?.textContent, "\\sqrt{x}", "画的是样本，不是命令名");
 });
 
 testCase("⚠️ 同一条命令来回出现**只画一次**（每敲一个键把十条重画一遍是浪费）", () => {
@@ -397,10 +397,10 @@ testCase("⚠️ 预览画不出来**不许**把输入打断（抛出去就吞�
   box2.feed("\\fr", 3);
   equal(box2.isOpen(), true, "弹窗照常开着");
   equal(lineName(rows(box2)[0] as fakeElement), "\\frac", "那一条照样在");
-  const cell2 = (rows(box2)[0] as fakeElement).childNodes.find((c) =>
+  const cell = (rows(box2)[0] as fakeElement).childNodes.find((c) =>
     c.classList.contains("nota-math-suggest-sample"),
   );
-  equal(cell2?.textContent, "", "预览格是空的");
+  equal(cell?.textContent, "", "预览格是空的");
 });
 
 /* ══ 六、两档表与两种元素 ══════════════════════════════════════════════ */
@@ -410,9 +410,9 @@ group("六、physics 那档的角标、行内公式那棵树的元素名");
 testCase("physics 那族的候选上有那个小角标，手写的没有", () => {
   const box2 = create(createCommandTable(true));
   box2.feed("\\dv", 3);
-  const line3 = rows(box2)[0] as fakeElement;
-  equal(lineName(line3), "\\dv", "挑到 `\\dv`");
-  const corner = line3.childNodes.find((c) => c.classList.contains("nota-math-suggest-tag"));
+  const line = rows(box2)[0] as fakeElement;
+  equal(lineName(line), "\\dv", "挑到 `\\dv`");
+  const corner = line.childNodes.find((c) => c.classList.contains("nota-math-suggest-tag"));
   assertion(corner, "有角标");
   equal(corner?.textContent, "物理", "角标上的字（走 i18n）");
 
@@ -431,9 +431,9 @@ testCase("⚠️ `行内` 那一档：整棵树用 `span`（行内公式活在�
   const box2 = create(createCommandTable(false), true);
   equal(box2.element.tagName, "SPAN", "根");
   box2.feed("\\fr", 3);
-  const line3 = rows(box2)[0] as fakeElement;
-  equal(line3.tagName, "SPAN", "行");
-  for (const child2 of line3.childNodes) equal(child2.tagName, "SPAN", `行里的 ${child2.className}`);
+  const line = rows(box2)[0] as fakeElement;
+  equal(line.tagName, "SPAN", "行");
+  for (const child of line.childNodes) equal(child.tagName, "SPAN", `行里的 ${child.className}`);
 
   const block = create();
   equal(block.element.tagName, "DIV", "块那档的根是 div");

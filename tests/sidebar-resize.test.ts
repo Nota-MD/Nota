@@ -52,9 +52,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -65,8 +65,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -100,9 +100,9 @@ function cSSInsideOfSideBarWidth(): number {
  * `impl Default for Appearance`，从那儿往后找第一个赋值。
  */
 function rustInsideOfSideBarWidth(): number {
-  const start5 = rustSource.indexOf("impl Default for Appearance");
-  if (start5 < 0) throw new Error("`appearance.rs` 里找不到 `impl Default for Appearance`");
-  const m = /sidebar_width:\s*(\d+)\s*,/.exec(rustSource.slice(start5));
+  const start = rustSource.indexOf("impl Default for Appearance");
+  if (start < 0) throw new Error("`appearance.rs` 里找不到 `impl Default for Appearance`");
+  const m = /sidebar_width:\s*(\d+)\s*,/.exec(rustSource.slice(start));
   if (!m) throw new Error("`Default for Appearance` 里没有 `sidebar_width: <数>,`");
   return Number(m[1]);
 }

@@ -39,7 +39,7 @@ export function readSource(node: PMNode): string {
 
 
 
-export function writeEnterSource(tr: Transaction, position2: number, node: PMNode, source2: string): boolean {
+export function writeMathSource(tr: Transaction, position2: number, node: PMNode, source2: string): boolean {
   if (readSource(node) === source2) return false;
 
   if (node.type.name === blockName) {

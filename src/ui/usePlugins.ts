@@ -737,7 +737,7 @@ export function usePlugins({
         [
           t("Exported {0}", reportInform.path),
           t("{0} files, {1}", String(reportInform.files), largeSmallDescription(reportInform.bytes)),
-          keyNameGoTowardDescription(reportInform.signature),
+          signatureStatusDescription(reportInform.signature),
         ].join("\n"),
         "info",
       );
@@ -903,8 +903,10 @@ export function usePlugins({
 
 
 
-function keyNameGoTowardDescription(goToward: exportReport["signature"]): string {
-  switch (goToward) {
+function signatureStatusDescription(
+  status: exportReport["signature"],
+): string {
+  switch (status) {
     case "kept":
       return t("The signature was carried over — this package still counts as verified for whoever receives it (as long as they trust that key).");
     case "dropped":

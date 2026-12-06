@@ -58,9 +58,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -71,8 +71,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 /**
@@ -112,17 +112,17 @@ const schema = new Schema({
   },
 });
 
-function paragraph2(character2: string): PMNode {
+function paragraph(character2: string): PMNode {
   return schema.node("paragraph", null, character2 ? [schema.text(character2)] : []);
 }
 
 function columnTable(...item5: string[]): PMNode {
-  return schema.node("bullet_list", null, item5.map((character2) => schema.node("list_item", null, [paragraph2(character2)])));
+  return schema.node("bullet_list", null, item5.map((character2) => schema.node("list_item", null, [paragraph(character2)])));
 }
 
 function table2(character2: string): PMNode {
   return schema.node("table", null, [
-    schema.node("table_row", null, [schema.node("table_cell", null, [paragraph2(character2)])]),
+    schema.node("table_row", null, [schema.node("table_cell", null, [paragraph(character2)])]),
   ]);
 }
 
@@ -131,10 +131,10 @@ function document(...block: PMNode[]): PMNode {
 }
 
 /** 按顺序累加前面几块的尺寸 —— 手搭用例时用它算"第 n 块从哪开始"。 */
-function ordinalHowManyBlockStart(document: PMNode, index: number): number {
-  let start5 = 0;
-  for (let i = 0; i < index; i++) start5 += document.child(i).nodeSize;
-  return start5;
+function blockStartOffset(document: PMNode, index: number): number {
+  let start = 0;
+  for (let i = 0; i < index; i++) start += document.child(i).nodeSize;
+  return start;
 }
 
 /**
@@ -191,11 +191,11 @@ function keypress(view: EditorView, event: KeyboardEvent): boolean | void {
 
 group("一、算移动：顶层块换位（三个坐标不许差一格）");
 
-const threeParagraph = document(paragraph2("a"), paragraph2("b"), paragraph2("c"));
+const threeParagraph = document(paragraph("a"), paragraph("b"), paragraph("c"));
 // 每段 nodeSize = 1（文字）+ 2（括号）= 3；第二段从位置 3 开始，内容从 4 开始
 // ——光标放 5，也就是 `b` 之后那一格。
-const twoMiddle = ordinalHowManyBlockStart(threeParagraph, 1) + 2;
-const threeMiddle = ordinalHowManyBlockStart(threeParagraph, 2) + 1;
+const twoMiddle = blockStartOffset(threeParagraph, 1) + 2;
+const threeMiddle = blockStartOffset(threeParagraph, 2) + 1;
 
 testCase("光标在第二段、往上搬 → 删的是它自己，插到第一段前面", () => {
   const plan = computeMoveAction(threeParagraph, twoMiddle, -1)!;
@@ -241,7 +241,7 @@ testCase("到头了**什么都不派**（不是派一笔空事务）", () => {
 group("二、两块不等高：插点跟邻的身高走，不是块自己的");
 
 // a(3) / bb(4) / ccc(5)：第二段从 3 开始、长 4，第三段从 7 开始。
-const heightShort = document(paragraph2("a"), paragraph2("bb"), paragraph2("ccc"));
+const heightShort = document(paragraph("a"), paragraph("bb"), paragraph("ccc"));
 
 testCase("段落往下翻过一段更长的 → 落在它**后面**，不是并进它里面", () => {
   const plan = computeMoveAction(heightShort, 4, 1)!;
@@ -266,9 +266,9 @@ testCase("往上搬同理（邻没动过，插点就是邻的起点）", () => {
 
 group("三、列表里搬的是**列表项**（不掉出列表、光标跟着走）");
 
-const oneColumn = document(columnTable("a", "b"), paragraph2("c"));
+const oneColumn = document(columnTable("a", "b"), paragraph("c"));
 // 列表 [0,12)：第一项 [1,6)、第二项 [6,11)；第二项里那段文字从 8 开始，光标放 8。
-const twoItemMiddle = ordinalHowManyBlockStart(oneColumn, 0) + 1 + 5 + 1 + 1;
+const twoItemMiddle = blockStartOffset(oneColumn, 0) + 1 + 5 + 1 + 1;
 
 testCase("光标在第二个列表项里 → 搬的是**那一项**，不是整个列表", () => {
   const plan = computeMoveAction(oneColumn, twoItemMiddle, -1)!;
@@ -310,7 +310,7 @@ testCase("整条列表被选中（`NodeSelection`，光标在列表**前面**）
 group("四、表格里 → null（做「整个表格上移」比不做更坏）");
 
 testCase("光标在单元格里：往上往下都是 null", () => {
-  const doc = document(table2("x"), paragraph2("y"));
+  const doc = document(table2("x"), paragraph("y"));
   // 单元格里那段文字从位置 4 开始（table 0 → row 1 → cell 2 → paragraph 3 → 文字 4）。
   equal(computeMoveAction(doc, 5, -1), null, "往上");
   equal(computeMoveAction(doc, 5, 1), null, "往下");
@@ -320,7 +320,7 @@ testCase("光标在单元格里：往上往下都是 null", () => {
 });
 
 testCase("⚠️ 整张表被选中（光标在表**外面**）→ 照搬不误，落 `NodeSelection`", () => {
-  const doc = document(table2("x"), paragraph2("y"));
+  const doc = document(table2("x"), paragraph("y"));
   const plan = computeMoveAction(doc, 0, 1)!;
   equal(plan.block.type.name, "table", "搬的是整张表");
   equal(plan.remove, { from: 0, to: 9 }, "整张表（1 ＋ 7 ＋ 1）");
@@ -337,7 +337,7 @@ testCase("⚠️ 整张表被选中（光标在表**外面**）→ 照搬不误�
 group("五、原子块（分隔线）：搬完落 `NodeSelection`");
 
 testCase("段落往下翻过一条分隔线（身高 1，差得最多的那一档）", () => {
-  const doc = document(paragraph2("a"), schema.node("hr"));
+  const doc = document(paragraph("a"), schema.node("hr"));
   const plan = computeMoveAction(doc, 1, 1)!;
   equal(plan.block.type.name, "paragraph", "搬的是段落");
   equal(plan.insertTo, 1, "分隔线身高 1：0 ＋ 1 ＝ 1");
@@ -349,7 +349,7 @@ testCase("段落往下翻过一条分隔线（身高 1，差得最多的那一�
 });
 
 testCase("分隔线自己往上（`NodeSelection` 在它身上）→ 落 `NodeSelection`", () => {
-  const doc = document(paragraph2("a"), schema.node("hr"));
+  const doc = document(paragraph("a"), schema.node("hr"));
   const plan = computeMoveAction(doc, 3, -1)!;
   equal(plan.block.type.name, "hr", "搬的是分隔线");
   equal(plan.remove, { from: 3, to: 4 }, "它自己那一个位置");

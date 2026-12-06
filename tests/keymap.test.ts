@@ -78,12 +78,12 @@ for (const a of [
   A("escape"),
   A("backspace", { ctrl: true }),
 ]) {
-  const text2 = accelToText(a);
-  determine(text2 !== null, `这一条该是可写的：${JSON.stringify(a)}`);
-  if (text2 === null) continue;
-  const returnCome = parseAccel(text2);
-  determine(returnCome !== null, `写出来的 "${text2}" 必须能被 parseAccel 读回来`);
-  if (returnCome) equals(accelSig(returnCome), accelSig(a), `"${text2}" 读回来该是同一个键位`);
+  const text = accelToText(a);
+  determine(text !== null, `这一条该是可写的：${JSON.stringify(a)}`);
+  if (text === null) continue;
+  const returnCome = parseAccel(text);
+  determine(returnCome !== null, `写出来的 "${text}" 必须能被 parseAccel 读回来`);
+  if (returnCome) equals(accelSig(returnCome), accelSig(a), `"${text}" 读回来该是同一个键位`);
 }
 
 equals(accelToText(A("s", { ctrl: true, shift: true })), "Ctrl+Shift+S", "基本写法");

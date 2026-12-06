@@ -16,10 +16,10 @@ import {
   type PluginReviewDiff,
   type ViewMode,
 } from "@/bridge/ipc";
-import { DocumentTypographyVars } from "@/styles/doc-typography";
+import { documentTypographyVars } from "@/styles/doc-typography";
 import { useT } from "@/i18n";
 import { finishEditorBootstrap } from "@/ui/useBootReveal";
-import { largeTextItemThresholdValue } from "@/editor/file-kind";
+import { LARGE_TEXT_THRESHOLD } from "@/editor/file-kind";
 import type { previewMode } from "@/editor/review";
 import {
   type CommandPayload,
@@ -226,7 +226,7 @@ export function EditorPane({
   const latestRef = useRef(doc.text);
 
 
-  const largeTextItemRef = useRef(doc.text.length > largeTextItemThresholdValue);
+  const largeTextItemRef = useRef(doc.text.length > LARGE_TEXT_THRESHOLD);
 
   const aboveCountRefreshNewTextLevelRef = useRef(0);
   const [ready, setReady] = useState(false);
@@ -694,7 +694,7 @@ export function EditorPane({
       ref={paneRef}
       className={`editor-pane editor-pane-${mode}${typewriter ? ` ${typewriterClass}` : ""}`}
       data-doc-font-size={documentTypography?.custom_font_size ? "custom" : undefined}
-      style={DocumentTypographyVars(documentTypography) as CSSProperties}
+      style={documentTypographyVars(documentTypography) as CSSProperties}
     >
       {!ready && <div className="editor-loading">{t("Preparing the editor…")}</div>}
 

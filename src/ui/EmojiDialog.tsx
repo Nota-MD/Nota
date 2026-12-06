@@ -111,7 +111,7 @@ export function EmojiDialog({
 
 
 
-  const returnCarOrBackOutput = (e: KeyboardEvent<HTMLInputElement>) => {
+  const handleSubmitKeys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
       const ordinalOneItem = result2[0];
@@ -144,7 +144,7 @@ export function EmojiDialog({
           value={searchSearch}
           placeholder={t("Search shortcodes, e.g. smi or check")}
           onChange={(e) => setSearchSearch(e.target.value)}
-          onKeyDown={returnCarOrBackOutput}
+          onKeyDown={handleSubmitKeys}
         />
 
         {

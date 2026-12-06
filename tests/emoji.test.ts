@@ -64,9 +64,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -77,8 +77,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -97,9 +97,9 @@ const schema = new Schema({
 });
 
 /** 一段文本，光标停在**末尾**。 */
-function paragraphState(text2: string): EditorState {
-  const paragraph2 = schema.node("paragraph", null, text2 ? [schema.text(text2)] : []);
-  const doc = schema.node("doc", null, [paragraph2]);
+function paragraphState(text: string): EditorState {
+  const paragraph = schema.node("paragraph", null, text ? [schema.text(text)] : []);
+  const doc = schema.node("doc", null, [paragraph]);
   const end = doc.content.size - 1;
   return EditorState.create({
     schema,
@@ -117,9 +117,9 @@ testCase("没有重名的短代码", () => {
   // 而它在对话框里照样列着、点得出字符——只有"敲短代码替换"那条路会静默失效。
   const seePass = new Set<string>();
   const heavyOf: string[] = [];
-  for (const item5 of emojiTable) {
-    if (seePass.has(item5.shortcode)) heavyOf.push(item5.shortcode);
-    seePass.add(item5.shortcode);
+  for (const candidate of emojiTable) {
+    if (seePass.has(candidate.shortcode)) heavyOf.push(candidate.shortcode);
+    seePass.add(candidate.shortcode);
   }
   if (heavyOf.length) throw new Error(`重名 ${heavyOf.length} 条：${heavyOf.join("、")}`);
 });
@@ -127,9 +127,9 @@ testCase("没有重名的短代码", () => {
 testCase("短代码一律小写，且只由 [a-z0-9_+-] 组成", () => {
   // 含大写 = 永远查不到（查表走 `toLowerCase()`，而表里的键是原样的）；
   // 含别的符号 = 输入规则的正则 `[a-zA-Z0-9_+-]` 认不出来。
-  const bad = emojiTable.filter((item5) => !/^[a-z0-9_+-]+$/.test(item5.shortcode));
+  const bad = emojiTable.filter((candidate) => !/^[a-z0-9_+-]+$/.test(candidate.shortcode));
   if (bad.length) {
-    throw new Error(`有 ${bad.length} 条不合规：${bad.map((item5) => item5.shortcode).join("、")}`);
+    throw new Error(`有 ${bad.length} 条不合规：${bad.map((candidate) => candidate.shortcode).join("、")}`);
   }
 });
 
@@ -138,9 +138,9 @@ testCase("每一条短代码都打得出来（拿输入规则那条正则核）"
   // 短代码，正则一旦写成 `{2,}`，它们就在面板里选得到、**却永远敲不出来**
   // ——一种不报错的死行。所以这里**不另写一条正则**，直接用导出那条
   // （`输入规则正则`）核表里的每一条。
-  const hitNotOutput = emojiTable.filter((item5) => !emojiInputRulePattern.test(`${withEmergeNumber(item5.shortcode)} `));
+  const hitNotOutput = emojiTable.filter((candidate) => !emojiInputRulePattern.test(`${withEmergeNumber(candidate.shortcode)} `));
   if (hitNotOutput.length) {
-    throw new Error(`有 ${hitNotOutput.length} 条敲不出来：${hitNotOutput.map((item5) => item5.shortcode).join("、")}`);
+    throw new Error(`有 ${hitNotOutput.length} 条敲不出来：${hitNotOutput.map((candidate) => candidate.shortcode).join("、")}`);
   }
 });
 
@@ -158,16 +158,16 @@ testCase("输入规则的正则不吃半截短代码", () => {
 });
 
 testCase("每一条的字符与分类都非空", () => {
-  const bad = emojiTable.filter((item5) => item5.character === "" || item5.category === "");
+  const bad = emojiTable.filter((candidate) => candidate.character === "" || candidate.category === "");
   if (bad.length) throw new Error(`${bad.length} 条空字段：${JSON.stringify(bad.slice(0, 5))}`);
 });
 
 testCase("每一条都查得到，而且查回来的就是它自己", () => {
   // ⚠️ 遍历整张表——重名、写歪、值写反，都在这里现形。
   const bad: string[] = [];
-  for (const item5 of emojiTable) {
-    const returnValue = checkShortcode(item5.shortcode);
-    if (!returnValue || returnValue.character !== item5.character) bad.push(`${item5.shortcode}（查到 ${returnValue ? returnValue.character : "空"}）`);
+  for (const candidate of emojiTable) {
+    const returnValue = checkShortcode(candidate.shortcode);
+    if (!returnValue || returnValue.character !== candidate.character) bad.push(`${candidate.shortcode}（查到 ${returnValue ? returnValue.character : "空"}）`);
   }
   if (bad.length) throw new Error(`有 ${bad.length} 条查不回自己：${bad.slice(0, 10).join("、")}`);
 });
@@ -176,7 +176,7 @@ testCase("分类是那十一类，且每一类都有人", () => {
   // ⚠️ 分类名拼歪（比如写了「动物类」）不会报错：对话框里会多出一个空页签，
   // 或者那一类的条目被算进"别的"分类里，看着只是"少了几条"。
   equal(emojiCategory.length, 11, "分类数");
-  const empty = emojiCategory.filter((oneKind) => !emojiTable.some((item5) => item5.category === oneKind));
+  const empty = emojiCategory.filter((oneKind) => !emojiTable.some((candidate) => candidate.category === oneKind));
   if (empty.length) throw new Error(`有分类是空的：${empty.join("、")}`);
 });
 
@@ -190,17 +190,17 @@ testCase("同一个字符可以有多条短代码（别名），但别名也要�
   // `+1` 与 `thumbsup` 指向同一个 👍——这是**故意**的（GitHub 也这么做），
   // 所以「重名」那条判的是短代码，不是字符。
   const distinguishName = new Map<string, EmojiItem[]>();
-  for (const item5 of emojiTable) {
-    const already = distinguishName.get(item5.character) ?? [];
-    already.push(item5);
-    distinguishName.set(item5.character, already);
+  for (const candidate of emojiTable) {
+    const already = distinguishName.get(candidate.character) ?? [];
+    already.push(candidate);
+    distinguishName.set(candidate.character, already);
   }
   const hasDistinguishName = [...distinguishName.values()].filter((group) => group.length > 1);
   if (hasDistinguishName.length === 0) throw new Error("一条别名都没有？表里本该有 `+1`/`thumbsup` 这种");
   for (const group of hasDistinguishName) {
     // 两条别名的**分类**必须一致：不一致的话，同一个字符在对话框里会
     // 同时出现在两个分类下，用户以为表坏了。
-    const categories = new Set(group.map((item5) => item5.category));
+    const categories = new Set(group.map((candidate) => candidate.category));
     if (categories.size !== 1) {
       throw new Error(`${group[0]!.character} 的别名跨了分类：${[...categories].join("、")}`);
     }
@@ -231,10 +231,10 @@ testCase("别名两条都查得到，且指向同一个字符", () => {
 group("三、找Emoji（只做前缀匹配）");
 
 testCase("命中的每一条都以那个前缀开头", () => {
-  const output2 = findEmoji("sm");
-  if (output2.length === 0) throw new Error("`sm` 一条都没有？表里该有 smile / smiley 这一族");
-  const bad = output2.filter((item5) => !item5.shortcode.startsWith("sm"));
-  if (bad.length) throw new Error(`不是前缀匹配：${bad.map((item5) => item5.shortcode).join("、")}`);
+  const output = findEmoji("sm");
+  if (output.length === 0) throw new Error("`sm` 一条都没有？表里该有 smile / smiley 这一族");
+  const bad = output.filter((candidate) => !candidate.shortcode.startsWith("sm"));
+  if (bad.length) throw new Error(`不是前缀匹配：${bad.map((candidate) => candidate.shortcode).join("、")}`);
 });
 
 testCase("默认上限 8 条", () => {
@@ -264,8 +264,8 @@ testCase("带冒号的前缀查不到（冒号不是短代码的一部分）", (
 testCase("子串匹配**故意不做**：`eyes` 找不到 `heart_eyes`", () => {
   // ⚠️ 这条是**把口径钉住**：子串匹配会让 `:a` 命中几百条，面板第一个候选
   // 变成"表里的顺序"说了算的随机结果。代价如实记：`heart_eyes` 只能从头打。
-  const output2 = findEmoji("eyes");
-  equal(output2.some((item5) => item5.shortcode === "heart_eyes"), false, "heart_eyes 不该出现");
+  const output = findEmoji("eyes");
+  equal(output.some((candidate) => candidate.shortcode === "heart_eyes"), false, "heart_eyes 不该出现");
 });
 
 /* ── 四、带冒号 ─────────────────────────────────────────────────────── */
@@ -283,13 +283,13 @@ group("五、认前缀");
 
 testCase("光标前是 `:sm` → 认出前缀与起点", () => {
   const state = paragraphState("hi :sm");
-  const state3 = recognizePrefix(state);
-  if (!state3) throw new Error("该认出来");
-  equal(state3.prefix, "sm", "前缀");
+  const fillState = recognizePrefix(state);
+  if (!fillState) throw new Error("该认出来");
+  equal(fillState.prefix, "sm", "前缀");
   // 文档位置 1='h' 2='i' 3=' ' 4=':' 5='s' 6='m'，所以 `:` 在 4。
-  equal(state3.start5, 4, "`:` 的文档坐标");
-  if (state3.candidate.length === 0) throw new Error("候选不该是空的");
-  equal(state3.selected, 0, "初始高亮第一条");
+  equal(fillState.start, 4, "`:` 的文档坐标");
+  if (fillState.candidate.length === 0) throw new Error("候选不该是空的");
+  equal(fillState.selected, 0, "初始高亮第一条");
 });
 
 testCase("刚打出 `:` 就给候选（前缀为空也算一次认前缀？不——见下条）", () => {
@@ -312,8 +312,8 @@ testCase("短代码查不到 → null", () => {
 });
 
 testCase("选区非空 → null（用户在选择，不是在打字）", () => {
-  const paragraph2 = schema.node("paragraph", null, [schema.text("hi :sm")]);
-  const doc = schema.node("doc", null, [paragraph2]);
+  const paragraph = schema.node("paragraph", null, [schema.text("hi :sm")]);
+  const doc = schema.node("doc", null, [paragraph]);
   const state = EditorState.create({
     schema,
     doc,
@@ -323,10 +323,10 @@ testCase("选区非空 → null（用户在选择，不是在打字）", () => {
 });
 
 testCase("前缀大小写不敏感（`:SM` 也能认）", () => {
-  const state3 = recognizePrefix(paragraphState("hi :SM"));
-  if (!state3) throw new Error("该认出来");
-  equal(state3.prefix, "SM", "前缀原样");
-  if (state3.candidate.length === 0) throw new Error("候选该按小写去匹配");
+  const fillState = recognizePrefix(paragraphState("hi :SM"));
+  if (!fillState) throw new Error("该认出来");
+  equal(fillState.prefix, "SM", "前缀原样");
+  if (fillState.candidate.length === 0) throw new Error("候选该按小写去匹配");
 });
 
 testCase("只看当前文本块：上一段里的 `:sm` 不算", () => {
@@ -347,10 +347,10 @@ group("六、采用候选");
 
 testCase("只换掉从 `:` 到光标那一段，前面的字不动", () => {
   const state = paragraphState("hi :sm");
-  const state3 = recognizePrefix(state);
-  if (!state3) throw new Error("该认出来");
+  const fillState = recognizePrefix(state);
+  if (!fillState) throw new Error("该认出来");
   // 候选第一条按表里的顺序，`sm` 那一族的第一条就是 `smile`。
-  const tr = adoptUseCandidate(state, state3, 0);
+  const tr = adoptUseCandidate(state, fillState, 0);
   if (!tr) throw new Error("该给出一笔事务");
   const after = state.apply(tr);
   equal(after.doc.textContent, "hi 😄", "结果文本");
@@ -358,10 +358,10 @@ testCase("只换掉从 `:` 到光标那一段，前面的字不动", () => {
 
 testCase("第几条越界 → null（不抛）", () => {
   const state = paragraphState("hi :sm");
-  const state3 = recognizePrefix(state);
-  if (!state3) throw new Error("该认出来");
-  equal(adoptUseCandidate(state, state3, 99), null, "越界");
-  equal(adoptUseCandidate(state, state3, -1), null, "负数");
+  const fillState = recognizePrefix(state);
+  if (!fillState) throw new Error("该认出来");
+  equal(adoptUseCandidate(state, fillState, 99), null, "越界");
+  equal(adoptUseCandidate(state, fillState, -1), null, "负数");
 });
 
 /* ── 七、装配 ───────────────────────────────────────────────────────── */

@@ -63,7 +63,7 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> Result<Table,
             .create_function(move |lua, ()| {
                 let store = docs.lock().unwrap();
 
-                let (text_2, half_current, path_3) = match store.active() {
+                let (text, revision, path) = match store.active() {
                     Some(d) => (d.text.clone(), d.revision, d.path_string()),
                     None => (String::new(), 0, None),
                 };
@@ -71,19 +71,19 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> Result<Table,
 
                 let t = lua.create_table()?;
 
-                t.set("chars", text_2.chars().count())?;
+                t.set("chars", text.chars().count())?;
 
-                t.set("words", word_count(&text_2))?;
+                t.set("words", word_count(&text))?;
                 t.set(
                     "lines",
-                    if text_2.is_empty() {
+                    if text.is_empty() {
                         0
                     } else {
-                        text_2.split('\n').count()
+                        text.split('\n').count()
                     },
                 )?;
-                t.set("revision", half_current)?;
-                t.set("path", path_3)?;
+                t.set("revision", revision)?;
+                t.set("path", path)?;
                 t.set("clock_ms", elapsed_millis())?;
                 Ok(t)
             })

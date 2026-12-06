@@ -461,8 +461,8 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
 
 
 
-  const onlyReadCabin = new Compartment();
-  const onlyReadExtensionExtend = (lock: boolean): Extension[] => [
+  const readOnlyCompartment = new Compartment();
+  const readOnlyExtensions = (lock: boolean): Extension[] => [
     EditorState.readOnly.of(lock),
     EditorView.editable.of(!lock),
   ];
@@ -536,7 +536,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
       else onChange?.(u.state.doc.toString());
     }),
 
-    onlyReadCabin.of(onlyReadExtensionExtend(readOnly)),
+    readOnlyCompartment.of(readOnlyExtensions(readOnly)),
   ];
   if (!readOnly) extensions.push(placeholder(t("Write your Markdown here…")));
 
@@ -592,7 +592,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
             previewEffectResult.of(preview),
 
 
-            onlyReadCabin.reconfigure(onlyReadExtensionExtend(readOnly || preview !== null)),
+            readOnlyCompartment.reconfigure(readOnlyExtensions(readOnly || preview !== null)),
           ],
         });
       }

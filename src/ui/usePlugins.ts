@@ -573,13 +573,13 @@ export function usePlugins({
   const trustPlugin = useCallback(
     async (id: string, pointTexture?: string | null) => {
 
-      const assertValuePointTexture = pointTexture ?? plugins.find((x) => x.id === id)?.key_id ?? null;
+      const signingKeyId = pointTexture ?? plugins.find((x) => x.id === id)?.key_id ?? null;
       const answer = await askConfirm({
         title: t("Trust This Signer?"),
 
 
         message:
-          t("Fingerprint: {0}", assertValuePointTexture ?? t("(unknown)")) +
+          t("Fingerprint: {0}", signingKeyId ?? t("(unknown)")) +
           "\n\n" +
           t("Once trusted, any package signed with this key counts as verified.") +
           "\n" +
@@ -587,7 +587,7 @@ export function usePlugins({
         confirmLabel: t("Trust"),
       });
       if (answer !== "confirm") return;
-      await run(id, () => api.plugin.trust(id), t("Trusted {0}", assertValuePointTexture ?? id));
+      await run(id, () => api.plugin.trust(id), t("Trusted {0}", signingKeyId ?? id));
     },
     [plugins, askConfirm, run],
   );

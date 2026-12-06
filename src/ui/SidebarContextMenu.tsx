@@ -54,10 +54,10 @@ export function SidebarContextMenu(props: Props) {
     onClose();
     action();
   };
-  const itemRecordName = workspace?.replaceAll("\\", "/").replace(/\/+$/, "").split("/").pop() ?? "";
+  const workspaceName = workspace?.replaceAll("\\", "/").replace(/\/+$/, "").split("/").pop() ?? "";
   const targetName =
     targetDirectory?.replaceAll("\\", "/").replace(/\/+$/, "").split("/").pop() ??
-    itemRecordName;
+    workspaceName;
 
   useLayoutEffect(() => {
     const menu = menuRef.current;
@@ -173,7 +173,7 @@ export function SidebarContextMenu(props: Props) {
           <div className="sidebar-context-title">{t("Recent Directories")}</div>
           <div className="sidebar-context-folder" title={workspace}>
             <Icon name="nota-tree-folder-symbolic" size={15} />
-            <span>{itemRecordName}</span>
+            <span>{workspaceName}</span>
             <i aria-hidden="true" />
           </div>
         </>

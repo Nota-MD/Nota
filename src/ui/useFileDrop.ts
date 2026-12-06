@@ -165,11 +165,11 @@ export function useFileDrop(w: DragReleaseWiring): void {
 
 
 
-        const headOneItem = loseDone[0];
+        const firstLostItem = loseDone[0];
 
 
-        if (!headOneItem) return;
-        const name3 = headOneItem.split("/").pop() ?? headOneItem;
+        if (!firstLostItem) return;
+        const name3 = firstLostItem.split("/").pop() ?? firstLostItem;
         toast(
           loseDone.length === 1
             ? t("The dropped “{0}” is gone (moved or deleted?)", name3)

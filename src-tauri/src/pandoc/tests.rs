@@ -550,7 +550,7 @@ fn parses_executable_and_env() {
 
 #[test]
 fn path_environment_includes_host_bin() {
-    let point = speed_main_point_piece();
+    let point = probe_candidate();
     let path = point
         .iter()
         .find(|(k, _)| k == "PATH")

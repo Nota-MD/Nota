@@ -344,17 +344,17 @@ fn network_nodes_are_limited() {
 
 #[test]
 fn helper_preserves_short_text() {
-    assert_eq!(get_position_handle("短", 10), "短");
-    assert_eq!(get_position_handle("", 10), "");
-    assert_eq!(get_position_handle("正好五个字", 5), "正好五个字");
+    assert_eq!(truncate_text_tail("短", 10), "短");
+    assert_eq!(truncate_text_tail("", 10), "");
+    assert_eq!(truncate_text_tail("正好五个字", 5), "正好五个字");
 }
 
 #[test]
 fn helper_returns_tail_by_characters() {
     let source_text = "一二三四五六七八九十";
-    assert_eq!(get_position_handle(source_text, 3), "八九十");
+    assert_eq!(truncate_text_tail(source_text, 3), "八九十");
 
-    assert_eq!(get_position_handle(source_text, 3).chars().count(), 3);
+    assert_eq!(truncate_text_tail(source_text, 3).chars().count(), 3);
 }
 
 #[test]

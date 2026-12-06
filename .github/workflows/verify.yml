@@ -1,8 +1,8 @@
 name: Verify (light)
 
 # Fast pull-request and main-branch gate. It has no native dependencies and
-# intentionally skips browser E2E, Rust tests, documentation drift checks, and
-# the external plugin repository. The full workflow covers those separately.
+# intentionally skips browser E2E and Rust tests. Documentation drift and the
+# external plugin/API contract are checked here because they are cheap.
 on:
   push:
     branches: ["main", "master"]
@@ -36,6 +36,13 @@ jobs:
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Check out extension repository
+        uses: actions/checkout@v4
+        with:
+          repository: Nota-MD/Nota-plugins
+          path: .nota-plugins
+          persist-credentials: false
+
       - name: Verify version consistency
         run: bash tools/check-version.sh
 
@@ -47,6 +54,14 @@ jobs:
           if [ -n "$LANGUAGE_BASE_SHA" ]; then
             node tools/source-language-audit.mjs --check-diff "$LANGUAGE_BASE_SHA"
           fi
+
+      - name: Check documentation synchronization
+        env:
+          DOC_SYNC_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: bash tools/doc-sync-check.sh --ci
+
+      - name: Check host and extension metadata
+        run: node .nota-plugins/tools/check-metadata-sync.mjs --host-repo "$GITHUB_WORKSPACE"
 
       - name: Run focused frontend tests
         run: npm run test:smoke

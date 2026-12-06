@@ -540,7 +540,7 @@ fn automatic_upload_uses_local_clipboard_image() {
 #[test]
 fn multipart_body_includes_boundary_and_file() {
     let edit_boundary = "----NotaBoundary测试";
-    let question = multiple_not_check_question_file(
+    let question = multipart_file_part(
         edit_boundary,
         "file",
         "图.png",
@@ -578,7 +578,7 @@ fn multipart_body_includes_boundary_and_file() {
 
 #[test]
 fn filename_is_sanitized_in_multipart_body() {
-    let question = multiple_not_check_question_file(
+    let question = multipart_file_part(
         "B",
         "f",
         "a\"b\r\nContent-Type: text/plain",

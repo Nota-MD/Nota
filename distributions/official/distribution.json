@@ -32,7 +32,14 @@
   },
   "extensions": {
     "enabledByDefault": [],
-    "bundled": []
+    "bundled": [],
+    "trustedSigners": [
+      {
+        "name": "Nota Official Extensions",
+        "keyId": "e2dd6afa25a8fea1",
+        "publicKey": "OWuvRY+CwG16xXfZIqYJs6XQa2FFca4z1eAbFD5w+ZQ="
+      }
+    ]
   },
   "legal": {
     "copyright": "Copyright (c) 2026, Leo Lee",
@@ -47,8 +54,11 @@
   },
   "onboarding": {
     "mode": "default",
-    "guide": {},
     "fallbackLocale": "en",
-    "title": {}
+    "title": {},
+    "source": {
+      "type": "local",
+      "guide": {}
+    }
   }
 }

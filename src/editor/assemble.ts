@@ -172,7 +172,7 @@ import {
   headingSchemaWithIds,
 } from "./heading-id";
 import { markdownChangeListener } from "./markdown-change";
-import { blockEnterRule } from "./front-matter-enter";
+import { createFrontMatterEnterRule } from "./front-matter-enter";
 
 import { findPlugin } from "./find";
 import type { CreateOptions } from "./create-types";
@@ -306,7 +306,7 @@ export async function installConfigureActualExample(
       readOnly
         ? []
         : [
-            blockEnterRule(
+            createFrontMatterEnterRule(
               () => parameter.getFrontMatter() !== null,
               parameter.onFrontMatterStart,
             ),

@@ -231,10 +231,10 @@ fn working_dir(ctx: &HostContext) -> Result<PathBuf, String> {
         .and_then(|d| d.path.as_ref())
         .and_then(|p| p.parent())
         .map(|p| p.to_path_buf());
-    item_work_left_directory(workspace, doc_dir)
+    resolve_git_workdir(workspace, doc_dir)
 }
 
-fn item_work_left_directory(
+fn resolve_git_workdir(
     workspace: Option<PathBuf>,
     doc_dir: Option<PathBuf>,
 ) -> Result<PathBuf, String> {
@@ -417,19 +417,19 @@ mod tests {
     #[test]
     fn workspace_precedes_document_folder() {
         let got =
-            item_work_left_directory(Some(PathBuf::from("/工作区")), Some(PathBuf::from("/文稿")));
+            resolve_git_workdir(Some(PathBuf::from("/工作区")), Some(PathBuf::from("/文稿")));
         assert_eq!(got.unwrap(), PathBuf::from("/工作区"));
     }
 
     #[test]
     fn document_folder_used_without_workspace() {
-        let got = item_work_left_directory(None, Some(PathBuf::from("/文稿")));
+        let got = resolve_git_workdir(None, Some(PathBuf::from("/文稿")));
         assert_eq!(got.unwrap(), PathBuf::from("/文稿"));
     }
 
     #[test]
     fn missing_workspace_and_document_directory_errors() {
-        let err = item_work_left_directory(None, None).unwrap_err();
+        let err = resolve_git_workdir(None, None).unwrap_err();
         assert!(
             err.contains("Cannot determine a Git directory"),
             "unexpected error: {err}"

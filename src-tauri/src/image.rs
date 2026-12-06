@@ -13,7 +13,7 @@ pub use address::{
     encode_markdown_address, is_network_address, prefix_relative_path, relative_path,
     resolve_local_file, rule_applies,
 };
-pub use plan::{compute_record_render, land_base, place};
+pub use plan::{resolve_placement_path, land_base, place};
 pub use target::{define_name, target_directory};
 
 pub const RECOGNIZED_EXTENSIONS: [&str; 8] =

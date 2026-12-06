@@ -284,7 +284,7 @@ export interface spellActions {
 
 
 
-export function combineWriteLine(lineSearch: spellActions): line3[] {
+export function spellcheckMenuRows(lineSearch: spellActions): line3[] {
   const rows: line3[] = lineSearch.createProposalPlural.map((createProposal, i) => ({
     kind: "spell",
     key: `spell-${i}`,
@@ -330,7 +330,7 @@ export function buildRows(
 
 
 
-  combineWrite: spellActions | null = null,
+  spellcheckScene: spellActions | null = null,
 
   onImage = false,
 
@@ -351,7 +351,7 @@ export function buildRows(
   if (position2 !== "editor") return [];
 
   const rows: line3[] = [
-    ...(combineWrite ? combineWriteLine(combineWrite) : []),
+    ...(spellcheckScene ? spellcheckMenuRows(spellcheckScene) : []),
     ...(onImage
       ? [
           ...imageMenuItems(t).map((spec) => ({
@@ -467,8 +467,8 @@ export function wholeLineDisabled(r: line3, disabled2: ReadonlySet<string>): boo
   if (r.kind === "spell") return false;
   const child3 = r.spec.submenu;
   if (child3) {
-    const assertValueItem = child3.filter(isMenuItem);
-    return assertValueItem.length === 0 || assertValueItem.every((c) => disabled2.has(c.id));
+    const submenuItems = child3.filter(isMenuItem);
+    return submenuItems.length === 0 || submenuItems.every((c) => disabled2.has(c.id));
   }
   return disabled2.has(r.spec.id);
 }

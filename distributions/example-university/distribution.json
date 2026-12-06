@@ -32,7 +32,8 @@
   },
   "extensions": {
     "enabledByDefault": [],
-    "bundled": []
+    "bundled": [],
+    "trustedSigners": []
   },
   "legal": {
     "copyright": "Copyright 2026 Example University",
@@ -50,11 +51,14 @@
   },
   "onboarding": {
     "mode": "before-default",
-    "guide": {
-      "en": "assets/onboarding-en.html",
-      "zh-CN": "assets/onboarding-zh-CN.html"
-    },
     "fallbackLocale": "en",
+    "source": {
+      "type": "local",
+      "guide": {
+        "en": "assets/onboarding-en.html",
+        "zh-CN": "assets/onboarding-zh-CN.html"
+      }
+    },
     "title": {
       "en": "Welcome to Nota for Example University",
       "zh-CN": "欢迎使用 Example University 版 Nota"

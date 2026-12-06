@@ -1,6 +1,6 @@
 use super::{
-    content_kind_line, resolve_remote_url, multiple_not_check_question_file,
-    multiple_not_check_question_table_single, put_upload_unsupported_error, new_edit_boundary,
+    content_kind_line, resolve_remote_url, multipart_file_part,
+    multipart_text_fields, put_upload_unsupported_error, new_edit_boundary,
     parse_request_headers, segment_2, small_validate, UploadMethod, UploadSettings,
 };
 use crate::error::{NotaError, Result};
@@ -52,7 +52,7 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
             let kind_line = content_kind_line(&filename_2);
             let header = format!("multipart/form-data; boundary={edit_boundary}");
             (
-                multiple_not_check_question_file(
+                multipart_file_part(
                     &edit_boundary,
                     settings_2.field.trim(),
                     &filename_2,
@@ -64,12 +64,12 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
         }
         (UploadMethod::Post, UploadPayload::NetworkAddress { original_address }) => {
             let edit_boundary = new_edit_boundary();
-            let character_segment = settings_2.remote_field.trim().to_string();
+            let form_field = settings_2.remote_field.trim().to_string();
             let header = format!("multipart/form-data; boundary={edit_boundary}");
             (
-                multiple_not_check_question_table_single(
+                multipart_text_fields(
                     &edit_boundary,
-                    &[(character_segment, original_address)],
+                    &[(form_field, original_address)],
                 ),
                 header,
             )

@@ -16,7 +16,7 @@ const MAX_DOWNLOAD_BYTES: u64 = 16 * 1024 * 1024;
 
 const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
-pub fn compute_record_render(
+pub fn resolve_placement_path(
     source_2: &ImageSource,
     rule: &InsertionRule,
     document_directory: Option<&Path>,
@@ -253,7 +253,7 @@ pub fn place(
     document_directory: Option<&Path>,
     document_name: Option<&str>,
 ) -> Result<PlacementOutcome> {
-    let record_render = compute_record_render(source_2, rule, document_directory, document_name)?;
+    let record_render = resolve_placement_path(source_2, rule, document_directory, document_name)?;
     land_base(
         &record_render,
         document_directory,

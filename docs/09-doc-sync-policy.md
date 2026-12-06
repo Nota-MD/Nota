@@ -28,6 +28,14 @@ changing a setting item's key name, adding a command, adding a frontend file.
 **When you don't need to run it**: when only changing comments, only changing markdown documentation, only changing `.gitignore`.
 Anything else requires running it.
 
+The routine main-branch workflow runs the documentation synchronization check.
+The main repository mapping remains local to this repository. Cross-repository
+API facts are checked separately by
+`Nota-plugins/tools/check-metadata-sync.mjs`, which compares the host constant,
+every plugin manifest, `compatibility.json`, `latest.json`, and the API
+documents. CI checks out both repositories because one local mapping table
+cannot prove agreement across repositories.
+
 ---
 
 ## 2. Code → Documentation Mapping Table
@@ -651,7 +659,7 @@ It should alert when there is a problem, but false positives must not be so nume
 | Check | Criterion | On failure |
 |---|---|---|
 | **① Line-count limit** | `.rs` / `.ts` / `.tsx` / `.lua` / `.css` / `.sh`: **≥ 1000 lines reports an error**; ⚠️ **Starting 2026-09-29, the WARN line is lowered from 900 to 800**—the user's new standard that day: "Don't make every code file 1000 lines, 998 lines like that; be more relaxed, for example 300, 500, 800, and split according to functionality" (`docs/07` item 89) | ≥800 warns, ≥1000 errors; **split by functionality, do not cut in half** |
-| **② Document freshness** | Locally, prompt by mtime; in `--ci` + `DOC_SYNC_BASE`, follow `git diff BASE...HEAD`: if a source in PAIRS changes, the mapped document must be changed in the same batch | Local WARN; CI FAILs on deterministic drift |
+| **② Document freshness** | Follow the Git change set: `DOC_SYNC_BASE...HEAD` in CI, HEAD plus untracked files locally. If a source in PAIRS changes, the mapped document must change in the same batch | FAIL on deterministic drift; mtime is only a non-Git fallback |
 | **③ Existence of document references** | For `docs/NN-*.md` references in code and `AGENTS.md`, the file must exist | Error, indicating who references a nonexistent document |
 | **④ Existence of backlog numbers** | For references in code to item N of `docs/07`, the number must exist in the `07` §3 table | Error |
 | **⑤ Source files are registered** | Every file in `src-tauri/src/**/*.rs` and `src/**/*.{ts,tsx,css}` must appear in `AGENTS.md` §2 or §2 of this document | Warning, prompting to add a line |
@@ -659,12 +667,14 @@ It should alert when there is a problem, but false positives must not be so nume
 | **⑦ UI style ids consistent across three copies** (added 2026-09-26) | Built-in UI style ids have **three copies**: `ui_styles.rs::BUILTIN_IDS` (authoritative), the `[data-ui-style="…"]` selector in `theme/shape.css`, and `STYLE_ORDER` in `AppearancePane.tsx`. Compare each pair; **all three must be completely identical**. ⚠️ **`auto` does not count**—it is the pseudo-id "follow system", resolved into a concrete style by `resolveStyle()`; it itself has **no** shape segment, and not finding it in `shape.css` is **correct** (this criterion reported it on its first run, so filtering was added) | Error, indicating which id is missing from which copy |
 | **⑧ Stylesheets are parseable** (added 2026-09-26) | Run every `src/styles/**/*.css` file through PostCSS parse. ⚠️ The **origin of this item is worth remembering**: on the day `theme.css` was split into four files, a `*/` was inserted in the middle of the file-header comment, and the comment after it had no opening delimiter—PostCSS **rejected the entire file**, so the application **lost the entire stylesheet** (the screen showed a vite error overlay), while **①–⑦ were all green**: they count lines, check registration, and compare ids, and **none of them parse CSS**. The lesson is "**only the parser knows whether this file is valid CSS**" | Error, indicating file and line/column; ⚠️ depends on `node` + `node_modules/postcss` (already present in the repository's devDependencies); if unavailable, **skip and explain**, do not pretend it was checked |
 
-**② Locally use mtime; CI does not use mtime**. ⚠️ **The old reason expired on 2026-09-24**: this repository **is now
+**② Use the Git change set, not mtime, whenever Git is available**. The old
+reason expired on 2026-09-24: this repository **is now
 a git repository** (it has been initialized, already has commits, and `git status` works normally). The original text said "it is currently not a git repository,
 so `git status` will fail"—that statement was true at the time, but is not now.
-Starting 2026-10-17 there are two modes: locally continue using mtime for immediate reminders; CI passes
-`DOC_SYNC_BASE=<base>` and `--ci`, and switches to `git diff BASE...HEAD`. In CI there are no
-false alarms for "touched but not changed", and it does not depend on checkout mtime. In CI mode, if a source file in PAIRS
+CI passes `DOC_SYNC_BASE=<base>` and `--ci`, and checks `BASE...HEAD`. Local
+Git runs check HEAD plus untracked files. There are no false alarms for
+"touched but not changed", and the result does not depend on checkout order.
+If a source file in PAIRS
 appears in the diff but the mapped document is not in the diff, it is **FAIL**, no longer just WARN.
 
 ### ④ Why it is worth checking separately

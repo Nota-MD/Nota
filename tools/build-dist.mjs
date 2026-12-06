@@ -44,7 +44,11 @@ runtime.resources = {
     ]),
   ),
   guides: Object.fromEntries(
-    Object.entries(profile.onboarding.guide).map(([locale, asset]) => [
+    Object.entries(
+      profile.onboarding.source.type === "local"
+        ? profile.onboarding.source.guide
+        : {},
+    ).map(([locale, asset]) => [
       locale,
       copyAsset(asset, `onboarding-${locale}.html`),
     ]),
@@ -60,7 +64,9 @@ runtime.branding.logo = runtime.resources.logo;
 runtime.branding.icon = runtime.resources.icon;
 runtime.legal.distributionLicense = runtime.resources.distributionLicense;
 runtime.legal.notice = runtime.resources.notices;
-runtime.onboarding.guide = runtime.resources.guides;
+if (runtime.onboarding.source.type === "local") {
+  runtime.onboarding.source.guide = runtime.resources.guides;
+}
 runtime.extensions.bundled = runtime.resources.bundledExtensions;
 writeFileSync(
   join(resourceRoot, "distribution.json"),

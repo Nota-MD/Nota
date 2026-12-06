@@ -63,7 +63,7 @@ import {
   ADD_TO_DICTIONARY_COMMAND,
   IGNORE_WORD_COMMAND,
   spellReplaceCommandPrefix,
-  combineWriteLine,
+  spellcheckMenuRows,
   buildRows,
   type line,
 } from "@/ui/context-menu";
@@ -309,8 +309,8 @@ testCase("输入框那一档的六条**都**在 `落到输入框` 的 switch 里
   // "一个都不灰"能成立的前提是**那六条真有实现**——那一条由组四钉着。
   // 这里只把"六条"这个数钉死：哪天有人往 `输入框条目` 里加一条忘了写实现，
   // 组四会红；可要是那天有人顺手把组四放宽了，这一条至少还拦得住"少了一条"。
-  const assertValueItem = inputBoxItem.filter((id) => id !== "sep");
-  equal(assertValueItem.length, 6, "输入框那一档的条目数");
+  const submenuItems = inputBoxItem.filter((id) => id !== "sep");
+  equal(submenuItems.length, 6, "输入框那一档的条目数");
 });
 
 /* ── 组六：行内翻格 ────────────────────────────────────────────────────── */
@@ -401,8 +401,8 @@ testCase("输入框 → 短菜单，且**不含**任何一行图标", () => {
     rows.every((r) => r.kind !== "icons"),
     "输入框那一档里出现了图标行——那一档是纯文字条目",
   );
-  const assertValueItem = rows.filter((r) => r.kind === "item").length;
-  equal(assertValueItem, inputBoxItem.filter((id) => id !== "sep").length, "条目条数");
+  const submenuItems = rows.filter((r) => r.kind === "item").length;
+  equal(submenuItems, inputBoxItem.filter((id) => id !== "sep").length, "条目条数");
 });
 
 testCase("编辑器 → 三排图标 ＋ 三个子菜单父项", () => {
@@ -478,24 +478,24 @@ group("拼写 · 错词上右键多出来的那一段");
 const oneDocumentLineSearch = { createProposalPlural: ["hello", "halo"], addWordDictionary: "Add to dictionary", ignoreOmit: "Ignore" };
 
 testCase("建议在前、两个动作在后，id 都带 `spell.` 前缀", () => {
-  const rows = combineWriteLine(oneDocumentLineSearch);
-  const combineWriteItem = rows.filter((r) => r.kind === "spell");
-  equal(combineWriteItem.length, 4, "两条建议 ＋ 两个动作");
-  const ids = combineWriteItem.map((r) => (r.kind === "spell" ? r.id : ""));
+  const rows = spellcheckMenuRows(oneDocumentLineSearch);
+  const spellcheckRow = rows.filter((r) => r.kind === "spell");
+  equal(spellcheckRow.length, 4, "两条建议 ＋ 两个动作");
+  const ids = spellcheckRow.map((r) => (r.kind === "spell" ? r.id : ""));
   equal(ids[0], `${spellReplaceCommandPrefix}0`, "第一条建议的 id");
   equal(ids[1], `${spellReplaceCommandPrefix}1`, "第二条建议的 id");
   equal(ids[2], ADD_TO_DICTIONARY_COMMAND, "「加入词典」的 id");
   equal(ids[3], IGNORE_WORD_COMMAND, "「忽略」的 id");
   // ⚠️ 标签**原样**（不过 `t()`）：那是从词典里查出来的真词，不是文案。
-  const labels = combineWriteItem.map((r) => (r.kind === "spell" ? r.label : ""));
+  const labels = spellcheckRow.map((r) => (r.kind === "spell" ? r.label : ""));
   equal(labels[0], "hello", "建议的文字要原样");
   equal(labels[2], "Add to dictionary", "动作名是调用方翻好递进来的");
 });
 
 testCase("⚠️ 一条建议都没有时**不画那一格空行**，但两个动作照旧在", () => {
-  const rows = combineWriteLine({ ...oneDocumentLineSearch, createProposalPlural: [] });
-  const combineWriteItem = rows.filter((r) => r.kind === "spell");
-  equal(combineWriteItem.length, 2, "只有两个动作");
+  const rows = spellcheckMenuRows({ ...oneDocumentLineSearch, createProposalPlural: [] });
+  const spellcheckRow = rows.filter((r) => r.kind === "spell");
+  equal(spellcheckRow.length, 2, "只有两个动作");
   assertValue(
     rows[0]?.kind === "spell" && rows[0].id === ADD_TO_DICTIONARY_COMMAND,
     "没有建议时第一条就该是「加入词典」（中间多一条分隔线会画成空一格）",
@@ -506,8 +506,8 @@ testCase("给行 · 错词那一段挂在**最前面**（不比剪贴那排靠�
   const rows = buildRows("editor", true, oneDocumentLineSearch);
   assertValue(rows[0]?.kind === "spell", "第一行不是拼写那一段");
   const iconRowIndex = rows.findIndex((r) => r.kind === "icons");
-  const mostAfterCombineWriteBelowMark = rows.map((r) => r.kind).lastIndexOf("spell");
-  assertValue(mostAfterCombineWriteBelowMark < iconRowIndex, "拼写那一段没有全部排在图标行前面");
+  const lastSpellcheckRow = rows.map((r) => r.kind).lastIndexOf("spell");
+  assertValue(lastSpellcheckRow < iconRowIndex, "拼写那一段没有全部排在图标行前面");
 });
 
 testCase("给行 · 没落在错词上时一行都不多（默认参数那条路）", () => {
@@ -527,7 +527,7 @@ testCase("⚠️ 拼写那一段**永远不灰**（它不在 `灰名单` 里，�
   // ⚠️ 只查**拼写条目**那几行：同一份里那两条分隔线是"恒灰"的
   //（`整行灰` 对 `sep` 一律给 `true`），拿它们来判会把一条永远成立的事
   // 报成缺陷。
-  for (const r of combineWriteLine(oneDocumentLineSearch).filter((x) => x.kind === "spell")) {
+  for (const r of spellcheckMenuRows(oneDocumentLineSearch).filter((x) => x.kind === "spell")) {
     assertValue(!wholeLineDisabled(r, fullyDisabled), `拼写那一行被画成灰的了：${JSON.stringify(r)}`);
   }
 });

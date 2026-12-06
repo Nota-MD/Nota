@@ -235,7 +235,7 @@ function previousChar(state: EditorState, start: number): string {
 
 
 
-function replaceBecomeCommonStyle(
+function replaceWithMathNode(
   spec: NodeType,
   state: EditorState,
   start5: number,
@@ -272,23 +272,23 @@ function replaceBecomeCommonStyle(
 export const commonStyleInput = [
   $inputRule((ctx) =>
     new InputRule(latexBracketMath, (state, match, start, end) =>
-      replaceBecomeCommonStyle(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "bracket"),
+      replaceWithMathNode(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "bracket"),
     ),
   ),
   $inputRule((ctx) =>
     new InputRule(latexParenMath, (state, match, start, end) =>
-      replaceBecomeCommonStyle(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "paren"),
+      replaceWithMathNode(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "paren"),
     ),
   ),
   $inputRule((ctx) =>
     new InputRule(doubleDollarPattern, (state, match, start, end) =>
-      replaceBecomeCommonStyle(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 2, "dollar"),
+      replaceWithMathNode(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 2, "dollar"),
     ),
   ),
   $inputRule((ctx) =>
     new InputRule(singleDollarPattern, (state, match, start, end) =>
       shouldChangeCommonStyle(previousChar(state, start))
-        ? replaceBecomeCommonStyle(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "dollar")
+        ? replaceWithMathNode(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "dollar")
         : null,
     ),
   ),
@@ -362,7 +362,7 @@ export function completeInlineMathAtCursor(state: EditorState, spec: NodeType): 
     );
     const around = mathSourceAroundCursor(whole, $from.parentOffset);
     if (!around) return null;
-    return replaceBecomeCommonStyle(
+    return replaceWithMathNode(
       spec,
       state,
       $from.start() + around.start,
@@ -376,7 +376,7 @@ export function completeInlineMathAtCursor(state: EditorState, spec: NodeType): 
 
   const start5 = $from.start() + startInParagraph;
   const end = $from.start() + $from.parentOffset;
-  return replaceBecomeCommonStyle(spec, state, start5, end, source3, dollars, delimiter);
+  return replaceWithMathNode(spec, state, start5, end, source3, dollars, delimiter);
 }
 
 export const commonStyleCommit = $prose(

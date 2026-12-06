@@ -46,7 +46,7 @@ import {
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 
-export interface CombineWriteWiring {
+export interface SpellcheckWiring {
 
   open2: boolean | null;
 
@@ -86,7 +86,7 @@ function writeMissingDictionaryNotices(labels: Set<string>): void {
   }
 }
 
-export function useSpellcheck(w: CombineWriteWiring): void {
+export function useSpellcheck(w: SpellcheckWiring): void {
 
 
   const t = useT();

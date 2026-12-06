@@ -148,7 +148,7 @@ export function dash(windCell: DashWindCell, itemNumber: number): string {
 }
 
 
-function isApostropheNumber(prefixText: string): boolean {
+function isWordCharacterAtEnd(prefixText: string): boolean {
   return /[\p{L}\p{N}]$/u.test(prefixText);
 }
 
@@ -206,7 +206,7 @@ export function scanPunctuation(text4: string, settings: punctuationSettings): P
       const replace =
         characterShape === "straight"
           ? character2
-          : !isDouble && isApostropheNumber(prefixText)
+          : !isDouble && isWordCharacterAtEnd(prefixText)
             ? "’"
             : curveReferenceNumber(prefixText.slice(-1), isDouble, characterShape);
       if (replace !== character2) output2.push({ start: i, end: i + 1, replace });
@@ -377,7 +377,7 @@ function referenceNumberRule(settings: punctuationSettings, isDouble: boolean) {
       if (prefixText.endsWith("\\")) return null;
       const characterShape = isDouble ? settings.doubleReferenceNumber : settings.singleReferenceNumber;
       const replace =
-        !isDouble && isApostropheNumber(prefixText)
+        !isDouble && isWordCharacterAtEnd(prefixText)
           ? "’"
           : curveReferenceNumber(prefixText.slice(-1), isDouble, characterShape);
       return replace === character ? null : replaceRemove(state, start, end, replace);

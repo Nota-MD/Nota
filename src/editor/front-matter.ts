@@ -103,10 +103,10 @@ const closeBar = /^(?:---|\.\.\.)[ \t]*$/;
 
 function consumeRemoveEmptyLine(markdown: string, position2: number): number {
   while (position2 < markdown.length) {
-    const replaceLinePlace = markdown.indexOf("\n", position2);
-    const lineTail = replaceLinePlace === -1 ? markdown.length : replaceLinePlace + 1;
+    const newlineIndex = markdown.indexOf("\n", position2);
+    const lineTail = newlineIndex === -1 ? markdown.length : newlineIndex + 1;
     if (!/^[ \t]*\r?\n?$/.test(markdown.slice(position2, lineTail))) return position2;
-    if (replaceLinePlace === -1) return lineTail;
+    if (newlineIndex === -1) return lineTail;
     position2 = lineTail;
   }
   return position2;
@@ -125,15 +125,15 @@ export function splitFrontMatter(markdown: string): SplitShareResult {
 
   let position2 = first[0].length;
   while (position2 <= markdown.length) {
-    const replaceLinePlace = markdown.indexOf("\n", position2);
+    const newlineIndex = markdown.indexOf("\n", position2);
 
-    const lineTail = replaceLinePlace === -1 ? markdown.length : replaceLinePlace + 1;
+    const lineTail = newlineIndex === -1 ? markdown.length : newlineIndex + 1;
     const line3 = markdown.slice(position2, lineTail).replace(/\r?\n$/, "");
     if (closeBar.test(line3)) {
       const head2 = consumeRemoveEmptyLine(markdown, lineTail);
       return { frontMatter: markdown.slice(0, head2), body2: markdown.slice(head2) };
     }
-    if (replaceLinePlace === -1) return notSplit;
+    if (newlineIndex === -1) return notSplit;
     position2 = lineTail;
   }
   return notSplit;
@@ -172,11 +172,11 @@ function encloseBarPosition(frontMatter: string): { bodyStart: number; closingFe
   if (!first) return null;
   let position2 = first[0].length;
   while (position2 <= frontMatter.length) {
-    const replaceLinePlace = frontMatter.indexOf("\n", position2);
-    const lineTail = replaceLinePlace === -1 ? frontMatter.length : replaceLinePlace + 1;
+    const newlineIndex = frontMatter.indexOf("\n", position2);
+    const lineTail = newlineIndex === -1 ? frontMatter.length : newlineIndex + 1;
     const line3 = frontMatter.slice(position2, lineTail).replace(/\r?\n$/, "");
     if (closeBar.test(line3)) return { bodyStart: first[0].length, closingFenceLineStart: position2 };
-    if (replaceLinePlace === -1) break;
+    if (newlineIndex === -1) break;
     position2 = lineTail;
   }
   return null;
@@ -278,13 +278,13 @@ export function frontMatterLineCount(markdown: string): number {
   return head2.replace(/\r?\n$/, "").split(/\r?\n/).length;
 }
 
-export type BlockEnterAction = "front-matter" | "horizontal-rule" | null;
+export type FrontMatterEnterAction = "front-matter" | "horizontal-rule" | null;
 
-export function blockEnterAction(
+export function frontMatterEnterAction(
   text: string,
   atDocumentStart: boolean,
   hasFrontMatter: boolean,
-): BlockEnterAction {
+): FrontMatterEnterAction {
   const source = text.trim();
   if (source !== "---" && source !== "___" && source !== "***") return null;
   return atDocumentStart && source === "---" && !hasFrontMatter

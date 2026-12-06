@@ -119,11 +119,11 @@ export function ExportPane({ settings, onChange }: PaneProps) {
     const index = exporters.findIndex((item) => item.id === currentCustom.id);
     const to2 = index + direction;
     if (index < 0 || to2 < 0 || to2 >= exporters.length) return;
-    const belowOneDocument = exporters.slice();
-    const [item5] = belowOneDocument.splice(index, 1);
+    const reorderedExporters = exporters.slice();
+    const [item5] = reorderedExporters.splice(index, 1);
     if (!item5) return;
-    belowOneDocument.splice(to2, 0, item5);
-    write({ custom_exporters: belowOneDocument });
+    reorderedExporters.splice(to2, 0, item5);
+    write({ custom_exporters: reorderedExporters });
   };
 
   const fixedNavigation: ReadonlyArray<{ id: FixedPageId; label: string }> = [

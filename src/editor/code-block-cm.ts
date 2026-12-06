@@ -227,8 +227,8 @@ export function continueLineAfterEnter(
     return { removeManyLess: blankOnly ? prefixText.length : 0, insert: `\n${insideShrinkEnter}\n${shrinkEnter}`, cursor: 1 + insideShrinkEnter.length };
   }
 
-  const newValueShrinkEnter = expectedClose !== "" ? shrinkEnter + singlePosition : shrinkEnter;
-  return { removeManyLess: blankOnly ? prefixText.length : 0, insert: `\n${newValueShrinkEnter}`, cursor: 1 + newValueShrinkEnter.length };
+  const nextIndent = expectedClose !== "" ? shrinkEnter + singlePosition : shrinkEnter;
+  return { removeManyLess: blankOnly ? prefixText.length : 0, insert: `\n${nextIndent}`, cursor: 1 + nextIndent.length };
 }
 
 

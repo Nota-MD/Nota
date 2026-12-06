@@ -280,7 +280,7 @@ fn extracts_filename_from_url() {
 #[test]
 fn default_rule_keeps_local_images_in_place() {
     let r = default_rule();
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::LocalFile(PathBuf::from("/home/u/图片/截屏.png")),
         &r,
         Some(&document_directory()),
@@ -294,7 +294,7 @@ fn default_rule_keeps_local_images_in_place() {
         }
     );
 
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::LocalFile(PathBuf::from("./img/a.png")),
         &r,
         Some(&document_directory()),
@@ -314,7 +314,7 @@ fn prefer_relative_emits_relative_paths() {
     let mut r = default_rule();
     r.prefer_relative = true;
 
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::LocalFile(PathBuf::from("/home/u/文档/图/a.png")),
         &r,
         Some(&document_directory()),
@@ -328,7 +328,7 @@ fn prefer_relative_emits_relative_paths() {
         }
     );
 
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::LocalFile(PathBuf::from("../图/a.png")),
         &r,
         Some(&document_directory()),
@@ -343,7 +343,7 @@ fn prefer_relative_emits_relative_paths() {
     );
 
     r.add_dot_slash = true;
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::LocalFile(PathBuf::from("/home/u/文档/图/a.png")),
         &r,
         Some(&document_directory()),
@@ -362,7 +362,7 @@ fn prefer_relative_emits_relative_paths() {
 fn copy_to_assets_places_image_in_assets_directory() {
     let mut r = default_rule();
     r.action = A::CopyToAssets;
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::LocalFile(PathBuf::from("/home/u/图片/截屏.png")),
         &r,
         Some(&document_directory()),
@@ -384,7 +384,7 @@ fn source_rules_control_local_and_remote_placement() {
     r.action = A::CopyToAssets;
 
     r.apply_to_local = false;
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::LocalFile(PathBuf::from("/home/u/图片/截屏.png")),
         &r,
         Some(&document_directory()),
@@ -394,7 +394,7 @@ fn source_rules_control_local_and_remote_placement() {
     assert!(matches!(p, PlacementPlan::KeepInPlace { .. }));
 
     r.apply_to_local = true;
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::NetworkAddress("https://a/b.png".to_string()),
         &r,
         Some(&document_directory()),
@@ -409,7 +409,7 @@ fn source_rules_control_local_and_remote_placement() {
     );
 
     r.apply_to_remote = true;
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::NetworkAddress("https://a/b.png".to_string()),
         &r,
         Some(&document_directory()),
@@ -428,7 +428,7 @@ fn source_rules_control_local_and_remote_placement() {
 #[test]
 fn clipboard_image_is_written_to_disk() {
     let r = default_rule();
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::Clipboard {
             bytes: b"PNG".to_vec(),
             extension_2: "png".to_string(),
@@ -455,7 +455,7 @@ fn clipboard_image_is_written_to_disk() {
 #[test]
 fn unknown_clipboard_extension_defaults_to_png() {
     let r = default_rule();
-    let p = compute_record_render(
+    let p = resolve_placement_path(
         &ImageSource::Clipboard {
             bytes: b"X".to_vec(),
             extension_2: "exe".to_string(),
@@ -553,7 +553,7 @@ fn downloads_remote_image_into_assets() {
     r.apply_to_remote = true;
 
     let image = ImageSource::NetworkAddress("https://cdn.example.com/img/a.png?x=1".to_string());
-    let record_render = compute_record_render(&image, &r, Some(&root_2), Some("笔记")).unwrap();
+    let record_render = resolve_placement_path(&image, &r, Some(&root_2), Some("笔记")).unwrap();
     let ok = |url: &str| -> Result<Vec<u8>> {
         assert_eq!(url, "https://cdn.example.com/img/a.png?x=1");
         Ok(b"PNG-DOWNLOADED".to_vec())
@@ -582,7 +582,7 @@ fn repeated_clipboard_image_reuses_existing_file() {
         bytes: b"PNG-CLIP".to_vec(),
         extension_2: "png".to_string(),
     };
-    let record_render = compute_record_render(&image, &r, Some(&root_2), Some("笔记")).unwrap();
+    let record_render = resolve_placement_path(&image, &r, Some(&root_2), Some("笔记")).unwrap();
     let no_network = |_: &str| -> Result<Vec<u8>> { unreachable!("剪贴板不该联网") };
     let one = land_base(&record_render, Some(&root_2), &r, &no_network).unwrap();
     let two = land_base(&record_render, Some(&root_2), &r, &no_network).unwrap();

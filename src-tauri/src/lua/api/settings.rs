@@ -108,7 +108,7 @@ fn load_plugin_storage(plugin_id: &str) -> NotaResult<Arc<Mutex<StorageState>>> 
     Ok(storage)
 }
 
-pub fn host_write_one(plugin_id: &str, key: &str, value: toml::Value) -> NotaResult<()> {
+pub fn write_plugin_setting(plugin_id: &str, key: &str, value: toml::Value) -> NotaResult<()> {
     let storage = load_plugin_storage(plugin_id)?;
     write_setting(&storage, key, value)
 }
@@ -127,7 +127,7 @@ fn write_setting(storage: &Arc<Mutex<StorageState>>, key: &str, value: toml::Val
     write_storage_file(&s.path, &s.values)
 }
 
-pub fn read_full_not(plugin_id: &str) -> BTreeMap<String, toml::Value> {
+pub fn read_all_plugin_settings(plugin_id: &str) -> BTreeMap<String, toml::Value> {
     let Ok(storage) = load_plugin_storage(plugin_id) else {
         return BTreeMap::new();
     };

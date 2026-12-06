@@ -245,7 +245,7 @@ pub fn put_upload_unsupported_error() -> NotaError {
     )
 }
 
-fn length_read_line(name: &str, value_2: &str, fetch_limit: usize) -> Result<()> {
+fn read_line_bytes(name: &str, value_2: &str, fetch_limit: usize) -> Result<()> {
     if value_2.chars().count() > fetch_limit {
         return Err(NotaError::other(format!(
             "\"{name}\" is {} characters, above the {fetch_limit} character limit",
@@ -256,11 +256,11 @@ fn length_read_line(name: &str, value_2: &str, fetch_limit: usize) -> Result<()>
 }
 
 pub fn shape_is_valid(s: &UploadSettings) -> Result<()> {
-    length_read_line("Service URL", &s.url, 2048)?;
-    length_read_line("Request headers", &s.headers, 32 * 1024)?;
-    length_read_line("File field", &s.field, 200)?;
-    length_read_line("Response path", &s.url_path, 500)?;
-    length_read_line("Remote image field", &s.remote_field, 200)
+    read_line_bytes("Service URL", &s.url, 2048)?;
+    read_line_bytes("Request headers", &s.headers, 32 * 1024)?;
+    read_line_bytes("File field", &s.field, 200)?;
+    read_line_bytes("Response path", &s.url_path, 500)?;
+    read_line_bytes("Remote image field", &s.remote_field, 200)
 }
 
 pub fn parse_request_headers(text_2: &str) -> Result<Vec<(String, String)>> {
@@ -338,9 +338,9 @@ fn not_check_header(
     out.extend_from_slice(b"\r\n");
 }
 
-pub fn multiple_not_check_question_file(
+pub fn multipart_file_part(
     edit_boundary: &str,
-    character_segment_name: &str,
+    form_field_name: &str,
     filename_2: &str,
     content_kind_line: &str,
     bytes: &[u8],
@@ -351,7 +351,7 @@ pub fn multiple_not_check_question_file(
         edit_boundary,
         &format!(
             "form-data; name=\"{}\"; {}",
-            escape_quotes(character_segment_name),
+            escape_quotes(form_field_name),
             content_disposition_filename(filename_2)
         ),
         Some(content_kind_line),
@@ -361,12 +361,12 @@ pub fn multiple_not_check_question_file(
     out
 }
 
-pub fn multiple_not_check_question_table_single(
+pub fn multipart_text_fields(
     edit_boundary: &str,
-    character_segment_list: &[(String, String)],
+    form_fields: &[(String, String)],
 ) -> Vec<u8> {
     let mut out = Vec::with_capacity(512);
-    for (name, value_2) in character_segment_list {
+    for (name, value_2) in form_fields {
         not_check_header(
             &mut out,
             edit_boundary,
@@ -396,12 +396,12 @@ fn content_disposition_filename(name: &str) -> String {
     } else {
         format!(
             "filename=\"{escaped}\"; filename*=UTF-8''{}",
-            percent_part_number_encoding(&escaped)
+            encode_uri_component(&escaped)
         )
     }
 }
 
-fn percent_part_number_encoding(s: &str) -> String {
+fn encode_uri_component(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 3);
     for b in s.as_bytes() {
         let package_stream = b.is_ascii_alphanumeric()

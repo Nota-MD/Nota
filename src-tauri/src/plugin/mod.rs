@@ -582,7 +582,7 @@ fn settings(plugin: &LuaPlugin, language_2: &LanguagePack) -> Vec<PluginSetting>
         return Vec::new();
     }
 
-    let file_inner = crate::lua::api::settings::read_full_not(&manifest.meta.id);
+    let file_inner = crate::lua::api::settings::read_all_plugin_settings(&manifest.meta.id);
 
     manifest
         .settings

@@ -224,7 +224,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
 
 
 
-  function runOneItemCommand(name: EditorCommand, payload?: CommandPayload): void {
+  function executeEditorCommand(name: EditorCommand, payload?: CommandPayload): void {
 
 
 
@@ -523,7 +523,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
     runCommand: (name: EditorCommand, payload?: CommandPayload) => {
 
 
-      runOneItemCommand(name, payload);
+      executeEditorCommand(name, payload);
 
 
 

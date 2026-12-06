@@ -272,7 +272,7 @@ export function EditorArea({ wiring }: { wiring: EditorAreaWiring }) {
           limitTextWidth={settings?.limit_text_width ?? false}
 
 
-          combineWriteLanguage={settings?.editor?.spellcheck_langs[0]}
+          spellcheckLanguage={settings?.editor?.spellcheck_langs[0]}
 
 
           documentTypography={settings?.document}

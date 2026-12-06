@@ -264,7 +264,15 @@ def 读表(路径: str) -> set[str]:
 # 找不到目录时这一栏会"零个插件、零条硬伤"，那是**静默失效**（闸的盲区），
 # 所以这里跟 `paths.rs` 用同一套落点：环境变量 → 同级仓库 → 老落点。
 插件根 = os.environ.get("NOTA_PLUGINS_DIR") or next(
-    (p for p in ("../Nota-plugins/plugins", "plugins") if os.path.isdir(p)),
+    (
+        p
+        for p in (
+            "../Nota-plugins/plugins",
+            ".nota-plugins/plugins",
+            "plugins",
+        )
+        if os.path.isdir(p)
+    ),
     "plugins",
 )
 for 目录 in sorted(glob.glob(插件根 + "/*")):

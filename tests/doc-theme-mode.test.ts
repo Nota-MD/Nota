@@ -109,7 +109,7 @@ testCase("front matter is an inline themed CodeMirror block, not a sticky banner
     "YAML CodeMirror mode is not declared",
   );
   assertValue(assemble.includes("insertHrInputRule"), "Milkdown still converts three dashes before Enter");
-  assertValue(assemble.includes("blockEnterRule("), "Enter does not share the block rule handler");
+  assertValue(assemble.includes("createFrontMatterEnterRule("), "Enter does not share the block rule handler");
   assertValue(!banner.includes("position: sticky"), "front matter still sticks to the viewport");
   assertValue(banner.includes("position: relative;"), "front matter is not in the document flow");
   assertValue(

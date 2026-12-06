@@ -27,7 +27,7 @@ function stringValue(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function isExternalPartAddress(address: string): boolean {
+function isExternalVideoAddress(address: string): boolean {
   return /^(?:https?:|data:|blob:|asset:)/i.test(address.trim());
 }
 
@@ -43,7 +43,7 @@ function resolveLocalImagePath(
   documentPath: string | null,
   source = original,
 ): string | null {
-  if (!original || isExternalPartAddress(original)) return null;
+  if (!original || isExternalVideoAddress(original)) return null;
   if (original.toLowerCase().startsWith("file://")) {
     try {
       const url = new URL(original);

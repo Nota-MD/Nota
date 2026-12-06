@@ -99,14 +99,14 @@ pub(crate) fn submit(
     })?;
     let uri = print_record_uri(name);
     let mut request_data = build_ipp_header(PRINT_JOB, 2);
-    add_character_service_stream(&mut request_data, IPP_URI, "printer-uri", &uri);
-    add_character_service_stream(
+    add_ipp_string(&mut request_data, IPP_URI, "printer-uri", &uri);
+    add_ipp_string(
         &mut request_data,
         IPP_NAME,
         "requesting-user-name",
         &std::env::var("USER").unwrap_or_else(|_| "nota".to_string()),
     );
-    add_character_service_stream(
+    add_ipp_string(
         &mut request_data,
         IPP_NAME,
         "job-name",
@@ -115,7 +115,7 @@ pub(crate) fn submit(
             .filter(|s| !s.is_empty())
             .unwrap_or("Nota"),
     );
-    add_character_service_stream(
+    add_ipp_string(
         &mut request_data,
         IPP_MIME_TYPE,
         "document-format",
@@ -168,7 +168,7 @@ fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
         "printer-state",
         "printer-is-accepting-jobs",
     ] {
-        add_character_service_stream(
+        add_ipp_string(
             &mut request_data,
             IPP_KEYWORD,
             "requested-attributes",
@@ -223,7 +223,7 @@ fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
 fn check_search_default(socket: &Path) -> Result<Option<String>> {
     let mut request_data = build_ipp_header(CUPS_GET_DEFAULT, 3);
     for display_name in ["printer-name", "printer-uri-supported"] {
-        add_character_service_stream(
+        add_ipp_string(
             &mut request_data,
             IPP_KEYWORD,
             "requested-attributes",
@@ -257,8 +257,8 @@ fn build_ipp_header(operation: u16, request_id: u32) -> Vec<u8> {
         request_id as u8,
         IPP_OPERATION_ATTRIBUTES,
     ];
-    add_character_service_stream(&mut out, IPP_CHARSET, "attributes-charset", "utf-8");
-    add_character_service_stream(
+    add_ipp_string(&mut out, IPP_CHARSET, "attributes-charset", "utf-8");
+    add_ipp_string(
         &mut out,
         IPP_NATURAL_LANGUAGE,
         "attributes-natural-language",
@@ -267,7 +267,7 @@ fn build_ipp_header(operation: u16, request_id: u32) -> Vec<u8> {
     out
 }
 
-fn add_character_service_stream(out: &mut Vec<u8>, tag: u8, name: &str, value: &str) {
+fn add_ipp_string(out: &mut Vec<u8>, tag: u8, name: &str, value: &str) {
     add_value(out, tag, name, value.as_bytes());
 }
 
@@ -663,9 +663,9 @@ mod tests {
     #[test]
     fn parses_printer_attributes() {
         let mut data_value = vec![1, 1, 0, 0, 0, 0, 0, 1, IPP_PRINTER_ATTRIBUTES];
-        add_character_service_stream(&mut data_value, IPP_NAME, "printer-name", "L3150");
-        add_character_service_stream(&mut data_value, IPP_TEXT, "printer-info", "Epson L3150");
-        add_character_service_stream(
+        add_ipp_string(&mut data_value, IPP_NAME, "printer-name", "L3150");
+        add_ipp_string(&mut data_value, IPP_TEXT, "printer-info", "Epson L3150");
+        add_ipp_string(
             &mut data_value,
             IPP_URI,
             "printer-uri-supported",

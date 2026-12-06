@@ -115,7 +115,7 @@ function readSource(node: PMNode): string {
 
 
 
-function getBodyPart(node: PMNode): string {
+function diagramIdentity(node: PMNode): string {
   const value2: unknown = node.attrs.identity;
   return typeof value2 === "string" ? value2 : "";
 }
@@ -416,7 +416,7 @@ function createFullDiagramView(
 
 
         const renderSource = mermaidSourceForLanguage(languageName, source2);
-        const key = `${getBodyPart(current)}|${languageName}|${theme.key}`;
+        const key = `${diagramIdentity(current)}|${languageName}|${theme.key}`;
         const match = checkBufferSave(key, renderSource);
         if (match) {
           representNumber++;
@@ -682,11 +682,11 @@ function createFullDiagramView(
 
 
 
-          const externalSurfaceChangeOf = newValueSource !== mostAfterDispatch;
+          const sourceChanged = newValueSource !== mostAfterDispatch;
           current = afterUpdate;
           codeEditor?.setVimInput(vimInputConfig(view.state));
 
-          if (externalSurfaceChangeOf) {
+          if (sourceChanged) {
             mostAfterDispatch = newValueSource;
             if (codeEditor && codeEditor.getText() !== newValueSource) codeEditor.setText(newValueSource);
             else if (!codeEditor && sourceBootstrap.value !== newValueSource) {

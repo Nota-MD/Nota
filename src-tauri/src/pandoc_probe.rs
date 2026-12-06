@@ -124,7 +124,7 @@ pub(crate) fn candidates_directory() -> Vec<ProbeCandidate> {
             out.push(ProbeCandidate {
                 dir,
                 source_2: format!("host-provided {directory_2}"),
-                env: speed_main_point_piece(),
+                env: probe_candidate(),
             });
         }
     }
@@ -149,7 +149,7 @@ impl ProbeCandidate {
     }
 }
 
-pub(crate) fn speed_main_point_piece() -> Vec<(String, String)> {
+pub(crate) fn probe_candidate() -> Vec<(String, String)> {
     let mut out = Vec::new();
 
     let store = host_pandoc_library_directories();

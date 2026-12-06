@@ -157,13 +157,13 @@ impl SettingDecl {
         let n = ((add_passed - lo) / step).round();
         let pair_start = lo + n * step;
 
-        let position = small_data_position(step);
+        let position = rounding_precision(step);
         let receive_3 = (pair_start * 10f64.powi(position)).round() / 10f64.powi(position);
         receive_3.max(lo).min(hi)
     }
 }
 
-fn small_data_position(step: f64) -> i32 {
+fn rounding_precision(step: f64) -> i32 {
     for position in 0..=6 {
         let method_large = 10f64.powi(position);
         if (step * method_large).fract().abs() < 1e-9 {
@@ -231,9 +231,9 @@ pub(crate) fn check_settings(
             )));
         }
 
-        let not_required = |character_segment: &str, position_deep: &str| {
+        let not_required = |form_field: &str, position_deep: &str| {
             package_2(format!(
-                "`[[settings]] {}` has kind `{}` and cannot use `{character_segment}` ({position_deep})",
+                "`[[settings]] {}` has kind `{}` and cannot use `{form_field}` ({position_deep})",
                 s.key, s.kind
             ))
         };

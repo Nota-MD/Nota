@@ -114,7 +114,7 @@ export function ShortcutsPane({ menus, settings, onChange }: Props) {
 
 
 
-  const keyPositionReturnBelong = useMemo(() => {
+  const shortcutsByAccelerator = useMemo(() => {
     const m = new Map<string, Shortcut>();
     for (const g of group) {
       for (const s of g.items) {
@@ -164,7 +164,7 @@ export function ShortcutsPane({ menus, settings, onChange }: Props) {
 
       if (!text2) return;
 
-      const collide = keyPositionReturnBelong.get(accelSig(a));
+      const collide = shortcutsByAccelerator.get(accelSig(a));
       if (collide && collide.id !== id) {
         setCollideCar({
           id,
@@ -179,7 +179,7 @@ export function ShortcutsPane({ menus, settings, onChange }: Props) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [recordMakeMiddle, keyPositionReturnBelong, write, t]);
+  }, [recordMakeMiddle, shortcutsByAccelerator, write, t]);
 
 
   const changePass = (id: string) => id in keyOverrides;

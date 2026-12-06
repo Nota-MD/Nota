@@ -181,12 +181,12 @@ export function linkRange(doc: PMNode, position2: number): LinkPlace | null {
   const first = getLink(match);
   if (!first) return null;
   const href = String(first.attrs.href ?? "");
-  const sameOneItem = (i: number) => String(getLink(i)?.attrs.href ?? "\u0000") === href;
+  const isSameLinkTarget = (i: number) => String(getLink(i)?.attrs.href ?? "\u0000") === href;
 
   let left = match;
   let right = match;
-  while (left > 0 && sameOneItem(left - 1)) left--;
-  while (right + 1 < block.childCount && sameOneItem(right + 1)) right++;
+  while (left > 0 && isSameLinkTarget(left - 1)) left--;
+  while (right + 1 < block.childCount && isSameLinkTarget(right + 1)) right++;
 
   let fromHead = start4;
   for (let i = 0; i < left; i++) fromHead += block.child(i).nodeSize;

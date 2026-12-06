@@ -4,7 +4,7 @@ pub const DESKTOP_FILE: &str = "nota-url-handler.desktop";
 
 pub const SCHEME: &str = "nota";
 
-pub fn desktop_surface_item_content(exe: &Path) -> String {
+pub fn desktop_entry_content(exe: &Path) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
@@ -19,7 +19,7 @@ pub fn desktop_surface_item_content(exe: &Path) -> String {
     )
 }
 
-pub fn desktop_surface_item_path() -> crate::error::Result<PathBuf> {
+pub fn desktop_entry_path() -> crate::error::Result<PathBuf> {
     let data_directory = dirs::data_dir().ok_or(crate::error::NotaError::NoHomeDir)?;
     Ok(data_directory.join("applications").join(DESKTOP_FILE))
 }
@@ -53,8 +53,8 @@ fn register_url_scheme() -> crate::error::Result<()> {
 
     let exe = std::env::current_exe()
         .map_err(|e| NotaError::Other(format!("Could not determine the executable path: {e}")))?;
-    let wanted_content = desktop_surface_item_content(&exe);
-    let target_3 = desktop_surface_item_path()?;
+    let wanted_content = desktop_entry_content(&exe);
+    let target_3 = desktop_entry_path()?;
 
     let existing_content = std::fs::read_to_string(&target_3).ok();
     if !should_write(existing_content.as_deref(), &wanted_content) {
@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn desktop_entry_registers_nota_scheme() {
-        let text = desktop_surface_item_content(Path::new("/usr/bin/nota"));
+        let text = desktop_entry_content(Path::new("/usr/bin/nota"));
         assert!(
             text.contains("MimeType=x-scheme-handler/nota;"),
             "认不认这个协议全靠这一行"
@@ -112,13 +112,13 @@ mod tests {
 
     #[test]
     fn desktop_entry_quotes_executable() {
-        let text = desktop_surface_item_content(Path::new("/opt/my apps/nota"));
+        let text = desktop_entry_content(Path::new("/opt/my apps/nota"));
         assert!(text.contains("Exec=\"/opt/my apps/nota\" %u"));
     }
 
     #[test]
     fn desktop_entry_uses_single_url_placeholder() {
-        let text = desktop_surface_item_content(Path::new("/usr/bin/nota"));
+        let text = desktop_entry_content(Path::new("/usr/bin/nota"));
         assert!(
             text.contains(" %u\n"),
             "占位符后面那一行是我们自己的换行，用来钉住它没被写成别的"
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn desktop_entry_rewrites_only_when_changed() {
-        let text = desktop_surface_item_content(Path::new("/usr/bin/nota"));
+        let text = desktop_entry_content(Path::new("/usr/bin/nota"));
         assert!(!should_write(Some(&text), &text));
         assert!(should_write(None, &text), "没有这一份，要写");
         assert!(

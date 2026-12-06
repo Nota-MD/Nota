@@ -243,6 +243,10 @@ export const uiMessages: Record<string, string> = {
   // ⚠️ 左列里 `rustc` / `cargo` / `node` / `npm` / `tauri` / `webkit2gtk` /
   // `gtk` / `mlua` 八个**故意不翻**（程序名与包名，翻了找不到），所以这里没有它们。
   "Loading…": "正在读取…",
+  "Unable to display the guide because the network request failed.":
+    "联网失败，无法显示",
+  "The guide could not be displayed.": "无法显示引导内容",
+  "Retry": "重试",
   "Could not read the information.": "未能读取相关信息。",
   "Checking for updates…": "正在检查更新…",
   "Nota {0} is available.": "Nota {0} 已可用。",

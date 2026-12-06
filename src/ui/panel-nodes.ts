@@ -582,7 +582,7 @@ function label(it: Record<string, unknown>): PanelTab {
 
 
 
-function curveLinePoint(v: unknown): number[] {
+function validChartPoints(v: unknown): number[] {
   const original = Array.isArray(v) ? v : [];
   return original.filter((n): n is number => typeof n === "number" && Number.isFinite(n)).slice(-eachBlockLimit);
 }
@@ -591,7 +591,7 @@ function curveLinePoint(v: unknown): number[] {
 
 
 function imageBlock(raw: Record<string, unknown>): PanelChart {
-  const points = curveLinePoint(raw.points);
+  const points = validChartPoints(raw.points);
   return {
     value: text2(raw.value),
     unit: text2(raw.unit),
@@ -616,7 +616,7 @@ function imageBlock(raw: Record<string, unknown>): PanelChart {
 
 
 function shareEnjoyCard(raw: Record<string, unknown>): PanelShare {
-  const points = curveLinePoint(raw.points);
+  const points = validChartPoints(raw.points);
 
   const stats: PanelShareStat[] = [];
   if (Array.isArray(raw.stats)) {
@@ -691,7 +691,7 @@ function parsePanelCards(raw: Record<string, unknown>): PanelCards {
       value: text2(item5.value),
       unit: text2(item5.unit),
       caption: text2(item5.caption),
-      points: curveLinePoint(item5.points),
+      points: validChartPoints(item5.points),
     });
   }
 

@@ -351,7 +351,7 @@ export function tocTransaction(
   const newNodes = newValuedoc.content.content;
 
   if (newNodes.length < 3) return null;
-  const newValueMiddleParagraph = newValuedoc.content.cut(newNodes[0]!.nodeSize, newValuedoc.content.size - newNodes[newNodes.length - 1]!.nodeSize);
+  const tocListFragment = newValuedoc.content.cut(newNodes[0]!.nodeSize, newValuedoc.content.size - newNodes[newNodes.length - 1]!.nodeSize);
 
   const existingParagraph = findTableOfContentsParagraph(state.doc);
   const tr = state.tr;
@@ -362,11 +362,11 @@ export function tocTransaction(
     if (
       state.doc
         .slice(existingParagraph.from, existingParagraph.to)
-        .content.eq(newValueMiddleParagraph)
+        .content.eq(tocListFragment)
     ) {
       return null;
     }
-    tr.replaceWith(existingParagraph.from, existingParagraph.to, newValueMiddleParagraph);
+    tr.replaceWith(existingParagraph.from, existingParagraph.to, tocListFragment);
     return tr.scrollIntoView();
   }
 
@@ -386,7 +386,7 @@ export function tocTransaction(
 
 
 
-export function insertItemRecord(editor: Editor, strict: boolean): void {
+export function insertTableOfContents(editor: Editor, strict: boolean): void {
   editor.action((ctx) => {
     const view = ctx.get(editorViewCtx);
     view.focus();

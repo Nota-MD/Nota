@@ -2,9 +2,9 @@ import { Fragment } from "@milkdown/kit/prose/model";
 import { Selection, type Command } from "@milkdown/kit/prose/state";
 import { $shortcut } from "@milkdown/kit/utils";
 
-import { blockEnterAction } from "./front-matter";
+import { frontMatterEnterAction } from "./front-matter";
 
-export function enterBlockRule(
+export function createFrontMatterEnterShortcut(
   hasFrontMatter: () => boolean,
   onFrontMatterStart: () => void,
 ): Command {
@@ -14,7 +14,7 @@ export function enterBlockRule(
     if (selection.$from.parent.type.name !== "paragraph") return false;
     if (selection.$from.parentOffset !== selection.$from.parent.content.size) return false;
 
-    const action = blockEnterAction(
+    const action = frontMatterEnterAction(
       selection.$from.parent.textContent,
       selection.$from.index(0) === 0,
       hasFrontMatter(),
@@ -46,14 +46,14 @@ export function enterBlockRule(
   };
 }
 
-export const blockEnterRule = (
+export const createFrontMatterEnterRule = (
   hasFrontMatter: () => boolean,
   onFrontMatterStart: () => void,
 ) =>
   $shortcut(() => ({
     Enter: {
       key: "Enter",
-      onRun: () => enterBlockRule(hasFrontMatter, onFrontMatterStart),
+      onRun: () => createFrontMatterEnterShortcut(hasFrontMatter, onFrontMatterStart),
       priority: 120,
     },
   }));

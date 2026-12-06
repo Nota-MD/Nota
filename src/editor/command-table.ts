@@ -69,7 +69,7 @@ import type { Step } from "@milkdown/kit/prose/transform";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose, callCommand } from "@milkdown/kit/utils";
 
-import { convertToTaskList, clearRemoveCellStyle, deleteTableRow, deleteTableColumn, deleteWholeTable, insertCommonStyleBlock, insertItemRecord, toggleTableRowHeaders } from "./insert";
+import { convertToTaskList, clearRemoveCellStyle, deleteTableRow, deleteTableColumn, deleteWholeTable, insertCommonStyleBlock, insertTableOfContents, toggleTableRowHeaders } from "./insert";
 import { insertFootnote } from "./footnote";
 import { githubAlertNode } from "./github-alert-edit";
 import { selectLine, selectWord, selectSentence, removeWord } from "./select";
@@ -428,9 +428,9 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
 
 
 
-  quote: (e) => splitReplacePackageWrap(e, "blockquote", () => e.action(callCommand(wrapInBlockquoteCommand.key))),
-  ul: (e) => splitReplacePackageWrap(e, "bullet_list", () => e.action(callCommand(wrapInBulletListCommand.key))),
-  ol: (e) => splitReplacePackageWrap(e, "ordered_list", () => e.action(callCommand(wrapInOrderedListCommand.key))),
+  quote: (e) => toggleBlockContainer(e, "blockquote", () => e.action(callCommand(wrapInBlockquoteCommand.key))),
+  ul: (e) => toggleBlockContainer(e, "bullet_list", () => e.action(callCommand(wrapInBulletListCommand.key))),
+  ol: (e) => toggleBlockContainer(e, "ordered_list", () => e.action(callCommand(wrapInOrderedListCommand.key))),
   task: (e) => convertToTaskList(e),
 
 
@@ -450,7 +450,7 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
 
 
 
-  toc: (e, p) => insertItemRecord(e, p?.strict ?? false),
+  toc: (e, p) => insertTableOfContents(e, p?.strict ?? false),
 
   footnote: (e) => insertFootnote(e),
   alertNote: (e) => githubAlertNode(e, "note"),
@@ -672,7 +672,7 @@ function isInsideNodeType(state: EditorState, type: NodeType): boolean {
 
 
 
-function splitReplacePackageWrap(e: Editor, containerName: string, packageValue: () => void): void {
+function toggleBlockContainer(e: Editor, containerName: string, packageValue: () => void): void {
   const view = e.ctx.get(editorViewCtx);
   const type = view.state.schema.nodes[containerName];
   if (type && isInsideNodeType(view.state, type)) {

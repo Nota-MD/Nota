@@ -1319,6 +1319,7 @@ Likewise, if `plugins.toml` cannot be read, treat it as never recorded — this 
 
 ```rust
 pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 6);
+pub const NOTA_PLUGIN_API_INTRODUCED_VERSION: &str = "0.19.3-beta";
 ```
 
 The current version is `v2.6`. Plugins must use the same major version and may

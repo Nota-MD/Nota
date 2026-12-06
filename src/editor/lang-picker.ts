@@ -276,7 +276,7 @@ export function createLanguagePicker(option: {
     popup = null;
     input = null;
     field.setAttribute("aria-expanded", "false");
-    document.removeEventListener("pointerdown", pointExternalSurface, true);
+    document.removeEventListener("pointerdown", closeOnOutsidePointer, true);
     document.removeEventListener("keydown", allLayoutKeypress, true);
     window.removeEventListener("resize", closeOnResize);
 
@@ -284,7 +284,7 @@ export function createLanguagePicker(option: {
     window.removeEventListener("scroll", rollActionDone, true);
   }
 
-  function pointExternalSurface(e: Event) {
+  function closeOnOutsidePointer(e: Event) {
     const t = e.target;
     if (!(t instanceof Node)) return;
     if (popup?.contains(t) || field.contains(t)) return;
@@ -381,7 +381,7 @@ export function createLanguagePicker(option: {
     else pop.style.top = `${Math.max(4, r.top - height - 2)}px`;
 
     field.setAttribute("aria-expanded", "true");
-    document.addEventListener("pointerdown", pointExternalSurface, true);
+    document.addEventListener("pointerdown", closeOnOutsidePointer, true);
     document.addEventListener("keydown", allLayoutKeypress, true);
     window.addEventListener("resize", closeOnResize);
     window.addEventListener("scroll", rollActionDone, true);

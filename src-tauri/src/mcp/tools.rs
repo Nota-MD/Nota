@@ -129,7 +129,7 @@ fn ok_see_one_point(value_2: &Value) -> String {
     }
 }
 
-fn get_can_select_id(arguments_value: &Value) -> Result<Option<u64>, String> {
+fn selected_document_id(arguments_value: &Value) -> Result<Option<u64>, String> {
     match arguments_value.get("id") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => n
@@ -157,7 +157,7 @@ fn run_documents(speed_main: &dyn Host, _can: &Value) -> Result<Value, String> {
 }
 
 fn run_read(speed_main: &dyn Host, arguments_value: &Value) -> Result<Value, String> {
-    let id = get_can_select_id(arguments_value)?;
+    let id = selected_document_id(arguments_value)?;
     let full_document = speed_main.read_2(id)?;
     Ok(json!({
         "id": full_document.overview.id,
@@ -178,7 +178,7 @@ fn run_write(speed_main: &dyn Host, arguments_value: &Value) -> Result<Value, St
         Some(other) => return Err(format!("text must be a string, received {other:?}")),
         None => return Err("Missing text: the complete new source is required".to_string()),
     };
-    let id = get_can_select_id(arguments_value)?;
+    let id = selected_document_id(arguments_value)?;
     let (document_number, revision) = speed_main.write_2(id, &body_2)?;
     Ok(json!({
         "id": document_number,

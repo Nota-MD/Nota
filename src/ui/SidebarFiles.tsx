@@ -125,9 +125,9 @@ export function FileList(props: {
     if (!queueColumn.length) return;
 
     const alreadyVisitAsk = new Set<string>();
-    const mostManyItemRecord = 512;
+    const maxVisitedDirectories = 512;
     const walk = async () => {
-      while (queueColumn.length && alreadyVisitAsk.size < mostManyItemRecord) {
+      while (queueColumn.length && alreadyVisitAsk.size < maxVisitedDirectories) {
         const batch = queueColumn.splice(0, 8).filter((path) => !alreadyVisitAsk.has(path));
         for (const dir of batch) alreadyVisitAsk.add(dir);
         const result2 = await Promise.all(

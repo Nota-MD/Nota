@@ -33,6 +33,12 @@ testCase("official is an explicit profile with its own identity", () => {
   assert(profile.identity.identifier === "io.github.nota.Nota", "official identifier");
   assert(profile.identity.dataDirectory === "nota", "official data directory");
   assert(profile.updates.manifestUrl.includes("Nota-MD/Nota"), "official update channel");
+  assert(profile.extensions.trustedSigners.length === 1, "official extension signer");
+  assert(
+    profile.extensions.trustedSigners[0].keyId === "e2dd6afa25a8fea1",
+    "official extension signer key id",
+  );
+  assert(profile.onboarding.source.type === "local", "official onboarding source");
 });
 
 testCase("organization profile has isolated identity and static onboarding", () => {
@@ -42,6 +48,11 @@ testCase("organization profile has isolated identity and static onboarding", () 
   assert(profile.identity.dataDirectory !== "nota", "data directory isolation");
   assert(profile.onboarding.mode === "before-default", "onboarding placement");
   assert(profile.legal.distributionLicense, "distribution license");
+  assert(profile.onboarding.source.type === "local", "local onboarding source");
+  assert(
+    profile.onboarding.source.guide.en === "assets/onboarding-en.html",
+    "local guide path moved into source",
+  );
   const guide = read("distributions/example-university/assets/onboarding-en.html");
   const notice = read("distributions/example-university/assets/notice-en.html");
   for (const html of [guide, notice]) {
@@ -58,6 +69,9 @@ testCase("profile tooling validates unknown fields, HTTPS, assets, and extension
   assert(tool.includes("SHA-256 does not match"), "extension hash validation");
   assert(tool.includes("must not use the official identifier"), "official identity guard");
   assert(tool.includes("safeStaticHtml"), "static onboarding validation");
+  assert(tool.includes("remoteOnboardingKeys"), "remote onboarding schema");
+  assert(tool.includes("localizedUrls"), "localized remote URLs");
+  assert(tool.includes("trustedSigners"), "trusted extension signer validation");
 });
 
 testCase("profile build reuses Tauri's config merge path and preserves a dry-run check", () => {
@@ -76,6 +90,13 @@ testCase("extension program export remains a separate .nota-plugin operation", (
   assert(!pluginExport.includes("plugin-settings"), "user settings must not enter extension code");
   assert(settingsWindow.includes("Export extension"), "extension manager export action");
   assert(settingsWindow.includes('"nota-plugin"'), "extension package filter");
+});
+
+testCase("installed extensions enforce signer continuity on every upgrade", () => {
+  const install = read("src-tauri/src/plugin/install.rs");
+  assert(install.includes("validate_signer_continuity"), "continuity validator");
+  assert(install.includes("unsigned replacement is not allowed"), "unsigned upgrade guard");
+  assert(install.includes("replacement is signed by"), "different signer guard");
 });
 
 console.log(`\nDistribution Profile: ${pass} passed, ${fail} failed`);

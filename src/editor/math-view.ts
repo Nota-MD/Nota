@@ -736,10 +736,10 @@ function createFullCommonStyleView(
       update: (afterUpdate, newDecorations) => {
         const newValueSource = readSource(afterUpdate);
 
-        const externalSurfaceChangeOf = newValueSource !== mostAfterDispatch; current = afterUpdate;
+        const sourceChanged = newValueSource !== mostAfterDispatch; current = afterUpdate;
         blockCodeEditor?.setVimInput(vimInputConfig(view.state));
 
-        if (externalSurfaceChangeOf) {
+        if (sourceChanged) {
           mostAfterDispatch = newValueSource;
           if (editingSource() !== newValueSource) replaceEditingSource(newValueSource);
             if (virtualized) drawVirtualPlaceholder();

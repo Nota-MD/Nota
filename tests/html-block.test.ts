@@ -47,7 +47,7 @@ import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 
 import {
-  blockHTMLConvertReplace,
+  convertBlockHtmlNodes,
   blockHtmlNodeName,
   blockHTMLSpec,
   blockLevelContainer,
@@ -192,7 +192,7 @@ const schema = new Schema({
 function createPlaceManageMachine() {
   return unified()
     .use(remarkParse)
-    .use(() => (tree: unknown) => blockHTMLConvertReplace(tree as MarkdownNode))
+    .use(() => (tree: unknown) => convertBlockHtmlNodes(tree as MarkdownNode))
     .use(remarkStringify);
 }
 
@@ -265,7 +265,7 @@ testCase("Milkdown 的 image-only paragraph(html) uses the Markdown image model"
       },
     ],
   };
-  blockHTMLConvertReplace(tree);
+  convertBlockHtmlNodes(tree);
   const paragraph = tree.children?.[0];
   equal(paragraph?.type, "paragraph", "image stays inside a paragraph");
   const image = paragraph?.children?.[0];
@@ -285,7 +285,7 @@ testCase("HTML image dimensions survive conversion", () => {
       },
     ],
   };
-  blockHTMLConvertReplace(tree);
+  convertBlockHtmlNodes(tree);
   const image = tree.children?.[0]?.children?.[0];
   equal(image?.type, "image", "sized HTML image becomes an image node");
   equal(image?.syntax, "html", "sized HTML image keeps HTML serialization");
@@ -303,7 +303,7 @@ testCase("Milkdown 的 non-image paragraph(html) still becomes a block", () => {
       },
     ],
   };
-  blockHTMLConvertReplace(tree);
+  convertBlockHtmlNodes(tree);
   equal(tree.children?.[0]?.type, blockHtmlNodeName, "包装层要变成块级节点");
   equal(tree.children?.[0]?.value, source, "源码逐字保留");
 });

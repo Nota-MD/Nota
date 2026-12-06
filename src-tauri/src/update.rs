@@ -644,7 +644,7 @@ fn replace_portable_update_after_exit(_file_2: &Path) -> Result<()> {
 fn start_portable_update_script(file_3: &Path) -> Result<()> {
     let exe = std::env::current_exe()
         .map_err(|e| NotaError::other(format!("Could not locate the current executable: {e}")))?;
-    let call_current_path = std::env::temp_dir().join("nota-apply-update.ps1");
+    let update_script_path = std::env::temp_dir().join("nota-apply-update.ps1");
     let call_current = format!(
         "$p={}; Wait-Process -Id $p -ErrorAction SilentlyContinue; \
          $s='{}'; $d='{}'; \
@@ -662,7 +662,7 @@ fn start_portable_update_script(file_3: &Path) -> Result<()> {
         ps(&exe),
         ps(&exe),
     );
-    fs::write(&call_current_path, call_current)
+    fs::write(&update_script_path, call_current)
         .map_err(|e| NotaError::other(format!("Could not write the update script: {e}")))?;
     let mut command = crate::proc::background_command("powershell");
     command
@@ -674,7 +674,7 @@ fn start_portable_update_script(file_3: &Path) -> Result<()> {
             "Bypass",
             "-File",
         ])
-        .arg(call_current_path)
+        .arg(update_script_path)
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     crate::proc::spawn_retrying(&mut command)

@@ -33,7 +33,7 @@ export function StatusBar({
   metric,
   onPickMetric,
   spellcheck,
-  combineWriteLanguage,
+  spellcheckLanguage,
   onChangeSpell,
   pluginDock,
   onToggleSidebar,
@@ -64,7 +64,7 @@ export function StatusBar({
   spellcheck: boolean | null;
 
 
-  combineWriteLanguage: string[] | null;
+  spellcheckLanguage: string[] | null;
 
 
   onChangeSpell: (fill: { open2?: boolean; language?: string[] }) => void;
@@ -352,7 +352,7 @@ export function StatusBar({
 
             <SpellMenu
               spellcheck={spellcheck}
-              language={combineWriteLanguage}
+              language={spellcheckLanguage}
               onChangeSpell={onChangeSpell}
               onDismiss={closeMenu}
             />

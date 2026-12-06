@@ -14,6 +14,7 @@ use super::settings_decl;
 pub use settings_decl::SettingDecl;
 
 pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 6);
+pub const NOTA_PLUGIN_API_INTRODUCED_VERSION: &str = "0.19.3-beta";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PluginApiVersion {

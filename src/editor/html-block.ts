@@ -131,7 +131,7 @@ function pureHTMLParagraphSource(node: MarkdownNode): string | null {
 
 
 
-export function blockHTMLConvertReplace(tree: MarkdownNode): void {
+export function convertBlockHtmlNodes(tree: MarkdownNode): void {
   const walk = (node: MarkdownNode): void => {
     const child = node.children;
     if (!Array.isArray(child)) return;
@@ -220,7 +220,7 @@ export function blockHTMLParse() {
             .map((value) => value.type)
             .join(",")
         : "";
-    blockHTMLConvertReplace(tree as MarkdownNode);
+    convertBlockHtmlNodes(tree as MarkdownNode);
     if (!alreadyReport && typeof window !== "undefined") {
       alreadyReport = true;
       let blocks = 0;

@@ -49,7 +49,7 @@ import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 
-import { blockHTMLConvertReplace, blockHtmlNodeName } from "../src/editor/html-block";
+import { convertBlockHtmlNodes, blockHtmlNodeName } from "../src/editor/html-block";
 import { tocTransaction } from "../src/editor/insert";
 import { extractOutline } from "../src/editor/headings";
 import {
@@ -318,7 +318,7 @@ const schema = new Schema({
 function createPlaceManageMachine() {
   return unified()
     .use(remarkParse)
-    .use(() => (tree: unknown) => blockHTMLConvertReplace(tree as MarkdownNode))
+    .use(() => (tree: unknown) => convertBlockHtmlNodes(tree as MarkdownNode))
     .use(remarkStringify, { bullet: "-" });
 }
 

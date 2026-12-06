@@ -319,6 +319,17 @@ added_at   = "2026-09-25"      # ⚠️ 填的是 **UTC** 的今天，界面不�
 ⚠️ **There is no "globally trust any signature" option, and it should not be added** (`package.rs:452-453`):
 that would downgrade signatures to a checksum, and a checksum stops no one with intent.
 
+Distribution profiles may pre-trust public keys through
+`extensions.trustedSigners`. Official Nota builds therefore verify the official
+extension signer on first install without asking users to trust it manually.
+Only public keys belong in a profile; the private key stays in the release
+signing environment.
+
+Once any extension has a recorded signer fingerprint, every later install of
+that same extension ID must be signed by the same key. Unsigned replacements
+and replacements signed by another key are rejected before the installed
+directory is touched.
+
 #### 1.6.6 What install / uninstall / disable each mean
 
 | Action | Command line | What it does | Irreversible? |
@@ -1024,6 +1035,9 @@ The host currently supports `v2.6`. A plugin is accepted only when:
 
 1. its major version equals the host major version;
 2. its minor version is not newer than the host minor version.
+
+The first Nota release containing this host API is `0.19.3-beta`; extension
+repositories must use that value as `compatibility.json.host.minimum`.
 
 Minor releases are backward compatible and may add API members. Major releases
 may rename members, change semantics or remove capabilities.

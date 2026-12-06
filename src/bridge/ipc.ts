@@ -24,7 +24,7 @@ import type {
   PluginPanel, PluginReview, Settings, ThemeImportReport, TreeNode, TreeOptions, UiStyleInfo, WorkspaceExcerpt,
   trustRecord, exportReport,
   PickerEntry, PickerPlace, PluginUpdateInfo, PluginUpdateResult, UpdateInstallResult, UpdateStatus,
-  MeetingSpeech, PathKindClass, CombineWriteWordDictionary, PrintBackend, PrintEnvironment, PrintPreview,
+  MeetingSpeech, PathKindClass, SpellcheckDictionary, PrintBackend, PrintEnvironment, PrintPreview,
   WindowRegistrySnapshot, WindowTransferRequest,
   DistributionOnboarding,
   DistributionLegal,
@@ -240,7 +240,7 @@ export const api = {
 
 
 
-    dictionaries: () => invoke<CombineWriteWordDictionary[]>("nota_spell_dictionaries"),
+    dictionaries: () => invoke<SpellcheckDictionary[]>("nota_spell_dictionaries"),
 
     dictDir: () => invoke<string>("nota_spell_dict_dir"),
 

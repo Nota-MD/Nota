@@ -114,12 +114,12 @@ pub fn apply_diff_changes(document_2: &str, change: &[RemovedLines]) -> Result<S
 
     let (mut line, has_trailing_newline, crlf) = split_document_lines(document_2);
     let mut from = 0usize;
-    let mut check_into_passed = false;
+    let mut insertion_applied = false;
 
     for (n, h) in change.iter().enumerate() {
         if h.delete.is_empty() {
             line.extend(h.added_lines.iter().cloned());
-            check_into_passed = true;
+            insertion_applied = true;
             from = line.len();
             continue;
         }
@@ -145,7 +145,7 @@ pub fn apply_diff_changes(document_2: &str, change: &[RemovedLines]) -> Result<S
     let nl = if crlf { "\r\n" } else { "\n" };
     let mut out = line.join(nl);
 
-    if (has_trailing_newline || (check_into_passed && !out.is_empty())) && !out.is_empty() {
+    if (has_trailing_newline || (insertion_applied && !out.is_empty())) && !out.is_empty() {
         out.push_str(nl);
     }
     Ok(out)
@@ -285,7 +285,7 @@ fn table_convert_change(hunks: &Table) -> mlua::Result<Vec<RemovedLines>> {
         let Ok(item_target) = hunks.raw_get::<Table>(i) else {
             continue;
         };
-        let read_one_stream = |value_2: &str| -> mlua::Result<Vec<String>> {
+        let read_string_field = |value_2: &str| -> mlua::Result<Vec<String>> {
             let Ok(v) = item_target.raw_get::<Value>(value_2) else {
                 return Ok(Vec::new());
             };
@@ -305,8 +305,8 @@ fn table_convert_change(hunks: &Table) -> mlua::Result<Vec<RemovedLines>> {
             }
         };
         out.push(RemovedLines {
-            delete: read_one_stream("del")?,
-            added_lines: read_one_stream("add")?,
+            delete: read_string_field("del")?,
+            added_lines: read_string_field("add")?,
         });
     }
     Ok(out)

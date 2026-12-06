@@ -2,7 +2,7 @@ import type { Toast } from "@/ui/Toasts";
 import { api } from "@/bridge/ipc";
 import {
   findView,
-  heavyNewValueCheckCombineWrite,
+  recheckSpelling,
   replaceSpellSuggestion,
 } from "@/editor/spell-check";
 import {
@@ -11,15 +11,15 @@ import {
   spellReplaceCommandPrefix,
 } from "@/ui/context-menu";
 
-export interface CombineWriteScene {
+export interface SpellcheckScene {
   element: HTMLElement;
   word: string;
   createProposalPlural: string[];
 }
 
-export function dropToCombineWrite(
+export function dropToSpellcheck(
   id: string,
-  scene: CombineWriteScene | null,
+  scene: SpellcheckScene | null,
   toast: (message: string, level?: Toast["level"]) => void,
 ): void {
   if (!scene || !scene.element.isConnected) return;
@@ -32,7 +32,7 @@ export function dropToCombineWrite(
         ? api.spell.wordAdd(scene.word)
         : api.spell.wordIgnore(scene.word);
     void action
-      .then(() => heavyNewValueCheckCombineWrite(view))
+      .then(() => recheckSpelling(view))
       .catch((error) => toast(String(error), "error"));
     return;
   }

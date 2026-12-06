@@ -37,6 +37,7 @@ The profile controls:
 - first-run defaults;
 - optional embedded settings backup;
 - optional bundled extension packages;
+- trusted extension signing public keys;
 - upstream license, distribution license and organization notice;
 - update manifest and release prefixes;
 - localized static HTML onboarding pages.
@@ -55,6 +56,11 @@ organization build.
 Embedded extension packages are installed through the normal package validation
 path. They do not gain capabilities beyond their `plugin.toml` declaration.
 
+`extensions.trustedSigners` contains public verification keys only. Each entry
+must include a canonical Base64 Ed25519 public key and the matching 16-character
+key ID. Distribution-provided public keys are merged into the in-memory trust
+store; private signing keys are never part of a profile or package.
+
 Settings packages can also be imported manually from Settings -> General. The
 file picker opens immediately, and inspection happens before writing.
 Extension settings, plugin data and optional `.nota-plugin` packages are
@@ -65,9 +71,44 @@ existing files are copied to a timestamped import backup before replacement.
 
 ## Onboarding and legal HTML
 
-Onboarding and notice files are static HTML. Scripts, forms, iframes, event
-handlers, remote executable content, and permission-sensitive browser APIs are
-rejected by the build validator and sanitized again by the WebView.
+Onboarding supports an explicit local or remote source:
+
+```json
+"onboarding": {
+  "mode": "before-default",
+  "fallbackLocale": "en",
+  "source": {
+    "type": "local",
+    "guide": {
+      "en": "assets/onboarding-en.html"
+    }
+  }
+}
+```
+
+```json
+"onboarding": {
+  "mode": "before-default",
+  "fallbackLocale": "en",
+  "source": {
+    "type": "remote",
+    "url": {
+      "en": "https://example.edu/nota/onboarding-en.html"
+    },
+    "timeoutMs": 8000,
+    "maxBytes": 524288
+  }
+}
+```
+
+Omitting `source` retains the legacy local-only `guide` form. Remote onboarding
+uses HTTPS through the shared bounded download path and is sanitized by the
+WebView before display. A network failure produces an explicit unavailable
+state with retry and skip actions; it does not silently substitute local content.
+
+Local onboarding and notice files are static HTML. Scripts, forms, iframes,
+event handlers, remote executable content, and permission-sensitive browser APIs
+are rejected by the build validator and sanitized again by the WebView.
 
 The upstream Nota license remains available even when a profile provides a
 distribution-specific license.

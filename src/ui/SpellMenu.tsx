@@ -41,7 +41,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { api, type CombineWriteWordDictionary } from "@/bridge/ipc";
+import { api, type SpellcheckDictionary } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import { MenuPopup } from "@/ui/MenuPopup";
 import type { MenuEntry } from "@/ui/commands";
@@ -71,7 +71,7 @@ export function SpellMenu({
 }) {
   const t = useT();
 
-  const [wordDictionaryPlural, setWordDictionaryPlural] = useState<CombineWriteWordDictionary[] | null>(null);
+  const [wordDictionaryPlural, setWordDictionaryPlural] = useState<SpellcheckDictionary[] | null>(null);
 
 
 

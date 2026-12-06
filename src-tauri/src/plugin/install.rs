@@ -36,7 +36,7 @@ impl PluginHost {
 
         match self.install_check_complete_at_half(&package, &temp_2) {
             Ok((id, target_3, boundary)) => {
-                self.install_record_length_and_load(&id, &target_3, &package, boundary)?;
+                self.install_record_and_load(&id, &target_3, &package, boundary)?;
                 Ok(id)
             }
             Err(e) => {
@@ -62,8 +62,17 @@ impl PluginHost {
             )));
         }
 
+        let installed_signer = self
+            .installed
+            .record(&id)
+            .and_then(|record| record.key_id.clone());
         let store = TrustStore::load();
         let boundary = package.validate_before(&store)?;
+        validate_signer_continuity(
+            &id,
+            package.before_name.as_ref(),
+            installed_signer.as_deref(),
+        )?;
 
         extract_package_files(package, temp_2)?;
         let dictionaries_directory = crate::paths::user_plugins_dir()?;
@@ -72,7 +81,7 @@ impl PluginHost {
         Ok((id, target_3, boundary))
     }
 
-    fn install_record_length_and_load(
+    fn install_record_and_load(
         &mut self,
         id: &str,
         target_3: &Path,
@@ -171,6 +180,28 @@ impl PluginHost {
     }
 }
 
+fn validate_signer_continuity(
+    id: &str,
+    signature: Option<&package::PackageSignature>,
+    installed_signer: Option<&str>,
+) -> Result<()> {
+    let Some(expected) = installed_signer else {
+        return Ok(());
+    };
+    let Some(signature) = signature else {
+        return Err(NotaError::other(format!(
+            "Extension `{id}` was installed with signing key `{expected}`; an unsigned replacement is not allowed"
+        )));
+    };
+    let actual = installed::fingerprint(&signature.public_key);
+    if actual != expected {
+        return Err(NotaError::other(format!(
+            "Extension `{id}` was installed with signing key `{expected}`, but the replacement is signed by `{actual}`"
+        )));
+    }
+    Ok(())
+}
+
 pub(super) fn is_inside_user_plugin_directory(dir: &Path) -> bool {
     crate::paths::user_plugins_dir()
         .map(|dictionaries_directory| {
@@ -234,6 +265,41 @@ fn replace_directory_atomically(temp_2: &Path, target_3: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn signing_material(byte: u8) -> package::PackageSignature {
+        package::PackageSignature {
+            algorithm: "ed25519".to_owned(),
+            key_id: String::new(),
+            public_key: [byte; 32],
+            signature: [byte; 64],
+            signed_at: "2026-12-06".to_owned(),
+        }
+    }
+
+    #[test]
+    fn signed_replacement_must_keep_the_installed_signer() {
+        let first = signing_material(1);
+        let first_id = installed::fingerprint(&first.public_key);
+        assert!(validate_signer_continuity("nota.test", Some(&first), Some(&first_id)).is_ok());
+
+        let second = signing_material(2);
+        let error =
+            validate_signer_continuity("nota.test", Some(&second), Some(&first_id)).unwrap_err();
+        assert!(error.to_string().contains("replacement is signed by"));
+    }
+
+    #[test]
+    fn signed_install_cannot_be_replaced_by_an_unsigned_package() {
+        let error = validate_signer_continuity("nota.test", None, Some("0123456789abcdef"))
+            .unwrap_err();
+        assert!(error.to_string().contains("unsigned replacement"));
+    }
+
+    #[test]
+    fn unsigned_install_can_transition_to_signed_on_the_next_install() {
+        let signed = signing_material(1);
+        assert!(validate_signer_continuity("nota.test", Some(&signed), None).is_ok());
+    }
 
     fn check_directory(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("nota-plugin-{name}-{}", std::process::id()));

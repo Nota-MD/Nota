@@ -15,19 +15,15 @@
 #   ⑦ 风格 id 一致 内置界面风格的 id 三份抄本必须一致（⑦ 的来历见那一段注释）
 #   ⑧ 样式可解析  src/styles 下每份 .css 都要过一遍 PostCSS（⑧ 的来历见那一段注释）
 #
-# 为什么用 mtime 而不是 git diff：原先是「本仓库不是 git 仓库」——**那句话已过期**
-# （2026-09-24 起仓库有提交了，`git status` 正常）。暂时仍用 mtime，理由与换法写在
-# docs/09-doc-sync-policy.md §3 的「② 用 mtime 而不是 git」那一节，**改这里之前先改那里**。
-# mtime 是近似，拉取/检出/touch 都会让它误报——
-# 误报了别改脚本消掉，要么真去更新文档，要么往 docs/07 §4 记一笔。
+# Document freshness uses the real Git change set. mtime remains only as a
+# fallback outside Git because checkout and formatting order create false alarms.
 #
 # 退出码：0 = 全过；1 = 有 FAIL；0 但打 WARN = 过但有可疑项。
 
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD
-# CI 模式：② 不用 mtime，而是拿 `DOC_SYNC_BASE...HEAD` 的 git diff 判
-# “源文件改了、映射文档没改”。干净 checkout 上没有可靠的 mtime。
+# CI mode uses `DOC_SYNC_BASE...HEAD`; local Git mode uses HEAD plus untracked files.
 CI_MODE=0
 if [ "${1:-}" = "--ci" ]; then
   CI_MODE=1
@@ -718,13 +714,23 @@ done < <(find src-tauri/src src tools tests -type f \
 # ── ② 文档新鲜度 ─────────────────────────────────────────────────────────
 head_ "② 文档新鲜度（源改了、映射到的文档没跟）"
 
-# 容差 120 秒：刚批量创建/生成时源与文档的 mtime 会差几秒到几十秒，
-# 那是构建顺序不是漂移。真漂移（改了代码没动文档）间隔远大于此。
 TOL=120
 STALE=0
 BASE=${DOC_SYNC_BASE:-}
-if [ "$CI_MODE" -eq 1 ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-  CHANGED=$(git diff --name-only "$BASE...HEAD" 2>/dev/null || true)
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if [ "$CI_MODE" -eq 1 ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+    CHANGED=$(git diff --name-only "$BASE...HEAD" 2>/dev/null || true)
+  else
+    CHANGED=$(
+      {
+        git diff --name-only HEAD 2>/dev/null || true
+        git ls-files --others --exclude-standard 2>/dev/null || true
+      } | sort -u
+    )
+  fi
+  if [ -z "$CHANGED" ]; then
+    ok "the working set has no changed mapped source files"
+  fi
   while IFS= read -r row; do
     src=${row%% *}
     docs_part=${row##* }
@@ -740,8 +746,10 @@ if [ "$CI_MODE" -eq 1 ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>
       STALE=$((STALE + 1))
     fi
   done < <(printf '%s\n' "${PAIRS[@]}")
-  [ "$STALE" -eq 0 ] && ok "all changed source files have matching document updates in git diff"
+  [ -n "$CHANGED" ] && [ "$STALE" -eq 0 ] && \
+    ok "all changed source files have matching document updates in git diff"
 else
+  warn "not a Git checkout; falling back to mtime-based document freshness"
   for row in "${PAIRS[@]}"; do
     src=${row%% *}
     docs_part=${row##* }

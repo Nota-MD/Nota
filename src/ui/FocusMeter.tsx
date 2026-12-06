@@ -37,8 +37,8 @@ export function FocusMeter({ state }: { state: FocusState | null }) {
 
   const compareExample = Math.min(1, Math.max(0, state.balance_ms / limit));
 
-  const warnReportMiddle = state.phase === "alarm";
-  const walkSpiritMiddle = state.phase === "away";
+  const isAlarmPhase = state.phase === "alarm";
+  const isAwayPhase = state.phase === "away";
 
 
 
@@ -46,15 +46,15 @@ export function FocusMeter({ state }: { state: FocusState | null }) {
 
 
 
-  const className2 = warnReportMiddle
+  const className2 = isAlarmPhase
     ? "status-focus status-focus-alarm"
-    : walkSpiritMiddle
+    : isAwayPhase
       ? "status-focus status-focus-away"
       : "status-focus";
 
-  const description = warnReportMiddle
+  const description = isAlarmPhase
     ? t("Force Focus: the balance hit zero and the alarm has sounded.")
-    : walkSpiritMiddle
+    : isAwayPhase
       ? state.away_ms < state.grace_ms
         ? t("Force Focus: you switched away, still inside the {0}-second grace period — these seconds are free.", sayTimeLength(state.grace_ms - state.away_ms))
         : t("Force Focus: the balance is being charged. Come back to Nota and the charge stops.")

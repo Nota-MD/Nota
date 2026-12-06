@@ -63,7 +63,7 @@ export type PathKindClass = "dir" | "file" | "missing";
 
 
 
-export interface CombineWriteWordDictionary {
+export interface SpellcheckDictionary {
 
   tag: string;
   comeSource: "user" | "system";

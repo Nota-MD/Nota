@@ -137,7 +137,7 @@ interface Props {
   contentWidth: number;
 
 
-  combineWriteLanguage?: string;
+  spellcheckLanguage?: string;
 
 
   limitTextWidth: boolean;
@@ -200,7 +200,7 @@ export function EditorPane({
   onScroll,
   contentWidth,
   limitTextWidth,
-  combineWriteLanguage,
+  spellcheckLanguage,
   documentTypography,
   readingSpeed,
   onTextCounts,
@@ -713,7 +713,7 @@ export function EditorPane({
         className="editor-mount"
 
 
-        lang={combineWriteLanguage ? combineWriteLanguage.replace(/_/g, "-") : undefined}
+        lang={spellcheckLanguage ? spellcheckLanguage.replace(/_/g, "-") : undefined}
         style={limitTextWidth ? { ["--content-width" as string]: `${contentWidth}px`, ["--doc-page-width" as string]: `${contentWidth}px` } : undefined}
       />
       <VimStatusOverlay status={displayedVimStatus} anchor={paneRef} />

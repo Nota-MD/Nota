@@ -58,7 +58,7 @@ import { optionKey, readMouthPath } from "@/ui/tree-options";
 import { useAutosave } from "@/ui/useAutosave";
 import type { Dialogs } from "@/ui/useDialogs";
 import { useQuitGuard } from "@/ui/useQuitGuard";
-import { placeAtItemRecord, combinePath } from "@/ui/useExport";
+import { parentDirectory, combinePath } from "@/ui/useExport";
 import type { Toast } from "@/ui/Toasts";
 import { debugError, debugEvent } from "@/ui/debug-log";
 import { savingTextOf } from "@/ui/document-save-text";
@@ -98,7 +98,7 @@ let lastSaveDirectory: string | null = null;
 
 
 
-function otherSaveDropPoint(doc: { path: string | null; title: string }): string {
+function saveDefaultPath(doc: { path: string | null; title: string }): string {
   if (doc.path) return doc.path;
   const name = `${doc.title}.md`;
   return lastSaveDirectory ? combinePath(lastSaveDirectory, name) : name;
@@ -112,7 +112,7 @@ function otherSaveDropPoint(doc: { path: string | null; title: string }): string
 
 
 function rememberSaveDirectory(picked: string): void {
-  const dir = placeAtItemRecord(picked);
+  const dir = parentDirectory(picked);
   if (dir) lastSaveDirectory = dir;
 }
 
@@ -296,7 +296,7 @@ export function useDocuments(w: documentWiring): documentApi {
         const picked = await saveDialog({
           title: t("Save As"),
 
-          defaultPath: otherSaveDropPoint(doc),
+          defaultPath: saveDefaultPath(doc),
           filters: [{ name: "Markdown", extensions: ["md", "markdown", "mdx"] }],
         });
         if (!picked) return false;

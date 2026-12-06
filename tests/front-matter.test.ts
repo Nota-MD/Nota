@@ -65,7 +65,7 @@ import {
   replaceFrontMatter,
   frontMatterLineCount,
   newFrontMatterTemplate,
-  blockEnterAction,
+  frontMatterEnterAction,
 } from "../src/editor/front-matter";
 
 /* ── 一支极小的测试工装（与 `list-indent.test.ts` 同一套长相）── */
@@ -293,15 +293,15 @@ testCase("没带闭栏换行的那一份也数得对（切片末尾按换行切�
 group("Enter turns a completed marker into the right block");
 
 testCase("`---` at the start creates front matter only before one exists", () => {
-  equal(blockEnterAction("---", true, false), "front-matter", "first block");
-  equal(blockEnterAction("---", true, true), "horizontal-rule", "existing front matter");
-  equal(blockEnterAction("---", false, false), "horizontal-rule", "body block");
+  equal(frontMatterEnterAction("---", true, false), "front-matter", "first block");
+  equal(frontMatterEnterAction("---", true, true), "horizontal-rule", "existing front matter");
+  equal(frontMatterEnterAction("---", false, false), "horizontal-rule", "body block");
 });
 
 testCase("other horizontal-rule markers wait for Enter and never become front matter", () => {
-  equal(blockEnterAction("___", true, false), "horizontal-rule", "underscores");
-  equal(blockEnterAction("***", true, false), "horizontal-rule", "stars");
-  equal(blockEnterAction("--", true, false), null, "two dashes");
+  equal(frontMatterEnterAction("___", true, false), "horizontal-rule", "underscores");
+  equal(frontMatterEnterAction("***", true, false), "horizontal-rule", "stars");
+  equal(frontMatterEnterAction("--", true, false), null, "two dashes");
 });
 
 /* ── 收尾 ─────────────────────────────────────────────────────────── */

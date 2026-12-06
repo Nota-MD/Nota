@@ -36,7 +36,15 @@ impl TrustStore {
             .ok()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .unwrap_or_default();
-        Self::from_text(&text)
+        let mut store = Self::from_text(&text);
+        for (name, key_id, public_key) in
+            crate::distribution_profile::EXTENSION_TRUSTED_SIGNERS
+        {
+            if !store.contains(key_id) {
+                store.insert_memory(key_id, name, public_key);
+            }
+        }
+        store
     }
 
     pub fn to_text(&self) -> Result<String> {

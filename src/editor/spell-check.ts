@@ -88,7 +88,7 @@ export function findView(node: Node): EditorView | null {
 const rechecks = new WeakMap<EditorView, () => void>();
 
 
-export function heavyNewValueCheckCombineWrite(view: EditorView): void {
+export function recheckSpelling(view: EditorView): void {
   rechecks.get(view)?.();
 }
 

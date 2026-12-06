@@ -206,7 +206,7 @@ pub(crate) fn create_stream_text_function(
 
     lua.create_function(move |_, text: Option<String>| {
         use tauri::Emitter;
-        let text_2 = get_position_handle(&text.unwrap_or_default(), MAX_STREAM_CHARS);
+        let text_2 = truncate_text_tail(&text.unwrap_or_default(), MAX_STREAM_CHARS);
         app.emit(
             crate::plugin::EVENT_PANEL_STREAM,
             serde_json::json!({ "plugin": plugin_id, "text": text_2 }),
@@ -218,7 +218,7 @@ pub(crate) fn create_stream_text_function(
 
 const MAX_STREAM_CHARS: usize = 8000;
 
-fn get_position_handle(s: &str, n: usize) -> String {
+fn truncate_text_tail(s: &str, n: usize) -> String {
     let character_data = s.chars().count();
     if character_data <= n {
         return s.to_owned();

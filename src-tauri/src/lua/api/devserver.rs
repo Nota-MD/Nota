@@ -81,7 +81,7 @@ impl ProbeCache {
         );
     }
 
-    fn probe_active_not_probe(
+    fn cached_probe_state(
         &self,
         plugin: &str,
         spec: &DevServerSpec,
@@ -169,7 +169,7 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> NotaResult<Ta
                 .and_then(|o| o.get::<Option<String>>("root").ok().flatten())
             {
                 Some(s) => Some(PathBuf::from(s)),
-                None => active_dynamic_document(&ctx2).and_then(|d| d.0),
+                None => active_document_context(&ctx2).and_then(|d| d.0),
             };
 
             let force = opts
@@ -194,7 +194,7 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> NotaResult<Ta
             }
 
             match cache.as_deref().and_then(|c| {
-                c.probe_active_not_probe(&plugin2, &spec2, root.clone(), need.clone(), &ctx2.app)
+                c.cached_probe_state(&plugin2, &spec2, root.clone(), need.clone(), &ctx2.app)
             }) {
                 Some(p) => probe_package_table(lua, &p),
 
@@ -309,7 +309,7 @@ fn item_document(
     Some((dir, d.text.clone(), d.id))
 }
 
-fn active_dynamic_document(ctx: &HostContext) -> Option<(Option<PathBuf>, String, DocId)> {
+fn active_document_context(ctx: &HostContext) -> Option<(Option<PathBuf>, String, DocId)> {
     item_document(ctx, None)
 }
 

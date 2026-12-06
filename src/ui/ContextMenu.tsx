@@ -77,8 +77,8 @@ import {
   type DropPoint,
 } from "@/ui/context-menu";
 import {
-  dropToCombineWrite,
-  type CombineWriteScene,
+  dropToSpellcheck,
+  type SpellcheckScene,
 } from "@/ui/context-menu-spell";
 import { pressButtonTable, isButtonActive, notice, characterShapeClass } from "@/ui/FormatBar";
 import { Icon, type iconName } from "@/ui/Icon";
@@ -124,7 +124,7 @@ function getIcon(id: string): iconName | undefined {
 
 
 
-function getCharacterShape(id: string): string {
+function formatButtonLabel(id: string): string {
   return pressButtonTable.get(id)?.label ?? getItem(id)?.label ?? "?";
 }
 
@@ -538,7 +538,7 @@ function ContextMenuPanel(p: PanelWiring) {
                     ) : (
 
 
-                      <span className={characterShapeClass(id)}>{getCharacterShape(id)}</span>
+                      <span className={characterShapeClass(id)}>{formatButtonLabel(id)}</span>
                     )}
                   </button>
                 );
@@ -716,7 +716,7 @@ interface isOpen {
 
 
 
-  combineWrite: CombineWriteScene | null;
+  spellcheckScene: SpellcheckScene | null;
 }
 
 
@@ -784,10 +784,10 @@ export function ContextMenu(wiring: contextMenuWiring) {
 
 
 
-      const combineWriteElement = el.closest(".nota-spell-error") as HTMLElement | null;
-      const misspelledWord = combineWriteElement?.textContent?.trim() ?? "";
+      const misspelledWordElement = el.closest(".nota-spell-error") as HTMLElement | null;
+      const misspelledWord = misspelledWordElement?.textContent?.trim() ?? "";
       const spellActions =
-        combineWriteElement && misspelledWord !== ""
+        misspelledWordElement && misspelledWord !== ""
           ? { createProposalPlural: [] as string[], addWordDictionary: t("Add to dictionary"), ignoreOmit: t("Ignore") }
           : null;
 
@@ -819,8 +819,8 @@ export function ContextMenu(wiring: contextMenuWiring) {
         ? scene2.element
         : ((el.closest(".ProseMirror, .cm-editor") as HTMLElement | null) ?? null);
 
-      const scene: CombineWriteScene | null =
-        combineWriteElement && misspelledWord !== "" ? { element: combineWriteElement, word: misspelledWord, createProposalPlural: [] } : null;
+      const scene: SpellcheckScene | null =
+        misspelledWordElement && misspelledWord !== "" ? { element: misspelledWordElement, word: misspelledWord, createProposalPlural: [] } : null;
 
       setOpen({
         position2: { top: e.clientY, left: e.clientX },
@@ -828,7 +828,7 @@ export function ContextMenu(wiring: contextMenuWiring) {
         DropPoint: drop,
         scene2,
         image: onImage,
-        combineWrite: scene,
+        spellcheckScene: scene,
       });
 
 
@@ -840,11 +840,11 @@ export function ContextMenu(wiring: contextMenuWiring) {
           .suggest(currentLanguageLabel(), scene.word)
           .then((createProposalPlural) => {
             setOpen((oldValue) => {
-              if (!oldValue?.combineWrite) return oldValue;
-              const newValueCombineWrite = { ...oldValue.combineWrite, createProposalPlural };
+              if (!oldValue?.spellcheckScene) return oldValue;
+              const nextSpellcheckMenuState = { ...oldValue.spellcheckScene, createProposalPlural };
               return {
                 ...oldValue,
-                combineWrite: newValueCombineWrite,
+                spellcheckScene: nextSpellcheckMenuState,
                 line3: buildRows(
                   oldValue.DropPoint,
                   import.meta.env.DEV,
@@ -894,7 +894,7 @@ export function ContextMenu(wiring: contextMenuWiring) {
 
 
       if (id.startsWith("spell.")) {
-        dropToCombineWrite(id, currentMenuScene.combineWrite, toast);
+        dropToSpellcheck(id, currentMenuScene.spellcheckScene, toast);
         return;
       }
       if (id === "edit.copyImage" && currentMenuScene.image) return void copyImage(currentMenuScene.image);

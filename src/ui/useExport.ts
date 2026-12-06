@@ -118,7 +118,7 @@ export interface exportApi {
 
 
 
-export function placeAtItemRecord(path: string): string | null {
+export function parentDirectory(path: string): string | null {
   const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   return cut <= 0 ? null : path.slice(0, cut);
 }
@@ -224,7 +224,7 @@ export function useExport(w: exportWiring): exportApi {
 
   const defaultDrop = useCallback(
     (name: string, docPath: string | null): string => {
-      const dir = exportSettings.default_folder || (docPath ? placeAtItemRecord(docPath) : null);
+      const dir = exportSettings.default_folder || (docPath ? parentDirectory(docPath) : null);
       return dir ? combinePath(dir, name) : name;
     },
     [exportSettings.default_folder],
@@ -315,7 +315,7 @@ export function useExport(w: exportWiring): exportApi {
         if (backend === "pdf") {
           await api.print.system({
             html,
-            baseDir: doc.path ? placeAtItemRecord(doc.path) : null,
+            baseDir: doc.path ? parentDirectory(doc.path) : null,
             paper: "a4",
             landscape: false,
             marginMm: 12,

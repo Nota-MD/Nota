@@ -53,8 +53,13 @@ const defaultsKeys = new Set([
 ]);
 
 const bootstrapKeys = new Set(["backup", "revision", "allowExtensionSettings"]);
-const extensionsKeys = new Set(["enabledByDefault", "bundled"]);
+const extensionsKeys = new Set([
+  "enabledByDefault",
+  "bundled",
+  "trustedSigners",
+]);
 const bundledKeys = new Set(["package", "sha256"]);
+const trustedSignerKeys = new Set(["name", "keyId", "publicKey"]);
 const legalKeys = new Set([
   "copyright",
   "upstreamLicense",
@@ -62,7 +67,15 @@ const legalKeys = new Set([
   "notice",
 ]);
 const updatesKeys = new Set(["manifestUrl", "releasePrefix", "releasePage"]);
-const onboardingKeys = new Set(["mode", "guide", "fallbackLocale", "title"]);
+const onboardingKeys = new Set([
+  "mode",
+  "guide",
+  "fallbackLocale",
+  "title",
+  "source",
+]);
+const localOnboardingKeys = new Set(["type", "guide"]);
+const remoteOnboardingKeys = new Set(["type", "url", "timeoutMs", "maxBytes"]);
 
 function fail(message) {
   throw new Error(`distribution profile: ${message}`);
@@ -151,6 +164,16 @@ function localizedAssets(profileDir, value, label, extensions) {
   for (const [locale, path] of Object.entries(record)) {
     if (!/^[A-Za-z0-9-]+$/.test(locale)) fail(`${label} contains invalid locale "${locale}"`);
     result[locale] = assetPath(profileDir, path, `${label}.${locale}`, extensions);
+  }
+  return result;
+}
+
+function localizedUrls(value, label) {
+  const record = object(value, label);
+  const result = {};
+  for (const [locale, url] of Object.entries(record)) {
+    if (!/^[A-Za-z0-9-]+$/.test(locale)) fail(`${label} contains invalid locale "${locale}"`);
+    result[locale] = httpsUrl(url, `${label}.${locale}`);
   }
   return result;
 }
@@ -294,6 +317,35 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
       fail(`extension id is invalid: ${extensionId}`);
     }
   }
+  if (!Array.isArray(extensions.trustedSigners ?? [])) {
+    fail("extensions.trustedSigners must be an array");
+  }
+  const trustedSigners = (extensions.trustedSigners ?? []).map((item, index) => {
+    const label = `extensions.trustedSigners[${index}]`;
+    const value = object(item, label);
+    exactKeys(value, trustedSignerKeys, label);
+    const signerName = text(value.name, `${label}.name`, { max: 160 });
+    const keyId = text(value.keyId, `${label}.keyId`, { max: 16 }).toLowerCase();
+    if (!/^[0-9a-f]{16}$/.test(keyId)) fail(`${label}.keyId is invalid`);
+    const publicKey = text(value.publicKey, `${label}.publicKey`, { max: 64 });
+    let raw;
+    try {
+      raw = Buffer.from(publicKey, "base64");
+    } catch {
+      fail(`${label}.publicKey is not valid base64`);
+    }
+    if (raw.length !== 32 || raw.toString("base64") !== publicKey) {
+      fail(`${label}.publicKey must be a canonical base64 Ed25519 public key`);
+    }
+    const actual = createHash("sha256").update(raw).digest("hex").slice(0, 16);
+    if (actual !== keyId) fail(`${label}.keyId does not match publicKey`);
+    return { name: signerName, keyId, publicKey };
+  });
+  const signerIds = new Set();
+  for (const signer of trustedSigners) {
+    if (signerIds.has(signer.keyId)) fail(`duplicate trusted signer ${signer.keyId}`);
+    signerIds.add(signer.keyId);
+  }
 
   const legal = object(profile.legal, "legal");
   exactKeys(legal, legalKeys, "legal");
@@ -325,17 +377,60 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
     fail("onboarding.mode is not supported");
   }
   const fallbackLocale = text(onboarding.fallbackLocale, "onboarding.fallbackLocale", { max: 32 });
-  const guides = localizedAssets(profileDir, onboarding.guide, "onboarding.guide", [".html"]);
-  for (const [locale, guide] of Object.entries(guides)) {
-    safeStaticHtml(readFileSync(guide.absolute, "utf8"), `onboarding.guide.${locale}`);
+  let onboardingSource;
+  if (onboarding.source === undefined) {
+    const guides = localizedAssets(
+      profileDir,
+      onboarding.guide,
+      "onboarding.guide",
+      [".html"],
+    );
+    for (const [locale, guide] of Object.entries(guides)) {
+      safeStaticHtml(readFileSync(guide.absolute, "utf8"), `onboarding.guide.${locale}`);
+    }
+    onboardingSource = { type: "local", guide: guides };
+  } else {
+    const source = object(onboarding.source, "onboarding.source");
+    const type = text(source.type, "onboarding.source.type", { max: 16 });
+    if (type === "local") {
+      exactKeys(source, localOnboardingKeys, "onboarding.source");
+      const guides = localizedAssets(
+        profileDir,
+        source.guide,
+        "onboarding.source.guide",
+        [".html"],
+      );
+      for (const [locale, guide] of Object.entries(guides)) {
+        safeStaticHtml(
+          readFileSync(guide.absolute, "utf8"),
+          `onboarding.source.guide.${locale}`,
+        );
+      }
+      onboardingSource = { type: "local", guide: guides };
+    } else if (type === "remote") {
+      exactKeys(source, remoteOnboardingKeys, "onboarding.source");
+      const urls = localizedUrls(source.url, "onboarding.source.url");
+      const timeoutMs = source.timeoutMs ?? 8000;
+      const maxBytes = source.maxBytes ?? 524288;
+      if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30000) {
+        fail("onboarding.source.timeoutMs must be an integer from 1000 to 30000");
+      }
+      if (!Number.isInteger(maxBytes) || maxBytes < 16384 || maxBytes > 2097152) {
+        fail("onboarding.source.maxBytes must be an integer from 16384 to 2097152");
+      }
+      onboardingSource = { type: "remote", url: urls, timeoutMs, maxBytes };
+    } else {
+      fail("onboarding.source.type must be local or remote");
+    }
   }
   const titles = object(onboarding.title, "onboarding.title");
   for (const [locale, value] of Object.entries(titles)) {
     if (!/^[A-Za-z0-9-]+$/.test(locale)) fail(`onboarding.title contains invalid locale "${locale}"`);
     text(value, `onboarding.title.${locale}`, { max: 200 });
   }
-  if (mode !== "default" && mode !== "disabled" && !guides[fallbackLocale]) {
-    fail("onboarding.guide must contain the fallback locale");
+  const localizedOnboarding = onboardingSource.guide ?? onboardingSource.url;
+  if (mode !== "default" && mode !== "disabled" && !localizedOnboarding[fallbackLocale]) {
+    fail(`onboarding.source.${onboardingSource.type} must contain the fallback locale`);
   }
 
   return {
@@ -375,6 +470,7 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
     extensions: {
       enabledByDefault: [...new Set(extensions.enabledByDefault)],
       bundled,
+      trustedSigners,
     },
     legal: {
       copyright,
@@ -389,9 +485,9 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
     },
     onboarding: {
       mode,
-      guide: guides,
       fallbackLocale,
       title: titles,
+      source: onboardingSource,
     },
   };
 }
@@ -421,6 +517,7 @@ export function serializableProfile(profile) {
         package: item.package.relative,
         sha256: item.sha256,
       })),
+      trustedSigners: profile.extensions.trustedSigners,
     },
     legal: {
       copyright: profile.legal.copyright,
@@ -433,11 +530,19 @@ export function serializableProfile(profile) {
     updates: profile.updates,
     onboarding: {
       mode: profile.onboarding.mode,
-      guide: Object.fromEntries(
-        Object.entries(profile.onboarding.guide).map(([locale, asset]) => [locale, asset.relative]),
-      ),
       fallbackLocale: profile.onboarding.fallbackLocale,
       title: profile.onboarding.title,
+      source:
+        profile.onboarding.source.type === "local"
+          ? {
+              type: "local",
+              guide: Object.fromEntries(
+                Object.entries(profile.onboarding.source.guide).map(
+                  ([locale, asset]) => [locale, asset.relative],
+                ),
+              ),
+            }
+          : profile.onboarding.source,
     },
   };
 }

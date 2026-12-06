@@ -165,7 +165,7 @@ function isNumberCharacter(character2: string | undefined): boolean {
 
 
 
-function isSentenceRead(text2: string, i: number): boolean {
+function isSentenceTerminator(text2: string, i: number): boolean {
   const character2 = text2[i];
   if (character2 === undefined) return false;
   if (character2 === ".") return !(isNumberCharacter(text2[i - 1]) && isNumberCharacter(text2[i + 1]));
@@ -191,10 +191,10 @@ function receiveEdge(text2: string, start5: number, end3: number): range | null 
 }
 
 
-function towardReturnOneSentence(text2: string, sentenceTail: number): range | null {
+function sentenceStartBefore(text2: string, sentenceTail: number): range | null {
   let start5 = 0;
   for (let i = sentenceTail - 2; i >= 0; i--) {
-    if (isSentenceRead(text2, i)) {
+    if (isSentenceTerminator(text2, i)) {
       start5 = i + 1;
       break;
     }
@@ -215,21 +215,21 @@ function towardReturnOneSentence(text2: string, sentenceTail: number): range | n
 export function sentenceRange(text2: string, position2: number): range | null {
   if (!text2) return null;
   const position3 = clamp(position2, 0, text2.length);
-  if (position3 > 0 && isSentenceRead(text2, position3 - 1)) {
-    const returnHead = towardReturnOneSentence(text2, position3);
+  if (position3 > 0 && isSentenceTerminator(text2, position3 - 1)) {
+    const returnHead = sentenceStartBefore(text2, position3);
     if (returnHead) return returnHead;
 
   }
   let start5 = 0;
   for (let i = position3 - 1; i >= 0; i--) {
-    if (isSentenceRead(text2, i)) {
+    if (isSentenceTerminator(text2, i)) {
       start5 = i + 1;
       break;
     }
   }
   let end3 = text2.length;
   for (let j = position3; j < text2.length; j++) {
-    if (isSentenceRead(text2, j)) {
+    if (isSentenceTerminator(text2, j)) {
 
       end3 = text2[j] === "\n" ? j : j + 1;
       break;

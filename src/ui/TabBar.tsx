@@ -43,7 +43,7 @@ import { useTablistKeys } from "@/ui/useTablistKeys";
 import { usePointerTabReorder } from "@/ui/tab-order";
 
 
-const newValueWindowItem = "tab.openInNewWindow";
+const openInNewWindowItem = "tab.openInNewWindow";
 const moveToWindowItem = "tab.moveToWindow";
 
 
@@ -160,11 +160,11 @@ export function TabBar(props: {
   }, [menu, closeMenu]);
 
   const item: MenuEntry[] = [
-    { id: newValueWindowItem, label: t("Open in New Window"), accel: "Ctrl+Alt+N" },
+    { id: openInNewWindowItem, label: t("Open in New Window"), accel: "Ctrl+Alt+N" },
     { id: moveToWindowItem, label: t("Move to Another Window…"), accel: "Ctrl+Alt+M" },
   ];
 
-  const disabled = new Set(menu?.path ? [] : [newValueWindowItem]);
+  const disabled = new Set(menu?.path ? [] : [openInNewWindowItem]);
 
   return (
     <div ref={bar} className="tabbar" role="tablist" inert={props.inert || undefined}>
@@ -220,7 +220,7 @@ export function TabBar(props: {
                 const docId = menu.id;
                 const path2 = menu.path;
                 closeMenu();
-                if (id === newValueWindowItem && path2) props.onOpenInNewWindow(path2);
+                if (id === openInNewWindowItem && path2) props.onOpenInNewWindow(path2);
                 if (id === moveToWindowItem) props.onMoveToWindow(docId);
               }}
               onDismiss={closeMenu}

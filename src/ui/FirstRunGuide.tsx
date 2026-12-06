@@ -2,6 +2,7 @@ import DOMPurify from "dompurify";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type DistributionLegal, type DistributionOnboarding } from "@/bridge/ipc";
+import { distribution } from "@/distribution";
 import { useLanguage, useT } from "@/i18n";
 import noticeEn from "@/ui/first-run-notice.en.html?raw";
 import noticeZh from "@/ui/first-run-notice.zh.html?raw";
@@ -18,8 +19,14 @@ export function FirstRunGuide({
 }) {
   const t = useT();
   const uiLanguage = useLanguage();
+  const configuredMode =
+    distribution.onboarding.mode as DistributionOnboarding["mode"];
   const [page, setPage] = useState(0);
   const [custom, setCustom] = useState<DistributionOnboarding | null>(null);
+  const [customLoading, setCustomLoading] = useState(
+    configuredMode !== "default" && configuredMode !== "disabled",
+  );
+  const [customRetry, setCustomRetry] = useState(0);
   const [profileLegal, setProfileLegal] = useState<DistributionLegal | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
@@ -28,13 +35,27 @@ export function FirstRunGuide({
 
   useEffect(() => {
     let alive = true;
+    setCustomLoading(configuredMode !== "default" && configuredMode !== "disabled");
     void api.distribution
       .onboarding()
       .then((next) => {
-        if (alive) setCustom(next);
+        if (alive) {
+          setCustom(next);
+          setCustomLoading(false);
+        }
       })
-      .catch(() => {
-        if (alive) setCustom(null);
+      .catch((error: unknown) => {
+        if (!alive) return;
+        setCustom({
+          mode: configuredMode,
+          source: distribution.onboarding.source.type,
+          status: "unavailable",
+          locale: uiLanguage,
+          title: null,
+          html: null,
+          error: String(error),
+        });
+        setCustomLoading(false);
       });
     void api.distribution
       .legal()
@@ -47,17 +68,16 @@ export function FirstRunGuide({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [configuredMode, customRetry, uiLanguage]);
 
   useEffect(() => {
     primary.current?.focus();
   }, [page]);
 
-  const mode = custom?.mode ?? "default";
+  const mode = custom?.mode ?? configuredMode;
   const hasCustom =
     mode !== "default" &&
-    mode !== "disabled" &&
-    Boolean(custom?.html);
+    mode !== "disabled";
   const pageCount = 3 + (hasCustom ? 1 : 0);
   const customPageIndex =
     hasCustom && (mode === "before-default" || mode === "replace-welcome")
@@ -128,12 +148,31 @@ export function FirstRunGuide({
           {showCustom && (
             <section className="first-run-page first-run-custom-page">
               <p className="first-run-kicker">{custom?.title ?? t("Welcome")}</p>
-              <div
-                className="first-run-notice-text first-run-custom-html"
-                role="document"
-                tabIndex={0}
-                dangerouslySetInnerHTML={{ __html: sanitizedGuide }}
-              />
+              {customLoading ? (
+                <p className="first-run-lead">{t("Loading…")}</p>
+              ) : custom?.status === "unavailable" ? (
+                <div className="first-run-remote-error" role="status">
+                  <p>
+                    {custom.source === "remote"
+                      ? t("Unable to display the guide because the network request failed.")
+                      : t("The guide could not be displayed.")}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setCustomRetry((value) => value + 1)}
+                  >
+                    {t("Retry")}
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className="first-run-notice-text first-run-custom-html"
+                  role="document"
+                  tabIndex={0}
+                  dangerouslySetInnerHTML={{ __html: sanitizedGuide }}
+                />
+              )}
             </section>
           )}
 

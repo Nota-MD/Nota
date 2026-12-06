@@ -368,6 +368,8 @@ export function SettingsDialog({
       onImportTyporaTheme,
       onOpenConfigDir,
       onResetSettings,
+      onImportLanguagePack,
+      onExportLanguagePack,
       onClearRecent,
       onRestoreDrafts,
       menus,
@@ -400,10 +402,6 @@ export function SettingsDialog({
       case "extensions":
         return (
           <ExtensionsPane
-            settings={settings}
-            onChange={onChange}
-            onImportLanguagePack={onImportLanguagePack}
-            onExportLanguagePack={onExportLanguagePack}
             plugins={plugins}
             messageTask={pluginTrust}
             updates={pluginUpdate}

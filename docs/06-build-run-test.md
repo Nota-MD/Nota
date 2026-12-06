@@ -7055,6 +7055,11 @@ npm run audit:ui-hardcode
 npm run audit:architecture
 ```
 
+The UI controls are on **Developer Mode → Language pack development**, not the
+Extension Management page. The focused frontend test also pins that placement
+so the switch and import/export actions cannot silently move back into an
+unrelated page.
+
 The extension-theme test pins the AI tab, dock tab, plugin badge and data-card
 radius tokens. The audit scans component CSS outside theme definition
 directories: literal component radii and `px` font sizes fail, while literal

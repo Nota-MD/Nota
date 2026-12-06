@@ -56,6 +56,8 @@ export interface PaneProps {
   onOpenConfigDir: () => void;
 
   onResetSettings: () => void;
+  onImportLanguagePack: () => void;
+  onExportLanguagePack: () => void;
 
 
 

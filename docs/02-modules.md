@@ -6705,6 +6705,11 @@ the host and rerenders from the updated overlay. An existing `dev` pack is
 always loaded unchanged. Explicit import may replace it after confirmation and
 keeps `pack.toml.bak`.
 
+The enable switch and language-pack import/export controls are rendered on the
+Developer Mode settings page, next to the other developer tooling. Extensions
+Management only lists installed extensions and must not duplicate these
+language-pack controls.
+
 ---
 
 ## `src/ui/ReviewPane.tsx` (240 lines)

@@ -5,6 +5,7 @@ import {
   setLanguage,
   t,
 } from "@/i18n";
+import { readFileSync } from "node:fs";
 
 let passed = 0;
 let failed = 0;
@@ -66,6 +67,33 @@ testCase("disabling the overlay restores the base language", () => {
   setDevTranslations({ File: "Archive" });
   setDevTranslations(null);
   equal(t("File"), "File", "base translation after disable");
+});
+
+testCase("language-pack controls live on the Developer Mode page", () => {
+  const debugPane = readFileSync(
+    "src/ui/settings/panes/DebugPane.tsx",
+    "utf8",
+  );
+  const extensionsPane = readFileSync(
+    "src/ui/settings/panes/ExtensionsPane.tsx",
+    "utf8",
+  );
+  equal(
+    debugPane.includes('title={t("Language pack development")}'),
+    true,
+    "Developer Mode group",
+  );
+  equal(
+    debugPane.includes("onImportLanguagePack") &&
+      debugPane.includes("onExportLanguagePack"),
+    true,
+    "file actions",
+  );
+  equal(
+    extensionsPane.includes("Language pack development"),
+    false,
+    "duplicate extension-page group",
+  );
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -47,7 +47,10 @@ testCase("light verification stays cloud-native and focused", () => {
   assertValue(!light.includes("apt-get install"), "light profile installs native packages");
   assertValue(!light.includes("test:e2e"), "light profile runs browser E2E");
   assertValue(!light.includes("cargo test"), "light profile runs the Rust suite");
-  assertValue(!light.includes("Nota-plugins"), "light profile checks out plugins");
+  assertValue(
+    light.includes("check-metadata-sync.mjs"),
+    "light profile no longer checks extension metadata",
+  );
 });
 
 testCase("full verification remains a local command with every release gate", () => {

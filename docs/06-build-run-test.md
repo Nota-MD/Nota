@@ -3637,7 +3637,10 @@ As of 2026-10-17 the test roster **automatically scans** `tests/*.test.ts`, no l
 (6 assertions). The first covers menu-derived search and disabled-command
 navigation; the second covers Unicode-safe inline review diff and its fallback.
 The release workflow runs the release checks before packaging; `verify.yml` keeps
-the routine no-native-dependency checks used on ordinary pushes.
+the routine no-native-dependency checks used on ordinary pushes. It checks out
+the sibling extension repository only to run the metadata contract, then runs
+frontend audits, focused tests and the production build without browser E2E or
+the Rust suite.
 The early name-by-name list is kept below as the historical way of running.
 
 ```sh
@@ -7045,9 +7048,18 @@ Run the focused frontend test with:
 bash tools/test-frontend.sh tests/language-dev.test.ts
 ```
 
-It covers dev-overlay fallback, rendered-string reverse lookup, dynamic
-placeholder matching and placeholder validation. Run the storage tests in the
-development container:
+It covers external-table installation, dev-overlay fallback, rendered-string
+reverse lookup, dynamic placeholder matching, placeholder validation, the
+quoted source/current-translation pair in the in-place editor, and the
+presence/order of the General-page language-pack actions. Run the storage tests
+in the development container:
+
+```sh
+podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev \
+  cargo test --lib language_packs --locked
+podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev \
+  cargo test --lib language_dev --locked
+```
 
 ```sh
 bash tools/test-frontend.sh tests/extension-theme.test.ts

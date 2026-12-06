@@ -44,7 +44,7 @@ import type {
 
 
 import type { SelectionSnapshot } from "@/editor/caret-snapshot";
-import { languageDevApi } from "./ipc-language-dev";
+import { languageDevApi, languagePacksApi } from "./ipc-language-dev";
 
 export * from "./types";
 export { events, on } from "./ipc-events";
@@ -305,6 +305,7 @@ export const api = {
   appLang: () => invoke<AppLang>("nota_app_lang"),
 
   languageDev: languageDevApi,
+  languagePacks: languagePacksApi,
 
   distribution: {
     onboarding: () => invoke<DistributionOnboarding>("nota_distribution_onboarding"),

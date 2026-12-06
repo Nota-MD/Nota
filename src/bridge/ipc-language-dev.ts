@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   DevLanguagePack,
   DevLanguagePackResult,
+  ExternalLanguagePackCatalog,
+  ExternalLanguagePackInfo,
 } from "./types-language-dev";
 
 export const languageDevApi = {
@@ -15,4 +17,11 @@ export const languageDevApi = {
     invoke<DevLanguagePack>("nota_language_dev_import", { path }),
   export: (path: string) =>
     invoke<string>("nota_language_dev_export", { path }),
+};
+
+export const languagePacksApi = {
+  list: () => invoke<ExternalLanguagePackCatalog>("nota_language_packs_list"),
+  importPath: (path: string) =>
+    invoke<ExternalLanguagePackInfo>("nota_language_pack_import", { path }),
+  openDir: () => invoke<string>("nota_language_packs_open_dir"),
 };

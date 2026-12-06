@@ -82,18 +82,39 @@ pub fn nota_app_language(state: State<'_, AppState>) -> AppLang {
         .lock()
         .map(|s| s.general.language.clone())
         .unwrap_or_else(|_| crate::lang::AUTO.to_owned());
+    let catalog = crate::paths::languages_dir()
+        .map(|root| crate::language_packs::discover(&root))
+        .unwrap_or_else(|error| crate::language_packs::LanguagePackCatalog {
+            packs: Vec::new(),
+            problems: vec![error.to_string()],
+        });
+    let mut available = crate::lang::SUPPORTED_LANGUAGES
+        .iter()
+        .zip(crate::lang::LANGUAGE_NAMES)
+        .map(|(tag, label)| LanguageEntry {
+            tag: (*tag).to_owned(),
+            label: label.to_owned(),
+            external: false,
+        })
+        .collect::<Vec<_>>();
+    available.extend(catalog.packs.iter().map(|pack| LanguageEntry {
+        tag: pack.id.clone(),
+        label: pack.label.clone(),
+        external: true,
+    }));
+    let entries = if crate::lang::SUPPORTED_LANGUAGES.contains(&state.app_language.as_str()) {
+        Default::default()
+    } else {
+        crate::paths::languages_dir()
+            .and_then(|root| crate::language_packs::entries_by_id(&root, &state.app_language))
+            .unwrap_or_default()
+    };
     AppLang {
         setting,
         effective: state.app_language.clone(),
-
-        available: crate::lang::SUPPORTED_LANGUAGES
-            .iter()
-            .zip(crate::lang::LANGUAGE_NAMES)
-            .map(|(tag, label)| LanguageEntry {
-                tag: (*tag).to_owned(),
-                label: label.to_owned(),
-            })
-            .collect(),
+        available,
+        entries,
+        problems: catalog.problems,
     }
 }
 
@@ -101,14 +122,16 @@ pub fn nota_app_language(state: State<'_, AppState>) -> AppLang {
 pub struct AppLang {
     pub setting: String,
     pub effective: String,
-
     pub available: Vec<LanguageEntry>,
+    pub entries: std::collections::BTreeMap<String, String>,
+    pub problems: Vec<String>,
 }
 
 #[derive(serde::Serialize)]
 pub struct LanguageEntry {
     pub tag: String,
     pub label: String,
+    pub external: bool,
 }
 
 #[tauri::command]

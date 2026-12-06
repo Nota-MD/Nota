@@ -560,7 +560,7 @@ while the plugin's key count depends only on your own table.
 
 | Member | What it is |
 |---|---|
-| `app_lang` | The application's current language (`"zh-CN"` / `"en"`) |
+| `app_lang` | The application's current startup language. It is normally `"zh-CN"` or `"en"`, but may be the validated id of an installed external interface pack. Plugin negotiation remains manifest-based: if the plugin does not declare that exact/primary language, it falls back to English source text |
 | `lang` | The language given to you according to the negotiation result; **when `langs` is not declared, it is `nil`** |
 | `ok` | Whether the application language is in `langs`. `false` → the host will attach "This plugin does not support your language" to the plugin entry |
 | `text(s)` | Table lookup; returns `nil` when not found |

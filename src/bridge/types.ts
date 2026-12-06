@@ -597,16 +597,11 @@ export interface PluginSetting {
 
 
 export interface AppLang {
-
   setting: string;
-
   effective: string;
-
-
-
-
-
-  available: { tag: string; label: string }[];
+  available: { tag: string; label: string; external: boolean }[];
+  entries: Record<string, string>;
+  problems: string[];
 }
 
 export interface trustRecord {

@@ -121,6 +121,21 @@ pub fn primary_language(tag: &str) -> String {
 }
 
 pub fn effective_language(setting: &str, system_language: Option<String>) -> String {
+    effective_language_from_candidates(
+        setting,
+        system_language,
+        &SUPPORTED_LANGUAGES
+            .iter()
+            .map(|language| language.to_string())
+            .collect::<Vec<_>>(),
+    )
+}
+
+pub fn effective_language_from_candidates(
+    setting: &str,
+    system_language: Option<String>,
+    candidates: &[String],
+) -> String {
     let wanted = if setting.trim().is_empty()
         || normalize_language_tag(setting) == normalize_language_tag(AUTO)
     {
@@ -129,14 +144,7 @@ pub fn effective_language(setting: &str, system_language: Option<String>) -> Str
         setting.to_owned()
     };
 
-    match_language(
-        &wanted,
-        &SUPPORTED_LANGUAGES
-            .iter()
-            .map(|language| language.to_string())
-            .collect::<Vec<_>>(),
-    )
-    .unwrap_or_else(|| APP_FALLBACK.to_owned())
+    match_language(&wanted, candidates).unwrap_or_else(|| APP_FALLBACK.to_owned())
 }
 
 pub fn read_language_file(text: &str) -> Result<HashMap<String, String>, String> {
@@ -275,6 +283,28 @@ mod tests {
 
         assert_eq!(effective_language("fr", None), APP_FALLBACK);
         assert_eq!(effective_language("", None), APP_FALLBACK);
+    }
+
+    #[test]
+    fn external_language_ids_participate_in_exact_and_system_matching() {
+        let candidates = vec![
+            "zh-CN".to_owned(),
+            "en".to_owned(),
+            "ja".to_owned(),
+            "pt-BR".to_owned(),
+        ];
+        assert_eq!(
+            effective_language_from_candidates("ja", None, &candidates),
+            "ja"
+        );
+        assert_eq!(
+            effective_language_from_candidates("auto", Some("ja-JP".to_owned()), &candidates),
+            "ja"
+        );
+        assert_eq!(
+            effective_language_from_candidates("auto", Some("pt-PT".to_owned()), &candidates),
+            "en"
+        );
     }
 
     #[test]

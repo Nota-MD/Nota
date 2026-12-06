@@ -4036,11 +4036,17 @@ has compile-time protection; the other two rely on this table.
 
 #### Language-pack developer IPC is not an editor channel
 
-The five language-pack development commands are grouped in
+The five developer language-pack commands are grouped in
 `bridge/ipc-language-dev.ts` and exposed as `api.languageDev`. Their shapes are
 re-exported from `bridge/types-language-dev.ts`. They only read and write the
 translator's `dev` catalog and return ordinary `invoke` results; they do not
 push editor events and never edit document text.
+
+The same bridge file exposes `api.languagePacks` for ordinary installed packs:
+`list`, `importPath`, and `openDir`. These commands are not gated by Developer
+Mode. `appLang()` now returns the selected external `entries` plus catalog
+`problems`; startup and Settings call `applyLanguage(effective, entries)` so
+the translation table is installed before language-dependent rendering.
 
 ---
 

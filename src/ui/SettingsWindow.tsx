@@ -8,7 +8,7 @@ import {
   type Settings,
   type trustRecord,
 } from "@/bridge/ipc";
-import { setLanguage, useT } from "@/i18n";
+import { applyLanguage, useT } from "@/i18n";
 import { MENUS } from "@/ui/commands";
 import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { SettingsDialog } from "@/ui/settings/SettingsDialog";
@@ -47,7 +47,7 @@ export function SettingsWindow() {
     void (async () => {
       try {
         const language = await api.appLang().catch(() => null);
-        if (language) setLanguage(language.effective);
+        if (language) applyLanguage(language.effective, language.entries);
         const current = await api.settings.get();
         if (!alive) return;
         setSettings(current);
@@ -68,7 +68,7 @@ export function SettingsWindow() {
     if (!settings) return;
     void api
       .appLang()
-      .then((language) => setLanguage(language.effective))
+      .then((language) => applyLanguage(language.effective, language.entries))
       .catch(() => {});
   }, [settings?.general.language]);
 

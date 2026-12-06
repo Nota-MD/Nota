@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 
 import App from "./App";
 import { api } from "./bridge/ipc";
-import { t, setLanguage } from "./i18n";
+import { applyLanguage, t } from "./i18n";
 import { installErrorHooks } from "./ui/ErrorBoundary";
 import { FocusAlarmWindow } from "./ui/FocusAlarmWindow";
 import { ZoomHud } from "./ui/ZoomHud";
@@ -236,7 +236,7 @@ const isWarnReportWindow = windowEntry === "focus-alarm" || location.hash === "#
 if (isWarnReportWindow) {
   document.documentElement.dataset.booted = "true";
   api.appLang()
-    .then((language) => setLanguage(language.effective))
+    .then((language) => applyLanguage(language.effective, language.entries))
     .catch(() => {});
 }
 

@@ -469,6 +469,7 @@ fn is_markdown(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn recognizes_markdown_extension() {

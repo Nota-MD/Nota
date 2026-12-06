@@ -1,4 +1,5 @@
 import {
+  applyLanguage,
   findTranslationSources,
   placeholderError,
   setDevTranslations,
@@ -41,6 +42,15 @@ testCase("missing dev entries fall back to the source text", () => {
   setLanguage("en");
   setDevTranslations({});
   equal(t("Settings"), "Settings", "source fallback");
+});
+
+testCase("an external language table is installed with its locale id", () => {
+  setLanguage("en");
+  setDevTranslations(null);
+  applyLanguage("ja", { File: "ファイル" });
+  equal(t("File"), "ファイル", "external translation");
+  equal(t("Settings"), "Settings", "external source fallback");
+  applyLanguage("en", {});
 });
 
 testCase("dynamic interface counters remain discoverable", () => {
@@ -106,6 +116,7 @@ testCase("language-pack controls live on the Developer Mode page", () => {
 
 testCase("language-pack editor restores native text selection", () => {
   const css = readFileSync("src/styles/language-dev.css", "utf8");
+  const layer = readFileSync("src/ui/LanguageDevLayer.tsx", "utf8");
   const input = css.slice(
     css.indexOf(".nota-language-dev-input"),
     css.indexOf(".nota-language-dev-source"),
@@ -119,6 +130,19 @@ testCase("language-pack editor restores native text selection", () => {
     source.includes("-webkit-user-select: text"),
     true,
     "WebKit source selection",
+  );
+  equal(
+    layer.includes('<span aria-hidden="true">“</span>') &&
+      layer.includes(
+        "<code data-language-source={editor.source}>{editor.source}</code>",
+      ) &&
+      layer.includes(
+        '<span aria-hidden="true">”/“</span>',
+      ) &&
+      layer.includes("<code>{translationForSource(editor.source)}</code>") &&
+      layer.includes('<span aria-hidden="true">”</span>'),
+    true,
+    "English source and current-language original are quoted as a pair",
   );
 });
 
@@ -143,6 +167,46 @@ testCase("input placeholders are valid language-edit targets", () => {
   );
   equal(ignored.includes('"input"'), false, "input fields are not ignored");
   equal(ignored.includes('"textarea"'), false, "textareas are not ignored");
+  equal(
+    ignored.includes('".nota-language-dev-ui"'),
+    false,
+    "the language editor's own text remains editable",
+  );
+  equal(
+    layer.includes('event.target.closest(".nota-language-dev-ui")'),
+    true,
+    "long-press starts inside the language editor",
+  );
+  equal(
+    layer.includes('[data-language-source]'),
+    true,
+    "the English source stays editable after translation",
+  );
+});
+
+testCase("interface settings expose external language-pack sources", () => {
+  const generalPane = readFileSync(
+    "src/ui/settings/panes/GeneralPane.tsx",
+    "utf8",
+  );
+  for (const action of [
+    "api.languagePacks.importPath",
+    "refreshLanguagePacks",
+    "api.languagePacks.openDir",
+  ]) {
+    equal(generalPane.includes(action), true, action);
+  }
+  const languageGroup = generalPane.slice(
+    generalPane.indexOf('title={t("Interface language")}'),
+    generalPane.indexOf('title={t("Extensions")}'),
+  );
+  equal(
+    languageGroup.includes('t("Import…")') &&
+      languageGroup.includes('t("Refresh")') &&
+      languageGroup.includes('t("Open language pack folder…")'),
+    true,
+    "language-pack action labels",
+  );
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

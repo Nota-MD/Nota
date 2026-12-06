@@ -35,7 +35,7 @@ import { useEffect, useState } from "react";
 
 import { api, type AppLang, type NotificationPosition } from "@/bridge/ipc";
 import type { SettingsExportReport } from "@/bridge/types-settings-export";
-import { useT } from "@/i18n";
+import { applyLanguage, useT } from "@/i18n";
 import {
   ActionButton,
   SettingRow,
@@ -67,6 +67,9 @@ export function GeneralPane({
 
 
   const [languageTable, setLanguageTable] = useState<AppLang | null>(null);
+  const [languageBusy, setLanguageBusy] = useState(false);
+  const [languageNotice, setLanguageNotice] = useState<string | null>(null);
+  const [languageError, setLanguageError] = useState<string | null>(null);
   const [exportPackageOpen, setExportPackageOpen] = useState(false);
   const [importPackagePath, setImportPackagePath] = useState<string | null>(null);
   const [exportResult, setExportResult] = useState<SettingsExportReport | null>(null);
@@ -81,7 +84,10 @@ export function GeneralPane({
     void api
       .appLang()
       .then((r) => {
-        if (shouldUpdate) setLanguageTable(r);
+        if (shouldUpdate) {
+          applyLanguage(r.effective, r.entries);
+          setLanguageTable(r);
+        }
       })
       .catch(() => {
 
@@ -107,6 +113,72 @@ export function GeneralPane({
     if (path) setImportPackagePath(path);
   };
 
+  const refreshLanguagePacks = async () => {
+    setLanguageBusy(true);
+    setLanguageError(null);
+    try {
+      const refreshed = await api.appLang();
+      applyLanguage(refreshed.effective, refreshed.entries);
+      setLanguageTable(refreshed);
+    } catch (error) {
+      setLanguageError(String(error));
+    } finally {
+      setLanguageBusy(false);
+    }
+  };
+
+  const importLanguagePack = async () => {
+    const path = await open({
+      title: t("Choose a Nota language pack"),
+      multiple: false,
+      filters: [
+        {
+          name: t("Nota language pack"),
+          extensions: ["nota-language", "toml"],
+        },
+      ],
+    }).catch((error) => {
+      setLanguageError(String(error));
+      return null;
+    });
+    if (!path) return;
+    setLanguageBusy(true);
+    setLanguageError(null);
+    setLanguageNotice(null);
+    try {
+      const imported = await api.languagePacks.importPath(path);
+      const refreshed = await api.appLang();
+      applyLanguage(refreshed.effective, refreshed.entries);
+      setLanguageTable(refreshed);
+      setLanguageNotice(
+        t(
+          "Imported “{0}”. Select it above; restart Nota to use it.",
+          imported.label,
+        ),
+      );
+    } catch (error) {
+      setLanguageError(String(error));
+    } finally {
+      setLanguageBusy(false);
+    }
+  };
+
+  const openLanguagePacksFolder = async () => {
+    setLanguageError(null);
+    try {
+      await api.languagePacks.openDir();
+    } catch (error) {
+      setLanguageError(String(error));
+    }
+  };
+
+  const selectedLanguageIsMissing =
+    settings.general.language !== "auto" &&
+    languageTable !== null &&
+    !languageTable.available.some(
+      (language) => language.tag === settings.general.language,
+    );
+
   return (
     <>
       <SettingsGroup title={t("Interface language")}>
@@ -123,13 +195,57 @@ export function GeneralPane({
             onChange={(language) => write({ language })}
             options={[
               { value: "auto", label: t("Automatic (follow the system)") },
-
-
-
-              ...(languageTable?.available ?? []).map((l) => ({ value: l.tag, label: l.label })),
+              ...(languageTable?.available ?? []).map((language) => ({
+                value: language.tag,
+                label: language.external
+                  ? t("{0} (language pack)", language.label)
+                  : language.label,
+              })),
+              ...(selectedLanguageIsMissing
+                ? [
+                    {
+                      value: settings.general.language,
+                      label: t(
+                        "{0} (language pack not found — using English)",
+                        settings.general.language,
+                      ),
+                    },
+                  ]
+                : []),
             ]}
           />
         </SettingRow>
+        <SettingRow label={t("Language pack sources")}>
+          <div className="stg-inline stg-theme-actions">
+            <ActionButton disabled={languageBusy} onClick={() => void importLanguagePack()}>
+              {t("Import…")}
+            </ActionButton>
+            <ActionButton disabled={languageBusy} onClick={() => void refreshLanguagePacks()}>
+              {t("Refresh")}
+            </ActionButton>
+            <ActionButton onClick={() => void openLanguagePacksFolder()}>
+              {t("Open language pack folder…")}
+            </ActionButton>
+          </div>
+        </SettingRow>
+        {languageNotice && (
+          <SettingRow label={t("Language pack")}>
+            <Value>{languageNotice}</Value>
+          </SettingRow>
+        )}
+        {languageError && (
+          <SettingRow label={t("Language pack error")}>
+            <Value>{languageError}</Value>
+          </SettingRow>
+        )}
+        {(languageTable?.problems ?? []).map((problem, index) => (
+          <SettingRow
+            key={`${index}:${problem}`}
+            label={index === 0 ? t("Language pack problems") : ""}
+          >
+            <Value>{problem}</Value>
+          </SettingRow>
+        ))}
       </SettingsGroup>
 
       <SettingsGroup title={t("Extensions")}>

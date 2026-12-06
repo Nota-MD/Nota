@@ -22,6 +22,7 @@ pub mod heartbeat;
 pub mod image;
 pub mod lang;
 pub mod language_dev;
+pub mod language_packs;
 pub mod log;
 pub mod lua;
 mod mcp;
@@ -325,7 +326,22 @@ pub fn run() {
                     .lock()
                     .map(|s| s.general.language.clone())
                     .unwrap_or_else(|_| crate::lang::AUTO.to_owned());
-                crate::lang::effective_language(&set_define, crate::lang::system_language())
+                let external = crate::paths::languages_dir()
+                    .map(|root| crate::language_packs::discover(&root))
+                    .unwrap_or_default();
+                for problem in &external.problems {
+                    crate::debug_log!("[nota] language pack ignored: {problem}");
+                }
+                let mut candidates = crate::lang::SUPPORTED_LANGUAGES
+                    .iter()
+                    .map(|language| (*language).to_owned())
+                    .collect::<Vec<_>>();
+                candidates.extend(external.packs.into_iter().map(|pack| pack.id));
+                crate::lang::effective_language_from_candidates(
+                    &set_define,
+                    crate::lang::system_language(),
+                    &candidates,
+                )
             };
             crate::debug_log!("[nota] interface language: {application_language}");
 
@@ -585,6 +601,9 @@ pub fn run() {
             commands::language_dev::nota_language_dev_set,
             commands::language_dev::nota_language_dev_import,
             commands::language_dev::nota_language_dev_export,
+            commands::language_packs::nota_language_packs_list,
+            commands::language_packs::nota_language_pack_import,
+            commands::language_packs::nota_language_packs_open_dir,
             commands::settings::nota_settings_reset,
             commands::settings::nota_settings_export_inventory,
             commands::settings::nota_settings_export,

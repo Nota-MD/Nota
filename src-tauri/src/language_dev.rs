@@ -12,12 +12,14 @@ const SCHEMA_VERSION: u32 = 1;
 const MAX_ENTRIES: usize = 20_000;
 const MAX_KEY_BYTES: usize = 8_192;
 const MAX_VALUE_BYTES: usize = 16_384;
-const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LanguagePack {
     pub schema: u32,
     pub id: String,
+    #[serde(default)]
+    pub label: String,
     pub base: String,
     pub entries: BTreeMap<String, String>,
 }
@@ -55,7 +57,7 @@ pub fn load_dev_pack(root: &Path) -> Result<Option<LanguagePack>> {
             path.display()
         ))
     })?;
-    validate_pack(&pack)?;
+    validate_dev_pack(&pack)?;
     Ok(Some(pack))
 }
 
@@ -73,10 +75,11 @@ pub fn ensure_dev_pack(
     let pack = LanguagePack {
         schema: SCHEMA_VERSION,
         id: DEV_ID.to_owned(),
+        label: "Developer".to_owned(),
         base: base.to_owned(),
         entries,
     };
-    validate_pack(&pack)?;
+    validate_dev_pack(&pack)?;
     save_dev_pack(root, &pack)?;
     Ok(DevLanguagePack {
         created: true,
@@ -89,7 +92,7 @@ pub fn set_dev_entry(root: &Path, key: &str, value: &str) -> Result<LanguagePack
         .ok_or_else(|| NotaError::Config("The dev language pack does not exist yet".to_owned()))?;
     validate_entry(key, value)?;
     pack.entries.insert(key.to_owned(), value.to_owned());
-    validate_pack(&pack)?;
+    validate_dev_pack(&pack)?;
     save_dev_pack(root, &pack)?;
     Ok(pack)
 }
@@ -115,7 +118,8 @@ pub fn import_dev_pack(root: &Path, source: &Path) -> Result<LanguagePack> {
         ))
     })?;
     pack.id = DEV_ID.to_owned();
-    validate_pack(&pack)?;
+    pack.label = "Developer".to_owned();
+    validate_dev_pack(&pack)?;
     if let Some(previous) = load_dev_pack(root)? {
         save_pack_to(&dev_pack_path(root).with_extension("toml.bak"), &previous)?;
     }
@@ -130,18 +134,23 @@ pub fn export_dev_pack(root: &Path, destination: &Path) -> Result<String> {
     Ok(destination.to_string_lossy().into_owned())
 }
 
-fn validate_pack(pack: &LanguagePack) -> Result<()> {
+pub(crate) fn validate_pack(pack: &LanguagePack) -> Result<()> {
     if pack.schema != SCHEMA_VERSION {
         return Err(NotaError::Config(format!(
             "Unsupported language pack schema {}; expected {}",
             pack.schema, SCHEMA_VERSION
         )));
     }
-    if pack.id != DEV_ID {
+    if !valid_pack_id(&pack.id) {
         return Err(NotaError::Config(format!(
-            "Language pack id must be {DEV_ID:?}, found {:?}",
+            "Language pack id is invalid: {:?}",
             pack.id
         )));
+    }
+    if pack.label.len() > 128 {
+        return Err(NotaError::Config(
+            "Language pack label is too long".to_owned(),
+        ));
     }
     if pack.base.trim().is_empty() || pack.base.len() > 64 {
         return Err(NotaError::Config(
@@ -156,6 +165,26 @@ fn validate_pack(pack: &LanguagePack) -> Result<()> {
     }
     for (key, value) in &pack.entries {
         validate_entry(key, value)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn valid_pack_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+        && id.as_bytes()[0].is_ascii_alphanumeric()
+}
+
+fn validate_dev_pack(pack: &LanguagePack) -> Result<()> {
+    validate_pack(pack)?;
+    if pack.id != DEV_ID {
+        return Err(NotaError::Config(format!(
+            "Language pack id must be {DEV_ID:?}, found {:?}",
+            pack.id
+        )));
     }
     Ok(())
 }
@@ -178,7 +207,7 @@ fn save_dev_pack(root: &Path, pack: &LanguagePack) -> Result<()> {
     save_pack_to(&dev_pack_path(root), pack)
 }
 
-fn save_pack_to(path: &Path, pack: &LanguagePack) -> Result<()> {
+pub(crate) fn save_pack_to(path: &Path, pack: &LanguagePack) -> Result<()> {
     let parent = path.parent().ok_or_else(|| {
         NotaError::Config(format!("Invalid language pack path: {}", path.display()))
     })?;

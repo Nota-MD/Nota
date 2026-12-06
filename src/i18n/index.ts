@@ -49,6 +49,21 @@ export function setLanguage(language: string): void {
   listenMany.forEach((f) => f());
 }
 
+/** Register a validated external language table and switch to it. */
+export function applyLanguage(
+  language: string,
+  entries: TranslationTable,
+): void {
+  if (language !== fallback && language !== "zh-CN") {
+    translationTables[language] = { ...entries };
+  }
+  if (language === current && translationTables[language] !== undefined) {
+    listenMany.forEach((notify) => notify());
+    return;
+  }
+  setLanguage(language);
+}
+
 /** Current interface language. */
 export function language(): string {
   return current;

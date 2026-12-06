@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, type Settings } from "@/bridge/ipc";
 import { distribution } from "@/distribution";
-import { setLanguage, useT } from "@/i18n";
+import { applyLanguage, useT } from "@/i18n";
 import { AboutDialog } from "@/ui/AboutDialog";
 import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { FirstRunGuide } from "@/ui/FirstRunGuide";
@@ -23,7 +23,7 @@ export function AboutWindow() {
     void (async () => {
       try {
         const language = await api.appLang().catch(() => null);
-        if (language) setLanguage(language.effective);
+        if (language) applyLanguage(language.effective, language.entries);
         const current = await api.settings.get();
         if (alive) setSettings(current);
       } catch (reason) {

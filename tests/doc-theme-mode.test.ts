@@ -126,7 +126,10 @@ testCase("front matter is an inline themed CodeMirror block, not a sticky banner
     component.includes("var(--code-keyword, var(--doc-fg, CanvasText))"),
     "YAML syntax colors can become unreadable when theme code tokens are absent",
   );
-  assertValue(source.includes("border-radius: max(6px, var(--radius));"), "source block is not themed");
+  assertValue(
+    source.includes("border-radius: var(--radius);"),
+    "source block does not follow the active theme radius",
+  );
   assertValue(
     scroller.includes("max-height: none;") && scroller.includes("overflow: visible;"),
     "front matter still uses a fixed internal height",

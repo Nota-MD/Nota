@@ -65,6 +65,26 @@
   white-space: nowrap;
 }
 
+.nota-language-dev-pair {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  color: var(--fg-faint);
+  white-space: nowrap;
+}
+
+.nota-language-dev-pair code {
+  min-width: 0;
+}
+
+.nota-language-dev-pair code:first-of-type {
+  flex: 0 1 auto;
+}
+
+.nota-language-dev-pair code:last-of-type {
+  flex: 1 1 auto;
+}
+
 .nota-language-dev-input {
   box-sizing: border-box;
   width: 100%;

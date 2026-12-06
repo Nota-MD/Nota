@@ -267,6 +267,7 @@ commands/session.rs
 commands/table_width.rs
 commands/watch.rs
 commands/window_registry.rs
+commands/language_packs.rs
 debug-log.tsx
 distribution.ts
 editor/block-keys.ts
@@ -293,6 +294,7 @@ editor/review-source.ts
 editor/review.ts
 editor/spell-check.ts
 lua/api/review.rs
+language_packs.rs
 pandoc/tests.rs
 session.rs
 settings/appearance.rs

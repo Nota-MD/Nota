@@ -56,7 +56,7 @@
 import { useEffect } from "react";
 
 import { api, type DocThemeInfo, type Settings, type StartupAction } from "@/bridge/ipc";
-import { setLanguage, t } from "@/i18n";
+import { applyLanguage, t } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 import { markStartupReady } from "@/ui/useBootReveal";
 import { debugError, debugEvent } from "@/ui/debug-log";
@@ -153,7 +153,7 @@ export function useStartup(wiring: StartActionWiring): void {
         ]);
         if (!alive) return;
 
-        if (uiLanguage) setLanguage(uiLanguage.effective);
+        if (uiLanguage) applyLanguage(uiLanguage.effective, uiLanguage.entries);
         setSettings(s);
         if (!s.general.onboarding_seen) {
           const show = () => showFirstRun();

@@ -140,7 +140,7 @@ Defined in `src-tauri/src/state.rs`:
 | `workspace` | `Arc<Mutex<Option<PathBuf>>>` | Current workspace root directory. `None` = no folder open (single-file mode) |
 | `plugins` | `Mutex<PluginHost>` | Plugin host. Locked at the outermost layer |
 | `settings_problem` | `Option<String>` | Problems that occurred when reading settings at startup; on success it is `None`. **Written once, read-only thereafter, so it is not `Mutex`** |
-| `app_lang` | `String` | **Which language the host is currently speaking** (the one computed by `lang::有效语言`, added 2026-09-25). ⚠️ Same rule as the previous cell: **computed once at startup, read-only thereafter**. It is the **same value** the plugin gets at load time (computed in `lib.rs`, one copy given to `HostContext`, one to here), so when the frontend asks "what language is it now", the answer is necessarily consistent with the plugin text table's rules. ⚠️ **Do not recompute from settings inside a command**: during the period after the user changes settings but before restarting, that would compute "the language that will take effect on next startup", while the plugin still uses the old one — the frontend would pick plugin prompts according to the new language while describing things the plugin is not doing. The landing point for "takes effect after restart" is exactly this cell (for the reason see §5.1b and `settings/general.rs`) |
+| `app_lang` | `String` | **Which language the host is currently speaking**. It may be a built-in tag or a validated external pack id; selection happens once at startup from built-ins plus discovered external ids. ⚠️ **Computed once at startup, read-only thereafter**. It is the **same value** the plugin gets at load time (one copy goes to `HostContext`, one here), so the frontend and plugin table selection stay consistent. ⚠️ **Do not recompute from settings inside a command**: after the user changes the setting but before restart, the plugin still uses the old language. The landing point for "takes effect after restart" is exactly this cell (see §5.1b and `settings/general.rs`) |
 
 ⚠️ The fifth field was added on 2026-09-25, prompted by phenomena like "the settings reverted to defaults by themselves": when parsing
 `settings.toml` fails, the host originally just wrote one line to stderr and fell back to defaults to continue starting up — people who double-clicked
@@ -311,7 +311,7 @@ the frontend types; see the last paragraph of §5.2.
 
 | Item | Fact |
 |---|---|
-| Value | `"auto"` (default, follow the system) or a BCP-47 hyphenated form (`zh-CN` / `en`). ⚠️ **An empty string is treated as `auto`** (people hand-editing `settings.toml` may clear it); the determination is made in only one place, `lang::有效语言` |
+| Value | `"auto"` (default, follow the system), a built-in BCP-47 tag (`zh-CN` / `en`), or the validated id of an installed external pack under `data_dir()/languages/<id>/pack.toml`. ⚠️ **An empty string is treated as `auto`**; `effective_language_from_candidates` is the only selector for the startup language |
 | What is stored is the setting | A machine storing `auto` should change when switched to a different `LANG`, so **it must not be translated into a concrete language at save time** — that is a one-time guess that cannot be changed afterward |
 | When it takes effect | ⚠️ **Takes effect after restart**, and the UI says so. The reason is not on the frontend: plugins load their own text tables according to this language **at startup**; changing the language at runtime would require reinstalling all plugins (running `on_unload` / `on_load`, which include `git` and HTTP), and "restarting the user's plugins one by one just because a dropdown changed" is not a cheap trade-off |
 | Who is authoritative | `src/lang.rs` (`支持的语言` / `语言名` / `插件兜底` / `应用兜底` / `自动` / `规范` / `匹配` / `读语言文件` / `有效语言`). **All host-plugin negotiation asks it**; `lua/api/i18n.rs` does not write its own copy |
@@ -374,6 +374,14 @@ pack at `data_dir()/languages/dev/pack.toml`; it never recreates or overwrites
 an existing pack. The file has `schema = 1`, `id = "dev"`, a base locale and an
 `[entries]` table keyed by the English source string. Explicit import is the
 only overwrite path and preserves `pack.toml.bak`.
+
+Ordinary external packs use the same `schema = 1` root with `id`, `label`,
+`base`, and `[entries]`. They live at `data_dir()/languages/<id>/pack.toml`.
+The host accepts only ASCII ids beginning with an alphanumeric character,
+reserves `auto`, `dev`, `en`, and `zh-CN`, rejects symlinks and malformed TOML,
+and limits each file and each entry. Import keeps the previous same-id pack as
+`pack.toml.bak`. The directory can be opened or refreshed from the Interface
+Language group.
 The frontend `useSelectableUiText()` writes both values being true as the root element
 `data-ui-text-selectable="true"`; based on this, CSS temporarily enables drag-selection of shell text such as menus, status bar, settings pages, and dialogs
 When developer mode or this switch is turned off, the attribute changes back to `"false"`, and the shell returns to

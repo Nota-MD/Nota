@@ -11,12 +11,13 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.20.2-unstable` |
+| Source version | `0.20.3-unstable` |
 | Supported release platforms | Linux and Windows; macOS unsigned preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
 | Interface themes | Only Adwaita is bundled. Other official themes use `Nota-themes` |
 | Document themes | Adwaita light and dark are bundled |
+| Interface languages | Built-in Chinese (Simplified) and English; validated external `.nota-language` packs are installed under `data_dir()/languages` |
 | Printing | Native Linux and Windows print paths; light document theme required |
 | Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
@@ -60,7 +61,8 @@ verification is missing.
 | P2 | BUG-72 | Theme switching stability | Rare | Stress repeated theme and source-mode switches | No error boundary, blank editor, or crash occurs |
 | P2 | 118 | Sidebar appearance | Complete | Passed visual acceptance | Tree, outline, resizing and CDE theme consistency passed |
 | P2 | MACOS-BUILD | macOS support | Partial | About half of the real-machine acceptance is complete; confirm the remaining runtime paths | Startup, editing, dialogs, printing, installation and Gatekeeper paths all pass |
-| P2 | LANG-DEV | Language-pack development | Implemented; real-window retest pending | Enable Developer Mode, then open Developer Mode → Language pack development; verify first creation, non-overwrite after restart, 700 ms hold editing of labels and empty-field placeholders, dynamic placeholder text, import confirmation and export | Existing `dev` remains unchanged across enable/restart; edits persist; protected editor regions and non-empty form values never open the language editor; import keeps a backup; host and settings windows both update immediately |
+| P2 | LANG-DEV | Language-pack development | Implemented; real-window retest pending | Enable Developer Mode, then open Developer Mode → Language pack development; verify first creation, non-overwrite after restart, the quoted `“English source”/“current-language original”` heading, 700 ms hold editing of that pair and the editor's own labels/actions, empty-field placeholders, dynamic placeholder text, import confirmation and export | Existing `dev` remains unchanged across enable/restart; edits persist; protected editor regions and non-empty form values never open the language editor; import keeps a backup; host and settings windows both update immediately |
+| P2 | LANG-PACK | Installed language packs | Implemented; real-window retest pending | In General → Interface language, import a valid `.nota-language` file, refresh the list, open the folder, select the pack and restart | The pack appears with a stable label, invalid ids/files produce visible diagnostics, same-id replacement keeps `pack.toml.bak`, missing entries fall back to English, and deleting the selected pack falls back safely on restart |
 | P2 | UI-TOKENS | Component hardcode audit | Implemented; visual retest pending | Run `npm run audit:ui-hardcode`, then inspect AI tabs, dock tabs, badges, settings, code and math surfaces under Adwaita, CDE and Windows 10 | No literal component radii or px font sizes; pill tokens become square under CDE/Windows 10; literal colors/shadows remain review warnings instead of silent debt |
 | P2 | ARCH-GUARD | Frontend architecture guard | Complete | Keep `npm run audit:architecture` in `audit:all` | Tauri imports exist only under `src/bridge`; editor has no runtime UI imports; bridge only type-imports editor/UI; low-level modules stay downward; runtime import cycles remain zero |
 | P2 | DIST-HARDEN | Distribution frontend hardening | Implemented | Set `hardening.level` to `standard` or `strict` in an organization profile; build and retain `hardening-report.json` privately | Official/omitted level remains `none`; first-party chunks only; dynamic imports survive; report records uncompressed growth |

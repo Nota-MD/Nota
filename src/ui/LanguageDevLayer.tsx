@@ -27,7 +27,6 @@ const ignoredSelector = [
   ".ProseMirror",
   ".cm-editor",
   ".editor-mount",
-  ".nota-language-dev-ui",
 ].join(",");
 
 function translatableElementText(element: Element): string {
@@ -139,20 +138,50 @@ export function LanguageDevLayer({
       suppressClick.current = true;
     };
 
+    const beginHold = (element: Element, sources: string[], source: string) => {
+      const rect = element.getBoundingClientRect();
+      target.current = { element, sources, source };
+      setHold({
+        left: rect.left,
+        top: rect.bottom + 2,
+        width: Math.max(18, Math.min(rect.width, 260)),
+      });
+      timer.current = window.setTimeout(() => {
+        timer.current = null;
+        const active = target.current;
+        if (!active || !active.element.isConnected) {
+          setHold(null);
+          return;
+        }
+        openTarget(active.element, active.sources, active.source);
+      }, HOLD_MS);
+    };
+
     const onPointerDown = (event: PointerEvent) => {
+      const insidePanel =
+        event.target instanceof Element &&
+        Boolean(event.target.closest(".nota-language-dev-ui"));
       if (
-        editor ||
+        (editor && !insidePanel) ||
         event.button !== 0 ||
         !(event.target instanceof Element) ||
-        event.target.closest(".nota-language-dev-ui") ||
         event.target.closest(".editor-pane")
       ) {
         return;
       }
 
+      start.current = { x: event.clientX, y: event.clientY };
       let candidate: Element | null = event.target;
       for (let depth = 0; candidate && depth < 8; depth += 1) {
         if (candidate.matches(ignoredSelector) || candidate.closest(ignoredSelector)) {
+          return;
+        }
+        const explicitSource = candidate
+          .closest("[data-language-source]")
+          ?.getAttribute("data-language-source")
+          ?.trim();
+        if (explicitSource) {
+          beginHold(candidate, [explicitSource], explicitSource);
           return;
         }
         const text = translatableElementText(candidate);
@@ -161,23 +190,7 @@ export function LanguageDevLayer({
           if (sources.length > 0) {
             const first = sources[0];
             if (!first) return;
-            const rect = candidate.getBoundingClientRect();
-            target.current = { element: candidate, sources, source: first };
-            start.current = { x: event.clientX, y: event.clientY };
-            setHold({
-              left: rect.left,
-              top: rect.bottom + 2,
-              width: Math.max(18, Math.min(rect.width, 260)),
-            });
-            timer.current = window.setTimeout(() => {
-              timer.current = null;
-              const active = target.current;
-              if (!active || !active.element.isConnected) {
-                setHold(null);
-                return;
-              }
-              openTarget(active.element, active.sources, active.source);
-            }, HOLD_MS);
+            beginHold(candidate, sources, first);
             return;
           }
         }
@@ -305,7 +318,13 @@ export function LanguageDevLayer({
         >
           <div className="nota-language-dev-meta">
             <span>{t("Source")}</span>
-            <code>{editor.source}</code>
+            <div className="nota-language-dev-pair">
+              <span aria-hidden="true">“</span>
+              <code data-language-source={editor.source}>{editor.source}</code>
+              <span aria-hidden="true">”/“</span>
+              <code>{translationForSource(editor.source)}</code>
+              <span aria-hidden="true">”</span>
+            </div>
           </div>
           <input
             ref={input}

@@ -114,7 +114,8 @@
 }
 
 .editor-frontmatter-source .cm-scroller {
-  max-height: min(40vh, 320px);
+  max-height: none;
+  overflow: visible;
 }
 
 .editor-frontmatter-source .cm-editor.cm-focused .cm-cursorLayer {

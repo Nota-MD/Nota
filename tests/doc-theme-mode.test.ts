@@ -97,6 +97,9 @@ testCase("front matter is an inline themed CodeMirror block, not a sticky banner
   };
   const banner = /\.editor-frontmatter\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
   const source = /\.editor-frontmatter-source\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  const scroller =
+    /\.editor-frontmatter-source \.cm-scroller\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ??
+    "";
   const base = readFileSync("src/styles/theme/base.css", "utf8");
   assertValue(component.includes("new EditorView"), "front matter is not a CodeMirror editor");
   assertValue(component.includes("yaml()"), "front matter has no YAML language mode");
@@ -115,6 +118,16 @@ testCase("front matter is an inline themed CodeMirror block, not a sticky banner
     "CodeMirror block does not use the system surface",
   );
   assertValue(source.includes("border-radius: max(6px, var(--radius));"), "source block is not themed");
+  assertValue(
+    scroller.includes("max-height: none;") && scroller.includes("overflow: visible;"),
+    "front matter still uses a fixed internal height",
+  );
+  assertValue(
+    !/\.editor-frontmatter-source[^{]*\{[^}]*(?:^|[;{]\s*)(?:height|max-height):\s*(?:\d|min\(|max\()/m.test(
+      css,
+    ),
+    "front matter contains a fixed pixel or viewport height",
+  );
   assertValue(base.includes("color-scheme: light;"), "浅色外壳没有声明 color-scheme");
   assertValue(base.includes("color-scheme: dark;"), "深色外壳没有声明 color-scheme");
 });

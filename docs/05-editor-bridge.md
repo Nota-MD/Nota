@@ -1849,6 +1849,11 @@ the user would think the first few lines were lost.
 it undoes itself). ⚠️⚠️ **Clearing ≠ deleting**: typing the box empty **does nothing** (erasing the user's front matter
 is the one mistake this cell must never make). ⚠️ **Commit on every keystroke, no debouncing**—the cost is one undo per
 keypress, in exchange for "never a single change goes unrecorded".
+
+📌 **2026-12-06: the editor surface is an inline CodeMirror view, not a textarea.** It participates in normal document
+flow and has **no fixed pixel or viewport height**. The scroller uses `max-height: none` and `overflow: visible`, so a
+long YAML block grows with its content instead of creating a short internal viewport that can overlap following body
+text. Empty front matter still reserves one line through relative `min-height`.
 - ⚠️⚠️ **It goes through `runCommand("frontMatter", …)`, not `markdownUpdated`**—
 `create.ts::写前置块` **directly calls `onChange`**. Reason: `markdownUpdated` only triggers on
 `markdown !== prev`, and the edit that only changes front matter **serializes body text with not a single character

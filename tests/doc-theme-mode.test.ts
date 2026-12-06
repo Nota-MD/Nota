@@ -112,10 +112,19 @@ testCase("front matter is an inline themed CodeMirror block, not a sticky banner
   assertValue(assemble.includes("blockEnterRule("), "Enter does not share the block rule handler");
   assertValue(!banner.includes("position: sticky"), "front matter still sticks to the viewport");
   assertValue(banner.includes("position: relative;"), "front matter is not in the document flow");
-  assertValue(banner.includes("color: CanvasText;"), "front matter does not follow the system theme");
   assertValue(
-    source.includes("background: color-mix(in srgb, CanvasText 6%, Canvas);"),
-    "CodeMirror block does not use the system surface",
+    banner.includes("color: var(--doc-fg, CanvasText);"),
+    "front matter does not prefer the active document foreground",
+  );
+  assertValue(
+    source.includes(
+      "background: color-mix(in srgb, var(--doc-fg, CanvasText) 6%, var(--doc-bg, Canvas));",
+    ),
+    "CodeMirror block does not use the document surface",
+  );
+  assertValue(
+    component.includes("var(--code-keyword, var(--doc-fg, CanvasText))"),
+    "YAML syntax colors can become unreadable when theme code tokens are absent",
   );
   assertValue(source.includes("border-radius: max(6px, var(--radius));"), "source block is not themed");
   assertValue(

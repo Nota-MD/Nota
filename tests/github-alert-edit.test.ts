@@ -60,7 +60,10 @@ testCase("a top-level empty paragraph becomes an Alert with the cursor in its bo
   const bodyDecorations = createGitHubAlertDecorations(next).find(0, next.doc.content.size);
   const bodyShell = bodyDecorations.find((item) => item.from === 0 && item.to === next.doc.firstChild!.nodeSize);
   assertValue(!!bodyShell, "Alert shell decoration missing");
-  assertValue(!String(bodyShell.type.attrs.class).includes("editing-title"), "body cursor should show formatted title");
+  assertValue(
+    !String(bodyShell.type.attrs?.class).includes("editing-title"),
+    "body cursor should show formatted title",
+  );
 
   const titleState = next.apply(next.tr.setSelection(TextSelection.create(next.doc, 2)));
   const titleDecorations = createGitHubAlertDecorations(titleState).find(0, titleState.doc.content.size);
@@ -69,13 +72,17 @@ testCase("a top-level empty paragraph becomes an Alert with the cursor in its bo
   );
   assertValue(!!editingShell, "Alert shell disappears while editing the title");
   assertValue(
-    String(editingShell.type.attrs.class).includes("nota-github-alert-editing-title"),
+    String(editingShell.type.attrs?.class).includes("nota-github-alert-editing-title"),
     "title source is not revealed while editing",
   );
   const marker = titleDecorations.find((item) =>
-    String(item.type.attrs.class).includes("nota-github-alert-marker-note"),
+    String(item.type.attrs?.class).includes("nota-github-alert-marker-note"),
   );
   assertValue(!!marker, "editable Alert marker decoration missing");
+  const editingLabel = titleDecorations.find(
+    (item) => item.from === item.to && item.from === marker!.from,
+  );
+  assertValue(!!editingLabel, "editing title lost the icon and Alert type label");
 });
 
 testCase("an Alert can be inserted from a paragraph nested in a list", () => {
@@ -154,7 +161,7 @@ testCase("only the marker span reveals source while the body keeps its own line"
   const bodyShell = bodyDecorations.find((item) => item.from === 0 && item.to === alert.nodeSize);
   assertValue(!!bodyShell, "body state lost the Alert shell");
   assertValue(
-    !String(bodyShell.type.attrs.class).includes("nota-github-alert-editing-title"),
+    !String(bodyShell.type.attrs?.class).includes("nota-github-alert-editing-title"),
     "cursor in body text still reveals the raw marker",
   );
 
@@ -163,8 +170,27 @@ testCase("only the marker span reveals source while the body keeps its own line"
   const markerShell = markerDecorations.find((item) => item.from === 0 && item.to === alert.nodeSize);
   assertValue(!!markerShell, "marker state lost the Alert shell");
   assertValue(
-    String(markerShell.type.attrs.class).includes("nota-github-alert-editing-title"),
+    String(markerShell.type.attrs?.class).includes("nota-github-alert-editing-title"),
     "cursor inside the marker does not reveal its source",
+  );
+});
+
+testCase("editing keeps the rendered Alert frame and label around the raw marker", () => {
+  const css = readFileSync("src/styles/github-alert.css", "utf8");
+  const marker =
+    /\.nota-github-alert-editing-title \.nota-github-alert-marker\s*\{([^}]*)\}/s.exec(
+      css,
+    )?.[1] ?? "";
+  assertValue(marker.includes("font-family: var(--font-mono);"), "raw marker is not source text");
+  assertValue(
+    /color:\s*var\(--github-alert-color\);/.test(marker),
+    "raw marker does not retain the semantic Alert color",
+  );
+  assertValue(
+    css.includes(".nota-github-alert-editing-label") &&
+      css.includes(".nota-github-alert-editing-label-icon") &&
+      css.includes(".nota-github-alert-editing-label-title"),
+    "editing label cannot preserve the icon and Alert type",
   );
 });
 

@@ -1720,12 +1720,12 @@ duplicated with mark's own delimiters.
 Only simple complete pairs with no existing mark, no escaping, and no nesting are handled; complex structures are still left to the Markdown parser.
 - Empty-paragraph serialization skips empty paragraphs only at the **top-level root**. Empty paragraphs in list items, blockquotes, and table cells must be preserved,
 otherwise GFM list serialization throws an error when reading `children[0]`.
-- The GitHub Alert title is also the real text of the first paragraph. When the cursor is not in the title, display the type label; when the cursor enters
-the title paragraph, expose the raw `[!TYPE]`, so the title is always visible, selectable, and editable, rather than leaving only
-an unlocatable empty line once the decoration disappears.
+- The GitHub Alert title is also the real text of the first paragraph. When the cursor is not in the marker, display the type label; when the cursor enters
+the `[!TYPE]` marker range, expose the raw source while keeping a non-editable icon + type label immediately before it. The Alert frame and body remain
+rendered, so the title is always visible, selectable, and editable rather than becoming a bare source block.
 - 2026-11-01, aligned with Typora: both Alerts and normal blockquotes express quotation only through the left border, and no longer additionally draw
 `>` / `»` source corner badges; when editing `[!TYPE]`, show plain source with no background color and no border, and the Alert itself no longer
-nests a rounded card. The title editing state is determined only by "the selection's parent node is the title paragraph"; once the cursor enters the body text, it immediately restores
+nests a rounded card. The title editing state is determined by the selection overlapping the marker's character range; once the cursor enters the body text, it immediately restores
 the type title. The criteria are in `tests/instant-render.test.ts` and `tests/github-alert-edit.test.ts`.
 - The real character nodes of inline marks block WebKit's native cursor navigation; Left / Right / Home / End
 are now handled by the editor according to Typedown's full source-character offsets at boundaries. Inactive tokens remain as zero-width nodes,
@@ -3690,8 +3690,9 @@ the top or bottom edge. This way text and cursor move in the same frame, with no
 During scrolling, CodeMirror temporarily shows its native cursor, with CodeMirror syncing line layout itself;
 Stop scrolling before handing the shared cursor back.
 - **Source mode height**: The source panel uses a vertical Flex layout, and the mount area uses `flex: 1 1 0` to fill the remaining height between the menu bar
-and the status bar; vertical scrolling is handled by the CodeMirror scroller, and the outer layer keeps no extra scrollbar
-or content lower boundary.
+and the status bar. The mount, CodeMirror root and scroller all participate in the same column-flex height chain; the scroller owns vertical
+overflow and can reach the final line. The content keeps `min-height: 100%` so a short document has no undefined strip below it, while its bottom
+padding is viewport-relative rather than a fixed pixel spacer. The outer layer keeps no extra scrollbar.
 - **Image deletion and failure alerts**: A direct delete button appears when an image/video node is hovered or selected;
 when local reading or browser loading fails, an inline alert is shown below the media. Both controls are edit-time elements
 and are removed entirely on export.

@@ -91,7 +91,7 @@
   width: 100%;
   margin: 0;
   padding: calc(var(--spacing) / 2) 56px 0;
-  color: CanvasText;
+  color: var(--doc-fg, CanvasText);
   font-size: 0.85em;
 }
 
@@ -99,10 +99,10 @@
   box-sizing: border-box;
   min-height: 2.8em;
   padding: calc(var(--spacing) / 2) 14px;
-  border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
+  border: 1px solid color-mix(in srgb, var(--doc-fg, CanvasText) 18%, var(--doc-bg, Canvas));
   border-radius: max(6px, var(--radius));
-  background: color-mix(in srgb, CanvasText 6%, Canvas);
-  color: CanvasText;
+  background: color-mix(in srgb, var(--doc-fg, CanvasText) 6%, var(--doc-bg, Canvas));
+  color: var(--doc-fg, CanvasText);
   cursor: text;
 }
 
@@ -163,10 +163,10 @@
   min-width: 48px;
   height: 24px;
   padding: 0 8px;
-  border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas);
+  border: 1px solid color-mix(in srgb, var(--doc-fg, CanvasText) 16%, var(--doc-bg, Canvas));
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, Canvas 92%, transparent);
-  color: color-mix(in srgb, CanvasText 54%, Canvas);
+  background: color-mix(in srgb, var(--doc-bg, Canvas) 92%, transparent);
+  color: color-mix(in srgb, var(--doc-fg, CanvasText) 54%, var(--doc-bg, Canvas));
   font-family: var(--font-ui);
   font-size: 12px;
   line-height: 1;
@@ -185,13 +185,13 @@
 }
 
 .editor-frontmatter-del:hover {
-  color: CanvasText;
-  background: Canvas;
+  color: var(--doc-fg, CanvasText);
+  background: var(--doc-bg, Canvas);
 }
 
 .editor-frontmatter-del[data-arming="true"] {
   color: light-dark(#c01c28, #ff7b72);
-  border-color: color-mix(in srgb, light-dark(#c01c28, #ff7b72) 45%, Canvas);
+  border-color: color-mix(in srgb, light-dark(#c01c28, #ff7b72) 45%, var(--doc-bg, Canvas));
 }
 
 
@@ -289,10 +289,14 @@
 .editor-pane-source {
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 
 .editor-pane-source .editor-mount {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 0;
   height: auto;
   min-height: 0;
@@ -300,11 +304,18 @@
 }
 
 .editor-pane-source .editor-mount .cm-editor {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
   height: 100%;
   min-height: 0;
 }
 
 .editor-pane-source .editor-mount .cm-content {
+  flex: 1 0 auto;
+  min-height: 100%;
+  padding-bottom: max(24px, 10vh) !important;
   font-synthesis: weight style !important;
 }
 
@@ -318,8 +329,12 @@
 }
 
 .editor-pane-source .editor-mount .cm-scroller {
+  flex: 1 1 auto;
+  height: 100%;
   min-height: 0;
+  overflow-y: auto !important;
   overflow-x: hidden !important;
+  background: var(--doc-bg);
 }
 
 .editor-pane.nota-typewriter .editor-mount:not(.editor-preview) .ProseMirror {

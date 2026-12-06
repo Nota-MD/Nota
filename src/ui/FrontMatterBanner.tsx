@@ -22,17 +22,33 @@ import { useT } from "@/i18n";
 const removeConfirmMs = 4000;
 
 const yamlHighlight = HighlightStyle.define([
-  { tag: [tags.propertyName, tags.attributeName], color: "var(--code-keyword)" },
-  { tag: [tags.string, tags.special(tags.string)], color: "var(--code-string)" },
-  { tag: [tags.number, tags.bool, tags.null], color: "var(--code-number)" },
-  { tag: tags.comment, color: "var(--code-comment)", fontStyle: "italic" },
-  { tag: tags.punctuation, color: "var(--fg-muted)" },
+  {
+    tag: [tags.propertyName, tags.attributeName],
+    color: "var(--code-keyword, var(--doc-fg, CanvasText))",
+  },
+  {
+    tag: [tags.string, tags.special(tags.string)],
+    color: "var(--code-string, var(--doc-fg, CanvasText))",
+  },
+  {
+    tag: [tags.number, tags.bool, tags.null],
+    color: "var(--code-number, var(--doc-fg, CanvasText))",
+  },
+  {
+    tag: tags.comment,
+    color: "var(--code-comment, var(--doc-fg, CanvasText))",
+    fontStyle: "italic",
+  },
+  {
+    tag: tags.punctuation,
+    color: "var(--doc-fg, CanvasText)",
+  },
 ]);
 
 const yamlTheme = EditorView.theme({
   "&": {
     backgroundColor: "transparent",
-    color: "inherit",
+    color: "var(--doc-fg, CanvasText)",
     fontSize: "0.88em",
   },
   "&.cm-focused": { outline: "none" },

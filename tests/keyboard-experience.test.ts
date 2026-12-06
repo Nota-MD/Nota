@@ -285,6 +285,13 @@ testCase("styles reveal both media kinds without touching document text", () => 
     true,
     "input text sits over the mirror",
   );
+  equal(
+    marks.includes("-webkit-appearance: none") &&
+      marks.includes("background: transparent !important") &&
+      marks.includes("border-radius: 0"),
+    true,
+    "the link source input can expose native WebKit field chrome",
+  );
   equal(source.includes("fitInlineSourceWidth"), true, "source uses measured text width");
   equal(source.includes("input.size ="), false, "source no longer uses character columns");
   equal(source.includes("if (!box.isConnected) return;"), true, "detached widget is not measured");
@@ -376,6 +383,24 @@ testCase("styles reveal both media kinds without touching document text", () => 
   equal(marks.includes(".nota-keyboard-link-original"), true, "rendered link hidden while editing source");
   equal(video.includes(".nota-keyboard-media-source"), true, "image source style");
   equal(video.includes("display: block;"), true, "image source becomes visible");
+});
+
+testCase("form controls keep their own undo and redo shortcuts", () => {
+  const accel = readFileSync("src/ui/accel.ts", "utf8");
+  const start = accel.indexOf("export function isOutsideEditor");
+  const next = accel.indexOf("export function", start + 1);
+  const helper = accel.slice(start, next < 0 ? undefined : next);
+  equal(
+    helper.indexOf('el.closest("input, textarea, select")') <
+      helper.indexOf('el.closest(".editor-pane")'),
+    true,
+    "an input inside the editor pane still reaches the app shortcut layer",
+  );
+  equal(
+    helper.includes("[contenteditable='true'], [contenteditable='plaintext-only']"),
+    true,
+    "ordinary contenteditable controls are not excluded",
+  );
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

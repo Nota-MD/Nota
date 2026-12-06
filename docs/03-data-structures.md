@@ -382,6 +382,16 @@ reserves `auto`, `dev`, `en`, and `zh-CN`, rejects symlinks and malformed TOML,
 and limits each file and each entry. Import keeps the previous same-id pack as
 `pack.toml.bak`. The directory can be opened or refreshed from the Interface
 Language group.
+
+Every pack written by Nota starts with a generated marker comment:
+
+```toml
+# Cloned from zh-CN
+```
+
+The value comes from `LanguagePack.base`. TOML parsing ignores the comment, so
+it does not change pack semantics, but exported and on-disk packs retain the
+language they were cloned from.
 The frontend `useSelectableUiText()` writes both values being true as the root element
 `data-ui-text-selectable="true"`; based on this, CSS temporarily enables drag-selection of shell text such as menus, status bar, settings pages, and dialogs
 When developer mode or this switch is turned off, the attribute changes back to `"false"`, and the shell returns to

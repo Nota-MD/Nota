@@ -7,6 +7,7 @@ import type { Dialogs } from "@/ui/useDialogs";
 
 export function useQuitGuard(w: {
   docs: readonly Document[];
+  syncActive: () => Promise<Document[]>;
   saveDoc: (id: DocId) => Promise<boolean>;
   toast: (message: string, level?: Toast["level"]) => void;
   askConfirm: Dialogs["askConfirm"];
@@ -20,7 +21,14 @@ export function useQuitGuard(w: {
     let running = false;
 
     const confirmUnsaved = async (action: "quit" | "update"): Promise<boolean> => {
-      const { docs, saveDoc, toast, askConfirm } = latest.current;
+      const { syncActive, saveDoc, toast, askConfirm } = latest.current;
+      let docs: readonly Document[];
+      try {
+        docs = await syncActive();
+      } catch (error) {
+        toast(t("Could not check unsaved changes: {0}", String(error)), "error");
+        return false;
+      }
       const dirty = docs.filter((document) => document.dirty);
       if (!dirty.length) return true;
 

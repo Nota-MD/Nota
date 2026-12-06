@@ -212,8 +212,9 @@ pub(crate) fn save_pack_to(path: &Path, pack: &LanguagePack) -> Result<()> {
         NotaError::Config(format!("Invalid language pack path: {}", path.display()))
     })?;
     crate::paths::ensure_dir(parent)?;
-    let text = toml::to_string_pretty(pack)
+    let encoded = toml::to_string_pretty(pack)
         .map_err(|error| NotaError::Config(format!("Could not encode language pack: {error}")))?;
+    let text = format!("# Cloned from {}\n{encoded}", pack.base);
     if text.len() as u64 > MAX_FILE_BYTES {
         return Err(NotaError::Config(
             "The language pack exceeds the size limit".to_owned(),
@@ -292,6 +293,11 @@ mod tests {
         assert!(result.created);
         assert_eq!(result.pack.base, "zh-CN");
         assert_eq!(result.pack.entries, entries);
+        let text = std::fs::read_to_string(dev_pack_path(&root)).unwrap();
+        assert!(
+            text.starts_with("# Cloned from zh-CN\n"),
+            "language pack lacks its base-language marker: {text}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

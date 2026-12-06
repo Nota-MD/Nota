@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FormEvent,
   type KeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
@@ -52,10 +53,27 @@ interface EditorState {
   sources: string[];
   source: string;
   value: string;
+  history: string[];
+  historyIndex: number;
   left: number;
   top: number;
   width: number;
   font: CSSProperties;
+}
+
+const MAX_EDIT_HISTORY = 200;
+
+function withHistory(editor: EditorState, value: string): EditorState {
+  if (value === editor.value) return editor;
+  const history = editor.history.slice(0, editor.historyIndex + 1);
+  history.push(value);
+  if (history.length > MAX_EDIT_HISTORY) history.shift();
+  return {
+    ...editor,
+    value,
+    history,
+    historyIndex: history.length - 1,
+  };
 }
 
 export function LanguageDevLayer({
@@ -120,11 +138,14 @@ export function LanguageDevLayer({
         below + estimated <= window.innerHeight
           ? below
           : Math.max(8, rect.top - estimated - 8);
+      const value = translationForSource(source);
       setEditor({
         element,
         sources,
         source,
-        value: translationForSource(source),
+        value,
+        history: [value],
+        historyIndex: 0,
         left,
         top,
         width,
@@ -259,6 +280,30 @@ export function LanguageDevLayer({
     suppressClick.current = false;
   };
 
+  const stepHistory = useCallback((redo: boolean) => {
+    setEditor((current) => {
+      if (!current) return current;
+      const nextIndex = Math.max(
+        0,
+        Math.min(
+          current.history.length - 1,
+          current.historyIndex + (redo ? 1 : -1),
+        ),
+      );
+      if (nextIndex === current.historyIndex) return current;
+      const value = current.history[nextIndex] ?? current.value;
+      window.setTimeout(() => {
+        input.current?.focus({ preventScroll: true });
+        input.current?.setSelectionRange(value.length, value.length);
+      }, 0);
+      return {
+        ...current,
+        value,
+        historyIndex: nextIndex,
+      };
+    });
+  }, []);
+
   const apply = useCallback(async () => {
     if (!editor) return;
     const problem = placeholderError(editor.source, editor.value);
@@ -291,6 +336,18 @@ export function LanguageDevLayer({
   }, [apply, editor]);
 
   const onEditorKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (
+      !event.altKey &&
+      (event.ctrlKey || event.metaKey) &&
+      ["z", "y"].includes(event.key.toLowerCase())
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      const key = event.key.toLowerCase();
+      const redo = key === "y" || (key === "z" && event.shiftKey);
+      stepHistory(redo);
+      return;
+    }
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (event.key === "Enter") {
       event.preventDefault();
@@ -299,6 +356,13 @@ export function LanguageDevLayer({
       event.preventDefault();
       close();
     }
+  };
+
+  const onEditorBeforeInput = (event: FormEvent<HTMLInputElement>) => {
+    const inputType = (event.nativeEvent as InputEvent).inputType;
+    if (inputType !== "historyUndo" && inputType !== "historyRedo") return;
+    event.preventDefault();
+    stepHistory(inputType === "historyRedo");
   };
 
   if (!enabled) return null;
@@ -319,6 +383,7 @@ export function LanguageDevLayer({
           className="nota-language-dev-panel nota-language-dev-ui"
           style={{ left: editor.left, top: editor.top, width: editor.width }}
           role="dialog"
+          data-modal-layer="true"
           aria-label={t("Edit translation")}
         >
           <div className="nota-language-dev-meta">
@@ -340,13 +405,13 @@ export function LanguageDevLayer({
             value={editor.value}
             spellCheck={false}
             aria-label={t("Translation")}
-            onPointerDown={(event) => {
-              event.stopPropagation();
+            onPointerDown={() => {
               input.current?.focus({ preventScroll: true });
             }}
+            onBeforeInput={onEditorBeforeInput}
             onChange={(event) =>
               setEditor((current) =>
-                current ? { ...current, value: event.target.value } : current,
+                current ? withHistory(current, event.target.value) : current,
               )
             }
             onKeyDown={onEditorKeyDown}
@@ -363,7 +428,14 @@ export function LanguageDevLayer({
                     ? {
                         ...current,
                         source,
-                        value: translationForSource(source),
+                        ...(() => {
+                          const value = translationForSource(source);
+                          return {
+                            value,
+                            history: [value],
+                            historyIndex: 0,
+                          };
+                        })(),
                       }
                     : current,
                 );

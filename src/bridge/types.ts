@@ -599,6 +599,7 @@ export interface PluginSetting {
 export interface AppLang {
   setting: string;
   effective: string;
+  display: string;
   available: { tag: string; label: string; external: boolean }[];
   entries: Record<string, string>;
   problems: string[];

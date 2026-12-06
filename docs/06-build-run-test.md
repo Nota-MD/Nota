@@ -7060,6 +7060,13 @@ presence/order of the General-page language-pack actions. The same suite pins
 the explicit translation-input focus path and the panel-click guard. Run the
 storage tests in the development container:
 
+The focused UI test also checks that Interface Language renders
+`languageTable.display`; storage tests check the generated
+`# Cloned from <base>` header at the start of a new pack. The editor test also
+pins translation-input focus/click isolation and local Ctrl/Cmd+Z behavior.
+`keyboard-experience` additionally pins that form controls are excluded before
+the `.editor-pane` check, keeping undo/redo local in search and settings fields.
+
 ```sh
 podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev \
   cargo test --lib language_packs --locked

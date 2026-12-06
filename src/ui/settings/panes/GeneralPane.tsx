@@ -186,7 +186,10 @@ export function GeneralPane({
           label={t("Language")}
           description={
             languageTable
-              ? t("In use right now: {0} (this cell stores the setting, which may be “Automatic”)", languageTable.effective)
+              ? t(
+                  "In use right now: {0} (this cell stores the setting, which may be “Automatic”)",
+                  languageTable.display ?? languageTable.effective,
+                )
               : t("Reading available languages…")
           }
         >

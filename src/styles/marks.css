@@ -253,6 +253,11 @@
 .editor-mount .ProseMirror .nota-keyboard-link-source {
   color: transparent;
   -webkit-text-fill-color: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none;
 }
 
 .editor-mount .ProseMirror .nota-keyboard-link-source.is-composing {

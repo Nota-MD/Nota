@@ -922,14 +922,6 @@ fn should_prompt_before_close(window: &tauri::Window) -> bool {
     let Some(state) = window.try_state::<AppState>() else {
         return false;
     };
-    let has_unsaved_changes = state
-        .documents
-        .lock()
-        .map(|docs| docs.has_unsaved())
-        .unwrap_or(false);
-    if !has_unsaved_changes {
-        return false;
-    }
     state
         .settings
         .lock()

@@ -807,7 +807,8 @@ Both closing-bracket input entry points exclude the virtual `)` in the match exp
 leftward shift of the selection; the keyboard experience layer separately corrects WebKit's trailing text input according to `link.to`.
 - "Keyboard experience optimization" is off by default; when enabled, when the cursor enters the interior or either endpoint of a link, it displays
 the source on both sides of `[标签](地址)`, and images display a Markdown source box when the node is selected or the cursor is adjacent.
-Both are decorations and do not modify the document; ordinary clicking on a link no longer opens the link settings box.
+Both are decorations and do not modify the document; ordinary clicking on a link no longer opens the link settings box. The source input
+disables native WebKit field appearance and surface chrome so the first reveal cannot flash an inline-code-like gray box.
 - Bare domains are still intentionally not recognized; after automatic linking is turned off, pasting an ordinary URL will not be turned back into a link by the upstream Markdown
 parser.
 - `settings.editor.auto_pair` is **off by default** and uniformly controls basic half-width/full-width brackets, quotes, and

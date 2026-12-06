@@ -781,6 +781,7 @@ export const uiMessages: Record<string, string> = {
   // ⚠️ 与「关掉一份文档」那一组（`"Save and Close"` / `"Discard and Close"`）
   // **措辞必须不一样**：那组问的是"这一份"，这组问的是"全部"。
   "Still unsaved: {0}. Save before quitting?": "以下文档尚未保存：{0}。是否在退出前保存？",
+  "Could not check unsaved changes: {0}": "无法检查未保存内容：{0}",
   "Save All and Quit": "全部保存并退出",
   "Discard and Quit": "不保存，直接退出",
   "Could not save “{0}”, so Nota is staying open": "无法保存“{0}”，因此 Nota 暂不退出。",

@@ -457,6 +457,12 @@ but rather "this step is meaningless altogether".
 **authoritative** editor. This is the same rule as "when clicking a menu button, focus is on the button and the command still takes effect"
 (after `create.ts::runCommand` finishes it does `focus()` to hand focus back).
 
+Before the `.editor-pane` check, `isOutsideEditor()` returns true for `input`,
+`textarea`, `select`, and ordinary contenteditable controls. This keeps
+Ctrl/Cmd+Z and redo inside search boxes, settings fields and the language
+translation editor instead of routing them to document undo. ProseMirror and
+CodeMirror content remain on their native editor paths.
+
 ---
 
 ## 4. `EditorHandle`: the sixteen public methods
@@ -2596,6 +2602,11 @@ Square brackets and parentheses are dimmed, the label uses `--link` and is under
 after the cursor leaves, it parses back to an ordinary link mark. When enabled, an ordinary click only enters source editing and no longer opens the link box;
 single-clicking `Ctrl`/`⌘` is still handed to the system browser.
 
+The editable source surface is a real `input`, but its WebKit-native field
+chrome is explicitly removed: no appearance, border radius, background or
+shadow. Without that reset, the first source reveal can show a temporary
+inline-code-like rounded gray rectangle until the control is focused.
+
 Boundaries are processed in source character order: pressing Left from the right side of the link first expands the source and stops before the last `)`,
 and continuing Left passes one by one through the URL, `](`, the label, and `[`, and after crossing the beginning it restores the display state. Single-clicking a link uses
 pointer coordinates to locate the source character. When auto-pairing inserts `)` in advance, the complete target address is committed by debounce;
@@ -4046,9 +4057,11 @@ The same bridge file exposes `api.languagePacks` for ordinary installed packs:
 `list`, `importPath`, `entries`, and `openDir`. `entries` lets the developer
 editor resolve the display text of an external base pack recorded by `dev`.
 These commands are not gated by Developer Mode. `appLang()` now returns the
-selected external `entries` plus catalog `problems`; startup and Settings call
-`applyLanguage(effective, entries)` so the translation table is installed
-before language-dependent rendering.
+selected external `entries`, catalog `problems`, and a user-facing `display`
+value; startup and Settings call `applyLanguage(effective, entries)` so the
+translation table is installed before language-dependent rendering. The
+Settings actual-use line renders `display`, which is `dev-<base>` while the
+developer overlay is active.
 
 ---
 

@@ -77,13 +77,20 @@ pub fn nota_settings_problem(state: State<'_, AppState>) -> Option<String> {
 
 #[tauri::command(rename = "nota_app_lang")]
 pub fn nota_app_language(state: State<'_, AppState>) -> AppLang {
-    let setting = state
+    let (setting, language_dev_enabled) = state
         .settings
         .lock()
-        .map(|s| s.general.language.clone())
-        .unwrap_or_else(|_| crate::lang::AUTO.to_owned());
-    let catalog = crate::paths::languages_dir()
-        .map(|root| crate::language_packs::discover(&root))
+        .map(|settings| {
+            (
+                settings.general.language.clone(),
+                settings.general.debug_mode && settings.general.language_dev_mode,
+            )
+        })
+        .unwrap_or_else(|_| (crate::lang::AUTO.to_owned(), false));
+    let languages_root = crate::paths::languages_dir();
+    let catalog = languages_root
+        .as_ref()
+        .map(|root| crate::language_packs::discover(root))
         .unwrap_or_else(|error| crate::language_packs::LanguagePackCatalog {
             packs: Vec::new(),
             problems: vec![error.to_string()],
@@ -105,13 +112,28 @@ pub fn nota_app_language(state: State<'_, AppState>) -> AppLang {
     let entries = if crate::lang::SUPPORTED_LANGUAGES.contains(&state.app_language.as_str()) {
         Default::default()
     } else {
-        crate::paths::languages_dir()
-            .and_then(|root| crate::language_packs::entries_by_id(&root, &state.app_language))
+        languages_root
+            .as_ref()
+            .ok()
+            .and_then(|root| {
+                crate::language_packs::entries_by_id(root, &state.app_language).ok()
+            })
             .unwrap_or_default()
+    };
+    let display = if language_dev_enabled {
+        languages_root
+            .as_ref()
+            .ok()
+            .and_then(|root| crate::language_dev::load_dev_pack(root).ok().flatten())
+            .map(|pack| format!("dev-{}", pack.base))
+            .unwrap_or_else(|| state.app_language.clone())
+    } else {
+        state.app_language.clone()
     };
     AppLang {
         setting,
         effective: state.app_language.clone(),
+        display,
         available,
         entries,
         problems: catalog.problems,
@@ -122,6 +144,7 @@ pub fn nota_app_language(state: State<'_, AppState>) -> AppLang {
 pub struct AppLang {
     pub setting: String,
     pub effective: String,
+    pub display: String,
     pub available: Vec<LanguageEntry>,
     pub entries: std::collections::BTreeMap<String, String>,
     pub problems: Vec<String>,

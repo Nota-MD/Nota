@@ -549,7 +549,10 @@ the **English** tables `en*.ts`, and English was the translation at that time), 
 a plugin author **should not add a single key there**, and cannot access it either (`text()` only checks the table under your own directory).
 ⚠️ The way to tell them apart is simple: **the text to be translated is in `main.lua` → your table; in Tauri's `.rs` or
 the frontend's `.tsx` → the host's table**. Both sides share the same set of language tags (`lang.rs::支持的语言`),
-the same matching rule (`匹配`), and the same fallback language (`en`), so **the writing conventions look the same**,
+the same matching rule (`匹配`), and the same fallback language (`en`), so **the writing conventions look the same**.
+The application table also contains runtime-only failures such as
+`Could not check unsaved changes: {0}`; those belong in `zh-ui.ts` and never in a
+plugin's own `lang/<tag>.toml`.
 but **where the files are and who maintains them** are completely different. ⚠️ The key counts of the host's tables do change (on 2026-10-04
 `bash tools/i18n-check.sh` reported **1008 UI keys / 999 Chinese table entries**, and that difference of 9 is **intentionally left**
 —`Markdown` / `LaTeX…` / `PDF…` are product names and format names, which should display as English original text in the Chinese UI,

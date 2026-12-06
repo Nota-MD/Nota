@@ -230,9 +230,18 @@ testCase("input placeholders are valid language-edit targets", () => {
   );
   equal(
     layer.includes("input.current?.focus({ preventScroll: true })") &&
-      layer.includes("panel.current?.contains(targetNode)"),
+      layer.includes("panel.current?.contains(targetNode)") &&
+      layer.includes('data-modal-layer="true"'),
     true,
-    "translation input clicks can still be swallowed by hold suppression",
+    "the modal focus trap can steal the translation input",
+  );
+  equal(
+    layer.includes('["z", "y"].includes(event.key.toLowerCase())') &&
+      layer.includes("event.preventDefault();") &&
+      layer.includes("withHistory(current, event.target.value)") &&
+      layer.includes("current.historyIndex + (redo ? 1 : -1)"),
+    true,
+    "edit-window undo does not use its local history",
   );
 });
 
@@ -280,6 +289,11 @@ testCase("interface settings expose external language-pack sources", () => {
       languageGroup.includes('t("Open language pack folder…")'),
     true,
     "language-pack action labels",
+  );
+  equal(
+    languageGroup.includes("languageTable.display"),
+    true,
+    "developer language display does not use the dev-* marker",
   );
 });
 

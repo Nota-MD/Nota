@@ -956,7 +956,18 @@ export function useDocuments(w: documentWiring): documentApi {
 
 
 
-  useQuitGuard({ docs, saveDoc: (id) => saveDoc(id), toast, askConfirm });
+  useQuitGuard({
+    docs,
+    syncActive: async () => {
+      const id = activeIdRef.current;
+      const text = id === null ? undefined : editorRef.current?.getMarkdown();
+      if (id !== null && text !== undefined) await api.doc.sync(id, text);
+      return api.doc.list();
+    },
+    saveDoc: (id) => saveDoc(id),
+    toast,
+    askConfirm,
+  });
 
   return {
     openPath,

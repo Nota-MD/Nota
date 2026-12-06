@@ -45,8 +45,17 @@ overwritten. Holding rendered interface text for 700 ms opens an in-place
 editor backed by the source-string table. Explicit import is the only
 replacement path and keeps `pack.toml.bak`; export writes a standalone
 `.nota-language` TOML. Six Rust storage tests and five frontend overlay tests
-pass, together with TypeScript and `cargo check`. Real-window input, focus and
-layout acceptance remains pending.
+pass, together with TypeScript and `cargo check`. Later in the same cycle the
+editor gained nested-modal focus isolation, local undo/redo, editable About and
+theme labels, `dev-<base>` display, and a persistent base-pack comment.
+Real-window input, focus, undo, progress, quoted text and About-menu editing
+were checked in isolated X11 windows.
+
+**2026-12-06 unsaved close synchronization:** main-window close now always
+hands the request to the frontend when close confirmation is enabled. The
+frontend synchronizes the active editor before filtering dirty documents, so
+keystrokes still inside the normal mirror debounce window are not lost or
+silently treated as clean.
 
 **2026-12-06 component shape-token audit:** extension surfaces no longer keep
 their own hardcoded tab, badge, card or dock radii. AI conversation tabs and

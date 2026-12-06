@@ -104,5 +104,23 @@ testCase("language-pack controls live on the Developer Mode page", () => {
   );
 });
 
+testCase("language-pack editor restores native text selection", () => {
+  const css = readFileSync("src/styles/language-dev.css", "utf8");
+  const input = css.slice(
+    css.indexOf(".nota-language-dev-input"),
+    css.indexOf(".nota-language-dev-source"),
+  );
+  const source = css.slice(
+    css.indexOf(".nota-language-dev-source"),
+    css.indexOf(".nota-language-dev-actions"),
+  );
+  equal(input.includes("user-select: text"), true, "input selection");
+  equal(
+    source.includes("-webkit-user-select: text"),
+    true,
+    "WebKit source selection",
+  );
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exitCode = 1;

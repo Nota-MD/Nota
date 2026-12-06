@@ -6708,7 +6708,10 @@ keeps `pack.toml.bak`.
 The enable switch and language-pack import/export controls are rendered on the
 Developer Mode settings page directly below **Selectable interface text** and
 above **Enable WebView default shortcuts**. Extensions Management only lists
-installed extensions and must not duplicate these language-pack controls.
+installed extensions and must not duplicate these language-pack controls. The
+in-place editor explicitly restores native `user-select: text` on its input and
+source selector; the surrounding hold-detection layer otherwise disables UI
+text selection.
 
 ---
 

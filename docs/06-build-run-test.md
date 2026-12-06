@@ -7058,7 +7058,9 @@ npm run audit:architecture
 The UI controls are on **Developer Mode → Language pack development**, directly
 below **Selectable interface text** and above **Enable WebView default
 shortcuts**. The focused frontend test also pins that order and confirms they
-remain absent from Extension Management.
+remain absent from Extension Management. It also pins native text selection in
+the in-place input and source selector; without the explicit CSS override the
+outer hold-detection layer's `user-select: none` prevents dragging a range.
 
 For Windows folder-tree path handling run:
 

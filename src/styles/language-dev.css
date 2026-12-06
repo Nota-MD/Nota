@@ -75,6 +75,8 @@
   outline: none;
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--fg);
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .nota-language-dev-input:focus-visible {
@@ -91,6 +93,8 @@
   color: var(--fg);
   font: inherit;
   font-size: 0.82em;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .nota-language-dev-actions {

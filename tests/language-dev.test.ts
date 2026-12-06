@@ -94,6 +94,14 @@ testCase("language-pack controls live on the Developer Mode page", () => {
     false,
     "duplicate extension-page group",
   );
+  const selectable = debugPane.indexOf('t("Selectable interface text")');
+  const language = debugPane.indexOf('t("Language pack development")');
+  const shortcuts = debugPane.indexOf('t("Enable WebView default shortcuts")');
+  equal(
+    selectable >= 0 && selectable < language && language < shortcuts,
+    true,
+    "language-pack group order",
+  );
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

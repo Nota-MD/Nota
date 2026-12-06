@@ -6706,9 +6706,9 @@ always loaded unchanged. Explicit import may replace it after confirmation and
 keeps `pack.toml.bak`.
 
 The enable switch and language-pack import/export controls are rendered on the
-Developer Mode settings page, next to the other developer tooling. Extensions
-Management only lists installed extensions and must not duplicate these
-language-pack controls.
+Developer Mode settings page directly below **Selectable interface text** and
+above **Enable WebView default shortcuts**. Extensions Management only lists
+installed extensions and must not duplicate these language-pack controls.
 
 ---
 

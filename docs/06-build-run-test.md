@@ -7055,10 +7055,10 @@ npm run audit:ui-hardcode
 npm run audit:architecture
 ```
 
-The UI controls are on **Developer Mode → Language pack development**, not the
-Extension Management page. The focused frontend test also pins that placement
-so the switch and import/export actions cannot silently move back into an
-unrelated page.
+The UI controls are on **Developer Mode → Language pack development**, directly
+below **Selectable interface text** and above **Enable WebView default
+shortcuts**. The focused frontend test also pins that order and confirms they
+remain absent from Extension Management.
 
 For Windows folder-tree path handling run:
 

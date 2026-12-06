@@ -18,7 +18,7 @@ Feature completeness remains authoritative in
 | Interface themes | Only Adwaita is bundled. Other official themes use `Nota-themes` |
 | Document themes | Adwaita light and dark are bundled |
 | Printing | Native Linux and Windows print paths; light document theme required |
-| Updates | Application updates remain experimental; extension updates are implemented |
+| Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
 | Open GitHub issues | None at the time of this synchronization |
 
@@ -39,16 +39,16 @@ verification is missing.
 
 | Priority | ID | Area | State | Next action | Exit criteria |
 |---|---|---|---|---|---|
-| P0 | 126 | Linux stability | Open | Reproduce close, restart, and single-instance cleanup; inspect WebKit child processes and the Unix socket owner | Ten consecutive close/restart cycles need no `killall`; stale sockets and child processes do not block startup |
+| P0 | 126 | Linux stability | Complete | Close/restart, process cleanup, Unix socket cleanup and single-instance forwarding passed | Ten consecutive close/restart cycles need no `killall`; stale sockets and child processes do not block startup |
 | P0 | 130 | Windows settings window | Complete | Passed real Windows acceptance | First open, reopen, native close and presentation switching passed |
-| P0 | 132 | Windows title bar | Complete | Covered by the completed Windows acceptance pass | Normal, maximized and fullscreen title-bar paths passed |
-| P0 | 110 | Windows acceptance | Complete | Passed real-device acceptance | Install, update, single-instance, Host Control, plugins and restart paths have a pass record |
+| P0 | 132 | Windows title bar | Needs retest | Keep the system-title-bar flicker issue open for real Windows WebView2 verification | Five minutes without sustained flicker; normal, maximized and fullscreen paths and presentation/theme switches remain stable |
+| P0 | 110 | Windows acceptance | Needs retest | Re-run the complete Windows update flow on a real device; the other Windows acceptance paths passed | Download, exit, overwrite, restart, cancel/failure recovery, single-instance, Host Control and plugin paths have a pass record |
 | P1 | 122 | Windows feedback checklist | Complete | All reported items have current conclusions | The Windows feedback checklist has no unresolved item |
-| P1 | 129 | External test report | Needs retest | Retest the 2026-11-20 ODT report on current `main` before implementing anything | Each reported issue is marked fixed, reproducible, duplicate, or invalid |
+| P1 | 129 | External test report | Complete | Current-main retest passed; no report item remains open | Each reported issue is marked fixed, reproducible, duplicate, or invalid |
 | P1 | 131 | Theme icons on Windows | Complete | Passed Windows and Linux acceptance | Installed custom icons work and update without restart |
 | P1 | BUG-31 | Native crash | Unlocated | Reproduce the old glibc `malloc` abort under stress with isolated profiles and native logging | A controlled reproduction exists, or the item is downgraded with a clear evidence boundary |
 | P1 | 125 | Diff rendering | Complete | Passed visual review | Narrow panels, full editor review and light/dark themes passed |
-| P1 | 128 | Code and source appearance | Needs retest | Retest the rebuilt portable package and confirm all KaTeX font resources load, `\LaTeX` keeps its raised/lowered glyph layout, Windows native carets remain aligned, and the unstable channel is used | Formula layout uses the same standalone stylesheet and fonts on Linux and Windows; native carets align with CJK baselines; all test releases use the unstable suffix |
+| P1 | 128 | Code and source appearance | Complete | Passed the current visual acceptance pass | Source/code/Diff metrics, caret alignment, themes, narrow windows and zoom behavior passed |
 | P1 | 134 | Source English and identifier migration | Complete | Keep both zero baselines enforced by `npm run audit:language` and `npm run audit:pinyin` | Chinese production-source baseline and pinyin identifier baseline both remain at zero |
 | P1 | 135 | Documentation English migration | In progress | Translate `docs/01` through `docs/13`, `THIRD-PARTY.md` and reference archives in focused batches | Maintainer documentation is concise English except explicit translations and test content |
 | P1 | 136 | Settings/update ownership | Implemented; manual retest pending | Verify separate Settings with dirty documents, closing the editor first, and update restart on Linux and Windows | Settings never starts without a live editor; update asks to save in that editor; restart opens the editor only |
@@ -84,20 +84,17 @@ no installer is produced by that command.
 
 ## Recommended order
 
-1. Complete 129 so old external reports do not create duplicate work.
-2. Fix Linux lifecycle residue in 126.
-3. Resolve the remaining source/code/diff appearance issue in 128.
-4. Reconfirm BUG-31, BUG-56 and BUG-72 with current builds.
-5. Finish settings and startup changes in 127 and 133.
-6. Continue the behavior-neutral documentation migration in 135.
-7. Confirm the remaining macOS runtime half before calling macOS a supported release.
+1. Re-run the complete Windows update flow on a real device; keep 132 open for title-bar flicker verification.
+2. Reconfirm BUG-31, BUG-56 and BUG-72 with current builds.
+3. Finish settings and startup changes in 127 and 133.
+4. Continue the behavior-neutral documentation migration in 135.
+5. Confirm the remaining macOS runtime half before calling macOS a supported release.
 
 ## Needs evidence before implementation
 
 - BUG-31: no reliable reproduction exists for the old native heap abort.
 - BUG-56: the original user-visible sequence is still unclear.
 - BUG-72: the theme-switch failure was seen once but has not been reproduced.
-- 129: the external report spans several versions and must be retested.
 
 ## Deferred
 
@@ -123,16 +120,15 @@ Production source, identifiers and comments are English-only.
 
 ## Remaining manual review gaps
 
-The 2026-11-01 manual checklist passed 19 of 21 items. The remaining gaps are:
+The 2026-11-01 checklist and the 2026-12-05 acceptance pass are recorded separately. The remaining gaps are:
 
 | Area | Current state |
 |---|---|
 | Native printing | Item 8 did not pass on the acceptance run |
 | GBK / GB2312 | Item 10 did not pass; automatic detection and round-trip preservation still require a fix |
 | macOS runtime | Build and part of the runtime check passed; the remaining startup, editing, dialogs, printing, installation and Gatekeeper paths still need confirmation |
-| Linux lifecycle | 126 remains open: repeated close and restart must not require `killall` |
-| Source, code and diff appearance | 128 remains open pending a current reproduction |
-| External report | 129 still needs retesting against current `main` |
+| Windows title bar | 132 remains open pending real WebView2 flicker verification |
+| Windows update flow | Application update is implemented, but the complete real-Windows download/install/restart/cancel path still needs final acceptance |
 | 0.18.1 distribution additions | Real-window import of an organization bootstrap, bundled extensions, custom onboarding/legal content and a custom update source still need end-to-end checks |
 
 ## Verification expectations

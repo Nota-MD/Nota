@@ -4043,10 +4043,12 @@ translator's `dev` catalog and return ordinary `invoke` results; they do not
 push editor events and never edit document text.
 
 The same bridge file exposes `api.languagePacks` for ordinary installed packs:
-`list`, `importPath`, and `openDir`. These commands are not gated by Developer
-Mode. `appLang()` now returns the selected external `entries` plus catalog
-`problems`; startup and Settings call `applyLanguage(effective, entries)` so
-the translation table is installed before language-dependent rendering.
+`list`, `importPath`, `entries`, and `openDir`. `entries` lets the developer
+editor resolve the display text of an external base pack recorded by `dev`.
+These commands are not gated by Developer Mode. `appLang()` now returns the
+selected external `entries` plus catalog `problems`; startup and Settings call
+`applyLanguage(effective, entries)` so the translation table is installed
+before language-dependent rendering.
 
 ---
 

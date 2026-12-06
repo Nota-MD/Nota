@@ -467,6 +467,8 @@ export const settingsTable: Record<string, string> = {
   "Language pack development mode": "语言包开发模式",
   "Creates a writable dev language pack from the current interface language. If dev already exists, its contents are loaded unchanged. Hold interface text for 0.7 seconds to edit it.":
     "从当前界面语言创建可编辑的 dev 语言包。如果 dev 已存在，则原样加载，不覆盖其内容。按住界面文字 0.7 秒即可编辑。",
+  "When Nota uses the native system menu, menu labels are drawn by the operating system outside the WebView and cannot be translated with the in-place language editor. Switch the menu style to Nota to edit menu text.":
+    "当 Nota 使用系统原生菜单栏时，菜单文字由操作系统在 WebView 之外绘制，无法通过原位语言编辑器翻译。若要编辑菜单文字，请将菜单样式切换为 Nota。",
   "Language pack file": "语言包文件",
   "Import…": "导入…",
   "Export…": "导出…",

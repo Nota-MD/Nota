@@ -6,8 +6,11 @@ import { applyLanguage, useT } from "@/i18n";
 import { AboutDialog } from "@/ui/AboutDialog";
 import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { FirstRunGuide } from "@/ui/FirstRunGuide";
+import { LanguageDevLayer } from "@/ui/LanguageDevLayer";
+import { Toasts } from "@/ui/Toasts";
 import { useAppearance } from "@/ui/useAppearance";
 import { useDocThemeInventory } from "@/ui/useDocThemeInventory";
+import { useToasts } from "@/ui/useToasts";
 import { useUiStyles } from "@/ui/useUiStyles";
 
 export function AboutWindow() {
@@ -15,6 +18,7 @@ export function AboutWindow() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { toasts, toast, dismiss } = useToasts();
   const { refresh: refreshThemes } = useDocThemeInventory();
   useUiStyles(settings, () => {}, refreshThemes, false);
 
@@ -57,20 +61,30 @@ export function AboutWindow() {
 
   return (
     <ErrorBoundary>
-      {guideOpen ? (
-        <FirstRunGuide presentation="full" onDone={() => setGuideOpen(false)} />
-      ) : (
-        <AboutDialog
-          presentation="full"
-          standalone
-          onClose={() => void api.window.hideAbout()}
-          onOpenGuide={() => setGuideOpen(true)}
-          debugMode={settings.general.debug_mode}
-          onSetDebugMode={(debug_mode) =>
-            void updateSettings({ general: { ...settings.general, debug_mode } })
-          }
+      <>
+        {guideOpen ? (
+          <FirstRunGuide presentation="full" onDone={() => setGuideOpen(false)} />
+        ) : (
+          <AboutDialog
+            presentation="full"
+            standalone
+            onClose={() => void api.window.hideAbout()}
+            onOpenGuide={() => setGuideOpen(true)}
+            debugMode={settings.general.debug_mode}
+            onSetDebugMode={(debug_mode) =>
+              void updateSettings({ general: { ...settings.general, debug_mode } })
+            }
+          />
+        )}
+        <LanguageDevLayer settings={settings} reportError={(message) => toast(message, "error")} />
+        <Toasts
+          items={toasts}
+          onDismiss={dismiss}
+          position={settings.updates.notification_position}
+          tabbarVisible={false}
+          statusbarVisible={false}
         />
-      )}
+      </>
     </ErrorBoundary>
   );
 }

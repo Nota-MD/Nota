@@ -105,7 +105,12 @@ export function DebugPane({
             }
           />
         </SettingRow>
-        <SettingsGroup title={t("Language pack development")}>
+        <SettingsGroup
+          title={t("Language pack development")}
+          help={t(
+            "When Nota uses the native system menu, menu labels are drawn by the operating system outside the WebView and cannot be translated with the in-place language editor. Switch the menu style to Nota to edit menu text.",
+          )}
+        >
           <SettingRow
             label={t("Language pack development mode")}
             description={t(

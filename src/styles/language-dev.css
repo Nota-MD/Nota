@@ -5,7 +5,7 @@
 
 .nota-language-dev-hold {
   position: fixed;
-  z-index: 420;
+  z-index: 10000;
   height: 2px;
   overflow: hidden;
   border-radius: var(--radius-pill);
@@ -75,14 +75,11 @@
 
 .nota-language-dev-pair code {
   min-width: 0;
-}
-
-.nota-language-dev-pair code:first-of-type {
   flex: 0 1 auto;
 }
 
-.nota-language-dev-pair code:last-of-type {
-  flex: 1 1 auto;
+.nota-language-dev-pair > span {
+  flex: none;
 }
 
 .nota-language-dev-input {

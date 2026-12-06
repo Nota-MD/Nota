@@ -14,6 +14,7 @@ import {
   placeholderError,
   setDevTranslations,
   translationForSource,
+  translationForSourceIn,
   useT,
 } from "@/i18n";
 import { useLanguageDev } from "@/ui/useLanguageDev";
@@ -22,6 +23,7 @@ const HOLD_MS = 700;
 const CANCEL_DISTANCE = 6;
 const ignoredSelector = [
   "select",
+  ".nota-language-dev-input",
   "[contenteditable='true']",
   "[contenteditable='plaintext-only']",
   ".ProseMirror",
@@ -63,7 +65,7 @@ export function LanguageDevLayer({
   settings: Settings | null;
   reportError: (message: string) => void;
 }) {
-  useLanguageDev(settings, reportError);
+  const baseLanguage = useLanguageDev(settings, reportError);
   const t = useT();
   const [hold, setHold] = useState<HoldState | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -322,7 +324,9 @@ export function LanguageDevLayer({
               <span aria-hidden="true">“</span>
               <code data-language-source={editor.source}>{editor.source}</code>
               <span aria-hidden="true">”/“</span>
-              <code>{translationForSource(editor.source)}</code>
+              <code>
+                {translationForSourceIn(baseLanguage, editor.source)}
+              </code>
               <span aria-hidden="true">”</span>
             </div>
           </div>

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use tauri_plugin_opener::OpenerExt;
 
 use crate::error::{NotaError, Result};
@@ -18,6 +20,11 @@ pub async fn nota_language_pack_import(path: String) -> Result<LanguagePackInfo>
     })
     .await
     .map_err(|error| NotaError::other(format!("Language pack import worker failed: {error}")))?
+}
+
+#[tauri::command]
+pub fn nota_language_pack_entries(id: String) -> Result<BTreeMap<String, String>> {
+    crate::language_packs::entries_by_id(&crate::paths::languages_dir()?, &id)
 }
 
 #[tauri::command]

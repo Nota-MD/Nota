@@ -624,6 +624,9 @@ text in place. It adds no plugin capability and does not change plugin language
 negotiation: extension strings still use the table selected at load time until
 the normal restart-based language switch occurs.
 The UI can perceive it (the frontend follows `nota_app_lang`), but **the plugin half only takes effect after a restart**.
+The frontend i18n store can also register a host-provided table without
+switching locale; the language-pack developer editor uses this to display the
+base external pack recorded by `dev` while leaving plugin negotiation unchanged.
 This is the current state, not the design goal (see the debt section in `docs/07`).
 
 ### 2.5 ⭐ `[[settings]]`: Ask the host to draw a settings cell (decided 2026-10-04)

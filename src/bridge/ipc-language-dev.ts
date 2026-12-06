@@ -23,5 +23,7 @@ export const languagePacksApi = {
   list: () => invoke<ExternalLanguagePackCatalog>("nota_language_packs_list"),
   importPath: (path: string) =>
     invoke<ExternalLanguagePackInfo>("nota_language_pack_import", { path }),
+  entries: (id: string) =>
+    invoke<Record<string, string>>("nota_language_pack_entries", { id }),
   openDir: () => invoke<string>("nota_language_packs_open_dir"),
 };

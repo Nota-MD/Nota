@@ -7050,7 +7050,8 @@ bash tools/test-frontend.sh tests/language-dev.test.ts
 
 It covers external-table installation, dev-overlay fallback, rendered-string
 reverse lookup, dynamic placeholder matching, placeholder validation, the
-quoted source/current-translation pair in the in-place editor, and the
+quoted English-source/base-pack-original pair in the in-place editor, its
+non-collapsing closing quotes, base-language loading from the dev pack, and the
 presence/order of the General-page language-pack actions. Run the storage tests
 in the development container:
 

@@ -603,6 +603,7 @@ pub fn run() {
             commands::language_dev::nota_language_dev_export,
             commands::language_packs::nota_language_packs_list,
             commands::language_packs::nota_language_pack_import,
+            commands::language_packs::nota_language_pack_entries,
             commands::language_packs::nota_language_packs_open_dir,
             commands::settings::nota_settings_reset,
             commands::settings::nota_settings_export_inventory,

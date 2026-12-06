@@ -2,9 +2,11 @@ import {
   applyLanguage,
   findTranslationSources,
   placeholderError,
+  registerLanguageTranslations,
   setDevTranslations,
   setLanguage,
   t,
+  translationForSourceIn,
 } from "@/i18n";
 import { readFileSync } from "node:fs";
 
@@ -51,6 +53,17 @@ testCase("an external language table is installed with its locale id", () => {
   equal(t("File"), "ファイル", "external translation");
   equal(t("Settings"), "Settings", "external source fallback");
   applyLanguage("en", {});
+});
+
+testCase("the dev editor can resolve its base pack without the dev overlay", () => {
+  setLanguage("en");
+  setDevTranslations({ File: "Archive" });
+  equal(translationForSourceIn("zh-CN", "File"), "文件", "built-in base pack");
+  equal(translationForSourceIn("en", "File"), "File", "English base pack");
+  registerLanguageTranslations("ja", { File: "ファイル" });
+  equal(translationForSourceIn("ja", "File"), "ファイル", "external base pack");
+  equal(translationForSourceIn("ko", "File"), "File", "missing base fallback");
+  setDevTranslations(null);
 });
 
 testCase("dynamic interface counters remain discoverable", () => {
@@ -104,6 +117,13 @@ testCase("language-pack controls live on the Developer Mode page", () => {
     false,
     "duplicate extension-page group",
   );
+  equal(
+    debugPane.includes(
+      'help={t(\n            "When Nota uses the native system menu,',
+    ),
+    true,
+    "native-menu translation limitation is not explained",
+  );
   const selectable = debugPane.indexOf('t("Selectable interface text")');
   const language = debugPane.indexOf('t("Language pack development")');
   const shortcuts = debugPane.indexOf('t("Enable WebView default shortcuts")');
@@ -139,10 +159,31 @@ testCase("language-pack editor restores native text selection", () => {
       layer.includes(
         '<span aria-hidden="true">”/“</span>',
       ) &&
-      layer.includes("<code>{translationForSource(editor.source)}</code>") &&
+      layer.includes(
+        "translationForSourceIn(baseLanguage, editor.source)",
+      ) &&
       layer.includes('<span aria-hidden="true">”</span>'),
     true,
-    "English source and current-language original are quoted as a pair",
+    "English source and base-pack original are quoted as a pair",
+  );
+  const pair = css.slice(
+    css.indexOf(".nota-language-dev-pair"),
+    css.indexOf(".nota-language-dev-input"),
+  );
+  equal(
+    pair.includes(".nota-language-dev-pair > span") &&
+      pair.includes("flex: none;"),
+    true,
+    "quotes cannot be collapsed by long translations",
+  );
+  const hook = readFileSync("src/ui/useLanguageDev.ts", "utf8");
+  equal(
+    hook.includes("api.languagePacks") &&
+      hook.includes("registerLanguageTranslations") &&
+      hook.includes("return result.pack.base") &&
+      hook.includes("return baseLanguage"),
+    true,
+    "the editor receives and loads the dev pack base language",
   );
 });
 
@@ -168,6 +209,11 @@ testCase("input placeholders are valid language-edit targets", () => {
   equal(ignored.includes('"input"'), false, "input fields are not ignored");
   equal(ignored.includes('"textarea"'), false, "textareas are not ignored");
   equal(
+    ignored.includes('".nota-language-dev-input"'),
+    true,
+    "the active translation input is not a hold target",
+  );
+  equal(
     ignored.includes('".nota-language-dev-ui"'),
     false,
     "the language editor's own text remains editable",
@@ -182,6 +228,28 @@ testCase("input placeholders are valid language-edit targets", () => {
     true,
     "the English source stays editable after translation",
   );
+});
+
+testCase("menu accelerator suffixes still resolve to interface sources", () => {
+  setLanguage("zh-CN");
+  setDevTranslations(null);
+  t("Website");
+  equal(
+    findTranslationSources("网站 (W)").includes("Website"),
+    true,
+    "accelerator suffix blocked source lookup",
+  );
+  setLanguage("en");
+});
+
+testCase("long-press progress stays visible above the open editor", () => {
+  const css = readFileSync("src/styles/language-dev.css", "utf8");
+  const hold = /\.nota-language-dev-hold\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  const panel = /\.nota-language-dev-panel\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  const holdZ = Number(/z-index:\s*(\d+)/.exec(hold)?.[1]);
+  const panelZ = Number(/z-index:\s*(\d+)/.exec(panel)?.[1]);
+  equal(holdZ > panelZ, true, "hold progress is hidden behind the editor");
+  equal(hold.includes("pointer-events: none"), true, "hold progress intercepts input");
 });
 
 testCase("interface settings expose external language-pack sources", () => {
@@ -206,6 +274,21 @@ testCase("interface settings expose external language-pack sources", () => {
       languageGroup.includes('t("Open language pack folder…")'),
     true,
     "language-pack action labels",
+  );
+});
+
+testCase("standalone About mounts the language editor", () => {
+  const about = readFileSync("src/ui/AboutWindow.tsx", "utf8");
+  const entry = readFileSync("src/about-window.tsx", "utf8");
+  equal(
+    about.includes("<LanguageDevLayer"),
+    true,
+    "About menu text is not editable",
+  );
+  equal(
+    entry.includes('import "./styles/language-dev.css";'),
+    true,
+    "About window omits language editor styles",
   );
 });
 

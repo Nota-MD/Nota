@@ -64,6 +64,16 @@ export function applyLanguage(
   setLanguage(language);
 }
 
+/** Register a host-provided language table without changing the active locale. */
+export function registerLanguageTranslations(
+  languageTag: string,
+  entries: TranslationTable,
+): void {
+  if (languageTag === fallback || languageTag === "zh-CN") return;
+  translationTables[languageTag] = { ...entries };
+  if (languageTag === current) listenMany.forEach((notify) => notify());
+}
+
 /** Current interface language. */
 export function language(): string {
   return current;
@@ -91,6 +101,14 @@ export function translationForSource(source: string): string {
     translationTables[current]?.[source] ??
     source
   );
+}
+
+/** Resolve one source string in the language pack a dev pack is based on. */
+export function translationForSourceIn(
+  languageTag: string,
+  source: string,
+): string {
+  return translationTables[languageTag]?.[source] ?? source;
 }
 
 /**
@@ -130,16 +148,27 @@ function translationPattern(template: string): RegExp {
 export function findTranslationSources(displayText: string): string[] {
   const wanted = normalizedText(displayText);
   if (!wanted) return [];
-  const exact: string[] = [];
-  const patterns: string[] = [];
-  for (const source of seenSources) {
-    const translated = normalizedText(translationForSource(source));
-    if (translated === wanted) exact.push(source);
-    else if (translated.includes("{") && translationPattern(translated).test(wanted)) {
-      patterns.push(source);
-    }
+  const variants = [wanted];
+  const withoutAccelerator = wanted.replace(/\s+\([^()]{1,8}\)$/u, "").trim();
+  if (withoutAccelerator && withoutAccelerator !== wanted) {
+    variants.push(withoutAccelerator);
   }
-  return exact.length > 0 ? exact : patterns;
+  const patterns: string[] = [];
+  for (const candidate of variants) {
+    const exact: string[] = [];
+    for (const source of seenSources) {
+      const translated = normalizedText(translationForSource(source));
+      if (translated === candidate) exact.push(source);
+      else if (
+        translated.includes("{") &&
+        translationPattern(translated).test(candidate)
+      ) {
+        patterns.push(source);
+      }
+    }
+    if (exact.length > 0) return exact;
+  }
+  return Array.from(new Set(patterns));
 }
 
 export function placeholderError(source: string, translated: string): string | null {

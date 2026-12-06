@@ -411,7 +411,7 @@ export const codeBlockView = $view(
         if (languagePicker) return languagePicker;
         languagePicker = createLanguagePicker({
           allLanguages: allLanguages,
-          searchSearchLanguage: searchLanguages,
+          searchLanguage: searchLanguages,
           prepare: awaitLanguageTable,
           distinguishName: relatedLanguages,
           currentLanguage: () => languageOf(currentNode),
@@ -424,7 +424,7 @@ export const codeBlockView = $view(
 
 
       const numberLearn = createNumberLearnCodeOutput(numberLearnOption);
-      const setNumberLearnEditEdit = (open2: boolean) => {
+      const setNumberLearnEdit = (open2: boolean) => {
         wrap.classList.toggle("nota-code-math-editing", open2);
       };
 
@@ -578,12 +578,12 @@ export const codeBlockView = $view(
               textChangeConvert: (newText, cursor) =>
                 pushReturnDocument(newText, cursor),
               clusterFocus: () => {
-                setNumberLearnEditEdit(true);
+                setNumberLearnEdit(true);
                 recognizeLeadSelection();
               },
               loseFocus: () => {
                 queueMicrotask(() => {
-                  if (!wrap.contains(document.activeElement)) setNumberLearnEditEdit(false);
+                  if (!wrap.contains(document.activeElement)) setNumberLearnEdit(false);
                 });
               },
               undoCancel: () => walkCommand(undo),
@@ -715,7 +715,7 @@ export const codeBlockView = $view(
 
       const requestFocus = () => {
         startHeavyContent();
-        setNumberLearnEditEdit(true);
+        setNumberLearnEdit(true);
         waitingFocus = true;
         if (codeEditor) codeEditor.clusterFocus();
         else bootstrap.focus();
@@ -741,7 +741,7 @@ export const codeBlockView = $view(
       numberLearn.element.addEventListener("mousedown", (event) => {
         event.preventDefault();
         startHeavyContent();
-        setNumberLearnEditEdit(true);
+        setNumberLearnEdit(true);
         if (codeEditor) codeEditor.clusterFocus();
         else {
           waitingFocus = true;
@@ -757,7 +757,7 @@ export const codeBlockView = $view(
         if (!(target instanceof Node)) return;
         if (inChrome(target)) return;
         startHeavyContent();
-        setNumberLearnEditEdit(true);
+        setNumberLearnEdit(true);
         if (codeEditor) codeEditor.clusterFocus();
         else {
           waitingFocus = true;
@@ -799,10 +799,10 @@ export const codeBlockView = $view(
             typeof pos === "number" &&
             selection.from >= pos &&
             selection.to <= pos + node.nodeSize;
-          if (wrap.contains(document.activeElement) || selectionAtBlockInside) setNumberLearnEditEdit(true);
-          else setNumberLearnEditEdit(false);
+          if (wrap.contains(document.activeElement) || selectionAtBlockInside) setNumberLearnEdit(true);
+          else setNumberLearnEdit(false);
         } else {
-          setNumberLearnEditEdit(false);
+          setNumberLearnEdit(false);
         }
 
 
@@ -875,7 +875,7 @@ export const codeBlockView = $view(
         setSelection: (anchor2, head2) => {
           startHeavyContent();
           ensureCodeBlockEditor();
-          setNumberLearnEditEdit(true);
+          setNumberLearnEdit(true);
           const length = codeEditor?.getText().length ?? currentNode.textContent.length;
           const clamp = (n: number) => Math.max(0, Math.min(length, n - 1));
           const anchor = clamp(anchor2);

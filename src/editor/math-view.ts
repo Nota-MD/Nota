@@ -15,7 +15,7 @@ import { t } from "@/i18n";
 import { debugEvent } from "@/ui/debug-log";
 import type { codeBlockEditor } from "./code-block-cm";
 import { createCommandTable, type ReceiveBelow } from "./math-commands";
-import { createCreateProposalBox, useOptionDrawPreview } from "./math-suggest";
+import { createProposalBox, useOptionDrawPreview } from "./math-suggest";
 import { mathDelimiterText } from "./math-delim";
 import { fitMathSourceSize, redrawAfterMount, watchFontMetrics } from "./math-inline-measure";
 import { mountInlinePreview, type InlinePreviewController } from "./math-inline-preview";
@@ -121,7 +121,7 @@ function createFullCommonStyleView(
       dispatch(result3.source3);
     }
 
-    const createProposal = createCreateProposalBox({
+    const createProposal = createProposalBox({
       table2,
       inline,
       position: inline
@@ -362,12 +362,12 @@ function createFullCommonStyleView(
             }
             if (event.key === "Escape") {
               event.preventDefault();
-              backOutputEditEdit();
+              backOutputEdit();
               return;
             }
             if (event.key === "Backspace" && editor.getText() === "") {
               event.preventDefault();
-              removeRemoveSelfSelf();
+              removeSelf();
             }
           }, true);
           if (panelShouldOpen()) {
@@ -432,7 +432,7 @@ function createFullCommonStyleView(
       view.dispatch(tr);
     }
 
-    function backOutputEditEdit(side: "before" | "after" = "after"): void {
+    function backOutputEdit(side: "before" | "after" = "after"): void {
       const position2 = getPos();
       if (typeof position2 !== "number") return;
       const node = view.state.doc.nodeAt(position2);
@@ -463,7 +463,7 @@ function createFullCommonStyleView(
       view.focus();
     }
 
-    function removeRemoveSelfSelf(): void {
+    function removeSelf(): void {
       const position2 = getPos();
       if (typeof position2 !== "number") return;
       const node = view.state.doc.nodeAt(position2);
@@ -496,7 +496,7 @@ function createFullCommonStyleView(
         return true;
       }
       if (command.type === "escape") {
-        backOutputEditEdit();
+        backOutputEdit();
         return true;
       }
       if (
@@ -530,19 +530,19 @@ function createFullCommonStyleView(
           command.key === "ArrowLeft" &&
           inlineMathInputAtEdge(input as HTMLInputElement, "start")
         ) {
-          backOutputEditEdit("before");
+          backOutputEdit("before");
           return true;
         }
         if (
           command.key === "ArrowRight" &&
           inlineMathInputAtEdge(input as HTMLInputElement, "end")
         ) {
-          backOutputEditEdit("after");
+          backOutputEdit("after");
           return true;
         }
       }
       if (command.type === "commit" && inline) {
-        backOutputEditEdit();
+        backOutputEdit();
         return true;
       }
       if (
@@ -550,7 +550,7 @@ function createFullCommonStyleView(
         command.key === "Backspace" &&
         input.value === ""
       ) {
-        removeRemoveSelfSelf();
+        removeSelf();
         return true;
       }
       return false;
@@ -629,7 +629,7 @@ function createFullCommonStyleView(
       e.preventDefault();
       e.stopPropagation();
       if (panelShouldOpen()) {
-        backOutputEditEdit();
+        backOutputEdit();
         return;
       }
       const position2 = getPos();

@@ -31,7 +31,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { recordRecall, recordHoldContentTable, startStartPage, thisValuePageDrawWhatWhat, type PanelState } from "../src/ui/panel-dock-state";
+import { recordRecall, recordHoldContentTable, startPage, thisValuePageDrawWhat, type PanelState } from "../src/ui/panel-dock-state";
 
 /* ── 极小的测试工装（与 `panel-cards.test.ts` 同一套）── */
 
@@ -66,30 +66,30 @@ function pullFailure(speech: string): PanelState {
 }
 
 /** 一份节点里所有的文本（画出来的是这些）。 */
-function texts(draw: ReturnType<typeof thisValuePageDrawWhatWhat>): string[] {
+function texts(draw: ReturnType<typeof thisValuePageDrawWhat>): string[] {
   return draw.nodes.map((n) => (n as unknown as { text?: string }).text ?? n.kind);
 }
 
 /* ── (1) 三档：正在拉 / 拉到了 / 拉失败了 ────────────────────────── */
 
 {
-  const emptyValue = thisValuePageDrawWhatWhat(pullToValueHalf(), "");
+  const emptyValue = thisValuePageDrawWhat(pullToValueHalf(), "");
   eq(emptyValue.nodes, [], "还在拉、没有流式文字：一个节点都不画");
   eq(emptyValue.notice, "load", "还在拉：画那句「正在读取…」");
   eq(emptyValue.error, null, "还在拉不算错");
   eq(emptyValue.busy, null, "还没拿到内容，没有 busy 可言");
 
-  const has = thisValuePageDrawWhatWhat(pullToDone("你好", "在的"), "");
+  const has = thisValuePageDrawWhat(pullToDone("你好", "在的"), "");
   eq(texts(has), ["你好", "在的"], "拉到了：内容是那几条");
   eq(has.notice, null, "有内容就不画提示");
   eq(has.busy, null, "busy 跟着面板状态走");
 
-  const broken = thisValuePageDrawWhatWhat(pullFailure("插件报错了"), "");
+  const broken = thisValuePageDrawWhat(pullFailure("插件报错了"), "");
   eq(broken.nodes, [], "拉失败：不画任何节点");
   eq(broken.error, "插件报错了", "拉失败：把那句话端出来（不许吞）");
   eq(broken.notice, null, "拉失败时不再说「正在读取…」");
 
-  const assertValueEmpty = thisValuePageDrawWhatWhat(pullToDone(), "");
+  const assertValueEmpty = thisValuePageDrawWhat(pullToDone(), "");
   eq(assertValueEmpty.nodes, [], "插件这一刻没有内容可显示");
   eq(assertValueEmpty.notice, "empty", "空**不是错误**：如实说「这一页现在没东西」");
   eq(assertValueEmpty.error, null, "空也不是错");
@@ -98,23 +98,23 @@ function texts(draw: ReturnType<typeof thisValuePageDrawWhatWhat>): string[] {
 /* ── (2) ⚠️ 这一组是那条报障的可见那一半：**锁拿不到，也要看得见字** ── */
 
 {
-  const draw = thisValuePageDrawWhatWhat(pullToValueHalf(), "正在写…");
+  const draw = thisValuePageDrawWhat(pullToValueHalf(), "正在写…");
   eq(texts(draw), ["正在写…"], "还在拉，但有流式文字 → **先把字画出来**（不许只剩一句「正在读取…」）");
   eq(draw.notice, null, "既然画了字，就不要再叠一句「正在读取…」");
   eq(draw.busy, null, "这一档没有 busy（内容都还没到手）");
 
   // ⚠️ 对照组：把流式那一支去掉（改回 `态.state === "ok"` 才算数），这条当场红。
-  eq(thisValuePageDrawWhatWhat(pullToValueHalf(), "").nodes, [], "（对照）没有流式文字时那一档什么也不画");
+  eq(thisValuePageDrawWhat(pullToValueHalf(), "").nodes, [], "（对照）没有流式文字时那一档什么也不画");
 
-  const hasDone = thisValuePageDrawWhatWhat(pullToDone("前情"), "后面这些字");
+  const hasDone = thisValuePageDrawWhat(pullToDone("前情"), "后面这些字");
   eq(texts(hasDone), ["前情", "后面这些字"], "内容已在手里：流式那段**拼在末尾**（位置对）");
   eq(hasDone.notice, null, "有内容就不画提示");
 
-  const emptyButReemits = thisValuePageDrawWhatWhat(pullToDone(), "先吐着");
+  const emptyButReemits = thisValuePageDrawWhat(pullToDone(), "先吐着");
   eq(emptyButReemits.notice, null, "内容是空的、但正在吐：**不说「没东西」**（明明有字）");
   eq(texts(emptyButReemits), ["先吐着"], "画的就是那段字");
 
-  const brokenButNonEmpty = thisValuePageDrawWhatWhat(pullFailure("炸了"), "半截回答");
+  const brokenButNonEmpty = thisValuePageDrawWhat(pullFailure("炸了"), "半截回答");
   eq(texts(brokenButNonEmpty), [], "⚠️ 拉失败时**不画**流式文字（两句真话叠在一起读不出哪句是真的）");
   eq(brokenButNonEmpty.error, "炸了", "这时只有那句错");
 }
@@ -122,11 +122,11 @@ function texts(draw: ReturnType<typeof thisValuePageDrawWhatWhat>): string[] {
 /* ── (3) 记忆：关掉再打开时停在哪一页（三态，别用 `??`）────────── */
 
 {
-  eq(startStartPage(undefined, ["git/status", "ai/assistant"]), "git/status", "从没选过 → 第一页");
-  eq(startStartPage("ai/assistant", ["git/status", "ai/assistant"]), "ai/assistant", "记得的那一页还开着 → 回那一页");
-  eq(startStartPage(null, ["git/status"]), null, "⚠️ 用户自己停在「插件」那一页 → 就该回那儿（`??` 会把它顶回第一页）");
-  eq(startStartPage(undefined, []), null, "面板清单还没拉回来（启动那一小会儿）→ 「插件」那一页");
-  eq(startStartPage("没了的/面板", ["git/status"]), "没了的/面板", "记住的那一页没了也照给（上面那个 effect 会兜底换掉）");
+  eq(startPage(undefined, ["git/status", "ai/assistant"]), "git/status", "从没选过 → 第一页");
+  eq(startPage("ai/assistant", ["git/status", "ai/assistant"]), "ai/assistant", "记得的那一页还开着 → 回那一页");
+  eq(startPage(null, ["git/status"]), null, "⚠️ 用户自己停在「插件」那一页 → 就该回那儿（`??` 会把它顶回第一页）");
+  eq(startPage(undefined, []), null, "面板清单还没拉回来（启动那一小会儿）→ 「插件」那一页");
+  eq(startPage("没了的/面板", ["git/status"]), "没了的/面板", "记住的那一页没了也照给（上面那个 effect 会兜底换掉）");
 }
 
 /* ── (4) 记忆：抄过去的时候抹掉 `busy`，而且是**另一份对象** ────── */
@@ -169,16 +169,16 @@ function texts(draw: ReturnType<typeof thisValuePageDrawWhatWhat>): string[] {
   // 所以**必须在仓库根跑**（跑法见文件头那两行）。
   const source2 = readFileSync(join("src", "ui", "PluginDock.tsx"), "utf8");
 
-  const has = (slice: string, whatWhat: string) => {
+  const has = (slice: string, description: string) => {
     if (source2.includes(slice)) pass++;
     else {
       fail++;
-      failed.push(`${whatWhat}\n     源码里找不到 [${slice}]`);
+      failed.push(`${description}\n     源码里找不到 [${slice}]`);
     }
   };
 
   has(
-    "useState<page>(() => startStartPage(recordRecall.current, keys))",
+    "useState<page>(() => startPage(recordRecall.current, keys))",
     "① 开起来时停在哪一页：从记忆里捞",
   );
   has(
@@ -195,16 +195,16 @@ function texts(draw: ReturnType<typeof thisValuePageDrawWhatWhat>): string[] {
   );
   has("recordRecall.current = current", "⑤ 当前页也记下来");
   has(
-    "const draw = thisValuePageDrawWhatWhat(state2, actualTime);",
+    "const draw = thisValuePageDrawWhat(state2, actualTime);",
     "⑥ 画什么**只走这一个纯函数**（别再在组件里分叉一份）",
   );
 
   // ⚠️ 反过来的两条：这两句**不许**再出现在组件里，否则就是把判据抄了第二份——
   // 两份一旦漂开，症状是"重开面板那一下又空了"而单测全绿。
-  const notAllow = (slice: string, whatWhat: string) => {
+  const notAllow = (slice: string, description: string) => {
     if (source2.includes(slice)) {
       fail++;
-      failed.push(`${whatWhat}\n     源码里不该再有 [${slice}]`);
+      failed.push(`${description}\n     源码里不该再有 [${slice}]`);
     } else {
       pass++;
     }

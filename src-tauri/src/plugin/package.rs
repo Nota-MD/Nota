@@ -443,7 +443,7 @@ mod tests {
     }
 
     #[test]
-    fn before_name_pair_cut_trust_person_old_is_one_validate_validate() {
+    fn before_name_pair_cut_trust_person_old_is_one_validate() {
         let (p, fingerprint_2) = pending_before_name_package(&[
             (MANIFEST_FILE, "[plugin]\nid = \"a.b\"\n"),
             ("main.lua", "x"),

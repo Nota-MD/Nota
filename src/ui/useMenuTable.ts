@@ -47,7 +47,7 @@ export interface menuTableInput {
 
   recent: readonly string[];
 
-  coverCover: Record<string, string> | undefined;
+  cover: Record<string, string> | undefined;
 
   exporter: readonly CustomExporter[];
 }
@@ -55,15 +55,15 @@ export interface menuTableInput {
 export function useMenuTable({
   allMenus,
   recent,
-  coverCover,
+  cover,
   exporter,
 }: menuTableInput): readonly MenuSpec[] {
   return useMemo(
     () =>
       ApplyKeyOverrides(
         noteEnterRecentTextItem(injectExporter(allMenus, exporter), recent),
-        coverCover ?? {},
+        cover ?? {},
       ),
-    [allMenus, recent, coverCover, exporter],
+    [allMenus, recent, cover, exporter],
   );
 }

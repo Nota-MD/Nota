@@ -285,7 +285,7 @@ mod tests {
     }
 
     #[test]
-    fn work_sentence_panel_default_not_thread_is_is_estimate_one() {
+    fn work_sentence_panel_default_not_thread_is_estimate_one() {
         assert_eq!(Appearance::default().toolbar, ToolbarMode::Never);
     }
 
@@ -410,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn extract_single_panel_default_thread_is_two_work_sentence_panel_default_not_thread_is_is_two_item_not_same_get_set(
+    fn extract_single_panel_default_thread_is_two_work_sentence_panel_default_not_thread_is_two_item_not_same_get_set(
     ) {
         let a = Appearance::default();
         assert!(

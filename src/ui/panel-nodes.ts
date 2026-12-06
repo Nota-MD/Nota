@@ -27,7 +27,7 @@
 import { t } from "@/i18n";
 import type { PluginPrompt } from "@/bridge/ipc";
 import { readTick } from "@/ui/chart-ticks";
-import { readHotForceRecordRecord, computeHeatmap } from "@/ui/heatmap";
+import { readHotForceRecord, computeHeatmap } from "@/ui/heatmap";
 
 
 export type PanelTone = "normal" | "muted" | "success" | "warn" | "danger";
@@ -645,7 +645,7 @@ function shareEnjoyCard(raw: Record<string, unknown>): PanelShare {
     shape: raw.shape === "heat" ? "heat" : "curve",
     heat:
       raw.shape === "heat"
-        ? computeHeatmap(readHotForceRecordRecord(raw.days), text2(raw.to), weekNumber(raw.weeks))
+        ? computeHeatmap(readHotForceRecord(raw.days), text2(raw.to), weekNumber(raw.weeks))
         : null,
     less: text2(raw.less),
     more: text2(raw.more),
@@ -683,7 +683,7 @@ function icon(raw: unknown): PanelCardIcon {
 
 
 
-function recordRecordCardColumnTable(raw: Record<string, unknown>): PanelCards {
+function recordCardColumnTable(raw: Record<string, unknown>): PanelCards {
   const items: PanelCard[] = [];
   for (const item5 of tableArray(raw.items)) {
     items.push({
@@ -902,7 +902,7 @@ function oneBlock(raw: Record<string, unknown>): PanelNode {
     case "share":
       return { kind: "share", spec: shareEnjoyCard(raw) };
     case "cards":
-      return { kind: "cards", spec: recordRecordCardColumnTable(raw) };
+      return { kind: "cards", spec: recordCardColumnTable(raw) };
     case "heatmap":
       return {
         kind: "heatmap",
@@ -911,7 +911,7 @@ function oneBlock(raw: Record<string, unknown>): PanelNode {
           unit: text2(raw.unit),
 
 
-          grid: computeHeatmap(readHotForceRecordRecord(raw.days), text2(raw.to), weekNumber(raw.weeks)),
+          grid: computeHeatmap(readHotForceRecord(raw.days), text2(raw.to), weekNumber(raw.weeks)),
         },
       };
     case "frame":

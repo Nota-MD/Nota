@@ -77,17 +77,17 @@ export function GeneralPane({
   } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   useEffect(() => {
-    let returnActiveActive = true;
+    let returnActive = true;
     void api
       .appLang()
       .then((r) => {
-        if (returnActiveActive) setLanguageTable(r);
+        if (returnActive) setLanguageTable(r);
       })
       .catch(() => {
 
       });
     return () => {
-      returnActiveActive = false;
+      returnActive = false;
     };
   }, []);
 

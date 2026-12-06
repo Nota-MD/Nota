@@ -98,7 +98,7 @@ pub(crate) fn submit(
         NotaError::other("Could not find the CUPS Unix socket (/run/cups/cups.sock)")
     })?;
     let uri = print_record_uri(name);
-    let mut request_data = start_is_request_request(PRINT_JOB, 2);
+    let mut request_data = start_is_request(PRINT_JOB, 2);
     add_character_service_stream(&mut request_data, IPP_URI, "printer-uri", &uri);
     add_character_service_stream(
         &mut request_data,
@@ -134,7 +134,7 @@ pub(crate) fn submit(
         .strip_prefix("ipp://localhost")
         .filter(|p| p.starts_with('/'))
         .unwrap_or("/");
-    let item_should = emit_request_request(
+    let item_should = emit_request(
         &socket,
         path_3,
         &request_data,
@@ -158,7 +158,7 @@ pub(crate) fn submit(
 }
 
 fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
-    let mut request_data = start_is_request_request(CUPS_GET_PRINTERS, 1);
+    let mut request_data = start_is_request(CUPS_GET_PRINTERS, 1);
     for display_name in [
         "printer-name",
         "printer-info",
@@ -174,9 +174,8 @@ fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
         );
     }
     request_data.push(IPP_END);
-    let item_should =
-        emit_request_request(socket, "/", &request_data, None, Duration::from_secs(15))
-            .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
+    let item_should = emit_request(socket, "/", &request_data, None, Duration::from_secs(15))
+        .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
     let document_2 = parse_item_should(&item_should)
         .map_err(|e| NotaError::other(format!("CUPS returned an invalid response: {e}")))?;
     confirm_success_work(document_2.status_2)?;
@@ -219,7 +218,7 @@ fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
 }
 
 fn check_search_default(socket: &Path) -> Result<Option<String>> {
-    let mut request_data = start_is_request_request(CUPS_GET_DEFAULT, 3);
+    let mut request_data = start_is_request(CUPS_GET_DEFAULT, 3);
     for display_name in ["printer-name", "printer-uri-supported"] {
         add_character_service_stream(
             &mut request_data,
@@ -229,9 +228,8 @@ fn check_search_default(socket: &Path) -> Result<Option<String>> {
         );
     }
     request_data.push(IPP_END);
-    let item_should =
-        emit_request_request(socket, "/", &request_data, None, Duration::from_secs(15))
-            .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
+    let item_should = emit_request(socket, "/", &request_data, None, Duration::from_secs(15))
+        .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
     let document_2 = parse_item_should(&item_should)
         .map_err(|e| NotaError::other(format!("CUPS returned an invalid response: {e}")))?;
     if document_2.status_2 == IPP_STATUS_CLIENT_NOT_FOUND {
@@ -243,7 +241,7 @@ fn check_search_default(socket: &Path) -> Result<Option<String>> {
         .and_then(|group| group_character_service_stream(group, "printer-name")))
 }
 
-fn start_is_request_request(operation: u16, request_id: u32) -> Vec<u8> {
+fn start_is_request(operation: u16, request_id: u32) -> Vec<u8> {
     let mut out = vec![
         1,
         1,
@@ -345,7 +343,7 @@ fn encoding_path_segment(value_2: &str) -> String {
     out
 }
 
-fn emit_request_request(
+fn emit_request(
     socket: &Path,
     path: &str,
     ipp: &[u8],

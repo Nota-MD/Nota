@@ -151,7 +151,7 @@ export type KeypressResult = {
 
 
 
-export function createCreateProposalBox(option: CreateProposalOption): CreateProposalBox {
+export function createProposalBox(option: CreateProposalOption): CreateProposalBox {
   const drawPreview = option.drawPreview ?? defaultDrawPreview;
 
   const label = option.inline ? "span" : "div";

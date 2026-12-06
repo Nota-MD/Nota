@@ -3,12 +3,12 @@ import { api } from "@/bridge/ipc";
 import {
   findView,
   heavyNewValueCheckCombineWrite,
-  replaceReplaceCombineWrite,
+  replaceCombineWrite,
 } from "@/editor/spell-check";
 import {
   combineWriteAddWordDictionary,
   combineWriteIgnoreOmit,
-  combineWriteReplaceReplacePrefix,
+  combineWriteReplacePrefix,
 } from "@/ui/context-menu";
 
 export interface CombineWriteScene {
@@ -37,10 +37,10 @@ export function dropToCombineWrite(
     return;
   }
 
-  if (!id.startsWith(combineWriteReplaceReplacePrefix)) return;
-  const index = Number(id.slice(combineWriteReplaceReplacePrefix.length));
+  if (!id.startsWith(combineWriteReplacePrefix)) return;
+  const index = Number(id.slice(combineWriteReplacePrefix.length));
   const replacement = scene.createProposalPlural[index];
   if (!replacement) return;
   const from = view.posAtDOM(scene.element, 0);
-  replaceReplaceCombineWrite(view, from, from + scene.word.length, replacement);
+  replaceCombineWrite(view, from, from + scene.word.length, replacement);
 }

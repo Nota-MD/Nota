@@ -144,7 +144,7 @@ fn need_read_path_by_document_directory_define() {
 }
 
 #[test]
-fn point_point_write_just_only_add_at_each_point_start_header_before_surface() {
+fn point_write_just_only_add_at_each_point_start_header_before_surface() {
     assert_eq!(prefix_relative_path("assets/a.png"), "./assets/a.png");
     assert_eq!(prefix_relative_path("a.png"), "./a.png");
 
@@ -504,7 +504,7 @@ fn create_document(name: &str) -> (PathBuf, PathBuf) {
 }
 
 #[test]
-fn service_only_only_after_write_is_item_pair_path() {
+fn service_only_after_write_is_item_pair_path() {
     let (_, root_2) = create_document("\u{590d}\u{5236}");
     let source_image = root_2.join("\u{622a}\u{5c4f}.png");
     std::fs::write(&source_image, b"PNG-1").unwrap();
@@ -546,7 +546,7 @@ fn service_only_only_after_write_is_item_pair_path() {
 }
 
 #[test]
-fn add_point_point_write_just_and_convert_one_at_service_only_that_one_only_page_generate_small() {
+fn add_point_write_just_and_convert_one_at_service_only_that_one_only_page_generate_small() {
     let (_, root_2) = create_document("\u{659c}\u{6760}");
 
     let source_image = root_2.join("\u{6211}\u{7684} \u{56fe}.png");

@@ -97,7 +97,7 @@ export interface CommandTableInput {
 
 
 
-  export: (withStyleStyle: boolean) => Promise<void>;
+  export: (withStyle: boolean) => Promise<void>;
   exportImage: () => Promise<void>;
   exportAs: (cellStyle: string) => Promise<void>;
   exportCustom: (id: string) => Promise<void>;
@@ -109,7 +109,7 @@ export interface CommandTableInput {
 
   moveLine: (c: EditorCommand, payload?: CommandPayload) => void;
 
-  splitCheckFind: (withReplaceReplace?: boolean) => void;
+  splitCheckFind: (withReplace?: boolean) => void;
   checkDocument: () => Promise<void>;
   insertLink: () => Promise<void>;
   insertImageLike: () => Promise<void>;
@@ -121,7 +121,7 @@ export interface CommandTableInput {
 
   cutPasteBoardCutSplit: () => Promise<void>;
   cutPasteBoardCopy: () => Promise<boolean>;
-  cutPasteBoardPastePaste: () => Promise<void>;
+  cutPasteBoardPaste: () => Promise<void>;
   cutPasteBoardCopyAsMarkdown: () => Promise<void>;
 
   cutPasteBoardCopyAsPlainText: () => Promise<void>;
@@ -234,7 +234,7 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
     insertEmoji,
     cutPasteBoardCutSplit,
     cutPasteBoardCopy,
-    cutPasteBoardPastePaste,
+    cutPasteBoardPaste,
     cutPasteBoardCopyAsMarkdown,
    cutPasteBoardCopyAsPlainText,
    cutPasteBoardCopyAsHTML,
@@ -262,7 +262,7 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
   const cutPasteBoard = {
     cutSplit: cutPasteBoardCutSplit,
     copy: cutPasteBoardCopy,
-    pastePaste: cutPasteBoardPastePaste,
+    pastePaste: cutPasteBoardPaste,
     copyAsMarkdown: cutPasteBoardCopyAsMarkdown,
     copyAsPlainText: cutPasteBoardCopyAsPlainText,
     copyAsHTML: cutPasteBoardCopyAsHTML,

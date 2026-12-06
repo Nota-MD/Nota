@@ -32,7 +32,7 @@
  *   那是文件头写明的边界，不给它编用例——编了也只会测出"原样漏过去"。
  */
 
-import { clearManagePastePasteHTML, findLanguageClue, languageNameTable } from "../src/editor/paste-clean";
+import { clearManagePasteHTML, findLanguageClue, languageNameTable } from "../src/editor/paste-clean";
 import { extensionExtendNameTable } from "../src/editor/lang-guess";
 import { readFileSync } from "node:fs";
 import {
@@ -73,7 +73,7 @@ function equal(actual: unknown, expected: unknown, description: string): void {
 
 /** 洗一遍，只要 HTML（大多数用例不关心语言线索）。 */
 function clean2(html: string): string {
-  return clearManagePastePasteHTML(html).html;
+  return clearManagePasteHTML(html).html;
 }
 
 /** 断言"洗完之后**包含**某一段"（属性顺序不敏感的那种）。 */

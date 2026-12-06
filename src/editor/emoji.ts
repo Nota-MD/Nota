@@ -656,7 +656,7 @@ export function withEmergeNumber(shortcode: string): string {
 
 
 
-const ruleRuleOption = { inCodeMark: false } as const;
+const ruleOption = { inCodeMark: false } as const;
 
 
 
@@ -666,7 +666,7 @@ const ruleRuleOption = { inCodeMark: false } as const;
 
 
 
-export const inputRuleRuleCorrectRule = /:([a-zA-Z0-9_+-]{1,}):[ \t]$/;
+export const inputRuleCorrectRule = /:([a-zA-Z0-9_+-]{1,}):[ \t]$/;
 
 
 
@@ -681,17 +681,17 @@ export const inputRuleRuleCorrectRule = /:([a-zA-Z0-9_+-]{1,}):[ \t]$/;
 
 
 
-export function emojiInputRuleRule(open2: boolean) {
+export function emojiInputRule(open2: boolean) {
   if (!open2) return [];
   return [
     $inputRule(() =>
-      new InputRule(inputRuleRuleCorrectRule, (state, match2, start6, end3) => {
+      new InputRule(inputRuleCorrectRule, (state, match2, start6, end3) => {
         const item5 = checkShortcode(match2[1]!);
         if (!item5) return null;
 
 
         return state.tr.insertText(item5.character, start6, end3 - 1);
-      }, ruleRuleOption),
+      }, ruleOption),
     ),
   ];
 }

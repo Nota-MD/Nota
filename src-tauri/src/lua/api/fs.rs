@@ -287,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn use_point_point_climb_out_get_need_sentence() {
+    fn use_point_climb_out_get_need_sentence() {
         let root = temp_workspace("dotdot");
 
         assert!(resolve_in(&root, "../\u{9003}\u{9038}.md").is_err());

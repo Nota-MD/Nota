@@ -13,8 +13,8 @@ import type { MenuEntry } from "@/ui/commands";
 import {
   recordRecall,
   recordHoldContentTable,
-  startStartPage,
-  thisValuePageDrawWhatWhat,
+  startPage,
+  thisValuePageDrawWhat,
   type page,
   type PanelState,
 } from "@/ui/panel-dock-state";
@@ -107,7 +107,7 @@ export function PluginDock({
   );
 
 
-  const [current, setCurrent] = useState<page>(() => startStartPage(recordRecall.current, keys));
+  const [current, setCurrent] = useState<page>(() => startPage(recordRecall.current, keys));
   const [contentTable, setContentTable] = useState<Record<string, PanelState>>(() => recordRecall.contentTable);
 
 
@@ -452,7 +452,7 @@ export function PluginDock({
 
 
     const actualTime = actualTimeTable[activityPanel.plugin] ?? "";
-    const draw = thisValuePageDrawWhatWhat(state2, actualTime);
+    const draw = thisValuePageDrawWhat(state2, actualTime);
 
 
     const thisPlugin = plugins.find((p) => p.id === activityPanel.plugin);

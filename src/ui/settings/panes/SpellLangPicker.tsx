@@ -87,7 +87,7 @@ export function SpellLangPicker({
 
   const t = useT();
 
-  const [draftDraft, setDraftDraft2] = useState("");
+  const [draft, setDraftDraft2] = useState("");
 
   const [installActive, setInstallActive] = useState<CombineWriteWordDictionary[] | null>(null);
 
@@ -123,7 +123,7 @@ export function SpellLangPicker({
   };
 
   const addCustom = () => {
-    const clean = draftDraft.trim();
+    const clean = draft.trim();
     if (clean === "" || value.some((x) => normalize(x) === normalize(clean))) {
       setDraftDraft2("");
       return;
@@ -182,7 +182,7 @@ export function SpellLangPicker({
       <div className="stg-lang-add">
         {
                                            }
-        <TextInput value={draftDraft} placeholder="en_US" onChange={setDraftDraft2} />
+        <TextInput value={draft} placeholder="en_US" onChange={setDraftDraft2} />
         <button type="button" className="btn stg-action" onClick={addCustom}>
           {t("Add")}
         </button>

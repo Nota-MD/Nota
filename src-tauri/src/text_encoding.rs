@@ -128,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    fn pure_ascii_and_and_method_utf8_all_when_utf8() {
+    fn pure_ascii_and_method_utf8_all_when_utf8() {
         assert_eq!(guess_decode(b"hello world").1, "UTF-8");
         assert_eq!(
             guess_decode("\u{4e2d}\u{6587}\u{6b63}\u{6587}".as_bytes()).1,
@@ -166,7 +166,7 @@ mod tests {
     }
 
     #[test]
-    fn utf16_write_parse_not_bom_two_utf8_not_not() {
+    fn utf16_write_parse_not_bom_two_utf8_not() {
         let text = "abc";
         let le = encoding_after_character_boundary(UTF_16LE, text);
         assert_eq!(&le[..2], &[0xFF, 0xFE]);

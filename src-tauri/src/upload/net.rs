@@ -1,7 +1,7 @@
 use super::{
     content_kind_line, from_item_should_get_address, multiple_not_check_question_file,
     multiple_not_check_question_table_single, network_image_not_can_use_put, new_edit_boundary,
-    parse_request_request_header, segment_2, small_validate, UploadMethod, UploadSettings,
+    parse_request_header, segment_2, small_validate, UploadMethod, UploadSettings,
 };
 use crate::error::{NotaError, Result};
 
@@ -34,7 +34,7 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
         UploadMethod::Put => "PUT",
     };
 
-    let lock_has_header = parse_request_request_header(&settings_2.headers)?;
+    let lock_has_header = parse_request_header(&settings_2.headers)?;
 
     let use_call_content_kind_line = lock_has_header
         .iter()

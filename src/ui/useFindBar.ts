@@ -47,17 +47,17 @@ export interface findBar {
 
   findOpen: boolean;
 
-  matchSituationSituation: FindStatus;
+  matchSituation: FindStatus;
 
   reportMatch: (s: FindStatus) => void;
 
   closeFind: () => void;
 
-  splitCheckFind: (withReplaceReplace?: boolean) => void;
+  splitCheckFind: (withReplace?: boolean) => void;
 
-  replaceReplaceLine: boolean;
+  replaceLine: boolean;
 
-  replaceReplaceCurrent: (text: string) => void;
+  replaceCurrent: (text: string) => void;
 
   replaceAll: (text: string) => void;
 }
@@ -67,8 +67,8 @@ export function useFindBar({ editorRef, toast, t }: FindBarOutputEnter): findBar
 
 
 
-  const [replaceReplaceLine, setReplaceReplaceLine] = useState(true);
-  const [matchSituationSituation, reportMatch] = useState<FindStatus>(emptyFindState);
+  const [replaceLine, setReplaceLine] = useState(true);
+  const [matchSituation, reportMatch] = useState<FindStatus>(emptyFindState);
 
   const closeFind = useCallback(() => {
     setFindOpen(false);
@@ -78,10 +78,10 @@ export function useFindBar({ editorRef, toast, t }: FindBarOutputEnter): findBar
   }, [editorRef]);
 
   const splitCheckFind = useCallback(
-    (withReplaceReplace = true) => {
+    (withReplace = true) => {
       if (findOpen) closeFind();
       else {
-        setReplaceReplaceLine(withReplaceReplace);
+        setReplaceLine(withReplace);
         setFindOpen(true);
       }
     },
@@ -93,7 +93,7 @@ export function useFindBar({ editorRef, toast, t }: FindBarOutputEnter): findBar
 
 
 
-  const replaceReplaceCurrent = useCallback(
+  const replaceCurrent = useCallback(
     (text: string) => {
       if (!editorRef.current?.replaceCurrent(text)) {
         toast(t("The cursor is not on a match — press “Next” first."), "info");
@@ -114,5 +114,5 @@ export function useFindBar({ editorRef, toast, t }: FindBarOutputEnter): findBar
     [editorRef, toast, t],
   );
 
-  return { findOpen, replaceReplaceLine, matchSituationSituation, reportMatch, closeFind, splitCheckFind, replaceReplaceCurrent, replaceAll };
+  return { findOpen, replaceLine, matchSituation, reportMatch, closeFind, splitCheckFind, replaceCurrent, replaceAll };
 }

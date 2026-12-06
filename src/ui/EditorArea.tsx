@@ -103,7 +103,7 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
   });
 
   const { recordActivity, saveDoc, closeDoc } = documentApi;
-  const { findOpen, replaceReplaceLine, matchSituationSituation, reportMatch, closeFind, replaceReplaceCurrent, replaceAll } = findBar;
+  const { findOpen, replaceLine, matchSituation, reportMatch, closeFind, replaceCurrent, replaceAll } = findBar;
   const {
     activeJumpPreview,
     panelPreview,
@@ -165,13 +165,13 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
 
         <FindBar
           key={`find-${activeDoc.id}`}
-          status={matchSituationSituation}
+          status={matchSituation}
           onQuery={(q, o) => editor.current?.setFind(q, o)}
           onStep={(d) => editor.current?.findStep(d)}
-          onReplace={replaceReplaceCurrent}
+          onReplace={replaceCurrent}
           onReplaceAll={replaceAll}
           onClose={closeFind}
-          showReplaceReplace={replaceReplaceLine}
+          showReplace={replaceLine}
         />
       )}
       {activeDoc && cellStyleConvertBarOpen && (

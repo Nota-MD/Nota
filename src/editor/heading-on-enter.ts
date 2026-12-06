@@ -339,11 +339,11 @@ export function createDecorationCollection(
 ): DecorationSet {
   const decos = item.flatMap((item4) => {
     const inside = cursor >= item4.blockStart2 + 1 && cursor <= item4.blockEnd - 1;
-    const correctAtEditEdit = cursor < 0 || inside;
+    const correctAtEdit = cursor < 0 || inside;
     const decoration: Decoration[] = [
       Decoration.inline(item4.prefixStart, item4.prefixEnd, { class: pendingBecomeBlockPrefixClassName }),
     ];
-    if (correctAtEditEdit) {
+    if (correctAtEdit) {
       decoration.push(Decoration.inline(item4.start5, item4.end2, { class: pendingBecomeBlockClassName }));
     } else {
       decoration.push(

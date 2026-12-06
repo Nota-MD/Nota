@@ -173,7 +173,7 @@ function observeHtmlImage(
 }
 
 
-function removeOutputLocalLocalImageSlice(root: DocumentFragment, documentPath: string | null): PendingReadImageSlice[] {
+function removeOutputLocalImageSlice(root: DocumentFragment, documentPath: string | null): PendingReadImageSlice[] {
   const result2: PendingReadImageSlice[] = [];
   for (const element of Array.from(root.querySelectorAll("img[src]"))) {
     if (!(element instanceof HTMLImageElement)) continue;
@@ -242,13 +242,13 @@ export function blockHTMLView(documentPath: string | null = null) {
           "nota-html-source md-fences ty-contain-cm nota-source-surface nota-code-theme-surface";
         source2.setAttribute("aria-label", t("HTML source"));
 
-        const writeReturnSource = (newValueValue: string): void => {
+        const writeReturnSource = (newValue: string): void => {
           const position2 = getPos();
           if (position2 === undefined) return;
           view.dispatch(
             view.state.tr.setNodeMarkup(position2, undefined, {
               ...current.attrs,
-              value: newValueValue,
+              value: newValue,
             }),
           );
         };
@@ -311,7 +311,7 @@ export function blockHTMLView(documentPath: string | null = null) {
           near = true;
           const value2 = (current.attrs as BlockAttribute).value;
           const localCount = ++represent;
-          const activeActive = (): boolean => localCount === represent && root.isConnected;
+          const isActive = (): boolean => localCount === represent && root.isConnected;
 
           if (isNoteRelease(value2)) {
             show.textContent = value2;
@@ -324,9 +324,9 @@ export function blockHTMLView(documentPath: string | null = null) {
           sanitizeRuntime ??= import("./html-sanitize");
           void sanitizeRuntime
             .then(({ safeHtmlFragment }) => {
-              if (!activeActive()) return;
+              if (!isActive()) return;
               const fragment = safeHtmlFragment(value2);
-              const imageSlice = removeOutputLocalLocalImageSlice(fragment, documentPath);
+              const imageSlice = removeOutputLocalImageSlice(fragment, documentPath);
               rememberRemoteHtmlImages(show);
               restoreRemoteHtmlImages(fragment);
               show.replaceChildren(fragment);
@@ -334,7 +334,7 @@ export function blockHTMLView(documentPath: string | null = null) {
               for (const image of Array.from(show.querySelectorAll("img"))) {
                 if (!(image instanceof HTMLImageElement)) continue;
                 if (image.hasAttribute("data-nota-local-image")) continue;
-                observeHtmlImage(image, activeActive);
+                observeHtmlImage(image, isActive);
                 if (remoteHtmlAddress(image)) {
                   image.addEventListener(
                     "load",
@@ -343,10 +343,10 @@ export function blockHTMLView(documentPath: string | null = null) {
                   );
                 }
               }
-              for (const oneImage of imageSlice) writeImageSlice(oneImage, activeActive);
+              for (const oneImage of imageSlice) writeImageSlice(oneImage, isActive);
             })
             .catch((error: unknown) => {
-              if (!activeActive()) return;
+              if (!isActive()) return;
               show.dataset.state = "error";
               show.textContent = t("The HTML preview could not be loaded.");
               console.error("[nota] HTML sanitizer failed to load", error);
@@ -442,9 +442,9 @@ export function blockHTMLView(documentPath: string | null = null) {
             current = newValueNode;
             writeAttribute(current);
             if (sourceMode) {
-              const newValueValue = (current.attrs as BlockAttribute).value;
-              if (sourceEditing && sourceEditing.getText() !== newValueValue) {
-                sourceEditing.setText(newValueValue);
+              const newValue = (current.attrs as BlockAttribute).value;
+              if (sourceEditing && sourceEditing.getText() !== newValue) {
+                sourceEditing.setText(newValue);
               }
             } else if (valueChangeDone && near) {
               draw();

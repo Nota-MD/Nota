@@ -132,7 +132,7 @@ const notaClassPrefix = /^nota-/;
 
 
 
-const removeRemoveOfAttribute = [
+const removeOfAttribute = [
   "data-srcmark",
   "contenteditable",
   "spellcheck",
@@ -170,7 +170,7 @@ const removeRemoveOfAttribute = [
 
 
 
-const wholeBlockRemoveRemove = [
+const wholeBlockRemove = [
 
 
 
@@ -329,7 +329,7 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
 
 
 
-      for (const sel of wholeBlockRemoveRemove) {
+      for (const sel of wholeBlockRemove) {
         if (sel === ".nota-code-preview" && includeHtmlPreviews) continue;
         pm.querySelectorAll(sel).forEach((n) => n.remove());
       }
@@ -512,7 +512,7 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
         );
         if (keepActive.length) n.setAttribute("class", keepActive.join(" "));
         else n.removeAttribute("class");
-        for (const a of removeRemoveOfAttribute) n.removeAttribute(a);
+        for (const a of removeOfAttribute) n.removeAttribute(a);
       }
 
 
@@ -621,7 +621,7 @@ const exportBaseStyles = [
 ].join("\n");
 
 
-const lightOutputStyleStyle = [
+const lightOutputStyle = [
   ":root, html, body { color-scheme: only light; }",
   "html, body { background: #fff !important; color: #1a1a1a !important; }",
 ].join("\n");
@@ -639,7 +639,7 @@ function convertMeaningText(s: string): string {
 export async function exportHtml(markdown: string, opts: exportOptions): Promise<string> {
   const body2 = await removeBody(markdown, opts.includeHtmlPreviews === true);
 
-  const styleStyleBlock: string[] = [];
+  const styleBlock: string[] = [];
   if (opts.styled) {
 
 
@@ -677,7 +677,7 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
       import("@/styles/video.css?inline"),
       import("katex/dist/katex.min.css?inline"),
     ]);
-    styleStyleBlock.push(
+    styleBlock.push(
       themeBase.default,
       editorArea.default,
       inlineLayer.default,
@@ -696,19 +696,19 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
 
 
 
-      if (limitFieldAfter) styleStyleBlock.push(limitFieldAfter);
+      if (limitFieldAfter) styleBlock.push(limitFieldAfter);
     }
   }
 
 
-  styleStyleBlock.push(exportBaseStyles);
-  if (opts.lightOutput) styleStyleBlock.push(lightOutputStyleStyle);
+  styleBlock.push(exportBaseStyles);
+  if (opts.lightOutput) styleBlock.push(lightOutputStyle);
 
 
 
 
   const body = opts.styled ? externalShellOpenHead + body2 + externalShellJoinTail : body2;
-  const headStyle = opts.styled ? `<style>\n${styleStyleBlock.join("\n")}\n</style>\n` : "";
+  const headStyle = opts.styled ? `<style>\n${styleBlock.join("\n")}\n</style>\n` : "";
 
   return [
     "<!DOCTYPE html>",

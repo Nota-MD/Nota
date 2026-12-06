@@ -372,20 +372,20 @@ function PanelInput({
 
 
   const t = useT();
-  const [draftDraft, setDraftDraft] = useState(spec.value);
+  const [draft, setDraft] = useState(spec.value);
   const lastInitial = useRef(spec.value);
   const disabled2 = disabled || !spec.submit || !spec.arg;
 
   useEffect(() => {
     if (lastInitial.current === spec.value) return;
     lastInitial.current = spec.value;
-    setDraftDraft(spec.value);
+    setDraft(spec.value);
   }, [spec.value]);
 
   const send = () => {
-    const value2 = draftDraft.trim();
+    const value2 = draft.trim();
     if (disabled2 || !value2) return;
-    setDraftDraft("");
+    setDraft("");
     void onSubmit(value2);
   };
 
@@ -396,10 +396,10 @@ function PanelInput({
           <textarea
             className="panel-input-box"
             rows={spec.rows}
-            value={draftDraft}
+            value={draft}
             placeholder={spec.placeholder}
             disabled={disabled2}
-            onChange={(e) => setDraftDraft(e.target.value)}
+            onChange={(e) => setDraft(e.target.value)}
 
 
             onKeyDown={(e) => {
@@ -413,10 +413,10 @@ function PanelInput({
           <input
             type="text"
             className="panel-input-box"
-            value={draftDraft}
+            value={draft}
             placeholder={spec.placeholder}
             disabled={disabled2}
-            onChange={(e) => setDraftDraft(e.target.value)}
+            onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -451,7 +451,7 @@ function PanelInput({
           <button
             type="button"
             className="btn btn-primary panel-input-send"
-            disabled={disabled2 || !draftDraft.trim()}
+            disabled={disabled2 || !draft.trim()}
 
 
             title={disabled2 ? t("This input box has no `submit` / `arg`, so clicking it does nothing") : spec.submitLabel}

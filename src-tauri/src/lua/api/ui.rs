@@ -40,7 +40,7 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> NotaResult<Ta
             refresh_new_table(lua, &manifest.meta.id, ctx.app.clone()).map_err(mlua_to_nota)?;
         t.set("refresh", refresh_new).map_err(mlua_to_nota)?;
 
-        let stream = is_is_table(lua, &manifest.meta.id, ctx.app.clone()).map_err(mlua_to_nota)?;
+        let stream = is_table(lua, &manifest.meta.id, ctx.app.clone()).map_err(mlua_to_nota)?;
         t.set("stream", stream).map_err(mlua_to_nota)?;
         let show =
             show_panel_table(lua, &manifest.meta.id, ctx.app.clone()).map_err(mlua_to_nota)?;
@@ -192,7 +192,7 @@ pub(crate) fn refresh_new_table(
     })
 }
 
-pub(crate) fn is_is_table(
+pub(crate) fn is_table(
     lua: &Lua,
     plugin_id: &str,
     app: tauri::AppHandle,
@@ -201,7 +201,7 @@ pub(crate) fn is_is_table(
 
     lua.create_function(move |_, text: Option<String>| {
         use tauri::Emitter;
-        let text_2 = get_position_handle(&text.unwrap_or_default(), IS_IS_UPPER_THREAD);
+        let text_2 = get_position_handle(&text.unwrap_or_default(), IS_UPPER_THREAD);
         app.emit(
             crate::plugin::EVENT_PANEL_STREAM,
             serde_json::json!({ "plugin": plugin_id, "text": text_2 }),
@@ -211,7 +211,7 @@ pub(crate) fn is_is_table(
     })
 }
 
-const IS_IS_UPPER_THREAD: usize = 8000;
+const IS_UPPER_THREAD: usize = 8000;
 
 fn get_position_handle(s: &str, n: usize) -> String {
     let character_data = s.chars().count();

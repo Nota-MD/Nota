@@ -240,7 +240,7 @@ export function scanPunctuation(text4: string, settings: punctuationSettings): P
 
 
 
-const ruleRuleOption = { inCodeMark: false } as const;
+const ruleOption = { inCodeMark: false } as const;
 
 
 
@@ -283,7 +283,7 @@ function isHorizontalLineBoneFrameLine(state: EditorState, start6: number): bool
 }
 
 
-function dashRuleRule(settings: punctuationSettings) {
+function dashRule(settings: punctuationSettings) {
   const oneItem = (itemNumber: 2 | 3) =>
     $inputRule(() =>
       new InputRule(
@@ -292,15 +292,15 @@ function dashRuleRule(settings: punctuationSettings) {
 
         (state, _m, start6, end3) =>
           isHorizontalLineBoneFrameLine(state, start6) ? null : replaceRemove(state, start6, end3, dash(settings.windCell, itemNumber)),
-        ruleRuleOption,
+        ruleOption,
       ),
     );
   return [oneItem(3), oneItem(2)];
 }
 
-function saveOmitNumberRuleRule() {
+function saveOmitNumberRule() {
   return $inputRule(() =>
-    new InputRule(/\.{3}$/, (state, _m, start6, end3) => replaceRemove(state, start6, end3, "…"), ruleRuleOption),
+    new InputRule(/\.{3}$/, (state, _m, start6, end3) => replaceRemove(state, start6, end3, "…"), ruleOption),
   );
 }
 
@@ -343,8 +343,8 @@ export function punctuationInput(settings: punctuationSettings) {
   }
 
   if (settings.dash) {
-    output2.push(...dashRuleRule(settings));
-    if (settings.saveOmitNumber) output2.push(saveOmitNumberRuleRule());
+    output2.push(...dashRule(settings));
+    if (settings.saveOmitNumber) output2.push(saveOmitNumberRule());
   }
   return output2;
 }
@@ -374,7 +374,7 @@ function referenceNumberRule(settings: punctuationSettings, isDouble: boolean) {
           ? "’"
           : curveReferenceNumber(prefixText.slice(-1), isDouble, characterShape);
       return replace === character ? null : replaceRemove(state, start6, end3, replace);
-    }, ruleRuleOption),
+    }, ruleOption),
   );
 }
 

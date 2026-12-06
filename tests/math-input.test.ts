@@ -64,8 +64,8 @@ import {
   commonStyleInput,
   commonStyleCommit,
   commonStyleBlockReturnCar,
-  singleDollarDollar,
-  doubleDollarDollar,
+  singleDollar,
+  doubleDollar,
   shouldChangeCommonStyle,
   mathSourceAroundCursor,
   returnCarBecomeCommonStyleBlock,
@@ -152,13 +152,13 @@ ctx.inject(schemaCtx);
 ctx.set(schemaCtx, schema);
 
 /** 真规则：跑一遍每条插件的插件体（`await ctx.wait(SchemaReady)` 是假的），掏 `.inputRule`。 */
-const ruleRule: InputRule[] = [];
+const rule: InputRule[] = [];
 for (const plugin of commonStyleInput) {
   // ⚠️ `插件(ctx)` 只是**拿到**那个内层 async 函数，`.inputRule` 要等它跑完
   //    （`await ctx.wait(SchemaReady)` 之后那一句）才挂上去——不 await 就是
   //    一串 `undefined`（第一版就是这么错的）。
   await plugin(ctx)();
-  ruleRule.push(plugin.inputRule);
+  rule.push(plugin.inputRule);
 }
 
 /**
@@ -199,7 +199,7 @@ function typeValueBelow(state: EditorState, character: string): EditorState {
   const tail =
     $from.parent.textBetween(Math.max(0, $from.parentOffset - mostLengthSee), $from.parentOffset, null, "￼") +
     character;
-  for (const oneItem of ruleRule) {
+  for (const oneItem of rule) {
     const match = oneItem.match.exec(tail);
     if (!match || match[0].length < character.length) continue;
     const startPos = from - (match[0].length - character.length);
@@ -387,8 +387,8 @@ testCase("提交插件在闭符位于光标右侧时自动生成公式节点", (
 });
 
 testCase("单美元 / 双美元 的正则与上游`mathInlineInputRule`同源（正则是拿掉它之后补上的）", () => {
-  equal(singleDollarDollar.source, "(?:\\$)([^$]+)(?:\\$)$", "单美元正则");
-  equal(doubleDollarDollar.source, "\\$\\$([^$]+)\\$\\$$", "双美元正则");
+  equal(singleDollar.source, "(?:\\$)([^$]+)(?:\\$)$", "单美元正则");
+  equal(doubleDollar.source, "\\$\\$([^$]+)\\$\\$$", "双美元正则");
 });
 
 testCase("守卫（只剩守卫一）：前面紧挨着 `$` 就让开；别的（含段落最前面）都放行", () => {
@@ -413,14 +413,14 @@ testCase("⚠️ 守卫二**已撤回**（2026-10-04 当天加、当天撤）：
 testCase("**上游那条为什么会坏**：`$$bb$` 在没收尾时就已经能匹配单美元那条", () => {
   // 这一条就是根因本身：用户敲到 `A$$bb$` 那一下，尾巴上的 `$bb$` 够匹配了，
   // 于是当场变出「文(A$) ＋ 公式(bb)」——最后一个 `$` 敲下去时已经晚了。
-  equal(singleDollarDollar.test("A$$bb$"), true, "上游那条认得出 `A$$bb$`（所以必须加守卫）");
-  equal(singleDollarDollar.test("$$bb$"), true, "同上");
+  equal(singleDollar.test("A$$bb$"), true, "上游那条认得出 `A$$bb$`（所以必须加守卫）");
+  equal(singleDollar.test("$$bb$"), true, "同上");
   // 收尾齐了反而配不出——正因如此，光靠上游那一条永远等不到 `$$bb$$`。
-  equal(singleDollarDollar.test("$$bb$$"), false, "`$$bb$$` 单美元那条配不出");
-  equal(singleDollarDollar.test("A$$bb$$"), false, "带前缀也配不出");
-  equal(doubleDollarDollar.test("$$bb$$"), true, "`$$bb$$` 该被双美元那条认出来");
-  equal(doubleDollarDollar.test("A$$bb$$"), true, "带前缀也算");
-  equal(doubleDollarDollar.test("A$$bb$"), false, "没收尾不算");
+  equal(singleDollar.test("$$bb$$"), false, "`$$bb$$` 单美元那条配不出");
+  equal(singleDollar.test("A$$bb$$"), false, "带前缀也配不出");
+  equal(doubleDollar.test("$$bb$$"), true, "`$$bb$$` 该被双美元那条认出来");
+  equal(doubleDollar.test("A$$bb$$"), true, "带前缀也算");
+  equal(doubleDollar.test("A$$bb$"), false, "没收尾不算");
 });
 
 /* ── 二、一个字一个字敲下去 ─────────────────────────────────────────── */

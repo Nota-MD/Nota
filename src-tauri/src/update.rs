@@ -210,7 +210,7 @@ fn name_zero_success_work(program_2: &str, args_2: &[&str]) -> bool {
 
 pub fn check(replacements: &str, channel: ReleaseChannel) -> Result<UpdateStatus> {
     let manifest_2 = get_manifest(replacements, channel)?;
-    validate_validate_manifest(&manifest_2)?;
+    validate_manifest(&manifest_2)?;
     let kind_line = current_install_kind();
     let package = select_package(&manifest_2, kind_line);
     let current_2 = env!("CARGO_PKG_VERSION");
@@ -244,7 +244,7 @@ pub fn install(
     if cancelled() {
         return Err(NotaError::other("Update download was cancelled"));
     }
-    validate_validate_manifest(&manifest_2)?;
+    validate_manifest(&manifest_2)?;
     let kind_line = current_install_kind();
     if kind_line == InstallKind::Dev {
         return Err(NotaError::other(format!(
@@ -268,7 +268,7 @@ pub fn install(
     only_line(kind_line, package, replacements, enter_read, cancelled)
 }
 
-fn validate_validate_manifest(manifest_2: &ChannelManifest) -> Result<()> {
+fn validate_manifest(manifest_2: &ChannelManifest) -> Result<()> {
     if !half_current_is_and_method(&manifest_2.version) {
         return Err(NotaError::other(
             "The update manifest contains an invalid version",
@@ -770,7 +770,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn half_current_compare_can_is_other_validate_is_and_and_emit_not() {
+    fn half_current_compare_can_is_other_validate_is_and_emit_not() {
         assert!(version_greater("0.8.0-beta", "0.7.0-beta"));
         assert!(version_greater("0.7.0-beta.1", "0.7.0-beta"));
         assert!(version_greater("0.7.0", "0.7.0-beta.9"));
@@ -825,7 +825,7 @@ mod tests {
             .get("unstable")
             .and_then(Clone::clone)
             .expect("unstable channel missing");
-        validate_validate_manifest(&manifest).unwrap();
+        validate_manifest(&manifest).unwrap();
         for (kind, package) in &manifest.packages {
             assert!(
                 and_method_download_address(&package.url),

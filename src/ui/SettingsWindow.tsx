@@ -92,7 +92,7 @@ export function SettingsWindow() {
   const menu = useMenuTable({
     allMenus: MENUS,
     recent: [],
-    coverCover: settings?.keys?.overrides,
+    cover: settings?.keys?.overrides,
     exporter: settings?.export.custom_exporters ?? [],
   });
 

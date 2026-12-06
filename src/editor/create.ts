@@ -70,7 +70,7 @@ import {
   setQuery,
   walk,
   clearRemove,
-  replaceReplaceCurrent,
+  replaceCurrent,
   replaceAll as replaceAllMatches,
   type FindOptions,
 } from "./find";
@@ -375,9 +375,9 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
 
       const newValueOf = splitFrontMatter(markdown);
       frontMatter = newValueOf.frontMatter;
-      const replaceReplace = replaceAllContent(newValueOf.body2);
+      const replace = replaceAllContent(newValueOf.body2);
       editor.action((ctx) => {
-        replaceReplace(ctx);
+        replace(ctx);
         if (readOnly) return;
         const view = ctx.get(editorViewCtx);
         view.dispatch(
@@ -454,7 +454,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
       editor.action((ctx) => walk(ctx.get(editorViewCtx), direction)),
     clearFind: () => editor.action((ctx) => clearRemove(ctx.get(editorViewCtx))),
     replaceCurrent: (text: string) =>
-      editor.action((ctx) => replaceReplaceCurrent(ctx.get(editorViewCtx), text)),
+      editor.action((ctx) => replaceCurrent(ctx.get(editorViewCtx), text)),
     replaceAll: (text: string) =>
       editor.action((ctx) => replaceAllMatches(ctx.get(editorViewCtx), text)),
 

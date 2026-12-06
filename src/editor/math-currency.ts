@@ -182,7 +182,7 @@ export function isProse(shape2: shape): boolean {
 
 
 
-export function receiveNarrowDollarDollarCommonStyle(upstream: ConstructCreate): ConstructCreate {
+export function receiveNarrowDollarCommonStyle(upstream: ConstructCreate): ConstructCreate {
   return {
     ...upstream,
 
@@ -236,7 +236,7 @@ export function receiveNarrowDollarDollarCommonStyle(upstream: ConstructCreate):
 
 
 
-export function findUpstreamDollarDollar(extensionExtendTable: readonly unknown[]): ConstructCreate | undefined {
+export function findUpstreamDollar(extensionExtendTable: readonly unknown[]): ConstructCreate | undefined {
   for (const item5 of extensionExtendTable) {
     const table2 = (item5 as { text?: Record<number, unknown> } | null)?.text;
     if (!table2) continue;
@@ -389,15 +389,15 @@ export function receiveMathTextSyntax(upstream: ConstructCreate): ConstructCreat
 
 
 
-export function receiveStrictDollarDollarPlugin(this: unknown): void {
+export function receiveStrictDollarPlugin(this: unknown): void {
   const machine = this as { data: () => Record<string, unknown> };
   const all = machine.data();
   const table2 = all["micromarkExtensions"];
   if (!Array.isArray(table2)) return;
-  const upstream = findUpstreamDollarDollar(table2);
+  const upstream = findUpstreamDollar(table2);
   if (!upstream) return;
   table2.push({
-    text: { 36: receiveNarrowDollarDollarCommonStyle(receiveMathTextSyntax(upstream)) },
+    text: { 36: receiveNarrowDollarCommonStyle(receiveMathTextSyntax(upstream)) },
 
 
     disable: { null: ["mathText"] },
@@ -408,7 +408,7 @@ export function receiveStrictDollarDollarPlugin(this: unknown): void {
 type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"strict dollar delimiters", undefined>>[1];
 
 
-const receiveStrictDollarDollarWorkFactory: ConvertReplaceDeviceWorkFactory = () => receiveStrictDollarDollarPlugin;
+const receiveStrictDollarWorkFactory: ConvertReplaceDeviceWorkFactory = () => receiveStrictDollarPlugin;
 
 
-export const receiveStrictDollarDollar = $remark("strict dollar delimiters", receiveStrictDollarDollarWorkFactory);
+export const receiveStrictDollar = $remark("strict dollar delimiters", receiveStrictDollarWorkFactory);

@@ -507,7 +507,7 @@ mod tests {
     }
 
     #[test]
-    fn check_middle_that_length_table_not_pending_still_each_see_passed_is_is() {
+    fn check_middle_that_length_table_not_pending_still_each_see_passed_is() {
         let lua = Lua::new();
         let m = create_manifest("checking");
         let spec = m.devserver.as_ref().expect("[devserver] \u{8be5}\u{5728}");

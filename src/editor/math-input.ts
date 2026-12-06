@@ -102,10 +102,10 @@ import {
 
 
 
-export const singleDollarDollar = /(?:\$)([^$]+)(?:\$)$/;
+export const singleDollar = /(?:\$)([^$]+)(?:\$)$/;
 
 
-export const doubleDollarDollar = /\$\$([^$]+)\$\$$/;
+export const doubleDollar = /\$\$([^$]+)\$\$$/;
 
 
 export const latexParenMath = /\\\(([\s\S]*?)\\\)$/;
@@ -241,12 +241,12 @@ function replaceBecomeCommonStyle(
   start5: number,
   end: number,
   source3: string,
-  dollarDollar: number,
+  dollarCount: number,
   delimiter: MathDelimiter = "dollar",
   keepCaretInside = false,
 ): Transaction | null {
   const node = spec.createAndFill({
-    [dollarCountAttribute]: dollarDollar,
+    [dollarCountAttribute]: dollarCount,
     [mathDelimiterAttribute]: delimiter,
   });
   if (!node) return null;
@@ -281,12 +281,12 @@ export const commonStyleInput = [
     ),
   ),
   $inputRule((ctx) =>
-    new InputRule(doubleDollarDollar, (state, match, start, end) =>
+    new InputRule(doubleDollar, (state, match, start, end) =>
       replaceBecomeCommonStyle(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 2, "dollar"),
     ),
   ),
   $inputRule((ctx) =>
-    new InputRule(singleDollarDollar, (state, match, start, end) =>
+    new InputRule(singleDollar, (state, match, start, end) =>
       shouldChangeCommonStyle(previousChar(state, start))
         ? replaceBecomeCommonStyle(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "dollar")
         : null,
@@ -316,7 +316,7 @@ export function completeInlineMathAtCursor(state: EditorState, spec: NodeType): 
 
   const latexBracket = latexBracketMath.exec(before2);
   const latexParen = latexParenMath.exec(before2);
-  const double = doubleDollarDollar.exec(before2);
+  const double = doubleDollar.exec(before2);
   if (latexBracket?.index !== undefined) {
     source3 = latexBracket[1] ?? "";
     dollars = 1;
@@ -333,7 +333,7 @@ export function completeInlineMathAtCursor(state: EditorState, spec: NodeType): 
     delimiter = "dollar";
     startInParagraph = double.index;
   } else {
-    const single = singleDollarDollar.exec(before2);
+    const single = singleDollar.exec(before2);
     if (
       single?.index !== undefined &&
       shouldChangeCommonStyle(startInParagraph === 0 ? "" : before2[single.index - 1] ?? "")

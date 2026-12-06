@@ -79,7 +79,7 @@ import { previewMiddleQuestion, previewPlugin } from "./review-prose";
 
 import { $prose } from "@milkdown/kit/utils";
 
-import { combineWriteCheckCheckPlugin } from "./spell-check";
+import { combineWriteCheckPlugin } from "./spell-check";
 
 
 import { coverWritePlugin } from "./overtype";
@@ -112,7 +112,7 @@ import { encloseBarLanguageFillAll } from "./fence-lang";
 
 
 
-import { mermaidCodeBlockConvertReplace, imageTableParse, imageTableSpecPlugin, imageTableInputRuleRule } from "./diagram-node";
+import { mermaidCodeBlockConvertReplace, imageTableParse, imageTableSpecPlugin, imageTableInputRule } from "./diagram-node";
 import {
   explicitImageInput,
   explicitImageTyping,
@@ -143,14 +143,14 @@ import { commonStyleBlockReturnCar, commonStyleCommit, commonStyleInput } from "
 
 
 import {
-  markDollarDollarNumber,
+  markDollarNumber,
   inlineMathHandler,
   inlineMathSpec,
   latexMathDelimiter,
 } from "./math-delim";
 
 
-import { receiveStrictDollarDollar } from "./math-currency";
+import { receiveStrictDollar } from "./math-currency";
 
 
 
@@ -170,12 +170,12 @@ import { textHandlerChain } from "./text-handlers";
 
 
 import {
-  closeSingleWaveWaveNumberRemoveRemoveLine,
+  closeSingleWaveNumberRemoveLine,
   inlineMarkParse,
   inlineMarkHandler,
   inlineMarkSpecPlugin,
   inlineMarkCommand,
-  inlineMarkInputRuleRule,
+  inlineMarkInputRule,
   type InlineExtensionFlags,
 } from "./inline-marks";
 
@@ -214,7 +214,7 @@ import {
   selfActionLinkInput,
 } from "./url-link";
 
-import { pastePastePlaceManage } from "./paste";
+import { pastePlaceManage } from "./paste";
 
 
 import { tableTab } from "./table-tab";
@@ -231,7 +231,7 @@ import { moveKeymap } from "./move-block";
 
 
 
-import { emojiInputRuleRule, emojiFillAll } from "./emoji";
+import { emojiInputRule, emojiFillAll } from "./emoji";
 
 
 
@@ -349,7 +349,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
 
 
 
-      closeSingleWaveWaveNumberRemoveRemoveLine(ctx);
+      closeSingleWaveNumberRemoveLine(ctx);
 
 
 
@@ -515,7 +515,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
         ? []
         : [...linkSourceNodePlugins, linkSourceReveal],
     )
-    .use(inlineMarkInputRuleRule(inlineExtensions))
+    .use(inlineMarkInputRule(inlineExtensions))
     .use(gfm)
     .use(gfmTable)
     .use(codeBlockSchemaWithMeta)
@@ -540,7 +540,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
 
 
 
-    .use(emojiInputRuleRule(emoji))
+    .use(emojiInputRule(emoji))
 
 
 
@@ -569,7 +569,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
 
 
 
-    .use($prose(() => combineWriteCheckCheckPlugin()))
+    .use($prose(() => combineWriteCheckPlugin()))
 
 
 
@@ -590,7 +590,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
     .use(readOnly ? [] : [$prose(() => blinkingCaretPlugin())])
 
 
-    .use(pastePastePlaceManage(autoLinks))
+    .use(pastePlaceManage(autoLinks))
     .use(clipboard)
 
 
@@ -669,13 +669,13 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
 
     .use(inlineMathSpec)
     .use(latexMathDelimiter)
-    .use(markDollarDollarNumber)
+    .use(markDollarNumber)
 
 
 
 
 
-    .use(receiveStrictDollarDollar)
+    .use(receiveStrictDollar)
 
 
 
@@ -688,7 +688,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
 
     .use(imageTableSpecPlugin)
     .use(mermaidCodeBlockConvertReplace)
-    .use(imageTableInputRuleRule)
+    .use(imageTableInputRule)
     .use(imageTableParse())
     .use(diagramView)
 

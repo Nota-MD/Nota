@@ -87,7 +87,7 @@ export function createLanguagePicker(option: {
 
   allLanguages: () => string[];
 
-  searchSearchLanguage: () => string[];
+  searchLanguage: () => string[];
 
   prepare?: () => Promise<void>;
 
@@ -217,7 +217,7 @@ export function createLanguagePicker(option: {
 
 
     if (ask === "") popup.appendChild(createValueItem(NO_LANGUAGE, plainText()));
-    const candidate = ask === "" ? option.allLanguages() : option.searchSearchLanguage();
+    const candidate = ask === "" ? option.allLanguages() : option.searchLanguage();
     const match = candidate
       .filter((lang) => ask === "" || option.distinguishName(lang).some((name3) => name3.toLowerCase().includes(ask)))
       .sort((a, b) => {

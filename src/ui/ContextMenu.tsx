@@ -62,7 +62,7 @@ import type { CommandState } from "@/editor/command-state";
 import { useT } from "@/i18n";
 import { formatAccel } from "@/ui/accel";
 import { getItem } from "@/ui/commands";
-import { popupSelfSelfAtRoll } from "@/ui/popup-scroll";
+import { popupSelfAtRoll } from "@/ui/popup-scroll";
 import { api } from "@/bridge/ipc";
 import {
   currentLanguageLabel,
@@ -927,7 +927,7 @@ export function ContextMenu(wiring: contextMenuWiring) {
 
 
     const closeRoll = (e: Event) => {
-      if (popupSelfSelfAtRoll(e.target)) return;
+      if (popupSelfAtRoll(e.target)) return;
       close4();
     };
     document.addEventListener("mousedown", pointDistinguishPlace);

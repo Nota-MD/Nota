@@ -64,7 +64,7 @@ function normalize(label: string): string {
 
 const missingDictionaryNotice = "nota.spell.missing-dictionary-alerts.v1";
 
-function readPassNoticeRecordRecord(): Set<string> {
+function readPassNoticeRecord(): Set<string> {
   try {
     const source = localStorage.getItem(missingDictionaryNotice);
     const table2: unknown = source ? JSON.parse(source) : [];
@@ -74,7 +74,7 @@ function readPassNoticeRecordRecord(): Set<string> {
   }
 }
 
-function writeNoticeRecordRecord(labels: Set<string>): void {
+function writeNoticeRecord(labels: Set<string>): void {
   try {
     localStorage.setItem(missingDictionaryNotice, JSON.stringify([...labels].sort()));
   } catch {
@@ -163,7 +163,7 @@ export function useSpellcheck(w: CombineWriteWiring): void {
           : has.length === 0
             ? [currentLanguageLabel()]
             : [];
-      const noticePass = readPassNoticeRecordRecord();
+      const noticePass = readPassNoticeRecord();
       const installAboveOf = [...noticePass].filter((tag) => installActiveOf.has(tag));
       for (const tag of installAboveOf) noticePass.delete(tag);
       const returnNoneSay = noneHasOf.filter((tag) => !noticePass.has(normalize(tag)));
@@ -177,7 +177,7 @@ export function useSpellcheck(w: CombineWriteWiring): void {
         );
         for (const tag of returnNoneSay) noticePass.add(normalize(tag));
       }
-      if (returnNoneSay.length > 0 || installAboveOf.length > 0) writeNoticeRecordRecord(noticePass);
+      if (returnNoneSay.length > 0 || installAboveOf.length > 0) writeNoticeRecord(noticePass);
     })();
 
     return () => {

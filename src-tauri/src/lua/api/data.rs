@@ -183,7 +183,7 @@ mod tests {
     }
 
     #[test]
-    fn name_inner_path_part_service_and_point_point_out_not_get() {
+    fn name_inner_path_part_service_and_point_out_not_get() {
         for broken in [
             "",
             ".",

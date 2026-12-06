@@ -10,7 +10,7 @@ import { FocusMeter } from "@/ui/FocusMeter";
 import { Icon } from "@/ui/Icon";
 import { MenuPopup } from "@/ui/MenuPopup";
 import { SpellMenu } from "@/ui/SpellMenu";
-import { popupSelfSelfAtRoll } from "@/ui/popup-scroll";
+import { popupSelfAtRoll } from "@/ui/popup-scroll";
 import type { MenuEntry } from "@/ui/commands";
 import { countText, type Counts } from "@/ui/outline";
 
@@ -140,7 +140,7 @@ export function StatusBar({
 
 
     const onScroll = (e: Event) => {
-      if (popupSelfSelfAtRoll(e.target)) return;
+      if (popupSelfAtRoll(e.target)) return;
       closeMenu();
     };
     document.addEventListener("mousedown", onDown);

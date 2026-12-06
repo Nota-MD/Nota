@@ -175,12 +175,12 @@ function meetingNotMeetingCrossLine(section: MdastNode): boolean {
 
 
 export function tightConnectOfThatValueLine(node: MdastNode, parent: MdastNode | undefined): BelowValueLineDetermineFixed {
-  const brotherBrother = parent?.children;
-  if (!Array.isArray(brotherBrother)) return { shape: "uncertain" };
+  const brother = parent?.children;
+  if (!Array.isArray(brother)) return { shape: "uncertain" };
   let toDone = false;
   let localLineNotComplete = true;
   let output2 = "";
-  for (const child2 of brotherBrother) {
+  for (const child2 of brother) {
     if (child2 === node) {
       toDone = true;
       continue;

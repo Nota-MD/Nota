@@ -448,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn few_write_receive_position_position_panel_page_person() {
+    fn few_write_receive_position_panel_page_person() {
         let r = parse_success("```nota-diff\n- \u{7532}\u{3002}\n+ A\u{3002}\n");
         assert_eq!(
             app_2("\u{7532}\u{3002}\n", &r.change)
@@ -569,7 +569,7 @@ mod tests {
     }
 
     #[test]
-    fn make_generate_ignore_upper_lower_text_is_is_default_value_three() {
+    fn make_generate_ignore_upper_lower_text_is_default_value_three() {
         let lua = Lua::new();
         let f = make(&lua);
         let old = "1\n2\n3\n4\n5\n";

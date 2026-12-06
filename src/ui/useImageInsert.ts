@@ -59,7 +59,7 @@ import { useT } from "@/i18n";
 import type { Dialogs } from "@/ui/useDialogs";
 import type { CommandPayload, EditorCommand } from "@/editor/create";
 import { imageAddressOfPastedText, imageExtensionFromMime } from "@/editor/image-kind";
-import { localLocalImageSliceAbsoluteCorrectPath } from "@/editor/video-view";
+import { localImageSliceAbsoluteCorrectPath } from "@/editor/video-view";
 import type { Toast } from "@/ui/Toasts";
 import { readImage } from "@tauri-apps/plugin-clipboard-manager";
 
@@ -297,7 +297,7 @@ export function useImageInsert(w: InsertImageWiring): InsertImageOutputMouth {
       }
       event.preventDefault();
       event.stopPropagation();
-      const localPath = localLocalImageSliceAbsoluteCorrectPath(imageOnly.src, null);
+      const localPath = localImageSliceAbsoluteCorrectPath(imageOnly.src, null);
       const alt =
         imageOnly.alt.trim() &&
         !/^(?:file:|[A-Za-z]:[\\/]|\/)/i.test(imageOnly.alt.trim())

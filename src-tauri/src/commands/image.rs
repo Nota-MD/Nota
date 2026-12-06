@@ -351,7 +351,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn image_piece_expand_expand_name_give_out_validate_missing_mime() {
+    fn image_piece_expand_name_give_out_validate_missing_mime() {
         assert_eq!(image_piece_mime(Path::new("a.PNG")), "image/png");
         assert_eq!(image_piece_mime(Path::new("a.jpeg")), "image/jpeg");
         assert_eq!(image_piece_mime(Path::new("a.svg")), "image/svg+xml");

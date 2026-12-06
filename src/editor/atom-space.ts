@@ -192,11 +192,11 @@ const inlineAtom = new Set([
 
 
 
-export function ReplaceNbspAfterInlineAtom(value2: string, beforeValueBrotherBrotherType: string | undefined): string {
+export function ReplaceNbspAfterInlineAtom(value2: string, beforeValueBrotherType: string | undefined): string {
   if (
     value2.startsWith(Nbsp) &&
-    beforeValueBrotherBrotherType !== undefined &&
-    inlineAtom.has(beforeValueBrotherBrotherType)
+    beforeValueBrotherType !== undefined &&
+    inlineAtom.has(beforeValueBrotherType)
   ) {
     return " " + value2.slice(Nbsp.length);
   }
@@ -209,12 +209,12 @@ export function ReplaceNbspAfterInlineAtom(value2: string, beforeValueBrotherBro
 
 
 
-function beforeValueBrotherBrotherType(node: MdastNode, parent: MdastNode | undefined): string | undefined {
-  const brotherBrother = parent?.children;
-  if (!Array.isArray(brotherBrother)) return undefined;
-  const position3 = brotherBrother.indexOf(node);
+function beforeValueBrotherType(node: MdastNode, parent: MdastNode | undefined): string | undefined {
+  const brother = parent?.children;
+  if (!Array.isArray(brother)) return undefined;
+  const position3 = brother.indexOf(node);
   if (position3 <= 0) return undefined;
-  return brotherBrother[position3 - 1]?.type;
+  return brother[position3 - 1]?.type;
 }
 
 
@@ -232,13 +232,13 @@ export function SpaceAfterAtom(source?: textHandler): textHandler {
   return (node, parent, state, info) => {
     if (!source) return node.value ?? "";
     const value2 = node.value ?? "";
-    const newValueValue = ReplaceNbspAfterInlineAtom(
+    const newValue = ReplaceNbspAfterInlineAtom(
       value2,
-      beforeValueBrotherBrotherType(node as MdastNode, parent as MdastNode | undefined),
+      beforeValueBrotherType(node as MdastNode, parent as MdastNode | undefined),
     );
 
 
-    if (newValueValue === value2) return source(node, parent, state, info);
-    return source({ ...node, value: newValueValue }, parent, state, info);
+    if (newValue === value2) return source(node, parent, state, info);
+    return source({ ...node, value: newValue }, parent, state, info);
   };
 }

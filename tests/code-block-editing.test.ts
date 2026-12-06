@@ -36,7 +36,7 @@ import {
   computeMostSmallChangeAction,
   wholeLineCutPaste,
   lineBoundary,
-  needWantDelayDelayActiveColor,
+  needWantDelayActiveColor,
 } from "../src/editor/code-block-cm";
 import {
   bootstrapCodeBlockExit,
@@ -355,13 +355,13 @@ testCase("空文 → null（交回 CodeMirror 自己那份默认行为）", () =
 group("六、长代码块着色：短块即时、长块攒帧");
 
 testCase("2,000 字符以内仍即时重算", () => {
-  equal(needWantDelayDelayActiveColor(0), false, "空块");
-  equal(needWantDelayDelayActiveColor(2_000), false, "边界仍即时");
+  equal(needWantDelayActiveColor(0), false, "空块");
+  equal(needWantDelayActiveColor(2_000), false, "边界仍即时");
 });
 
 testCase("超过 2,000 字符才进入 80ms 合并", () => {
-  equal(needWantDelayDelayActiveColor(2_001), true, "刚过长块线");
-  equal(needWantDelayDelayActiveColor(100_000), true, "超长块");
+  equal(needWantDelayActiveColor(2_001), true, "刚过长块线");
+  equal(needWantDelayActiveColor(100_000), true, "超长块");
 });
 
 group("七、代码块首尾方向键显式退出");

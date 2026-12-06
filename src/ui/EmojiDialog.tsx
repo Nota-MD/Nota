@@ -36,7 +36,7 @@ export function EmojiDialog({
 }) {
 
   const t = useT();
-  const [searchSearch, setSearchSearch] = useState("");
+  const [query, setSearch] = useState("");
 
   const [category, setCategory] = useState<string | null>(null);
   const inputBox = useRef<HTMLInputElement>(null);
@@ -56,10 +56,10 @@ export function EmojiDialog({
 
   const result2 = useMemo<EmojiItem[]>(() => {
     const pool = category === null ? emojiTable : emojiTable.filter((item5) => item5.category === category);
-    const stringValue = searchSearch.trim().replace(/^:/, "").replace(/:$/, "").toLowerCase();
+    const stringValue = query.trim().replace(/^:/, "").replace(/:$/, "").toLowerCase();
     if (stringValue === "") return pool;
     return pool.filter((item5) => item5.shortcode.includes(stringValue));
-  }, [searchSearch, category]);
+  }, [query, category]);
 
 
 
@@ -141,9 +141,9 @@ export function EmojiDialog({
           type="text"
           autoComplete="off"
           spellCheck={false}
-          value={searchSearch}
+          value={query}
           placeholder={t("Search shortcodes, e.g. smi or check")}
-          onChange={(e) => setSearchSearch(e.target.value)}
+          onChange={(e) => setSearch(e.target.value)}
           onKeyDown={returnCarOrBackOutput}
         />
 

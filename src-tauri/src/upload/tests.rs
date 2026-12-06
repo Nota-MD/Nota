@@ -143,8 +143,8 @@ fn settings_file_is_0600() {
 }
 
 #[test]
-fn request_request_header_one_line_one_item() {
-    let header = parse_request_request_header(
+fn request_header_one_line_one_item() {
+    let header = parse_request_header(
         "# \u{8fd9}\u{4e00}\u{884c}\u{662f}\u{6ce8}\u{91ca}\n\
          \n\
          Authorization: Bearer a:b:c\n\
@@ -164,8 +164,8 @@ fn request_request_header_one_line_one_item() {
 }
 
 #[test]
-fn write_broken_request_request_header_need_say_request_out_is_base_record_line() {
-    let e = parse_request_request_header(
+fn write_broken_request_header_need_say_request_out_is_base_record_line() {
+    let e = parse_request_header(
         "Authorization: ok\n\u{8fd9}\u{4e0d}\u{662f}\u{4e00}\u{884c}\u{5934}\n",
     )
     .unwrap_err();
@@ -175,8 +175,8 @@ fn write_broken_request_request_header_need_say_request_out_is_base_record_line(
         "expected the failing line number: {render}"
     );
 
-    assert!(parse_request_request_header(": v\n").is_err());
-    assert!(parse_request_request_header("A:\n").is_err());
+    assert!(parse_request_header(": v\n").is_err());
+    assert!(parse_request_header("A:\n").is_err());
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn character_record_compute_header_not_required_use_call_write() {
 }
 
 #[test]
-fn request_request_header_value_not_required_is_middle_text() {
+fn request_header_value_not_required_is_middle_text() {
     let s = UploadSettings {
         headers: "Authorization: Bearer \u{5047}token".to_string(),
         ..configured("https://a/b")
@@ -667,7 +667,7 @@ fn start_service_none_start(
             return;
         };
         let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-        let request_data = read_one_request_request(&mut stream);
+        let request_data = read_one_request(&mut stream);
         let _ = emit_2.send(request_data);
         let return_2 = format!(
             "{status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{return_render}",
@@ -679,7 +679,7 @@ fn start_service_none_start(
     (address_2, receive_3)
 }
 
-fn read_one_request_request(stream: &mut std::net::TcpStream) -> Vec<u8> {
+fn read_one_request(stream: &mut std::net::TcpStream) -> Vec<u8> {
     let mut full_not = Vec::new();
     let mut buf = [0u8; 8192];
     loop {

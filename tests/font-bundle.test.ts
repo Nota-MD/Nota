@@ -223,12 +223,12 @@ testCase("块公式的源码与预览是上下两块，预览参与文档流", (
   const openHead = math.indexOf(".nota-math-editing.nota-math-block .nota-math-preview");
   assertValue(openHead >= 0, "块公式预览选择器");
   const tail = math.indexOf("}", openHead);
-  const ruleRule = math.slice(openHead, tail + 1);
-  contains(ruleRule, "position: relative", "块预览应参与布局");
-  contains(ruleRule, "width: 100%", "块预览应占满正文列");
-  contains(ruleRule, "border-radius: var(--radius)", "下方预览框与源码框使用一致圆角");
-  contains(ruleRule, "margin-top: 12px", "下方预览框与源码框分开显示");
-  assertValue(!ruleRule.includes("position: absolute"), "块公式预览仍是绝对定位浮层");
+  const rule = math.slice(openHead, tail + 1);
+  contains(rule, "position: relative", "块预览应参与布局");
+  contains(rule, "width: 100%", "块预览应占满正文列");
+  contains(rule, "border-radius: var(--radius)", "下方预览框与源码框使用一致圆角");
+  contains(rule, "margin-top: 12px", "下方预览框与源码框分开显示");
+  assertValue(!rule.includes("position: absolute"), "块公式预览仍是绝对定位浮层");
 });
 
 console.log(`\n通过 ${pass} 条，失败 ${fail} 条`);

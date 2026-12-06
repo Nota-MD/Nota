@@ -66,9 +66,9 @@ export function mermaidConfigurationKey(theme: ImageTableTheme, mindmap: boolean
   return `${theme.key}|${mindmap ? "mindmap" : "diagram"}`;
 }
 
-function arrangeQueue<T>(taskTask: () => Promise<T>): Promise<T> {
+function arrangeQueue<T>(task: () => Promise<T>): Promise<T> {
 
-  const result2 = renderChain.then(taskTask, taskTask);
+  const result2 = renderChain.then(task, task);
   renderChain = result2.then(
     () => undefined,
     () => undefined,
@@ -455,15 +455,15 @@ function readChangeMeasure(element: HTMLElement | null | undefined, name3: strin
 
 
 
-function readMode(selfSelfOfRoot: HTMLElement, viewRoot: HTMLElement | null | undefined): mode {
+function readMode(selfOfRoot: HTMLElement, viewRoot: HTMLElement | null | undefined): mode {
   const bottomColor =
-    readChangeMeasure(selfSelfOfRoot, "--doc-bg") ||
+    readChangeMeasure(selfOfRoot, "--doc-bg") ||
     readChangeMeasure(viewRoot, "--doc-bg") ||
-    readChangeMeasure(selfSelfOfRoot, "--bg-color") ||
+    readChangeMeasure(selfOfRoot, "--bg-color") ||
     readChangeMeasure(viewRoot, "--bg-color") ||
-    readChangeMeasure(selfSelfOfRoot, "--surface-color") ||
+    readChangeMeasure(selfOfRoot, "--surface-color") ||
     readChangeMeasure(viewRoot, "--surface-color") ||
-    readChangeMeasure(selfSelfOfRoot, "--bg") ||
+    readChangeMeasure(selfOfRoot, "--bg") ||
     readChangeMeasure(viewRoot, "--bg");
   const throughWay = normalizeColor(bottomColor);
   if (!throughWay) return "light";
@@ -476,23 +476,23 @@ function readMode(selfSelfOfRoot: HTMLElement, viewRoot: HTMLElement | null | un
 
 
 
-export function readDiagramTheme(selfSelfOfRoot: HTMLElement, viewRoot: HTMLElement): ImageTableTheme {
-  const mode = readMode(selfSelfOfRoot, viewRoot);
+export function readDiagramTheme(selfOfRoot: HTMLElement, viewRoot: HTMLElement): ImageTableTheme {
+  const mode = readMode(selfOfRoot, viewRoot);
   const strongConfigure =
-    normalizeColor(readChangeMeasure(selfSelfOfRoot, "--accent")) ??
+    normalizeColor(readChangeMeasure(selfOfRoot, "--accent")) ??
     normalizeColor(readChangeMeasure(viewRoot, "--accent")) ??
-    normalizeColor(readChangeMeasure(selfSelfOfRoot, "--link-color")) ??
+    normalizeColor(readChangeMeasure(selfOfRoot, "--link-color")) ??
     normalizeColor(readChangeMeasure(viewRoot, "--link-color")) ??
     ([0.208, 0.518, 0.894] as [number, number, number]);
   const accent = colorHex(strongConfigure);
   const style =
-    selfSelfOfRoot.isConnected
-      ? getComputedStyle(selfSelfOfRoot)
+    selfOfRoot.isConnected
+      ? getComputedStyle(selfOfRoot)
       : getComputedStyle(viewRoot);
   const fontFamily =
-    readChangeMeasure(selfSelfOfRoot, "--font-doc") ||
+    readChangeMeasure(selfOfRoot, "--font-doc") ||
     readChangeMeasure(viewRoot, "--font-doc") ||
-    readChangeMeasure(selfSelfOfRoot, "--font-family") ||
+    readChangeMeasure(selfOfRoot, "--font-family") ||
     readChangeMeasure(viewRoot, "--font-family") ||
     style.fontFamily ||
     "sans-serif";

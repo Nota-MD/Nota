@@ -60,7 +60,7 @@ import {
   kbdSpec,
   type InlineExtensionFlags,
   notConvertMeaningLineFirstEqualNumber,
-  notConvertMeaningIsolatedStandaloneWaveWaveNumber,
+  notConvertMeaningIsolatedStandaloneWaveNumber,
   gFMOption,
 } from "../src/editor/inline-marks";
 
@@ -256,7 +256,7 @@ function createPlaceManageMachine(flag: InlineExtensionFlags) {
       // `不转义孤立波浪号(不转义行首等号(原子后的空格(不转义行首井号(…))))`。
       // 这里省掉的 `原子后的空格` / `不转义行首井号` 只认 U+00A0 与 `#`，
       // 本文件一个都不碰——但**波浪号那一条必须在**，BUG-48 就是它。
-      handlers: { ...inlineMarkHandler(), text: notConvertMeaningIsolatedStandaloneWaveWaveNumber(notConvertMeaningLineFirstEqualNumber(defaultText)) },
+      handlers: { ...inlineMarkHandler(), text: notConvertMeaningIsolatedStandaloneWaveNumber(notConvertMeaningLineFirstEqualNumber(defaultText)) },
     });
 }
 

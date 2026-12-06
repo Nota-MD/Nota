@@ -171,8 +171,8 @@ mod tests {
     }
 
     #[test]
-    fn name_middle_language_use_that_one_part_each_name_middle_old_use_should_and_and_say_one_sentence(
-    ) {
+    fn name_middle_language_use_that_one_part_each_name_middle_old_use_should_and_say_one_sentence()
+    {
         let dir = temp_directory("\u{547d}\u{4e2d}");
         check(&dir, "zh-CN", "name = \"\u{4e2d}\u{6587}\u{540d}\"\ndescription = \"\u{4e2d}\u{6587}\u{7b80}\u{4ecb}\"\nhint = \"\u{4f60}\u{597d}\"\n");
         check(&dir, "en", "name = \"English name\"\nhint = \"hi\"\n");

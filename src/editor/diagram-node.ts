@@ -407,7 +407,7 @@ function codeBlockConvertImageTable(state: EditorState): Transaction | null {
 
 
 
-export const imageTableInputRuleRule = $inputRule(
+export const imageTableInputRule = $inputRule(
   (ctx) =>
     new InputRule(/^```([A-Za-z][A-Za-z0-9-]*)$/, (state, match, start, end) => {
       const language = diagramLanguageFromFence(match[1]);

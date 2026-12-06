@@ -54,7 +54,7 @@ export function customExportCommand(id: string): string {
 }
 
 
-export function styleStyleTextItemParameter(format: string, path: string): string {
+export function styleTextItemParameter(format: string, path: string): string {
   const clearManage = path.trim();
   if (!clearManage) return "";
   const parameter = (() => {

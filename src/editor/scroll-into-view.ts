@@ -77,8 +77,8 @@ export function findScrollContainer(el: HTMLElement | null): HTMLElement | null 
 
 
 function canScrollVertically(el: HTMLElement): boolean {
-  const styleStyle = getComputedStyle(el);
-  return /^(auto|scroll)$/.test(styleStyle.overflowY) && el.scrollHeight > el.clientHeight + 1;
+  const style = getComputedStyle(el);
+  return /^(auto|scroll)$/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1;
 }
 
 

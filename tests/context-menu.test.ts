@@ -62,12 +62,12 @@ import {
   inlineIcon,
   combineWriteAddWordDictionary,
   combineWriteIgnoreOmit,
-  combineWriteReplaceReplacePrefix,
+  combineWriteReplacePrefix,
   combineWriteLine,
   buildRows,
   type line3,
 } from "@/ui/context-menu";
-import { popupSelfSelfAtRoll } from "@/ui/popup-scroll";
+import { popupSelfAtRoll } from "@/ui/popup-scroll";
 
 /* ── 一支极小的测试工装（与 `bar-close.test.ts` 同一套长相）── */
 
@@ -482,8 +482,8 @@ testCase("建议在前、两个动作在后，id 都带 `spell.` 前缀", () => 
   const combineWriteItem = rows.filter((r) => r.kind === "spell");
   equal(combineWriteItem.length, 4, "两条建议 ＋ 两个动作");
   const ids = combineWriteItem.map((r) => (r.kind === "spell" ? r.id : ""));
-  equal(ids[0], `${combineWriteReplaceReplacePrefix}0`, "第一条建议的 id");
-  equal(ids[1], `${combineWriteReplaceReplacePrefix}1`, "第二条建议的 id");
+  equal(ids[0], `${combineWriteReplacePrefix}0`, "第一条建议的 id");
+  equal(ids[1], `${combineWriteReplacePrefix}1`, "第二条建议的 id");
   equal(ids[2], combineWriteAddWordDictionary, "「加入词典」的 id");
   equal(ids[3], combineWriteIgnoreOmit, "「忽略」的 id");
   // ⚠️ 标签**原样**（不过 `t()`）：那是从词典里查出来的真词，不是文案。
@@ -523,7 +523,7 @@ testCase("给行 · 输入框那一档不挂拼写（那里没有正文、也没
 });
 
 testCase("⚠️ 拼写那一段**永远不灰**（它不在 `灰名单` 里，照那份名单查会被当成灰的）", () => {
-  const fullyDisabled = new Set(["spell.add", "spell.ignore", `${combineWriteReplaceReplacePrefix}0`]);
+  const fullyDisabled = new Set(["spell.add", "spell.ignore", `${combineWriteReplacePrefix}0`]);
   // ⚠️ 只查**拼写条目**那几行：同一份里那两条分隔线是"恒灰"的
   //（`整行灰` 对 `sep` 一律给 `true`），拿它们来判会把一条永远成立的事
   // 报成缺陷。
@@ -547,7 +547,7 @@ testCase("三个动作在 `context-menu-spell.ts` 里都有落点（id 打错就
     source3.includes("id === combineWriteIgnoreOmit"),
     "`combineWriteIgnoreOmit` 在拼写分支里没有落点",
   );
-  assertValue(source3.includes("combineWriteReplaceReplacePrefix"), "没找到建议条目的 id");
+  assertValue(source3.includes("combineWriteReplacePrefix"), "没找到建议条目的 id");
 });
 
 
@@ -565,24 +565,24 @@ function fakeElement(matchOfSelectChooseDevice: string[]): Element {
 testCase("⚠️ 菜单内部那一长列语言在滚 → 放行（不许关菜单）", () => {
   // 用户原话：「列表无法下滑，一下滑就直接消失，焦点返回工作区」。
   // 那一列就在 `.menu-popup` 里（`.menu-body` 是它的滚动容器）。
-  assertValue(popupSelfSelfAtRoll(fakeElement([".menu-popup"])), "菜单自己在滚却被判成'底下动了'");
+  assertValue(popupSelfAtRoll(fakeElement([".menu-popup"])), "菜单自己在滚却被判成'底下动了'");
 });
 
 testCase("子菜单（portal 到 body 的 `.menu-sub`）自己在滚 → 也放行", () => {
-  assertValue(popupSelfSelfAtRoll(fakeElement([".menu-sub"])), "子菜单自己在滚");
+  assertValue(popupSelfAtRoll(fakeElement([".menu-sub"])), "子菜单自己在滚");
 });
 
 testCase("右键菜单那一套浮层内部在滚 → 也放行", () => {
-  assertValue(popupSelfSelfAtRoll(fakeElement(["[data-context-menu]"])), "右键菜单自己的浮层");
+  assertValue(popupSelfAtRoll(fakeElement(["[data-context-menu]"])), "右键菜单自己的浮层");
 });
 
 testCase("⚠️ 但**正文/侧栏**滚了还是要关（那是它该管的）", () => {
-  assertValue(!popupSelfSelfAtRoll(fakeElement([])), "普通元素滚了不该放行");
+  assertValue(!popupSelfAtRoll(fakeElement([])), "普通元素滚了不该放行");
   // ⚠️ 文档级滚动的事件目标是 `document`（**没有 `closest`**）——这里用一个
   // 只有 `document` 那个形状的假对象来钉，而不是直接引用 `document`：
   // 这份测试跑在 node 里（**没有 DOM**），`document` 是 undefined。
-  assertValue(!popupSelfSelfAtRoll({ addEventListener: () => {} } as unknown as EventTarget), "没有 closest 的目标");
-  assertValue(!popupSelfSelfAtRoll(null), "null 目标（合成事件）不该放行");
+  assertValue(!popupSelfAtRoll({ addEventListener: () => {} } as unknown as EventTarget), "没有 closest 的目标");
+  assertValue(!popupSelfAtRoll(null), "null 目标（合成事件）不该放行");
 });
 
 /* ── 收尾 ───────────────────────────────────────────────────────────── */

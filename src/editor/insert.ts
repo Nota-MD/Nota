@@ -76,7 +76,7 @@ function ancestorFirstDarkDegree($pos: { depth: number; node: (d: number) => { t
 
 
 
-export function convertBecomeTaskTaskColumnTable(editor: Editor): void {
+export function convertBecomeTaskColumnTable(editor: Editor): void {
   editor.action((ctx) => {
     const view = ctx.get(editorViewCtx);
     const { state } = view;

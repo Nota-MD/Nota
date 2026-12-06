@@ -52,8 +52,8 @@ import {
   withEmergeNumber,
   recognizePrefix,
   adoptUseCandidate,
-  inputRuleRuleCorrectRule,
-  emojiInputRuleRule,
+  inputRuleCorrectRule,
+  emojiInputRule,
   emojiFillAll,
   type EmojiItem,
 } from "../src/editor/emoji";
@@ -138,7 +138,7 @@ testCase("每一条短代码都打得出来（拿输入规则那条正则核）"
   // 短代码，正则一旦写成 `{2,}`，它们就在面板里选得到、**却永远敲不出来**
   // ——一种不报错的死行。所以这里**不另写一条正则**，直接用导出那条
   // （`输入规则正则`）核表里的每一条。
-  const hitNotOutput = emojiTable.filter((item5) => !inputRuleRuleCorrectRule.test(`${withEmergeNumber(item5.shortcode)} `));
+  const hitNotOutput = emojiTable.filter((item5) => !inputRuleCorrectRule.test(`${withEmergeNumber(item5.shortcode)} `));
   if (hitNotOutput.length) {
     throw new Error(`有 ${hitNotOutput.length} 条敲不出来：${hitNotOutput.map((item5) => item5.shortcode).join("、")}`);
   }
@@ -146,14 +146,14 @@ testCase("每一条短代码都打得出来（拿输入规则那条正则核）"
 
 testCase("输入规则的正则不吃半截短代码", () => {
   // ⚠️ 两头都要有冒号：`见 :smile 处`（少一个冒号）不该被换成 😄。
-  equal(inputRuleRuleCorrectRule.test(":smile "), false, "缺结尾冒号");
-  equal(inputRuleRuleCorrectRule.test("smile: "), false, "缺开头冒号");
-  equal(inputRuleRuleCorrectRule.test(":smile:"), false, "后面没有空白（规则要一个触发字符）");
+  equal(inputRuleCorrectRule.test(":smile "), false, "缺结尾冒号");
+  equal(inputRuleCorrectRule.test("smile: "), false, "缺开头冒号");
+  equal(inputRuleCorrectRule.test(":smile:"), false, "后面没有空白（规则要一个触发字符）");
   // ⚠️ 时间写法在**形状上就不中**（只有一个冒号）。
-  equal(inputRuleRuleCorrectRule.test("10:30 "), false, "时间写法");
+  equal(inputRuleCorrectRule.test("10:30 "), false, "时间写法");
   // ⚠️ 但 `:30:` 这种形状**是中的**——拦不拦得住全靠查表那一步。两处分工
   // 写在这里，免得将来有人把查表那一步"优化"掉。
-  equal(inputRuleRuleCorrectRule.test(":30: "), true, "`:30:` 形状合法");
+  equal(inputRuleCorrectRule.test(":30: "), true, "`:30:` 形状合法");
   equal(checkShortcode("30"), null, "查表挡得住");
 });
 
@@ -369,12 +369,12 @@ testCase("第几条越界 → null（不抛）", () => {
 group("七、装配");
 
 testCase("关着的时候一条规则、一条插件都不挂", () => {
-  equal(emojiInputRuleRule(false).length, 0, "输入规则");
+  equal(emojiInputRule(false).length, 0, "输入规则");
   equal(emojiFillAll(false).length, 0, "补全插件");
 });
 
 testCase("开着的时候各挂 1 条", () => {
-  equal(emojiInputRuleRule(true).length, 1, "输入规则");
+  equal(emojiInputRule(true).length, 1, "输入规则");
   equal(emojiFillAll(true).length, 1, "补全插件");
 });
 

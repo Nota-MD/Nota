@@ -19,7 +19,7 @@ interface Props {
   onClose: () => void;
 
 
-  showReplaceReplace: boolean;
+  showReplace: boolean;
 }
 
 export function FindBar({
@@ -29,7 +29,7 @@ export function FindBar({
   onReplace,
   onReplaceAll,
   onClose,
-  showReplaceReplace,
+  showReplace,
 }: Props) {
 
 
@@ -47,7 +47,7 @@ export function FindBar({
     { key: "wildcard", label: "\u2731", title: t("Wildcards: * for any run of characters, ? for exactly one") },
   ];
   const [query, setQuery] = useState("");
-  const [replaceReplaceBecome, setReplaceReplaceBecome] = useState("");
+  const [replaceBecome, setReplaceBecome] = useState("");
   const [options, setOptions] = useState<FindOptions>(defaultFindOptions);
 
 
@@ -193,15 +193,15 @@ export function FindBar({
         <button
           type="button"
           className="find-toggle"
-          data-on={showReplaceReplace || manualExpand}
-          aria-expanded={showReplaceReplace || manualExpand}
-          title={(showReplaceReplace || manualExpand) ? t("Hide Replace") : t("Show Replace (Ctrl+H)")}
-          aria-label={(showReplaceReplace || manualExpand) ? t("Hide Replace") : t("Show Replace")}
+          data-on={showReplace || manualExpand}
+          aria-expanded={showReplace || manualExpand}
+          title={(showReplace || manualExpand) ? t("Hide Replace") : t("Show Replace (Ctrl+H)")}
+          aria-label={(showReplace || manualExpand) ? t("Hide Replace") : t("Show Replace")}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setManualExpand((v) => !v)}
         >
 
-          {(showReplaceReplace || manualExpand) ? "⌃" : "⌄"}
+          {(showReplace || manualExpand) ? "⌃" : "⌄"}
         </button>
         <button
           type="button"
@@ -214,17 +214,17 @@ export function FindBar({
           <Icon name="nota-close-symbolic" />
         </button>
       </div>
-      {(showReplaceReplace || manualExpand) && (
+      {(showReplace || manualExpand) && (
 
       <div className="find-row">
         <input
           className="find-input"
           type="text"
-          value={replaceReplaceBecome}
+          value={replaceBecome}
           placeholder={t("Replace with")}
           spellCheck={false}
           aria-label={t("Replacement text")}
-          onChange={(e) => setReplaceReplaceBecome(e.target.value)}
+          onChange={(e) => setReplaceBecome(e.target.value)}
         />
         <button
           type="button"
@@ -232,7 +232,7 @@ export function FindBar({
 
 
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onReplace(replaceReplaceBecome)}
+          onClick={() => onReplace(replaceBecome)}
         >
           {t("Replace")}
         </button>
@@ -240,7 +240,7 @@ export function FindBar({
           type="button"
           className="find-btn find-btn-wide"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onReplaceAll(replaceReplaceBecome)}
+          onClick={() => onReplaceAll(replaceBecome)}
         >
           {t("Replace All")}
         </button>

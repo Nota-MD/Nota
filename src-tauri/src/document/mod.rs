@@ -512,7 +512,7 @@ mod tests {
     }
 
     #[test]
-    fn get_not_to_old_return_derive_to_filename_active_position_name_name() {
+    fn get_not_to_old_return_derive_to_filename_active_position_name() {
         assert_eq!(
             derive_title(
                 "\u{6b63}\u{6587}\u{800c}\u{5df2}",
@@ -774,7 +774,7 @@ mod tests {
     }
 
     #[test]
-    fn position_name_name_required_number_not_return_passive_large_character_suffix_drop() {
+    fn position_name_required_number_not_return_passive_large_character_suffix_drop() {
         let mut s = DocumentStore::new(LAX);
         let a = s.create_untitled();
         let b = s.create_untitled();
@@ -821,7 +821,7 @@ mod tests {
     }
 
     #[test]
-    fn position_name_name_document_empty_not_dirty() {
+    fn position_name_document_empty_not_dirty() {
         let mut s = DocumentStore::new(LAX);
         let id = s.create_untitled();
         assert!(!s.get(id).unwrap().dirty);

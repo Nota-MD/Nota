@@ -195,7 +195,7 @@ fn run_open(speed_main: &dyn Host, arguments_value: &Value) -> Result<Value, Str
         Some(other) => return Err(format!("path must be a string, received {other:?}")),
         None => return Err("Missing path".to_string()),
     };
-    speed_main.request_request_open(&path_3)?;
+    speed_main.request_open(&path_3)?;
     Ok(json!({
         "requested": path_3,
         "note": "The request was sent to Nota; open errors appear in the Nota interface",
@@ -293,7 +293,7 @@ mod tests {
             *half_current += 1;
             Ok((need, *half_current))
         }
-        fn request_request_open(&self, path_3: &str) -> Result<(), String> {
+        fn request_open(&self, path_3: &str) -> Result<(), String> {
             if path_3 == "/\u{4e0d}\u{5b58}\u{5728}" {
                 return Err(format!(
                     "\u{8def}\u{5f84}\u{4e0d}\u{5b58}\u{5728}\u{ff1a}{path_3}"
@@ -414,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn read_read_not_to_that_one_part_is_work_sentence_error_not_is_write_one_error() {
+    fn read_not_to_that_one_part_is_work_sentence_error_not_is_write_one_error() {
         let zhe = TestAppHost::check_two_part();
         let value_2 = run_one("nota_read", &json!({ "id": 99 }), &zhe).unwrap();
         assert_eq!(value_2["isError"], true);

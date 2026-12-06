@@ -414,11 +414,11 @@ export function clearRemove(view: EditorView): void {
 
 
 
-export function replaceReplaceCurrent(view: EditorView, replaceReplaceBecome: string): boolean {
+export function replaceCurrent(view: EditorView, replaceBecome: string): boolean {
   const s = state(view);
   if (s.index < 0) return false;
   const m = s.matches[s.index]!;
-  const tr = view.state.tr.insertText(replaceReplaceBecome, m.start, m.end);
+  const tr = view.state.tr.insertText(replaceBecome, m.start, m.end);
   view.dispatch(tr);
 
 
@@ -434,13 +434,13 @@ export function replaceReplaceCurrent(view: EditorView, replaceReplaceBecome: st
 
 
 
-export function replaceAll(view: EditorView, replaceReplaceBecome: string): number {
+export function replaceAll(view: EditorView, replaceBecome: string): number {
   const s = state(view);
   if (s.matches.length === 0) return 0;
   const n = s.matches.length;
   let tr = view.state.tr;
   for (const m of [...s.matches].reverse()) {
-    tr = tr.insertText(replaceReplaceBecome, m.start, m.end);
+    tr = tr.insertText(replaceBecome, m.start, m.end);
   }
   view.dispatch(tr);
   return n;

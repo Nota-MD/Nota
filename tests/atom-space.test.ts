@@ -143,7 +143,7 @@ testCase("**中间**那颗 NBSP 不动（公式前面那颗位置不对）", () 
 group("三、`原子后的空格` 包一层（前一个兄弟是从 `parent` 里现找的）");
 
 /** 一条只会把收到的 `node.value` 原样吐回来的"原文处理器"，顺带记下它收到了什么。 */
-function recordRecordSource(): { source: Parameters<typeof SpaceAfterAtom>[0]; received: Array<string | undefined> } {
+function recordSource(): { source: Parameters<typeof SpaceAfterAtom>[0]; received: Array<string | undefined> } {
   const received: Array<string | undefined> = [];
   const source = ((node: { value?: string }) => {
     received.push(node.value);
@@ -153,7 +153,7 @@ function recordRecordSource(): { source: Parameters<typeof SpaceAfterAtom>[0]; r
 }
 
 testCase("前一个兄弟是公式 ⇒ 传给原文的是换过的值 ` B`", () => {
-  const { source, received } = recordRecordSource();
+  const { source, received } = recordSource();
   const localNode = { type: "text", value: Nbsp + "B" };
   const parent = { type: "paragraph", children: [{ type: "inlineMath" }, localNode] };
   const output2 = SpaceAfterAtom(source)(localNode as never, parent as never, {} as never, {} as never);
@@ -162,7 +162,7 @@ testCase("前一个兄弟是公式 ⇒ 传给原文的是换过的值 ` B`", () 
 });
 
 testCase("⚠️ **不改树上那个节点**：本节点的值原样留在那里", () => {
-  const { source } = recordRecordSource();
+  const { source } = recordSource();
   const localNode = { type: "text", value: Nbsp + "B" };
   const parent = { type: "paragraph", children: [{ type: "inlineMath" }, localNode] };
   SpaceAfterAtom(source)(localNode as never, parent as never, {} as never, {} as never);
@@ -170,7 +170,7 @@ testCase("⚠️ **不改树上那个节点**：本节点的值原样留在那�
 });
 
 testCase("本节点是**第一个孩子**（位次 0）⇒ 不动", () => {
-  const { source, received } = recordRecordSource();
+  const { source, received } = recordSource();
   const localNode = { type: "text", value: Nbsp + "B" };
   const parent = { type: "paragraph", children: [localNode] };
   SpaceAfterAtom(source)(localNode as never, parent as never, {} as never, {} as never);
@@ -178,7 +178,7 @@ testCase("本节点是**第一个孩子**（位次 0）⇒ 不动", () => {
 });
 
 testCase("**`parent` 是 `undefined`**（根节点那一次）⇒ 不炸、原样", () => {
-  const { source, received } = recordRecordSource();
+  const { source, received } = recordSource();
   const localNode = { type: "text", value: Nbsp + "B" };
   const output2 = SpaceAfterAtom(source)(localNode as never, undefined as never, {} as never, {} as never);
   equal(output2, Nbsp + "B", "原样");
@@ -192,7 +192,7 @@ testCase("**没给**原文处理器 ⇒ 直接返回 `node.value`，不自己造
 });
 
 testCase("前一个兄弟是**文字** ⇒ 一个字都不动地交给原文", () => {
-  const { source, received } = recordRecordSource();
+  const { source, received } = recordSource();
   const localNode = { type: "text", value: "A" + Nbsp + "B" };
   const parent = { type: "paragraph", children: [{ type: "text", value: "前" }, localNode] };
   SpaceAfterAtom(source)(localNode as never, parent as never, {} as never, {} as never);

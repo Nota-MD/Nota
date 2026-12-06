@@ -107,7 +107,7 @@ const characterNumberStepLength = 1;
 export const recommendedEditorFontSize = 15;
 
 
-const dropDiskDelayDelay = 400;
+const dropDiskDelay = 400;
 
 function clamp(value2: number, mostSmall: number, mostLarge: number, fallback: number): number {
   if (!Number.isFinite(value2)) return fallback;
@@ -158,7 +158,7 @@ function useAccumulateDisk(): { arrange: (drop: () => void) => void; getClear: (
     fixedTimeDevice.current = window.setTimeout(() => {
       fixedTimeDevice.current = null;
       drop();
-    }, dropDiskDelayDelay);
+    }, dropDiskDelay);
   }, []);
   const getClear = useCallback(() => {
     if (fixedTimeDevice.current !== null) window.clearTimeout(fixedTimeDevice.current);
@@ -194,7 +194,7 @@ export function useZoom(
 
 
   const thinkCharacterNumber = settings?.ui_font_size ?? recommendedEditorFontSize;
-  const allowAllowRollWheel = a?.ctrl_wheel_zoom ?? false;
+  const allowRollWheel = a?.ctrl_wheel_zoom ?? false;
   const target = a?.ctrl_wheel_target ?? "font_size";
 
 
@@ -347,7 +347,7 @@ export function useZoom(
   }, [settingsReady, thinkCharacterNumber, thinkShrinkRelease]);
 
   useEffect(() => {
-    if (!allowAllowRollWheel) return;
+    if (!allowRollWheel) return;
 
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
@@ -373,7 +373,7 @@ export function useZoom(
     return () => window.removeEventListener("wheel", onWheel, { capture: true });
 
 
-  }, [allowAllowRollWheel, target, shouldUseCharacterNumber, shouldUseShrinkRelease]);
+  }, [allowRollWheel, target, shouldUseCharacterNumber, shouldUseShrinkRelease]);
 
 
 

@@ -37,7 +37,7 @@
 import { language } from "../i18n";
 
 
-export interface HotForceRecordRecord {
+export interface HotForceRecord {
 
   date: string;
 
@@ -82,7 +82,7 @@ const weekNumberBelowLimit = 8;
 
 const defaultWeekCount = 26;
 
-const recordRecordLimit = 400;
+const recordLimit = 400;
 
 
 
@@ -104,11 +104,11 @@ const recordRecordLimit = 400;
 
 
 
-export function readHotForceRecordRecord(raw: unknown): HotForceRecordRecord[] {
+export function readHotForceRecord(raw: unknown): HotForceRecord[] {
   if (typeof raw !== "string") return [];
   const table2 = new Map<string, number>();
   for (const paragraph2 of raw.split(/\s+/)) {
-    if (!paragraph2 || table2.size >= recordRecordLimit) continue;
+    if (!paragraph2 || table2.size >= recordLimit) continue;
     const split = paragraph2.indexOf(":");
     if (split <= 0) continue;
     const date = paragraph2.slice(0, split);
@@ -177,13 +177,13 @@ function level(value2: number, mostLarge: number): 0 | 1 | 2 | 3 | 4 {
 
 
 
-export function computeHeatmap(recordRecord: HotForceRecordRecord[], end2: string, weekNumber: number): HotForceImage {
+export function computeHeatmap(record: HotForceRecord[], end2: string, weekNumber: number): HotForceImage {
   const emptyValue: HotForceImage = { column: [], mostLarge: 0, totalCount: 0, dayNumber: 0, start5: "", end2: "" };
-  const table2 = new Map(recordRecord.map((r) => [r.date, r.value2]));
+  const table2 = new Map(record.map((r) => [r.date, r.value2]));
 
   let endDate = dateNumber(end2);
   if (!endDate) {
-    for (const r of recordRecord) {
+    for (const r of record) {
       const d = dateNumber(r.date);
       if (d && (!endDate || d > endDate)) endDate = d;
     }

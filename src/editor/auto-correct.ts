@@ -183,7 +183,7 @@ export function replaceWord(word: string): string | null {
 
 
 
-const ruleRuleOption = { inCodeMark: false } as const;
+const ruleOption = { inCodeMark: false } as const;
 
 
 
@@ -222,7 +222,7 @@ export function selfActionMoreCorrectInput(open2: boolean) {
 
 
         return state.tr.insertText(replace + match2[2]!, start6, end3);
-      }, ruleRuleOption),
+      }, ruleOption),
     ),
   ];
 }

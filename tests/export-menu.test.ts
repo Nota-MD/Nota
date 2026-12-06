@@ -8,7 +8,7 @@ import {
   customExportCommand,
   defaultCustomExporter,
   exportTemplateInfo,
-  styleStyleTextItemParameter,
+  styleTextItemParameter,
 } from "../src/ui/export-templates";
 
 let pass = 0;
@@ -89,12 +89,12 @@ testCase("导出菜单固定项在前，自定义项按设置顺序跟随", () =
 
 testCase("样式文件转成对应 pandoc 参数", () => {
   equal(
-    styleStyleTextItemParameter("docx", "C:\\我的 模板.docx"),
+    styleTextItemParameter("docx", "C:\\我的 模板.docx"),
     '--reference-doc="C:/我的 模板.docx"',
     "Word 参数",
   );
-  equal(styleStyleTextItemParameter("epub", "/tmp/a b.css"), '--css="/tmp/a b.css"', "EPUB 参数");
-  assertValue(styleStyleTextItemParameter("rtf", "/tmp/a.rtf") === "", "RTF 不应接受样式文件");
+  equal(styleTextItemParameter("epub", "/tmp/a b.css"), '--css="/tmp/a b.css"', "EPUB 参数");
+  assertValue(styleTextItemParameter("rtf", "/tmp/a.rtf") === "", "RTF 不应接受样式文件");
 });
 
 testCase("设置页固定项有分隔线，自定义工具栏包含增删排序与改名", () => {

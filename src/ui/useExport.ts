@@ -53,7 +53,7 @@ import { documentThemeLooksDark } from "@/styles/theme-contrast";
 import type { Dialogs } from "@/ui/useDialogs";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
-import { styleStyleTextItemParameter } from "@/ui/export-templates";
+import { styleTextItemParameter } from "@/ui/export-templates";
 import { openBrowserSystemPrint } from "@/ui/print-browser";
 
 
@@ -375,11 +375,11 @@ export function useExport(w: exportWiring): exportApi {
         });
         if (!picked) return;
 
-        const styleStyleParameter = exporter
-          ? styleStyleTextItemParameter(exporter.format, exporter.style_file)
+        const styleParameter = exporter
+          ? styleTextItemParameter(exporter.format, exporter.style_file)
           : "";
         const exportArguments = exporter
-          ? [exportSettings.pandoc_args, exporter.base_args, exporter.args, styleStyleParameter]
+          ? [exportSettings.pandoc_args, exporter.base_args, exporter.args, styleParameter]
           : [exportSettings.pandoc_args];
         const result2 = await api.pandoc.export({
           format: format.id,

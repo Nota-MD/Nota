@@ -244,7 +244,7 @@ const replaceName: Readonly<Record<string, string>> = {
 
 
 
-const styleStyleLanguageMeaning: readonly (readonly [RegExp, string])[] = [
+const styleLanguageMeaning: readonly (readonly [RegExp, string])[] = [
   [/font-weight\s*:\s*(?:bold|bolder|[6-9]\d0)\b/i, "strong"],
   [/font-style\s*:\s*italic\b/i, "em"],
   [/text-decoration(?:-line)?\s*:[^;]*\bunderline\b/i, "u"],
@@ -284,7 +284,7 @@ interface StackItem {
 
 
 
-export function clearManagePastePasteHTML(html: string): ClearManageResult {
+export function clearManagePasteHTML(html: string): ClearManageResult {
   const fullTextLineSearch = findLanguageClue(html);
   let output2 = "";
   let i = 0;
@@ -449,10 +449,10 @@ function readLanguageMeaningPackageWrap(parse2: label, isCommandNameEmptyInterva
     notPackageWrap.has(parse2.name3) &&
     !packageValueContainer.has(parse2.name3)
   ) return [];
-  const styleStyle = parseAttribute(parse2.attributeString).find(([k]) => k === "style")?.[1];
-  if (!styleStyle) return [];
+  const styleValue = parseAttribute(parse2.attributeString).find(([k]) => k === "style")?.[1];
+  if (!styleValue) return [];
   const output2: string[] = [];
-  for (const [determineEvidence, labelName] of styleStyleLanguageMeaning) if (determineEvidence.test(styleStyle)) output2.push(labelName);
+  for (const [determineEvidence, labelName] of styleLanguageMeaning) if (determineEvidence.test(styleValue)) output2.push(labelName);
   return output2;
 }
 
@@ -463,11 +463,11 @@ function readLanguageMeaningPackageWrap(parse2: label, isCommandNameEmptyInterva
 
 
 function outputLabel(parse2: label, fullTextLineSearch: string | null): string {
-  const allowAllow = attributeWhiteNameSingle[parse2.name3];
-  if (!allowAllow) return `<${parse2.name3}>`;
+  const allow = attributeWhiteNameSingle[parse2.name3];
+  if (!allow) return `<${parse2.name3}>`;
   const keep: string[] = [];
   for (const [k, v] of parseAttribute(parse2.attributeString)) {
-    if (allowAllow.includes(k) && v !== null) keep.push(`${k}="${convertMeaningAttribute(v)}"`);
+    if (allow.includes(k) && v !== null) keep.push(`${k}="${convertMeaningAttribute(v)}"`);
   }
   if (parse2.name3 === "pre" && !keep.some((a) => a.startsWith("data-language"))) {
 

@@ -488,7 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn middle_name_name_need_multiple_hold_drop_one_segment_source_path() {
+    fn middle_name_need_multiple_hold_drop_one_segment_source_path() {
         let (_, e) = parse_status(&status(&["## main", "R  b.md", "a.md", " M c.md"]));
         assert_eq!(e.len(), 2);
         assert_eq!(e[0].path, "b.md");

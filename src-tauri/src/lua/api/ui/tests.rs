@@ -414,10 +414,10 @@ fn get_position_handle_by_character_service_not_by_character_boundary() {
 }
 
 #[test]
-fn is_is_upper_thread_is_small_data_two_record() {
-    assert_eq!(IS_IS_UPPER_THREAD, 8000);
+fn is_upper_thread_is_small_data_two_record() {
+    assert_eq!(IS_UPPER_THREAD, 8000);
     assert!(
-        IS_IS_UPPER_THREAD < 20_000,
+        IS_UPPER_THREAD < 20_000,
         "\u{5f97}\u{6bd4}\u{6536}\u{5de5}\u{65f6}\u{90a3}\u{6761}\u{8def}\u{5c0f}"
     );
 }

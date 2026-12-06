@@ -142,7 +142,7 @@ export function useExternalChanges(w: wiring): ExternalPartChangeActionOutputMou
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
-    let returnActiveActive = true;
+    let returnActive = true;
 
     void on<FileChangedPayload>(events.fileChanged, ({ id, path, hash }) => {
 
@@ -164,12 +164,12 @@ export function useExternalChanges(w: wiring): ExternalPartChangeActionOutputMou
         return thatOneItem ? oldValue.map((c) => (c.id === id ? newValueItem : c)) : [...oldValue, newValueItem];
       });
     }).then((u) => {
-      if (returnActiveActive) unsubscribe = u;
+      if (returnActive) unsubscribe = u;
       else u();
     });
 
     return () => {
-      returnActiveActive = false;
+      returnActive = false;
       unsubscribe?.();
     };
   }, []);

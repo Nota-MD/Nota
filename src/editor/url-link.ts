@@ -167,7 +167,7 @@ export function splitTailPunctuation(source: string): { url: string; tailPart: s
 }
 
 
-const ruleRuleOption = { inCodeMark: false } as const;
+const ruleOption = { inCodeMark: false } as const;
 
 
 export const bareURLCorrectRule =
@@ -198,7 +198,7 @@ export function selfActionLinkInput(enabled = true) {
         return alreadyLinked
           ? null
           : replaceLink(state, from, to, url, tailPart, normalized.href, link);
-      }, ruleRuleOption),
+      }, ruleOption),
     ),
   ];
 }

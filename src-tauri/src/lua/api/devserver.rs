@@ -36,12 +36,7 @@ impl ProbeCache {
         Self(Mutex::new(HashMap::new()))
     }
 
-    fn cached_probe(
-        &self,
-        plugin: &str,
-        root: &Option<String>,
-        need: &Option<String>,
-    ) -> Peek {
+    fn cached_probe(&self, plugin: &str, root: &Option<String>, need: &Option<String>) -> Peek {
         let mut m = self.0.lock().unwrap();
         if let Some(slot) = m.get(plugin) {
             if slot.root == *root && slot.need == *need {
@@ -429,25 +424,16 @@ mod tests {
     fn probe_cache_schedules_then_returns_running() {
         let c = ProbeCache::new();
         assert!(
-            matches!(
-                c.cached_probe("nota.a", &None, &None),
-                Peek::Go
-            ),
+            matches!(c.cached_probe("nota.a", &None, &None), Peek::Go),
             "第一次该去开探测"
         );
         assert!(
-            matches!(
-                c.cached_probe("nota.a", &None, &None),
-                Peek::Running
-            ),
+            matches!(c.cached_probe("nota.a", &None, &None), Peek::Running),
             "还在探的时候再问，该说「在探」而不是再开一条"
         );
         c.receive_lower("nota.a", &None, &None, add_boundary_argument());
         assert!(
-            matches!(
-                c.cached_probe("nota.a", &None, &None),
-                Peek::Ready(_)
-            ),
+            matches!(c.cached_probe("nota.a", &None, &None), Peek::Ready(_)),
             "结论回来了"
         );
     }
@@ -462,10 +448,7 @@ mod tests {
         ));
         let other_root = Some("/tmp/别的项目".to_owned());
         assert!(
-            matches!(
-                c.cached_probe("nota.a", &other_root, &None),
-                Peek::Go
-            ),
+            matches!(c.cached_probe("nota.a", &other_root, &None), Peek::Go),
             "根换了要重探"
         );
     }
@@ -482,17 +465,11 @@ mod tests {
         ));
         c.receive_lower("nota.a", &root_2, &value_4, add_boundary_argument());
         assert!(
-            matches!(
-                c.cached_probe("nota.a", &root_2, &value_4),
-                Peek::Ready(_)
-            ),
+            matches!(c.cached_probe("nota.a", &root_2, &value_4), Peek::Ready(_)),
             "同一个问题有结论"
         );
         assert!(
-            matches!(
-                c.cached_probe("nota.a", &root_2, &value_2),
-                Peek::Go
-            ),
+            matches!(c.cached_probe("nota.a", &root_2, &value_2), Peek::Go),
             "换了个东西要重探"
         );
     }
@@ -508,10 +485,7 @@ mod tests {
 
         c.receive_lower("nota.a", &None, &None, add_boundary_argument());
         assert!(
-            matches!(
-                c.cached_probe("nota.a", &new_root, &None),
-                Peek::Running
-            ),
+            matches!(c.cached_probe("nota.a", &new_root, &None), Peek::Running),
             "旧根的结论不许顶替新根那次探测"
         );
     }

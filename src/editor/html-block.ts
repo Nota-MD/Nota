@@ -49,7 +49,7 @@ import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import type { MarkdownNode, ParserState, SerializerState } from "@milkdown/kit/transformer";
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
 import { $nodeSchema, $remark } from "@milkdown/kit/utils";
-import { debugEvent } from "@/ui/debug-log";
+import { debugEvent } from "@/bridge/debug-log";
 import { imageFromHtmlOnly } from "./image-attrs";
 
 

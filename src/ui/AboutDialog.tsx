@@ -2,12 +2,8 @@ import DOMPurify from "dompurify";
 import { useEffect, useRef, useState } from "react";
 
 
-import { getVersion } from "@tauri-apps/api/app";
-
-
-import { openUrl } from "@tauri-apps/plugin-opener";
-
 import { api, type DistributionLegal } from "@/bridge/ipc";
+import { getVersion, openUrl } from "@/bridge/platform";
 import { distribution } from "@/distribution";
 import { sendThanksNameSingle } from "@/ui/credits";
 import type { Diagnostics } from "@/bridge/types";

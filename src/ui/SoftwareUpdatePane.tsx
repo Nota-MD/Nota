@@ -7,7 +7,7 @@
 
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/bridge/platform";
 
 import {
   api,

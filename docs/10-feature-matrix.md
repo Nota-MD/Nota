@@ -857,3 +857,13 @@ editor control endpoint, reuses only the Settings process for that editor, and
 closes when the editor exits. Update installation and guarded quit are initiated
 in the editor after unsaved-document confirmation. A restarted build opens the
 editor rather than inheriting a stale Settings role.
+
+## Language-pack development
+
+Developer mode can enable a host-side language-pack development overlay. The
+first enable snapshots the effective application locale into a persistent
+`dev` pack; later enables load that pack unchanged. In the main and standalone
+settings windows, holding interface text for 700 ms opens an in-place editor.
+Only the `dev` overlay changes; document content, code editors and form
+controls are excluded. `.nota-language` import/export is implemented, with an
+explicit confirmation and previous-pack backup before replacement.

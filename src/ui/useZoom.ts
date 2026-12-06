@@ -89,9 +89,8 @@
 
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-
 import type { Settings } from "@/bridge/ipc";
+import { getCurrentWebview } from "@/bridge/platform";
 import { showZoomHud } from "@/ui/zoom-hud-state";
 
 

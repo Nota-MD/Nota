@@ -13,6 +13,7 @@ pub mod file_picker;
 pub mod focus;
 pub mod image;
 pub mod image_upload;
+pub mod language_dev;
 pub mod menu;
 pub mod native_dialog;
 pub mod pandoc;

@@ -59,6 +59,10 @@ pub fn session_file() -> Result<PathBuf> {
     Ok(data_dir()?.join("session.toml"))
 }
 
+pub fn languages_dir() -> Result<PathBuf> {
+    Ok(data_dir()?.join("languages"))
+}
+
 /// A draft is an application safety copy, not a user document. Keeping it under
 
 pub fn drafts_dir() -> Result<PathBuf> {

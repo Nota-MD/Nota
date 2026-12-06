@@ -223,6 +223,8 @@ interface Props {
   pluginUpdate: PluginUpdateInfo[];
 
   pluginAction: pluginAction;
+  onImportLanguagePack: () => void;
+  onExportLanguagePack: () => void;
 
   debugMode: boolean;
 
@@ -252,6 +254,8 @@ export function SettingsDialog({
   pluginTrust,
   pluginUpdate,
   pluginAction,
+  onImportLanguagePack,
+  onExportLanguagePack,
   debugMode,
   initialSection,
   standalone = false,
@@ -396,6 +400,10 @@ export function SettingsDialog({
       case "extensions":
         return (
           <ExtensionsPane
+            settings={settings}
+            onChange={onChange}
+            onImportLanguagePack={onImportLanguagePack}
+            onExportLanguagePack={onExportLanguagePack}
             plugins={plugins}
             messageTask={pluginTrust}
             updates={pluginUpdate}

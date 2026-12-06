@@ -364,6 +364,13 @@ run in separate windows.
 ### 5.1f Developer UI text selection
 
 `[general].select_ui_text` defaults to `false` and takes effect only when `debug_mode = true`.
+
+`[general].language_dev_mode` defaults to `false` and is effective only while
+`debug_mode = true`. Enabling it creates or loads the persistent `dev` language
+pack at `data_dir()/languages/dev/pack.toml`; it never recreates or overwrites
+an existing pack. The file has `schema = 1`, `id = "dev"`, a base locale and an
+`[entries]` table keyed by the English source string. Explicit import is the
+only overwrite path and preserves `pack.toml.bak`.
 The frontend `useSelectableUiText()` writes both values being true as the root element
 `data-ui-text-selectable="true"`; based on this, CSS temporarily enables drag-selection of shell text such as menus, status bar, settings pages, and dialogs
 When developer mode or this switch is turned off, the attribute changes back to `"false"`, and the shell returns to

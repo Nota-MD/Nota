@@ -135,7 +135,12 @@ export async function render(source2: string, theme: ImageTableTheme): Promise<R
           htmlLabels: false,
         },
         themeVariables: mindmap
-          ? thinkDimensionGuideImageConfigureColor(theme.mode, theme.accent)
+          ? thinkDimensionGuideImageConfigureColor(
+              theme.mode,
+              theme.accent,
+              theme.fontFamily,
+              theme.fontSize,
+            )
           : diagramThemeVariables(theme),
         themeCSS: mindmap
           ? `${labelCss}
@@ -323,7 +328,12 @@ function imageTableType(source2: string): string {
 
 
 
-function thinkDimensionGuideImageConfigureColor(mode: mode, accent: string): Record<string, string | boolean> {
+function thinkDimensionGuideImageConfigureColor(
+  mode: mode,
+  accent: string,
+  fontFamily: string,
+  fontSize: number,
+): Record<string, string | boolean> {
   const throughWay = normalizeColor(accent) ?? [0.208, 0.518, 0.894];
   const { h, s } = colorToHsl(throughWay);
   const saturation = Math.min(0.42, Math.max(0.2, s * 0.72 + 0.08));
@@ -339,8 +349,8 @@ function thinkDimensionGuideImageConfigureColor(mode: mode, accent: string): Rec
   const surface = dark ? "#292e34" : "#f5f7f9";
   const changeMeasure: Record<string, string | boolean> = {
     darkMode: dark,
-    fontFamily: "sans-serif",
-    fontSize: "14px",
+    fontFamily,
+    fontSize: `${fontSize}px`,
     background: "transparent",
     primaryColor: rootBottom,
     primaryTextColor: text3,

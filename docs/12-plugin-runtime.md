@@ -16,6 +16,11 @@
 > ⚠️ **Section 5 of this document overturns a statement in the source code comments**, and it is the statement that three comments plus one document all got wrong.
 > If you read only one section, read §5.
 
+📌 **2026-12-06 identifier-normalization pass**: internal Rust names in the
+plugin runtime and Lua host adapters were reformatted and semantically renamed.
+Plugin manifest fields, Lua function names and signatures, capability names,
+serialized settings and runtime behavior are unchanged.
+
 ---
 
 ## 1. Why Lua

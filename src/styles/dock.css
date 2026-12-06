@@ -166,7 +166,7 @@ body.dock-collapse-armed::after {
   max-width: min(160px, 100%);
   padding: 4px 8px;
   border: 0;
-  border-radius: 4px 0 0 0;
+  border-radius: var(--radius-sm) 0 0 0;
   background: transparent;
   color: var(--fg-muted);
   font-family: inherit;
@@ -182,7 +182,7 @@ body.dock-collapse-armed::after {
   display: flex;
   max-width: 100%;
   min-width: 0;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   touch-action: none;
 }
 
@@ -209,7 +209,7 @@ body.dock-collapse-armed::after {
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 0 4px 0 0;
+  border-radius: 0 var(--radius-sm) 0 0;
   background: transparent;
   color: var(--fg-faint);
 }
@@ -229,7 +229,7 @@ body.dock-collapse-armed::after {
   top: 3px;
   bottom: 3px;
   width: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   content: "";
 }
@@ -251,7 +251,7 @@ body.dock-collapse-armed::after {
   width: 24px;
   padding: 3px 0;
   border: 0;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   background: transparent;
   color: var(--fg-muted);
   font: inherit;
@@ -339,7 +339,7 @@ body.dock-collapse-armed::after {
 .dock-orphan-where {
   margin-left: calc(var(--spacing) * 0.5);
   padding: 0 0.4em;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--bg-active);
   color: var(--fg-muted);
   font-size: 0.85em;

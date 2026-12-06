@@ -510,12 +510,20 @@ File format (**must** start selectors with the id, because **not a single byte i
 [data-ui-style="my-style"] {
   --radius: 6px;
   --radius-sm: 4px;
+  --radius-pill: 999px;
   --control-height: 30px;
   --toolbar-height: 36px;
 }
 [data-ui-style="my-style"][data-ui-mode="light"] { --bg: #ffffff; --fg: #111111; --accent: #0b6bcb; }
 [data-ui-style="my-style"][data-ui-mode="dark"]  { --bg: #141414; --fg: #eeeeee; --accent: #4aa3ff; }
 ```
+
+`--radius-pill` covers badges, chips and other semantic pills. A square
+interface language sets it to `0`; CDE and Windows 10 do so. Component CSS
+must use `--radius-sm`, `--radius`, `--radius-lg` or `--radius-pill` instead of
+literal component radii. `0`, `1px` hairlines and `50%` circles are the only
+literal exceptions. `npm run audit:ui-hardcode` enforces the component rule and
+also reports literal colors and shadows for review.
 
 ### Theme resources: icons, fonts, and images are all declared in CSS
 
@@ -543,6 +551,11 @@ relative resources within the `themes/ui/` or `themes/document/` root directory 
 `asset:` font restriction. Sharing within the root via `../` is allowed; a resource that escapes the theme root, uses an absolute path, has an unknown extension,
 exceeds 32 MiB individually, or exceeds 48 MiB in total will remain as-is (not take effect), and will not make the entire
 theme fail.
+
+📌 **Windows-authored relative paths are accepted**: `.svg` names may be percent-encoded (`space%20icon.svg`),
+and backslashes in the CSS URL are normalized to `/` before lookup. This prevents one theme from partially losing its
+icons only on Windows because the CSS was authored with Windows path separators or URL-escaped file names. Drive-qualified
+and absolute paths remain forbidden, and the result is still canonicalized inside the theme root before reading.
 
 Document themes also use the same set of relative `url()` rules within their own `themes/document/` root, suitable for placing
 `@font-face`; but document themes still **cannot** override UI icons; UI resources belong to `themes/ui/`.

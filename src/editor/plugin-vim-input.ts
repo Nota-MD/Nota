@@ -24,7 +24,7 @@ import type {
   VimMode,
 } from "./plugin-vim-types";
 import { isInsideBlockquoteBoundary } from "./block-keys";
-import { debugEvent } from "@/ui/debug-log";
+import { debugEvent } from "@/bridge/debug-log";
 
 interface VimInputState {
   config: VimInputConfig | null;

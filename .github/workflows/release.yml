@@ -110,6 +110,15 @@ jobs:
             echo "NOTA_RELEASE_NOTES"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Configure reproducible build metadata
+        shell: bash
+        run: |
+          epoch=$(git show -s --format=%ct "$GITHUB_SHA")
+          printf 'SOURCE_DATE_EPOCH=%s\n' "$epoch" >> "$GITHUB_ENV"
+          printf 'NOTA_BUILD_HOST=github-actions\n' >> "$GITHUB_ENV"
+          printf 'NOTA_BUILD_PLATFORM=%s\n' "${{ matrix.target }}" >> "$GITHUB_ENV"
+          printf 'TZ=UTC\n' >> "$GITHUB_ENV"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           # tauri-action expects the token even for unsigned package builds.

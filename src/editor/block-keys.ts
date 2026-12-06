@@ -21,7 +21,7 @@ import { lift, liftEmptyBlock } from "@milkdown/kit/prose/commands";
 import { liftListItem } from "@milkdown/kit/prose/schema-list";
 import { deleteTable, findTable } from "@milkdown/kit/prose/tables";
 import { $prose } from "@milkdown/kit/utils";
-import { debugEvent } from "@/ui/debug-log";
+import { debugEvent } from "@/bridge/debug-log";
 import { VIM_ALLOW_STRUCTURE_META } from "./plugin-vim-ops";
 
 

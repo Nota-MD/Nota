@@ -1,7 +1,7 @@
 use super::{
-    content_kind_line, resolve_remote_url, multipart_file_part,
-    multipart_text_fields, put_upload_unsupported_error, new_edit_boundary,
-    parse_request_headers, segment_2, small_validate, UploadMethod, UploadSettings,
+    content_kind_line, multipart_file_part, multipart_text_fields, new_edit_boundary,
+    parse_request_headers, put_upload_unsupported_error, resolve_remote_url, segment_2,
+    small_validate, UploadMethod, UploadSettings,
 };
 use crate::error::{NotaError, Result};
 
@@ -67,10 +67,7 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
             let form_field = settings_2.remote_field.trim().to_string();
             let header = format!("multipart/form-data; boundary={edit_boundary}");
             (
-                multipart_text_fields(
-                    &edit_boundary,
-                    &[(form_field, original_address)],
-                ),
+                multipart_text_fields(&edit_boundary, &[(form_field, original_address)]),
                 header,
             )
         }

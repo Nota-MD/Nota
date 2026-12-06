@@ -21,6 +21,11 @@
 > were each an empty shell that "throws 'not yet implemented' on every call". Now all ten are real (§9 §10 §11 §12 §13),
 > and the empty-shell `not_implemented()` and its metatable have been removed.
 
+📌 **2026-12-06 identifier-normalization pass**: internal host implementation
+names behind the Lua API were reformatted and semantically renamed. Every public
+Lua namespace, function name, argument order, return shape and capability
+boundary documented below is unchanged.
+
 ---
 
 ## 0. Before reading: six general rules

@@ -361,10 +361,7 @@ pub fn multipart_file_part(
     out
 }
 
-pub fn multipart_text_fields(
-    edit_boundary: &str,
-    form_fields: &[(String, String)],
-) -> Vec<u8> {
+pub fn multipart_text_fields(edit_boundary: &str, form_fields: &[(String, String)]) -> Vec<u8> {
     let mut out = Vec::with_capacity(512);
     for (name, value_2) in form_fields {
         not_check_header(

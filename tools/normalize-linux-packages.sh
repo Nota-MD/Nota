@@ -20,6 +20,22 @@ trap 'rm -rf "$work"' EXIT
 
 shopt -s globstar nullglob
 
+source_date_epoch=${SOURCE_DATE_EPOCH:-}
+if [[ -z "$source_date_epoch" ]]; then
+  source_date_epoch=$(git -C "$repo" show -s --format=%ct HEAD 2>/dev/null || true)
+fi
+if [[ ! "$source_date_epoch" =~ ^[0-9]+$ ]]; then
+  echo "package normalization: SOURCE_DATE_EPOCH must be a Unix timestamp" >&2
+  exit 2
+fi
+export SOURCE_DATE_EPOCH=$source_date_epoch
+export TZ=UTC
+
+normalize_mtimes() {
+  local root=$1
+  find "$root" -exec touch -h -d "@$source_date_epoch" {} +
+}
+
 normalize_deb() {
   local source=$1
   local package
@@ -73,6 +89,8 @@ normalize_deb() {
       | sed 's#  \./#  #'
   ) >"$root/DEBIAN/md5sums"
 
+  normalize_mtimes "$root"
+
   dpkg-deb --root-owner-group -Zxz --build "$root" "$work/package.deb" >/dev/null
   rm -f "$source"
   mv "$work/package.deb" "$output"
@@ -120,6 +138,7 @@ normalize_rpm() {
       strip --strip-unneeded "$binary"
     fi
   done < <(find "$root" -type f -perm /111 -print0)
+  normalize_mtimes "$root"
 
   # Documentation and manual pages are installed explicitly so rpmbuild marks
   # them with the documentation file attribute and compresses manual pages.
@@ -139,6 +158,8 @@ AutoReqProv: yes
 Requires: webkit2gtk4.1
 Requires: gtk3
 %global debug_package %{nil}
+%global use_source_date_epoch_as_buildtime 1
+%global clamp_mtime_to_source_date_epoch 1
 
 %description
 Nota is a local-first WYSIWYG Markdown editor with Lua extensions.
@@ -157,8 +178,10 @@ install -Dm644 "$repo/LICENSE" %{buildroot}%{_docdir}/$rpm_name/LICENSE
 install -Dm644 "$repo/packaging/linux/copyright" %{buildroot}%{_docdir}/$rpm_name/copyright
 install -Dm644 "$repo/packaging/linux/nota.1" %{buildroot}%{_mandir}/man1/nota.1
 install -Dm644 "$repo/packaging/linux/nota-gtk4-dialogs.1" %{buildroot}%{_mandir}/man1/nota-gtk4-dialogs.1
+find %{buildroot} -exec touch -h -d "@$source_date_epoch" {} +
 
 %files
+%defattr(-,root,root,-)
 %dir %{_docdir}/$rpm_name
 %doc %{_docdir}/$rpm_name/README.md
 %doc %{_docdir}/$rpm_name/THIRD-PARTY.md
@@ -179,7 +202,8 @@ EOF
 
   rpmbuild -bb \
     --define "_topdir $topdir" \
-    --define "_buildhost ${NOTA_RPM_BUILD_HOST:-$(hostname -f 2>/dev/null || hostname)}" \
+    --define "_buildhost ${NOTA_RPM_BUILD_HOST:-${NOTA_BUILD_HOST:-nota-distribution-build}}" \
+    --define "_binary_payload w9.xzdio" \
     "$spec"
 
   output_name="$rpm_name-$rpm_version-$release.$arch.rpm"

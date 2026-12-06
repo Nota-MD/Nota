@@ -1,6 +1,6 @@
 # 07 · Feature Status, Defect List, and Backlog
 
-> Last synced: 2026-11-14
+> Last synced: 2026-12-06
 
 **2026-11-07 developer access:** the public `--mcp` server and socket transport
 were removed. The normal Nota build now contains an opt-in authenticated Host
@@ -30,6 +30,40 @@ from Settings are delegated to the editor, which confirms dirty documents
 before installation. The updater restarts the editor without a utility-window
 role. Static contracts and Rust compilation pass; Linux and Windows window
 acceptance remain required.
+
+**2026-12-06 language-pack development:** developer mode now exposes an
+Extensions-page switch that creates or resumes a persistent `dev` language
+pack. Creation snapshots the effective host locale; an existing pack is never
+overwritten. Holding rendered interface text for 700 ms opens an in-place
+editor backed by the source-string table. Explicit import is the only
+replacement path and keeps `pack.toml.bak`; export writes a standalone
+`.nota-language` TOML. Six Rust storage tests and five frontend overlay tests
+pass, together with TypeScript and `cargo check`. Real-window input, focus and
+layout acceptance remains pending.
+
+**2026-12-06 component shape-token audit:** extension surfaces no longer keep
+their own hardcoded tab, badge, card or dock radii. AI conversation tabs and
+all host-rendered extension panels now consume `--radius-*`; `--radius-pill`
+lets CDE and Windows 10 remove pill rounding. `npm run audit:ui-hardcode` scans
+component CSS outside theme definitions, fails on literal component radii and
+px font sizes, and reports literal colors/shadows for review. Focused extension
+theme tests and the production build pass; visual inspection remains pending.
+
+**2026-12-06 frontend architecture guard:** all direct Tauri API imports now
+live under `src/bridge`; editor modules use `bridge/debug-log.ts` instead of
+the UI layer. `npm run audit:architecture` checks the Tauri boundary,
+editor/UI direction, low-level module dependencies and the runtime import
+graph. Current scan: 370 source files, zero package violations, zero layer
+violations and zero runtime cycles.
+
+**2026-12-06 Distribution Build hardening:** organization profiles can select
+`hardening.level = "none" | "standard" | "strict"`. Official and omitted
+profiles remain `none`. `standard` uses manifest-selected first-party chunks,
+Base64 string arrays and hexadecimal identifiers without debugger protection or
+self-defending code. `strict` adds bounded control-flow flattening and dead-code
+injection. On the current build, standard processed 31 first-party chunks and
+increased their uncompressed JS from 773 KB to 1.31 MB; large vendor chunks
+remain untouched. A private hardening report records size growth.
 
 > ⚠️ **This document is the audit archive of permanent numbering and evidence.** For "what to do first right now," see 07A;
 > for the history of a feature, defect root causes, and acceptance evidence, this document is authoritative. When elsewhere a feature's status is mentioned,

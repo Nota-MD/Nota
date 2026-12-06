@@ -40,8 +40,7 @@
 
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-
+import { getCurrentWindow } from "@/bridge/platform";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 

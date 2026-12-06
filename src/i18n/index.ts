@@ -30,12 +30,16 @@ import { middleTextTable } from "@/i18n/zh";
 /** Matches the host fallback. Used only when the system language is unknown. */
 const fallback = "en";
 
+export type TranslationTable = Record<string, string>;
+
 /** Translation tables. English is absent because source text is the fallback. */
-const table2: Record<string, Record<string, string>> = {
+const translationTables: Record<string, TranslationTable> = {
   "zh-CN": middleTextTable,
 };
 
 let current = fallback;
+let devTranslations: TranslationTable | null = null;
+const seenSources = new Set<string>();
 const listenMany = new Set<() => void>();
 
 /** Apply the language reported by the host during startup. */
@@ -50,17 +54,87 @@ export function language(): string {
   return current;
 }
 
+/** Return the active locale table before a dev-language overlay is applied. */
+export function currentInterfaceMessages(): TranslationTable {
+  return translationTables[current] ?? {};
+}
+
+/** Enable or disable the in-memory dev overlay. */
+export function setDevTranslations(entries: TranslationTable | null): void {
+  devTranslations = entries === null ? null : { ...entries };
+  listenMany.forEach((notify) => notify());
+}
+
+export function devLanguageActive(): boolean {
+  return devTranslations !== null;
+}
+
+/** Resolve one source string through the active dev overlay and base locale. */
+export function translationForSource(source: string): string {
+  return (
+    devTranslations?.[source] ??
+    translationTables[current]?.[source] ??
+    source
+  );
+}
+
 /**
  * Translate a source string. `{0}`, `{1}` and later values are placeholders.
  * Use distinct source strings when one source needs different translations.
  */
 export function t(source: string, ...parameter: (string | number)[]): string {
-  const sentence = table2[current]?.[source] ?? source;
+  seenSources.add(source);
+  const sentence = translationForSource(source);
   if (parameter.length === 0) return sentence;
   return sentence.replace(/\{(\d+)\}/g, (whole, i: string) => {
     const v = parameter[Number(i)];
     return v === undefined ? whole : String(v);
   });
+}
+
+function normalizedText(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function translationPattern(template: string): RegExp {
+  const pieces = template.split(/(\{\d+\})/g).map((piece) =>
+    /^\{\d+\}$/.test(piece) ? "(.+?)" : escapeRegExp(piece),
+  );
+  return new RegExp(`^${pieces.join("")}$`);
+}
+
+/**
+ * Find source strings whose currently rendered translation matches interface
+ * text. Dynamic placeholders are accepted so status-bar counters remain
+ * editable in development mode.
+ */
+export function findTranslationSources(displayText: string): string[] {
+  const wanted = normalizedText(displayText);
+  if (!wanted) return [];
+  const exact: string[] = [];
+  const patterns: string[] = [];
+  for (const source of seenSources) {
+    const translated = normalizedText(translationForSource(source));
+    if (translated === wanted) exact.push(source);
+    else if (translated.includes("{") && translationPattern(translated).test(wanted)) {
+      patterns.push(source);
+    }
+  }
+  return exact.length > 0 ? exact : patterns;
+}
+
+export function placeholderError(source: string, translated: string): string | null {
+  const expected = Array.from(source.matchAll(/\{(\d+)\}/g), (match) => match[1]).sort();
+  const actual = Array.from(translated.matchAll(/\{(\d+)\}/g), (match) => match[1]).sort();
+  if (expected.join("\u0000") === actual.join("\u0000")) return null;
+  return t(
+    "Placeholders must match: {0}",
+    expected.map((item) => `{${item}}`).join(", ") || t("none"),
+  );
 }
 
 /**

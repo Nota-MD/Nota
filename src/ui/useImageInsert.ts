@@ -61,7 +61,7 @@ import type { CommandPayload, EditorCommand } from "@/editor/create";
 import { imageAddressOfPastedText, imageExtensionFromMime } from "@/editor/image-kind";
 import { resolveLocalImageSourcePath } from "@/editor/video-view";
 import type { Toast } from "@/ui/Toasts";
-import { readImage } from "@tauri-apps/plugin-clipboard-manager";
+import { readImage } from "@/bridge/platform";
 
 export interface InsertImageWiring {
 

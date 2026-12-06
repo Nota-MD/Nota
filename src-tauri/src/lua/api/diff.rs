@@ -53,7 +53,10 @@ pub fn parse_diff_review(return_large: &str) -> ParsedReview {
             }
 
             if !delete.is_empty() || !added_lines.is_empty() {
-                review.change.push(RemovedLines { delete, added_lines });
+                review.change.push(RemovedLines {
+                    delete,
+                    added_lines,
+                });
             }
         } else {
             body.push(line[i].clone());
@@ -166,8 +169,7 @@ fn match_table_record(line: &str, table_record: char) -> Option<String> {
 }
 
 fn cut_line(text: &str) -> Vec<String> {
-    text
-        .split('\n')
+    text.split('\n')
         .map(|l| l.strip_suffix('\r').unwrap_or(l).to_owned())
         .collect()
 }
@@ -275,7 +277,10 @@ pub fn build(lua: &Lua) -> Result<Table, NotaError> {
 fn removed_lines_to_table(lua: &Lua, h: &RemovedLines) -> mlua::Result<Table> {
     let t = lua.create_table()?;
     t.set("del", lua.create_sequence_from(h.delete.iter().cloned())?)?;
-    t.set("add", lua.create_sequence_from(h.added_lines.iter().cloned())?)?;
+    t.set(
+        "add",
+        lua.create_sequence_from(h.added_lines.iter().cloned())?,
+    )?;
     Ok(t)
 }
 
@@ -344,7 +349,8 @@ mod tests {
     #[test]
     fn reports_when_source_text_cannot_be_found() {
         let r = parse_success("```nota-diff\n- 他慢慢地走了过来。\n+ 他走过来。\n```\n");
-        let error = apply_diff_changes("完全不相干的一段话。\n", &r.change).expect_err("文档里没有那行，该失败");
+        let error = apply_diff_changes("完全不相干的一段话。\n", &r.change)
+            .expect_err("文档里没有那行，该失败");
         assert!(
             error.contains("Could not match"),
             "expected a missing-text reason: {error}"
@@ -421,7 +427,10 @@ mod tests {
     #[test]
     fn accepts_diff_without_trailing_newline() {
         let r = parse_success("```nota-diff\n- 甲。\n+ A。\n");
-        assert_eq!(apply_diff_changes("甲。\n", &r.change).expect("少个收尾也该认"), "A。\n");
+        assert_eq!(
+            apply_diff_changes("甲。\n", &r.change).expect("少个收尾也该认"),
+            "A。\n"
+        );
     }
 
     #[test]
@@ -461,7 +470,10 @@ mod tests {
             "改完要保持原来的 CRLF，不能把整篇文档统一成 LF"
         );
 
-        assert_eq!(apply_diff_changes("甲。\n乙。\n", &r.change).unwrap(), "A。\n乙。\n");
+        assert_eq!(
+            apply_diff_changes("甲。\n乙。\n", &r.change).unwrap(),
+            "A。\n乙。\n"
+        );
     }
 
     #[test]
@@ -471,7 +483,10 @@ mod tests {
             apply_diff_changes("甲。\n乙。\n丙。\n", &r.change).unwrap(),
             "甲。\n丙。\n"
         );
-        assert_eq!(apply_diff_changes("甲。\n乙。\n", &r.change).unwrap(), "甲。\n");
+        assert_eq!(
+            apply_diff_changes("甲。\n乙。\n", &r.change).unwrap(),
+            "甲。\n"
+        );
 
         assert_eq!(apply_diff_changes("甲。\n乙。", &r.change).unwrap(), "甲。");
     }
@@ -480,7 +495,10 @@ mod tests {
     fn delete_empty_line() {
         let r = parse_success("```nota-diff\n-\n```\n");
         assert_eq!(r.change[0].delete, vec![""], "`-` 单独一行 = 删一个空行");
-        assert_eq!(apply_diff_changes("甲。\n\n乙。\n", &r.change).unwrap(), "甲。\n乙。\n");
+        assert_eq!(
+            apply_diff_changes("甲。\n\n乙。\n", &r.change).unwrap(),
+            "甲。\n乙。\n"
+        );
     }
 
     fn make(lua: &Lua) -> mlua::Function {

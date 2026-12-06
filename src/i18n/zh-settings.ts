@@ -453,4 +453,22 @@ export const settingsTable: Record<string, string> = {
     "IP 白名单不是身份认证，调试密码仍然必需。",
   "I will connect only trusted Nota DevKit clients.":
     "我只会连接可信的 Nota DevKit 客户端。",
+  "Language pack development": "语言包开发",
+  "Language pack development mode": "语言包开发模式",
+  "Creates a writable dev language pack from the current interface language. If dev already exists, its contents are loaded unchanged. Hold interface text for 0.7 seconds to edit it.":
+    "从当前界面语言创建可编辑的 dev 语言包。如果 dev 已存在，则原样加载，不覆盖其内容。按住界面文字 0.7 秒即可编辑。",
+  "Language pack file": "语言包文件",
+  "Import…": "导入…",
+  "Export…": "导出…",
+  "Import dev language pack": "导入 dev 语言包",
+  "Export dev language pack": "导出 dev 语言包",
+  "Nota language pack": "Nota 语言包",
+  "Replace the dev language pack?": "替换 dev 语言包？",
+  "The imported file will replace the current dev pack. A backup of the previous pack is kept.":
+    "导入文件将替换当前的 dev 语言包，并保留上一份语言包的备份。",
+  "Import and replace": "导入并替换",
+  "The dev language pack was imported.": "dev 语言包已导入。",
+  "The dev language pack was exported.": "dev 语言包已导出。",
+  "Could not import the language pack: {0}": "无法导入语言包：{0}",
+  "Could not export the language pack: {0}": "无法导出语言包：{0}",
 };

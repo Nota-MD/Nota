@@ -476,10 +476,7 @@ fn drops_incomplete_utf8_tail() {
     let mut b = "你好".as_bytes().to_vec();
     assert_eq!(take_complete_utf8_chunk(&mut b).unwrap(), "你好");
     assert!(b.is_empty());
-    assert!(
-        take_complete_utf8_chunk(&mut b).is_none(),
-        "空缓冲给 None"
-    );
+    assert!(take_complete_utf8_chunk(&mut b).is_none(), "空缓冲给 None");
 
     let mut b = Vec::new();
     b.extend_from_slice("ab".as_bytes());

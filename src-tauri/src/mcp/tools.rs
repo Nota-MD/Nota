@@ -310,10 +310,7 @@ mod tests {
         let manifest = tool_manifest();
         let tools = manifest["tools"].as_array().unwrap();
         assert_eq!(tools.len(), 5);
-        let mut names: Vec<&str> = tools
-            .iter()
-            .map(|t| t["name"].as_str().unwrap())
-            .collect();
+        let mut names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert_eq!(
             names,
             vec![
@@ -339,15 +336,10 @@ mod tests {
             );
             let arguments_schema = &t["inputSchema"];
             assert_eq!(arguments_schema["type"], "object", "{}", t["name"]);
-            assert!(
-                arguments_schema["properties"].is_object(),
-                "{}",
-                t["name"],
-            );
+            assert!(arguments_schema["properties"].is_object(), "{}", t["name"],);
 
             assert_eq!(
-                arguments_schema["additionalProperties"],
-                false,
+                arguments_schema["additionalProperties"], false,
                 "{}",
                 t["name"],
             );

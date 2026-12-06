@@ -572,10 +572,7 @@ mod tests {
             }),
             &set,
         );
-        assert!(
-            !resolved_options.show_hidden,
-            "显式 false 必须真的关掉"
-        );
+        assert!(!resolved_options.show_hidden, "显式 false 必须真的关掉");
     }
 
     #[test]

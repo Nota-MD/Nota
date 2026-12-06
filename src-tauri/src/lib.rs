@@ -21,6 +21,7 @@ pub mod gtk4_dialogs;
 pub mod heartbeat;
 pub mod image;
 pub mod lang;
+pub mod language_dev;
 pub mod log;
 pub mod lua;
 mod mcp;
@@ -579,6 +580,11 @@ pub fn run() {
             commands::settings::nota_settings_open_dir,
             commands::settings::nota_settings_problem,
             commands::settings::nota_app_language,
+            commands::language_dev::nota_language_dev_ensure,
+            commands::language_dev::nota_language_dev_load,
+            commands::language_dev::nota_language_dev_set,
+            commands::language_dev::nota_language_dev_import,
+            commands::language_dev::nota_language_dev_export,
             commands::settings::nota_settings_reset,
             commands::settings::nota_settings_export_inventory,
             commands::settings::nota_settings_export,

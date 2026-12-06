@@ -145,6 +145,7 @@ export function DebugPane({ settings, onChange, onOpenConfigDir }: PaneProps) {
                   ...settings.general,
                   debug_mode: false,
                   lua_hot_reload: false,
+                  language_dev_mode: false,
                   dev_bridge_enabled: false,
                   webview_default_shortcuts: false,
                 },

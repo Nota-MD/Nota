@@ -39,6 +39,7 @@ testCase("official is an explicit profile with its own identity", () => {
     "official extension signer key id",
   );
   assert(profile.onboarding.source.type === "local", "official onboarding source");
+  assert(profile.hardening.level === "none", "official hardening is off");
 });
 
 testCase("organization profile has isolated identity and static onboarding", () => {
@@ -49,6 +50,7 @@ testCase("organization profile has isolated identity and static onboarding", () 
   assert(profile.onboarding.mode === "before-default", "onboarding placement");
   assert(profile.legal.distributionLicense, "distribution license");
   assert(profile.onboarding.source.type === "local", "local onboarding source");
+  assert(profile.hardening.level === "none", "example hardening is off");
   assert(
     profile.onboarding.source.guide.en === "assets/onboarding-en.html",
     "local guide path moved into source",
@@ -70,6 +72,7 @@ testCase("profile tooling validates unknown fields, HTTPS, assets, and extension
   assert(tool.includes("must not use the official identifier"), "official identity guard");
   assert(tool.includes("safeStaticHtml"), "static onboarding validation");
   assert(tool.includes("remoteOnboardingKeys"), "remote onboarding schema");
+  assert(tool.includes("hardeningKeys"), "hardening schema");
   assert(tool.includes("localizedUrls"), "localized remote URLs");
   assert(tool.includes("trustedSigners"), "trusted extension signer validation");
 });

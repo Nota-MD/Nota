@@ -50,6 +50,11 @@ The clear side of the boundary:
 
 - **Disk, settings files, workspaces, and the `git` subprocess exist only on the Rust side**. The WebView cannot obtain file handles
 and can only request them via commands. In the CSP, `default-src 'self'` and `connect-src 'self' ipc:` also cut off the network.
+- **Tauri APIs have one frontend boundary**. `src/bridge/ipc.ts`, `ipc-events.ts`,
+  `ipc-language-dev.ts` and `platform.ts` are the only files allowed to import
+  `@tauri-apps/*`. Editor modules use `bridge/debug-log.ts`, not the UI layer.
+  `npm run audit:architecture` also rejects runtime import cycles and reverse
+  editor/UI dependencies.
 - **The DOM exists only on the WebView side**. The Rust side holds no widget tree (compare Folio: there it is GTK native widgets,
 and both the host and JS must operate on the same tree, so Folio chose the host as the source of truth. Nota does not have this problem, and therefore
 has no reason to move the source of truth to the backend).
@@ -156,6 +161,11 @@ runtime. The debug-log role intentionally has no `AppState`, so the shared
 `on_page_load` hook must guard state access with `try_state`; otherwise the
 window panics before its ready handshake and appears not to open.
 
+Build diagnostics default to the current timestamp and host. Release builders
+that need deterministic embedded metadata can set `SOURCE_DATE_EPOCH`,
+`NOTA_BUILD_HOST` and `NOTA_BUILD_PLATFORM`. These variables affect diagnostics
+only; they do not change runtime behaviour.
+
 
 ### ② The Steps in `setup()`
 
@@ -185,6 +195,7 @@ The real-window pass verified that the default whitelist creates separate
 |---|---|---|
 | ① Load settings | `Settings::load()` | Plugins may need to read settings, so settings must exist first |
 | ② Compute the **UI language** | `lang::有效语言(设置里那一格, lang::系统语言())` → `应用语言` (`lib.rs:140-152`) | ⚠️ **Computed once and never changed afterward**: plugins select their own text tables according to this language at load time; changing it at runtime would produce an intermediate state like "shell in Chinese, plugins in English". Therefore changing the language requires a **restart** (see §UI Language) |
+| ②a Developer language overlay commands | `commands/language_dev.rs` is registered in the same handler list; the commands remain unavailable unless both developer mode and language-pack development mode are enabled | The persistent `dev` pack lives under the data directory and is loaded by the frontend after settings are available. It is deliberately not part of plugin language negotiation |
 | ③ Create shared state + load plugins | Three `Arc<Mutex<_>>` → assemble `HostContext` (with `应用语言`) → `PluginHost::discover(resource_dir, &base)` | A plugin's `nota.ui.*` needs to emit events to the frontend, which requires `AppHandle` — so it **must come after Tauri is up**. ⚠️ At `general.extensions_enabled = false` the manifests are still scanned, but all are accepted as `LuaPlugin::disabled`, and **not a single line of plugin code is executed**; toggling the master switch at runtime does not change the original `plugins.toml` per-item ledger |
 | ④ Manage | `app.manage(AppState { documents, settings, workspace, plugins, settings_problem, app_lang })` | Both the command layer and `unload_all` obtain handles from managed state, so this must be done last. ⚠️ `AppState` is a **hand-written literal** — it **has no constructor** (the uncalled `AppState::new` was deleted on 2026-09-24; see `docs/02` for the reason). ⚠️ `app_lang` uses the **same value** as plugin loading (the one computed in ③), not a separately computed one |
 | ⑤ Another **five** managed states | `DevServerState` (dev server) + `ReviewState` (the panel laid out in the editing area) + `ProbeCache` (cache of probe conclusions) + **`Heartbeat`** (panel heartbeat, added 2026-09-26) + **`FocusState`** (forced-focus ledger, added 2026-09-26) | ⚠️ **None of them go into `AppState`**: none of the five is on the "plugins → documents → settings" lock order, and none should be queued into that order. `ReviewState` is especially explicit — **obtaining it does not require the `plugins` lock**, because while a plugin is running (the host holds that lock), the "back to body" button must still be pressable. ⚠️ `ProbeCache` is the same, and **it must be a separate lock**: the panel's `render` runs inside the `plugins` lock, and the probe's finalization (the background thread's `收下` conclusion) **must not wait for that lock** — otherwise "non-blocking" would be wasted (`docs/12`). ⚠️ `Heartbeat` and `FocusState` are the same — `Heartbeat` **grabs the `plugins` lock once per second and releases it after reading**, and `FocusState`'s ledger has its own lock (reads settings once per tick, also "read then release, then touch its own ledger"); neither is queued into that order |

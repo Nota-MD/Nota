@@ -22,7 +22,7 @@
 
 
 import { useCallback, useEffect, useState } from "react";
-import type { UnlistenFn } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@/bridge/platform";
 
 import { api, events, on } from "@/bridge/ipc";
 import type { FocusState } from "@/bridge/types";

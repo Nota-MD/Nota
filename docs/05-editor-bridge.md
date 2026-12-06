@@ -4034,6 +4034,14 @@ So the wording for those cells **follows `docs/03` §5.1 / §5.6b**; the `types.
 the control on the settings page (`ui/settings/panes/AppearancePane.tsx`). Of the three, **only the Rust one**
 has compile-time protection; the other two rely on this table.
 
+#### Language-pack developer IPC is not an editor channel
+
+The five language-pack development commands are grouped in
+`bridge/ipc-language-dev.ts` and exposed as `api.languageDev`. Their shapes are
+re-exported from `bridge/types-language-dev.ts`. They only read and write the
+translator's `dev` catalog and return ordinary `invoke` results; they do not
+push editor events and never edit document text.
+
 ---
 
 ## 6. Whole-document replacement semantics

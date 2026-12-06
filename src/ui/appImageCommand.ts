@@ -1,4 +1,4 @@
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@/bridge/platform";
 import type { RefObject } from "react";
 
 import { api, type Document, type Settings } from "@/bridge/ipc";

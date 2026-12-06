@@ -1,12 +1,24 @@
-import type { PluginInfo, PluginUpdateInfo, trustRecord } from "@/bridge/ipc";
+import type { PluginInfo, PluginUpdateInfo, Settings, trustRecord } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import { pluginOriginDescription, ableForceName, languageMismatch, languageHint, languageTag } from "@/ui/pluginText";
 import { pluginApiHintKey } from "@/ui/plugin-api";
 import type { pluginAction } from "@/ui/usePlugins";
-import { ActionButton, Note, SettingRow, SettingsGroup, Value } from "../primitives";
+import {
+  ActionButton,
+  Note,
+  SettingRow,
+  SettingsGroup,
+  Toggle,
+  Value,
+} from "../primitives";
 
 
 export interface ExtensionsPaneProps {
+
+  settings: Settings;
+  onChange: (patch: Partial<Settings>) => void;
+  onImportLanguagePack: () => void;
+  onExportLanguagePack: () => void;
 
   plugins: PluginInfo[];
 
@@ -18,6 +30,10 @@ export interface ExtensionsPaneProps {
 }
 
 export function ExtensionsPane({
+  settings,
+  onChange,
+  onImportLanguagePack,
+  onExportLanguagePack,
   plugins,
   messageTask,
   updates,
@@ -35,6 +51,42 @@ export function ExtensionsPane({
 
   return (
     <>
+      {settings.general.debug_mode && (
+        <SettingsGroup title={t("Language pack development")}>
+          <SettingRow
+            label={t("Language pack development mode")}
+            description={t(
+              "Creates a writable dev language pack from the current interface language. If dev already exists, its contents are loaded unchanged. Hold interface text for 0.7 seconds to edit it.",
+            )}
+          >
+            <Toggle
+              checked={settings.general.language_dev_mode}
+              onChange={(language_dev_mode) =>
+                onChange({
+                  general: { ...settings.general, language_dev_mode },
+                })
+              }
+            />
+          </SettingRow>
+          <SettingRow label={t("Language pack file")}>
+            <div className="stg-inline">
+              <ActionButton
+                disabled={!settings.general.language_dev_mode}
+                onClick={onImportLanguagePack}
+              >
+                {t("Import…")}
+              </ActionButton>
+              <ActionButton
+                disabled={!settings.general.language_dev_mode}
+                onClick={onExportLanguagePack}
+              >
+                {t("Export…")}
+              </ActionButton>
+            </div>
+          </SettingRow>
+        </SettingsGroup>
+      )}
+
       <SettingsGroup title={t("Extensions")}>
         <SettingRow
           label={t("Extension updates")}

@@ -79,7 +79,8 @@ struct StorageState {
 }
 
 fn extension_storage_table() -> &'static Mutex<HashMap<String, Arc<Mutex<StorageState>>>> {
-    static STORAGE_TABLE: OnceLock<Mutex<HashMap<String, Arc<Mutex<StorageState>>>>> = OnceLock::new();
+    static STORAGE_TABLE: OnceLock<Mutex<HashMap<String, Arc<Mutex<StorageState>>>>> =
+        OnceLock::new();
     STORAGE_TABLE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -113,7 +114,11 @@ pub fn write_plugin_setting(plugin_id: &str, key: &str, value: toml::Value) -> N
     write_setting(&storage, key, value)
 }
 
-fn write_setting(storage: &Arc<Mutex<StorageState>>, key: &str, value: toml::Value) -> NotaResult<()> {
+fn write_setting(
+    storage: &Arc<Mutex<StorageState>>,
+    key: &str,
+    value: toml::Value,
+) -> NotaResult<()> {
     validate_storage_key(key).map_err(NotaError::other)?;
     let mut s = storage
         .lock()
@@ -440,7 +445,10 @@ mod tests {
         );
 
         write_setting(&storage, "window_seconds", toml::Value::Integer(9)).unwrap();
-        assert_eq!(read_storage_file(&path)["window_seconds"], toml::Value::Integer(9));
+        assert_eq!(
+            read_storage_file(&path)["window_seconds"],
+            toml::Value::Integer(9)
+        );
     }
 
     #[test]

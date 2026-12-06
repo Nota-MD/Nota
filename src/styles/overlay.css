@@ -31,7 +31,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgb(0 0 0 / 32%);
+  background: var(--scrim);
 }
 
 .confirm-dialog {
@@ -45,7 +45,7 @@
 
   background: var(--bg-raised);
   color: var(--fg);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
+  box-shadow: var(--popup-shadow);
 }
 
 .confirm-backdrop[data-window-presentation="full"] {
@@ -299,7 +299,7 @@
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
 
-  box-shadow: 0 6px 20px rgb(0 0 0 / 20%);
+  box-shadow: var(--popup-shadow);
   font-family: var(--font-ui, inherit);
   font-size: 0.7333rem;
   color: var(--fg);
@@ -310,7 +310,7 @@
   align-items: center;
   gap: 8px;
   padding: 3px 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
@@ -440,7 +440,7 @@
   margin-top: 10px;
   padding: 3px 12px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--bg-hover);
   color: var(--fg-muted);
   font: inherit;
@@ -751,7 +751,7 @@
   display: inline-block;
   padding: 4px 7px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   font: inherit;
   font-family: var(--font-mono, monospace);
@@ -827,7 +827,7 @@
 .first-run-progress span {
   width: 18px;
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--border);
 }
 
@@ -909,7 +909,7 @@
   place-content: center;
   gap: 16px;
   min-height: 220px;
-  color: var(--text-muted);
+  color: var(--fg-muted);
   text-align: center;
 }
 

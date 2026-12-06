@@ -109,22 +109,36 @@ fn main() {
     // Keep the timestamp aligned with source changes without forcing rebuilds.
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-env-changed=NOTA_DISTRIBUTION_PROFILE");
+    println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
+    println!("cargo:rerun-if-env-changed=NOTA_BUILD_HOST");
+    println!("cargo:rerun-if-env-changed=NOTA_BUILD_PLATFORM");
 
-    let build_time = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
+    let build_time = std::env::var("SOURCE_DATE_EPOCH")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .or_else(|| {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .ok()
+        })
         .unwrap_or(0);
 
-    let mut host = command_version("hostname", &[]);
+    let mut host = std::env::var("NOTA_BUILD_HOST").unwrap_or_default();
     if host.is_empty() {
-        host = std::fs::read_to_string("/etc/hostname")
-            .map(|s| s.trim().to_string())
-            .unwrap_or_default();
+        host = command_version("hostname", &[]);
+        if host.is_empty() {
+            host = std::fs::read_to_string("/etc/hostname")
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default();
+        }
     }
 
     // Record the build host rather than the end user's runtime machine.
     let host_triple = std::env::var("HOST").unwrap_or_default();
-    let platform = if cfg!(windows) {
+    let platform = if let Ok(platform) = std::env::var("NOTA_BUILD_PLATFORM") {
+        platform
+    } else if cfg!(windows) {
         let version = command_version("cmd", &["/C", "ver"]);
         match (version.is_empty(), host_triple.is_empty()) {
             (true, true) => String::new(),

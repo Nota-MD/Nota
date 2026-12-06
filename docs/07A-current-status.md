@@ -1,6 +1,6 @@
 # Current status and execution queue
 
-Last synchronized: 2026-12-05
+Last synchronized: 2026-12-06
 
 This file is the current execution view. Permanent identifiers, evidence and
 historical decisions remain in [`07-feature-status.md`](07-feature-status.md).
@@ -11,7 +11,7 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.20.1-unstable` |
+| Source version | `0.20.2-unstable` |
 | Supported release platforms | Linux and Windows; macOS unsigned preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
@@ -45,7 +45,7 @@ verification is missing.
 | P0 | 110 | Windows acceptance | Needs retest | Re-run the complete Windows update flow on a real device; the other Windows acceptance paths passed | Download, exit, overwrite, restart, cancel/failure recovery, single-instance, Host Control and plugin paths have a pass record |
 | P1 | 122 | Windows feedback checklist | Complete | All reported items have current conclusions | The Windows feedback checklist has no unresolved item |
 | P1 | 129 | External test report | Complete | Current-main retest passed; no report item remains open | Each reported issue is marked fixed, reproducible, duplicate, or invalid |
-| P1 | 131 | Theme icons on Windows | Complete | Passed Windows and Linux acceptance | Installed custom icons work and update without restart |
+| P1 | 131 | Theme icons on Windows | Needs retest | Windows path normalization is implemented; test a real Windows theme containing percent-encoded names or backslash-separated asset paths | Every declared `--icon-nota-*` variable resolves after startup and after switching themes, without restart |
 | P1 | BUG-31 | Native crash | Unlocated | Reproduce the old glibc `malloc` abort under stress with isolated profiles and native logging | A controlled reproduction exists, or the item is downgraded with a clear evidence boundary |
 | P1 | 125 | Diff rendering | Complete | Passed visual review | Narrow panels, full editor review and light/dark themes passed |
 | P1 | 128 | Code and source appearance | Complete | Passed the current visual acceptance pass | Source/code/Diff metrics, caret alignment, themes, narrow windows and zoom behavior passed |
@@ -60,6 +60,10 @@ verification is missing.
 | P2 | BUG-72 | Theme switching stability | Rare | Stress repeated theme and source-mode switches | No error boundary, blank editor, or crash occurs |
 | P2 | 118 | Sidebar appearance | Complete | Passed visual acceptance | Tree, outline, resizing and CDE theme consistency passed |
 | P2 | MACOS-BUILD | macOS support | Partial | About half of the real-machine acceptance is complete; confirm the remaining runtime paths | Startup, editing, dialogs, printing, installation and Gatekeeper paths all pass |
+| P2 | LANG-DEV | Language-pack development | Implemented; real-window retest pending | Enable Developer Mode, then Extensions → Language pack development mode; verify first creation, non-overwrite after restart, 700 ms hold editing, dynamic placeholder text, import confirmation and export | Existing `dev` remains unchanged across enable/restart; edits persist; protected editor regions never open the language editor; import keeps a backup; host and settings windows both update immediately |
+| P2 | UI-TOKENS | Component hardcode audit | Implemented; visual retest pending | Run `npm run audit:ui-hardcode`, then inspect AI tabs, dock tabs, badges, settings, code and math surfaces under Adwaita, CDE and Windows 10 | No literal component radii or px font sizes; pill tokens become square under CDE/Windows 10; literal colors/shadows remain review warnings instead of silent debt |
+| P2 | ARCH-GUARD | Frontend architecture guard | Complete | Keep `npm run audit:architecture` in `audit:all` | Tauri imports exist only under `src/bridge`; editor has no runtime UI imports; bridge only type-imports editor/UI; low-level modules stay downward; runtime import cycles remain zero |
+| P2 | DIST-HARDEN | Distribution frontend hardening | Implemented | Set `hardening.level` to `standard` or `strict` in an organization profile; build and retain `hardening-report.json` privately | Official/omitted level remains `none`; first-party chunks only; dynamic imports survive; report records uncompressed growth |
 | P3 | DEVKIT-INPUT | Developer tooling | Complete | Live recording and replay were verified; DevKit saves playback-compatible JSON | Trusted text, keys, shortcuts and pauses replay into the intended live document |
 
 ## Long-document performance baseline

@@ -120,6 +120,7 @@
   --dialog-close-bg: var(--btn-bg);
   --dialog-close-border: var(--btn-border);
   --dialog-close-fg: var(--fg);
+  --radius-pill: 999px;
 
 
   --select-bg: var(--bg);
@@ -236,6 +237,7 @@
   --mark-bg: #eaf6b0;
   --mark-fg: inherit;
   --danger: #c0392b;
+  --danger-fg: #ffffff;
   --warn: #b7791f;
   --success: #2f855a;
 
@@ -256,6 +258,7 @@
 
 
   --popup-shadow: 0 8px 30px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --scrim: rgb(0 0 0 / 32%);
 
   --doc-bg: #ffffff;
   --doc-fg: #23272e;

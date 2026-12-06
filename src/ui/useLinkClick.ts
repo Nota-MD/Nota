@@ -28,7 +28,7 @@
 
 
 import { useEffect } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/bridge/platform";
 import type { RefObject } from "react";
 
 import { hasDangerousProtocol, NormalizeBrowserUrl } from "@/editor/url-link";

@@ -352,8 +352,7 @@ fn extracts_upload_url_from_json_or_text() {
 
 #[test]
 fn rejects_error_messages_as_urls() {
-    let e =
-        resolve_remote_url("{\"data\":{\"url\":\"上传失败：token 无效\"}}", "data.url");
+    let e = resolve_remote_url("{\"data\":{\"url\":\"上传失败：token 无效\"}}", "data.url");
     assert!(e.is_err(), "不该把一句错误话当地址写进文档");
     assert!(e
         .unwrap_err()
@@ -372,10 +371,9 @@ fn rejects_error_messages_as_urls() {
         "unexpected error: {render}"
     );
 
-    let render =
-        resolve_remote_url(r#"{"result":{"img":"https://a/x.png"}}"#, "data.url")
-            .unwrap_err()
-            .to_string();
+    let render = resolve_remote_url(r#"{"result":{"img":"https://a/x.png"}}"#, "data.url")
+        .unwrap_err()
+        .to_string();
     assert!(
         render.contains("data.url") && render.contains("result"),
         "实际是：{render}"

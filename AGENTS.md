@@ -257,6 +257,8 @@ bridge/types-app-settings.ts
 bridge/types-distribution.ts
 bridge/types-settings-export.ts
 bridge/types-settings.ts
+bridge/debug-log.ts
+bridge/platform.ts
 commands/distribution.rs
 tests/browser-shortcuts.test.ts
 commands/diff.rs
@@ -322,6 +324,7 @@ styles/themes/dark/minimal.css
 styles/themes/latex.css
 styles/themes/minimal.css
 styles/command-palette.css
+styles/language-dev.css
 styles/vim.css
 styles/zoom-hud.css
 ui/ExternalChangeBar.tsx
@@ -330,6 +333,7 @@ ui/CommandPalette.tsx
 ui/command-palette.ts
 ui/FocusAlarmWindow.tsx
 ui/FocusMeter.tsx
+ui/LanguageDevLayer.tsx
 ui/PanelDiffBlock.tsx
 ui/ReviewBar.tsx
 ui/WindowIdOverlay.tsx
@@ -356,6 +360,13 @@ ui/useDocThemeInventory.ts
 ui/useDocumentCheck.ts
 ui/useEditorInput.ts
 ui/useExternalChanges.ts
+ui/useLanguageDev.ts
+ui/useLanguagePackFiles.ts
+tests/extension-theme.test.ts
+tools/ui-hardcode-audit.mjs
+tools/architecture-audit.mjs
+tools/harden-frontend.mjs
+tests/frontend-hardening.test.ts
 ui/useFindBar.ts
 ui/useFocusAlarmSound.ts
 ui/useFocusIntro.ts

@@ -134,7 +134,7 @@
 
 .nota-review-diff .nota-review-del {
   padding: 0 1px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--danger) 20%, transparent);
   color: var(--doc-fg);
   text-decoration-color: var(--danger);
@@ -171,7 +171,7 @@
   max-width: 100%;
   padding: 0 1px;
   margin: 0;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   color: var(--doc-fg);
   box-decoration-break: clone;
 }
@@ -187,7 +187,7 @@
 .nota-review-inline-add {
   padding: 0 1px;
   margin: 0;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--success) 24%, transparent);
   color: var(--doc-fg);
   box-decoration-break: clone;

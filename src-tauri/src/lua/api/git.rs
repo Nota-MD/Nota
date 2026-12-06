@@ -160,11 +160,7 @@ pub fn build(lua: &Lua, ctx: &HostContext) -> NotaResult<Table> {
     Ok(t)
 }
 
-fn git_failure_result(
-    lua: &Lua,
-    text_key: &str,
-    msg: String,
-) -> mlua::Result<Table> {
+fn git_failure_result(lua: &Lua, text_key: &str, msg: String) -> mlua::Result<Table> {
     let result = lua.create_table()?;
     result.set("code", -1)?;
     result.set(text_key, "")?;
@@ -416,8 +412,7 @@ mod tests {
 
     #[test]
     fn workspace_precedes_document_folder() {
-        let got =
-            resolve_git_workdir(Some(PathBuf::from("/工作区")), Some(PathBuf::from("/文稿")));
+        let got = resolve_git_workdir(Some(PathBuf::from("/工作区")), Some(PathBuf::from("/文稿")));
         assert_eq!(got.unwrap(), PathBuf::from("/工作区"));
     }
 

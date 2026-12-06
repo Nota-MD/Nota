@@ -23,7 +23,7 @@ import { Plugin } from "@milkdown/kit/prose/state";
 import { $prose, $view } from "@milkdown/kit/utils";
 
 import { t } from "@/i18n";
-import { debugEvent } from "@/ui/debug-log";
+import { debugEvent } from "@/bridge/debug-log";
 import type { codeBlockEditor } from "./code-block-cm";
 import { blockHTMLSpec, isNoteRelease } from "./html-block";
 import { shouldHydrateNearViewport } from "./large-doc";

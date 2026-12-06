@@ -178,7 +178,7 @@ fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
     request_data.push(IPP_END);
     let response_bytes =
         send_ipp_request(socket, "/", &request_data, None, Duration::from_secs(15))
-        .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
+            .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
     let response_document = parse_ipp_response(&response_bytes)
         .map_err(|e| NotaError::other(format!("CUPS returned an invalid response: {e}")))?;
     ensure_ipp_success(response_document.status)?;
@@ -233,16 +233,18 @@ fn check_search_default(socket: &Path) -> Result<Option<String>> {
     request_data.push(IPP_END);
     let response_bytes =
         send_ipp_request(socket, "/", &request_data, None, Duration::from_secs(15))
-        .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
+            .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
     let response_document = parse_ipp_response(&response_bytes)
         .map_err(|e| NotaError::other(format!("CUPS returned an invalid response: {e}")))?;
     if response_document.status == IPP_STATUS_CLIENT_NOT_FOUND {
         return Ok(None);
     }
     ensure_ipp_success(response_document.status)?;
-    Ok(by_group(&response_document.attributes, IPP_PRINTER_ATTRIBUTES)
-        .first()
-        .and_then(|group| ipp_string_attribute(group, "printer-name")))
+    Ok(
+        by_group(&response_document.attributes, IPP_PRINTER_ATTRIBUTES)
+            .first()
+            .and_then(|group| ipp_string_attribute(group, "printer-name")),
+    )
 }
 
 fn build_ipp_header(operation: u16, request_id: u32) -> Vec<u8> {
@@ -337,8 +339,7 @@ fn print_record_uri(name: &str) -> String {
 fn encoding_path_segment(value: &str) -> String {
     let mut out = String::new();
     for byte in value.as_bytes() {
-        let url_safe =
-            byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'.' | b'_' | b'~');
+        let url_safe = byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'.' | b'_' | b'~');
         if url_safe {
             out.push(*byte as char);
         } else {
@@ -538,8 +539,7 @@ fn parse_ipp_response(data: &[u8]) -> std::result::Result<IppDocument, String> {
             parsed
         };
         i += name_length;
-        let length =
-            read_u16(data, &mut i).ok_or("An attribute value length is missing")? as usize;
+        let length = read_u16(data, &mut i).ok_or("An attribute value length is missing")? as usize;
         if i + length > data.len() {
             return Err("An attribute value is out of bounds".into());
         }
@@ -550,10 +550,7 @@ fn parse_ipp_response(data: &[u8]) -> std::result::Result<IppDocument, String> {
         });
         i += length;
     }
-    Ok(IppDocument {
-        status,
-        attributes,
-    })
+    Ok(IppDocument { status, attributes })
 }
 
 fn read_u16(data: &[u8], i: &mut usize) -> Option<u16> {
@@ -580,10 +577,7 @@ fn by_group(attributes: &[IppAttribute], group: u8) -> Vec<HashMap<String, Vec<V
     out
 }
 
-fn ipp_string_attribute(
-    group: &HashMap<String, Vec<Vec<u8>>>,
-    name: &str,
-) -> Option<String> {
+fn ipp_string_attribute(group: &HashMap<String, Vec<Vec<u8>>>, name: &str) -> Option<String> {
     group
         .get(name)?
         .first()
@@ -643,10 +637,7 @@ mod tests {
 
     #[test]
     fn parses_single_page_and_range() {
-        assert_eq!(
-            parse_page_ranges("1-3, 5").unwrap(),
-            vec![(1, 3), (5, 5)]
-        );
+        assert_eq!(parse_page_ranges("1-3, 5").unwrap(), vec![(1, 3), (5, 5)]);
         assert!(parse_page_ranges("0-2").is_err());
         assert!(parse_page_ranges("4-2").is_err());
         assert!(parse_page_ranges("1,,2").is_err());

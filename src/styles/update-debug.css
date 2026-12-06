@@ -27,7 +27,7 @@
   height: 8px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--bg-subtle);
 }
 

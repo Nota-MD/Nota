@@ -24,6 +24,7 @@ const topKeys = new Set([
   "legal",
   "updates",
   "onboarding",
+  "hardening",
 ]);
 
 const identityKeys = new Set([
@@ -76,6 +77,7 @@ const onboardingKeys = new Set([
 ]);
 const localOnboardingKeys = new Set(["type", "guide"]);
 const remoteOnboardingKeys = new Set(["type", "url", "timeoutMs", "maxBytes"]);
+const hardeningKeys = new Set(["level", "seed"]);
 
 function fail(message) {
   throw new Error(`distribution profile: ${message}`);
@@ -227,6 +229,17 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
   const id = slug(profile.id, "id");
   if (profile.kind === "official" && id !== "official") fail('the official profile id must be "official"');
   if (profile.kind === "organization" && id === "official") fail("organization profiles cannot use id official");
+
+  const hardening = object(profile.hardening ?? { level: "none" }, "hardening");
+  exactKeys(hardening, hardeningKeys, "hardening");
+  const hardeningLevel = text(hardening.level, "hardening.level", { max: 16 });
+  if (!["none", "standard", "strict"].includes(hardeningLevel)) {
+    fail('hardening.level must be "none", "standard", or "strict"');
+  }
+  const hardeningSeed = optionalText(hardening.seed, "hardening.seed", { max: 128 });
+  if (hardeningSeed && !/^[A-Za-z0-9._:-]+$/.test(hardeningSeed)) {
+    fail("hardening.seed may only use ASCII letters, digits, dot, dash, underscore, or colon");
+  }
 
   const identity = object(profile.identity, "identity");
   exactKeys(identity, identityKeys, "identity");
@@ -489,6 +502,10 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
       title: titles,
       source: onboardingSource,
     },
+    hardening: {
+      level: hardeningLevel,
+      seed: hardeningSeed,
+    },
   };
 }
 
@@ -544,6 +561,7 @@ export function serializableProfile(profile) {
             }
           : profile.onboarding.source,
     },
+    hardening: profile.hardening,
   };
 }
 

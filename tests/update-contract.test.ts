@@ -197,6 +197,11 @@ testCase("Release 资产按平台分组，latest.json 最后上传", () => {
     normalizer.includes("rpm2archive -n"),
     "the RPM normalizer is not portable to Ubuntu build hosts",
   );
+  const aur = read(".github", "workflows", "aur.yml");
+  assertValue(
+    aur.includes("startsWith(github.event.release.tag_name, 'v')"),
+    "the AUR workflow still runs for non-version placeholder releases",
+  );
 });
 
 if (fail > 0) {

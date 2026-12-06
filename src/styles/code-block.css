@@ -11,7 +11,7 @@
 .nota-code-btn,
 .nota-code-lang-input {
   height: 24px;
-  border-radius: max(4px, var(--radius-sm));
+  border-radius: var(--radius-sm);
   color: var(--fg-muted);
   font-family: var(--font-ui, inherit);
   font-size: 0.75rem;
@@ -94,9 +94,9 @@
   justify-content: center;
   width: 15px;
   height: 15px;
-  border-radius: 3px;
-  background: var(--nota-lang-color, #8a8a8a);
-  color: var(--nota-lang-on, #ffffff);
+  border-radius: var(--radius-sm);
+  background: var(--nota-lang-color, var(--fg-faint));
+  color: var(--nota-lang-on, var(--bg-raised));
   font-family: var(--font-ui, inherit);
 
   font-size: 0.5333rem;
@@ -154,11 +154,7 @@
   color-scheme: inherit;
 
 
-  box-shadow: var(
-    --popup-shadow,
-    0 10px 30px rgb(0 0 0 / 14%),
-    0 2px 8px rgb(0 0 0 / 8%)
-  );
+  box-shadow: var(--popup-shadow);
   font-family: var(--font-ui, inherit);
   font-size: 0.8667rem;
   color: var(--select-popup-fg, var(--fg));
@@ -265,9 +261,7 @@ html[data-code-lang-picker="off"] .nota-code-lang-wrap {
   border: 1px solid var(--select-popup-border, var(--border));
   border-radius: var(--radius-sm, var(--radius, 6px));
   background: var(--select-popup-bg, var(--bg-raised));
-  box-shadow:
-    0 10px 30px rgb(0 0 0 / 14%),
-    0 2px 8px rgb(0 0 0 / 8%);
+  box-shadow: var(--popup-shadow);
   color: var(--select-popup-fg, var(--fg));
   font-family: var(--font-ui, inherit);
   font-size: 0.8667rem;
@@ -397,7 +391,7 @@ html[data-code-lang-picker="off"] .nota-code-lang-wrap {
 
 
 
-  background: #fff;
+  background: var(--doc-bg, #fff);
 }
 
 .nota-code-preview-frame {
@@ -407,7 +401,7 @@ html[data-code-lang-picker="off"] .nota-code-lang-wrap {
   border: 0;
 
 
-  background: #fff;
+  background: var(--doc-bg, #fff);
 }
 
 

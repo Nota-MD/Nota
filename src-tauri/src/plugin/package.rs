@@ -503,11 +503,7 @@ mod tests {
         let (p, _) = pending_before_name_package(&[(MANIFEST_FILE, "[plugin]\nid = \"a.b\"\n")]);
         let package = Package::from_files(p.files_2.clone()).unwrap();
         assert!(package.before_name.is_none());
-        assert_eq!(
-            p.summary(),
-            package.summary(),
-            "签名文件不该影响摘要"
-        );
+        assert_eq!(p.summary(), package.summary(), "签名文件不该影响摘要");
     }
 
     #[test]

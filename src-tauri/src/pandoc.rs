@@ -114,8 +114,8 @@ pub(crate) use super::pandoc_probe::parse_2;
 
 #[cfg(test)]
 pub(crate) use super::pandoc_probe::{
-    at_path_inner, is_executable_file, candidates_directory, find_in_path, probe_with,
-    probe_candidate, ProbeState, ENGINES,
+    at_path_inner, candidates_directory, find_in_path, is_executable_file, probe_candidate,
+    probe_with, ProbeState, ENGINES,
 };
 #[cfg(test)]
 use std::ffi::OsString;

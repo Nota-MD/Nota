@@ -588,10 +588,7 @@ export interface GeneralSettings {
   element_inspector: boolean;
 
   lua_hot_reload: boolean;
-
-
-
-
+  language_dev_mode: boolean;
   select_ui_text: boolean;
 
   webview_default_shortcuts: boolean;

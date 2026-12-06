@@ -47,9 +47,7 @@ import type { RefObject } from "react";
 
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 import type { CommandPayload, EditorCommand, SelectionContent } from "@/editor/create";
-import { readText, writeImage } from "@tauri-apps/plugin-clipboard-manager";
-import { Image as ClipboardImage } from "@tauri-apps/api/image";
-
+import { ClipboardImage, readText, writeImage } from "@/bridge/platform";
 import { writeClipboard } from "@/editor/code-block";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";

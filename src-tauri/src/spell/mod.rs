@@ -152,7 +152,8 @@ impl Backend for CompositeBackend {
         let words_to_validate: Vec<String> =
             pending_check.iter().map(|(_, word)| word.clone()).collect();
         let result = if self.native_backend.has_dictionary(language) {
-            self.native_backend.check_words(language, &words_to_validate)
+            self.native_backend
+                .check_words(language, &words_to_validate)
         } else if let Some(command_backend) = &self.command_backend {
             command_backend.check_words(language, &words_to_validate)
         } else {

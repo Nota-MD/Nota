@@ -730,9 +730,7 @@ pub fn version_greater(candidate: &str, current: &str) -> bool {
         (true, true) => false,
         (true, false) => true,
         (false, true) => false,
-        (false, false) => {
-            prerelease_is_greater(&candidate_prerelease, &current_prerelease)
-        }
+        (false, false) => prerelease_is_greater(&candidate_prerelease, &current_prerelease),
     }
 }
 
@@ -755,8 +753,7 @@ fn parse_version(version: &str) -> ([u64; 3], Vec<String>) {
 
 fn prerelease_is_greater(candidate: &[String], current: &[String]) -> bool {
     for (left, right) in candidate.iter().zip(current) {
-        let (left_number, right_number) =
-            (left.parse::<u64>().ok(), right.parse::<u64>().ok());
+        let (left_number, right_number) = (left.parse::<u64>().ok(), right.parse::<u64>().ok());
         let compare = match (left_number, right_number) {
             (Some(left), Some(right)) => left.cmp(&right),
             (Some(_), None) => std::cmp::Ordering::Less,

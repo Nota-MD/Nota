@@ -78,7 +78,7 @@
      the border and background declarations and made code blocks look plain. */
   border: 1px solid var(--border);
   border-color: color-mix(in srgb, var(--border) 62%, transparent);
-  border-radius: max(6px, var(--radius));
+  border-radius: var(--radius);
   background: var(--bg-subtle);
   background: color-mix(in srgb, var(--bg-subtle) 76%, var(--doc-bg));
   box-shadow: none;
@@ -464,7 +464,7 @@ html[data-code-wrap="off"] .editor-mount .ProseMirror pre {
 
   top: 0.42em;
   border: 1.5px solid var(--fg-faint);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: transparent;
   cursor: pointer;
   user-select: none;

@@ -149,8 +149,7 @@ pub fn ready_passive(
         )?;
 
         let page_data = data_page(&pdf)?;
-        let (pages, truncated) =
-            out_lock_ignore_image(&pdf, &preview_directory, page_data)?;
+        let (pages, truncated) = out_lock_ignore_image(&pdf, &preview_directory, page_data)?;
 
         Ok(PrintPreview {
             pdf: pdf.to_string_lossy().to_string(),

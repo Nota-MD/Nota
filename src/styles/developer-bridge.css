@@ -5,16 +5,16 @@
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgb(0 0 0 / 48%);
+  background: var(--scrim);
 }
 
 .dev-bridge-dialog {
   width: min(560px, calc(100vw - 32px));
   padding: 22px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--bg-raised);
-  box-shadow: 0 24px 70px rgb(0 0 0 / 28%);
+  box-shadow: var(--popup-shadow);
 }
 
 .dev-bridge-dialog header,
@@ -46,10 +46,10 @@
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--fg-muted);
-  font-size: 22px;
+  font-size: 1.4667rem;
 }
 
 .dev-bridge-warning,
@@ -108,7 +108,7 @@
 .dev-bridge-progress span {
   width: 26px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--border);
 }
 
@@ -135,7 +135,7 @@
   width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   color: var(--fg);
   font: inherit;

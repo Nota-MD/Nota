@@ -497,6 +497,10 @@ checksums and `.SRCINFO`, validates the PKGBUILDs and pushes `nota-md` followed
 by `nota-md-bin`. AUR authentication uses the `AUR_SSH_PRIVATE_KEY` Actions
 secret and the pinned host key in `packaging/aur/known_hosts`.
 
+Only version-tag releases beginning with `v` enter this workflow. The latest
+entry placeholder is a non-version Release used to expose migration metadata;
+it must not be treated as a source tag or make AUR validation fail.
+
 ## 3. Debug knobs
 
 ### 3.1 The lines printed by the backend
@@ -7032,6 +7036,62 @@ Evidence screenshots are at
 ⚠️ **Boundary**: Typora's own shell controls such as the file tree, megamenu, and quick open do not determine the Nota shell;
 imported themes affect only the body text. Typora class names and `#write` in the body text have been mapped, but if a third-party theme specifically depends on
 Typora editor internal DOM (for example, unique code frame toolbar nodes), that part will retain Nota's own controls.
+
+### Language-pack development checks (2026-12-06)
+
+Run the focused frontend test with:
+
+```sh
+bash tools/test-frontend.sh tests/language-dev.test.ts
+```
+
+It covers dev-overlay fallback, rendered-string reverse lookup, dynamic
+placeholder matching and placeholder validation. Run the storage tests in the
+development container:
+
+```sh
+bash tools/test-frontend.sh tests/extension-theme.test.ts
+npm run audit:ui-hardcode
+npm run audit:architecture
+```
+
+The extension-theme test pins the AI tab, dock tab, plugin badge and data-card
+radius tokens. The audit scans component CSS outside theme definition
+directories: literal component radii and `px` font sizes fail, while literal
+colors and shadows are listed for manual review. `audit:all` includes it.
+The architecture audit reports source count, direct Tauri imports outside
+`src/bridge`, editor/UI reverse dependencies, low-level module boundary
+violations and runtime import cycles. All four counts must be zero.
+
+Distribution hardening has focused checks:
+
+```sh
+bash tools/test-frontend.sh tests/frontend-hardening.test.ts tests/distribution-profile.test.ts
+NOTA_HARDENING=standard NOTA_HARDENING_SEED=test \
+  NOTA_HARDENING_REPORT=/tmp/nota-hardening.json npm run build
+```
+
+The build must finish with no missing dynamic import, and the report records
+which first-party chunks changed. `none` is a no-op and remains the official
+and ordinary-build default.
+
+For repeatable frontend output, use the same source tree, lockfile, Node/npm
+versions, obfuscator version, options and `NOTA_HARDENING_SEED`. Native build
+metadata can be stabilized with `SOURCE_DATE_EPOCH`, `NOTA_BUILD_HOST` and
+`NOTA_BUILD_PLATFORM`. Final installers may still differ because archive
+timestamps, platform signing and signing timestamps are outside Rust's control.
+
+```sh
+podman exec -u 1000 -w "$PWD" tauri-dev \
+  cargo test --lib language_dev --locked
+```
+
+The storage tests create a missing `dev` pack, prove that an existing pack is
+never overwritten by ordinary enable, persist edits, import with a backup and
+export without changing the active pack. `src/styles/language-dev.css` is
+loaded by both the main and standalone settings entry points. Browser E2E is
+deferred under the normal release rule; real-window acceptance still needs the
+hold gesture, IME input, focus return and layout flip checked.
 
 ## Release artifact size
 

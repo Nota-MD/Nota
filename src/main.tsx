@@ -38,6 +38,7 @@ import "./styles/overlay.css";
 import "./styles/dialog-close.css";
 import "./styles/window-id.css";
 import "./styles/element-inspector.css";
+import "./styles/language-dev.css";
 import "./styles/file-picker.css";
 import "./styles/update-debug.css";
 

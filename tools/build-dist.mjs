@@ -1,4 +1,5 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { basename, dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -119,14 +120,57 @@ writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 
 const profilePath = join(resourceRoot, "build-profile.json");
 writeFileSync(profilePath, `${JSON.stringify(runtime, null, 2)}\n`);
-
+const hardeningReport = join(output, "hardening-report.json");
 const passthrough = process.argv.slice(3);
+const hardeningSeed =
+  process.env.NOTA_HARDENING_SEED ??
+  profile.hardening.seed ??
+  createHash("sha256")
+    .update(`${profile.id}\0${config.version}`)
+    .digest("hex")
+    .slice(0, 32);
+const gitEpoch = spawnSync("git", ["show", "-s", "--format=%ct", "HEAD"], {
+  cwd: root,
+  encoding: "utf8",
+}).stdout?.trim();
+const sourceDateEpoch =
+  process.env.SOURCE_DATE_EPOCH ??
+  (/^\d+$/.test(gitEpoch ?? "") ? gitEpoch : "0");
+const buildHost = process.env.NOTA_BUILD_HOST ?? "nota-distribution-build";
+const explicitTarget = passthrough.find((value) => value.startsWith("--target="));
+const targetIndex = passthrough.indexOf("--target");
+const buildTarget =
+  explicitTarget?.slice("--target=".length) ??
+  passthrough[targetIndex + 1] ??
+  "";
+const buildPlatform =
+  process.env.NOTA_BUILD_PLATFORM ??
+  (buildTarget || `${process.platform}-${process.arch}`);
+const bundleDirectory = buildTarget
+  ? join(root, "src-tauri", "target", buildTarget, "release", "bundle")
+  : join(root, "src-tauri", "target", "release", "bundle");
+const buildEnvironment = {
+  ...process.env,
+  NOTA_DISTRIBUTION_PROFILE: profilePath,
+  NOTA_HARDENING: profile.hardening.level,
+  NOTA_HARDENING_SEED: hardeningSeed,
+  NOTA_HARDENING_REPORT: hardeningReport,
+  SOURCE_DATE_EPOCH: sourceDateEpoch,
+  NOTA_BUILD_HOST: buildHost,
+  NOTA_BUILD_PLATFORM: buildPlatform,
+  TZ: "UTC",
+};
+
 const dryRun = passthrough.includes("--dry-run");
 const buildArgs = passthrough.filter((value) => value !== "--dry-run");
 if (dryRun) {
   console.log(`distribution profile: ${profile.id}`);
   console.log(`generated config: ${configPath}`);
   console.log(`generated resources: ${resourceRoot}`);
+  console.log(`frontend hardening: ${profile.hardening.level}`);
+  console.log(`frontend hardening seed: ${hardeningSeed}`);
+  console.log(`source date epoch: ${sourceDateEpoch}`);
+  console.log(`future hardening report: ${hardeningReport}`);
   process.exit(0);
 }
 const command = spawnSync(
@@ -135,10 +179,24 @@ const command = spawnSync(
   {
     cwd: root,
     stdio: "inherit",
-    env: {
-      ...process.env,
-      NOTA_DISTRIBUTION_PROFILE: profilePath,
-    },
+    env: buildEnvironment,
   },
 );
-process.exit(command.status ?? 1);
+if (command.status !== 0) process.exit(command.status ?? 1);
+
+if (process.platform === "linux") {
+  const normalize = spawnSync(
+    "bash",
+    [
+      join(root, "tools", "normalize-linux-packages.sh"),
+      bundleDirectory,
+      config.version,
+    ],
+    {
+      cwd: root,
+      stdio: "inherit",
+      env: buildEnvironment,
+    },
+  );
+  if (normalize.status !== 0) process.exit(normalize.status ?? 1);
+}

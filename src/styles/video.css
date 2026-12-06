@@ -198,7 +198,7 @@
   height: 24px;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--bg-raised) 92%, transparent);
   color: var(--fg-muted);
   font: 16px/1 var(--font-ui);
@@ -225,7 +225,7 @@
   max-width: min(100%, 42em);
   margin-top: 4px;
   padding: 3px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
   font-size: 0.78em;

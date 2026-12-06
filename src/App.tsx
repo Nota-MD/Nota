@@ -62,6 +62,8 @@ import { useSession } from "@/ui/useSession";
 import { useReviewView } from "@/ui/useReviewView";
 import { useSelectableUiText } from "@/ui/useSelectableUiText";
 import { useImeCursorBridge } from "@/ui/useImeCursorBridge";
+import { LanguageDevLayer } from "@/ui/LanguageDevLayer";
+import { useLanguagePackFiles } from "@/ui/useLanguagePackFiles";
 import { ElementInspector } from "@/ui/element-inspector";
 import { useMenuTable } from "@/ui/useMenuTable";
 import { ContextMenu } from "@/ui/ContextMenu";
@@ -127,6 +129,10 @@ export default function App() {
 
   const { confirmReq, promptReq, windowPickReq, imageReq, linkReq, emojiOpen } = dialog;
   const { askConfirm, askPrompt, askLink, askImage, askEmoji, askWindowPick } = dialog;
+  const { importLanguagePack, exportLanguagePack } = useLanguagePackFiles({
+    askConfirm,
+    toast,
+  });
 
   //
 
@@ -721,8 +727,15 @@ export default function App() {
           docThemes={themes} onOpenThemesDir={() => void openThemesDir()} onRefreshThemes={() => void refreshThemes()} uiStyles={uiStyles} onOpenStylesDir={() => void openStylesDir()}
           onRefreshUiStyles={() => void refreshStyles()} onImportTheme={() => void importTheme()} onImportTyporaTheme={() => void importTyporaTheme()} onOpenConfigDir={() => void openConfigDir()}
           onResetSettings={() => void resetSettings()} onClearRecent={() => void clearSession()} onRestoreDrafts={() => void documentApi.restoreDrafts()} menus={menu} plugins={plugins}
-          pluginTrust={trustTable} pluginUpdate={pluginUpdate} pluginAction={pluginAction} debugMode={settings?.general.debug_mode ?? false} initialSection={settingsWindow.initialSection} />
+          pluginTrust={trustTable} pluginUpdate={pluginUpdate} pluginAction={pluginAction}
+          onImportLanguagePack={() => void importLanguagePack()}
+          onExportLanguagePack={() => void exportLanguagePack()}
+          debugMode={settings?.general.debug_mode ?? false} initialSection={settingsWindow.initialSection} />
         {aboutOnly && <StandaloneAboutWindow debugMode={settings?.general.debug_mode ?? false} onSetDebugMode={(enabled) => settings && void updateSettings({ general: { ...settings.general, debug_mode: enabled } })} />}
+        <LanguageDevLayer
+          settings={settings}
+          reportError={(message) => toast(message, "error")}
+        />
         <ElementInspector enabled={(settings?.general.debug_mode ?? false) && (settings?.general.element_inspector ?? false)} />
 
         <AppDialogs

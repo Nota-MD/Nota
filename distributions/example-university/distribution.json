@@ -63,5 +63,8 @@
       "en": "Welcome to Nota for Example University",
       "zh-CN": "欢迎使用 Example University 版 Nota"
     }
+  },
+  "hardening": {
+    "level": "none"
   }
 }

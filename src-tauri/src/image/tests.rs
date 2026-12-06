@@ -440,7 +440,11 @@ fn clipboard_image_is_written_to_disk() {
     .unwrap();
 
     match p {
-        PlacementPlan::WriteToDisk { to, destination_name, .. } => {
+        PlacementPlan::WriteToDisk {
+            to,
+            destination_name,
+            ..
+        } => {
             assert_eq!(to, PathBuf::from("/home/u/文档/assets"));
             assert!(
                 destination_name.starts_with("image-") && destination_name.ends_with(".png"),
@@ -466,7 +470,9 @@ fn unknown_clipboard_extension_defaults_to_png() {
     )
     .unwrap();
     match p {
-        PlacementPlan::WriteToDisk { destination_name, .. } => assert!(destination_name.ends_with(".png"), "{destination_name}"),
+        PlacementPlan::WriteToDisk {
+            destination_name, ..
+        } => assert!(destination_name.ends_with(".png"), "{destination_name}"),
         other => panic!("应该是写盘：{other:?}"),
     }
 }

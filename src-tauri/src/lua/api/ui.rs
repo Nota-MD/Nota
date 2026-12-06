@@ -53,11 +53,9 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> NotaResult<Ta
             .map_err(mlua_to_nota)?;
         t.set("review", review_table).map_err(mlua_to_nota)?;
 
-        let review_diff =
-            super::review::review_diff_table(lua, &manifest.meta.id, ctx.app.clone())
-                .map_err(mlua_to_nota)?;
-        t.set("review_diff", review_diff)
+        let review_diff = super::review::review_diff_table(lua, &manifest.meta.id, ctx.app.clone())
             .map_err(mlua_to_nota)?;
+        t.set("review_diff", review_diff).map_err(mlua_to_nota)?;
     }
 
     if manifest.has(Capability::UiMenu) {

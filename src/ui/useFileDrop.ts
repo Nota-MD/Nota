@@ -49,9 +49,8 @@
 
 
 import { useEffect } from "react";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-
 import { api, type ImageSourceArg, type PathKindClass } from "@/bridge/ipc";
+import { getCurrentWebview } from "@/bridge/platform";
 import type { FilesSettings } from "@/bridge/types";
 import { t as FlipTranslate, useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";

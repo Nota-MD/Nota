@@ -556,7 +556,7 @@
 
 .stg-note code {
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--bg-active);
   font-family: var(--font-mono);
   font-size: 0.94em;
@@ -654,8 +654,8 @@
 
 .stg-inline-note {
   margin-left: 10px;
-  color: var(--text-muted);
-  font-size: 12px;
+  color: var(--fg-muted);
+  font-size: 0.8rem;
 }
 
 .stg-value {
@@ -764,7 +764,7 @@
 .plugin-setting-manager {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-subtle);
 }
 
@@ -811,7 +811,7 @@
   height: 28px;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--fg-muted);
   cursor: pointer;
@@ -841,7 +841,7 @@
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;

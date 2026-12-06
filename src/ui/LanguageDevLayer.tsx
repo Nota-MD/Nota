@@ -1,0 +1,355 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
+import { createPortal } from "react-dom";
+
+import { api, type Settings } from "@/bridge/ipc";
+import {
+  findTranslationSources,
+  placeholderError,
+  setDevTranslations,
+  translationForSource,
+  useT,
+} from "@/i18n";
+import { useLanguageDev } from "@/ui/useLanguageDev";
+
+const HOLD_MS = 700;
+const CANCEL_DISTANCE = 6;
+const ignoredSelector = [
+  "input",
+  "textarea",
+  "select",
+  "[contenteditable='true']",
+  "[contenteditable='plaintext-only']",
+  ".ProseMirror",
+  ".cm-editor",
+  ".editor-mount",
+  ".nota-language-dev-ui",
+].join(",");
+
+interface HoldState {
+  left: number;
+  top: number;
+  width: number;
+}
+
+interface EditorState {
+  element: Element;
+  sources: string[];
+  source: string;
+  value: string;
+  left: number;
+  top: number;
+  width: number;
+  font: CSSProperties;
+}
+
+export function LanguageDevLayer({
+  settings,
+  reportError,
+}: {
+  settings: Settings | null;
+  reportError: (message: string) => void;
+}) {
+  useLanguageDev(settings, reportError);
+  const t = useT();
+  const [hold, setHold] = useState<HoldState | null>(null);
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const timer = useRef<number | null>(null);
+  const start = useRef({ x: 0, y: 0 });
+  const target = useRef<{
+    element: Element;
+    sources: string[];
+    source: string;
+  } | null>(null);
+  const suppressClick = useRef(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  const enabled = Boolean(
+    settings?.general.debug_mode && settings.general.language_dev_mode,
+  );
+
+  useEffect(() => {
+    if (!enabled) {
+      setHold(null);
+      setEditor(null);
+      target.current = null;
+    }
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const cancelHold = () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = null;
+      target.current = null;
+      setHold(null);
+    };
+
+    const openTarget = (
+      element: Element,
+      sources: string[],
+      source: string,
+    ) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const width = Math.min(Math.max(rect.width, 180), 380);
+      const left = Math.min(
+        Math.max(8, rect.left),
+        Math.max(8, window.innerWidth - width - 8),
+      );
+      const below = rect.bottom + 8;
+      const estimated = 150;
+      const top =
+        below + estimated <= window.innerHeight
+          ? below
+          : Math.max(8, rect.top - estimated - 8);
+      setEditor({
+        element,
+        sources,
+        source,
+        value: translationForSource(source),
+        left,
+        top,
+        width,
+        font: {
+          fontFamily: style.fontFamily,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          lineHeight: style.lineHeight,
+          letterSpacing: style.letterSpacing,
+        },
+      });
+      setHold(null);
+      suppressClick.current = true;
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (
+        editor ||
+        event.button !== 0 ||
+        !(event.target instanceof Element) ||
+        event.target.closest(".nota-language-dev-ui") ||
+        event.target.closest(".editor-pane")
+      ) {
+        return;
+      }
+
+      let candidate: Element | null = event.target;
+      for (let depth = 0; candidate && depth < 8; depth += 1) {
+        if (candidate.matches(ignoredSelector) || candidate.closest(ignoredSelector)) {
+          return;
+        }
+        const text = (candidate as HTMLElement).innerText?.trim() ?? "";
+        if (text && text.length <= 400) {
+          const sources = findTranslationSources(text);
+          if (sources.length > 0) {
+            const first = sources[0];
+            if (!first) return;
+            const rect = candidate.getBoundingClientRect();
+            target.current = { element: candidate, sources, source: first };
+            start.current = { x: event.clientX, y: event.clientY };
+            setHold({
+              left: rect.left,
+              top: rect.bottom + 2,
+              width: Math.max(18, Math.min(rect.width, 260)),
+            });
+            timer.current = window.setTimeout(() => {
+              timer.current = null;
+              const active = target.current;
+              if (!active || !active.element.isConnected) {
+                setHold(null);
+                return;
+              }
+              openTarget(active.element, active.sources, active.source);
+            }, HOLD_MS);
+            return;
+          }
+        }
+        candidate = candidate.parentElement;
+      }
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (!target.current || timer.current === null) return;
+      if (
+        Math.hypot(
+          event.clientX - start.current.x,
+          event.clientY - start.current.y,
+        ) > CANCEL_DISTANCE
+      ) {
+        cancelHold();
+      }
+    };
+
+    const onPointerEnd = () => {
+      if (timer.current !== null) cancelHold();
+    };
+    const onScroll = () => cancelHold();
+    const onBlur = () => cancelHold();
+    const onClick = (event: MouseEvent) => {
+      if (!suppressClick.current) return;
+      suppressClick.current = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointermove", onPointerMove, true);
+    window.addEventListener("pointerup", onPointerEnd, true);
+    window.addEventListener("pointercancel", onPointerEnd, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      cancelHold();
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointermove", onPointerMove, true);
+      window.removeEventListener("pointerup", onPointerEnd, true);
+      window.removeEventListener("pointercancel", onPointerEnd, true);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("click", onClick, true);
+    };
+  }, [editor, enabled]);
+
+  useEffect(() => {
+    if (!editor) return;
+    window.setTimeout(() => {
+      input.current?.focus();
+      input.current?.select();
+    }, 0);
+  }, [editor?.source]);
+
+  const close = () => {
+    setEditor(null);
+    suppressClick.current = false;
+  };
+
+  const apply = useCallback(async () => {
+    if (!editor) return;
+    const problem = placeholderError(editor.source, editor.value);
+    if (problem) {
+      reportError(problem);
+      input.current?.focus();
+      return;
+    }
+    try {
+      const result = await api.languageDev.set(editor.source, editor.value);
+      setDevTranslations(result.entries);
+      close();
+    } catch (error) {
+      reportError(
+        t("Could not save the translation: {0}", String(error)),
+      );
+    }
+  }, [editor, reportError, t]);
+
+  useEffect(() => {
+    if (!editor) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && panel.current?.contains(target)) return;
+      suppressClick.current = true;
+      void apply();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [apply, editor]);
+
+  const onEditorKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void apply();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+  };
+
+  if (!enabled) return null;
+  return createPortal(
+    <>
+      {hold && (
+        <div
+          className="nota-language-dev-hold nota-language-dev-ui"
+          style={{ left: hold.left, top: hold.top, width: hold.width }}
+          aria-hidden="true"
+        >
+          <span style={{ animationDuration: `${HOLD_MS}ms` }} />
+        </div>
+      )}
+      {editor && (
+        <div
+          ref={panel}
+          className="nota-language-dev-panel nota-language-dev-ui"
+          style={{ left: editor.left, top: editor.top, width: editor.width }}
+          role="dialog"
+          aria-label={t("Edit translation")}
+        >
+          <div className="nota-language-dev-meta">
+            <span>{t("Source")}</span>
+            <code>{editor.source}</code>
+          </div>
+          <input
+            ref={input}
+            className="nota-language-dev-input"
+            style={editor.font}
+            value={editor.value}
+            spellCheck={false}
+            aria-label={t("Translation")}
+            onChange={(event) =>
+              setEditor((current) =>
+                current ? { ...current, value: event.target.value } : current,
+              )
+            }
+            onKeyDown={onEditorKeyDown}
+          />
+          {editor.sources.length > 1 && (
+            <select
+              className="nota-language-dev-source"
+              value={editor.source}
+              aria-label={t("Choose the source string")}
+              onChange={(event) => {
+                const source = event.target.value;
+                setEditor((current) =>
+                  current
+                    ? {
+                        ...current,
+                        source,
+                        value: translationForSource(source),
+                      }
+                    : current,
+                );
+              }}
+            >
+              {editor.sources.map((source) => (
+                <option key={source} value={source}>
+                  {source}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="nota-language-dev-actions">
+            <span>{t("Enter to apply · Esc to cancel")}</span>
+            <button type="button" onClick={close}>
+              {t("Cancel")}
+            </button>
+            <button type="button" className="is-primary" onClick={() => void apply()}>
+              {t("Apply")}
+            </button>
+          </div>
+        </div>
+      )}
+    </>,
+    document.body,
+  );
+}

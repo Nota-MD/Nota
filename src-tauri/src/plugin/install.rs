@@ -290,8 +290,8 @@ mod tests {
 
     #[test]
     fn signed_install_cannot_be_replaced_by_an_unsigned_package() {
-        let error = validate_signer_continuity("nota.test", None, Some("0123456789abcdef"))
-            .unwrap_err();
+        let error =
+            validate_signer_continuity("nota.test", None, Some("0123456789abcdef")).unwrap_err();
         assert!(error.to_string().contains("unsigned replacement"));
     }
 

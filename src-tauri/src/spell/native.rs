@@ -151,7 +151,10 @@ mod tests {
         reset_cache();
         let first = backend.dictionary("cc_CC").unwrap();
         let second = backend.dictionary("cc_CC").unwrap();
-        assert!(Arc::ptr_eq(&first, &second), "the cached dictionary is reused");
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "the cached dictionary is reused"
+        );
 
         reset_cache();
         let third = backend.dictionary("cc_CC").unwrap();

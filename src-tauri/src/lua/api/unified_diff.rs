@@ -469,7 +469,9 @@ mod tests {
 
     #[test]
     fn non_diff_text_returns_empty_table() {
-        assert!(parse_unified_diff("这是一段普通的文字。\n--- 一条分隔线\n+++ 另一条\n").is_empty());
+        assert!(
+            parse_unified_diff("这是一段普通的文字。\n--- 一条分隔线\n+++ 另一条\n").is_empty()
+        );
         assert!(parse_unified_diff("").is_empty());
     }
 

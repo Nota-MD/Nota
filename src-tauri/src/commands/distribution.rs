@@ -184,10 +184,9 @@ pub async fn nota_distribution_onboarding(
         &language,
         fallback,
     );
-    let html = guide
-        .and_then(|relative| {
-            fs::read_to_string(resource_dir.join("distribution").join(relative)).ok()
-        });
+    let html = guide.and_then(|relative| {
+        fs::read_to_string(resource_dir.join("distribution").join(relative)).ok()
+    });
     let error = if html.is_none() {
         Some("The local onboarding file could not be read".to_owned())
     } else {
@@ -196,7 +195,12 @@ pub async fn nota_distribution_onboarding(
     Ok(DistributionOnboarding {
         mode,
         source: "local".to_owned(),
-        status: if html.is_some() { "ready" } else { "unavailable" }.to_owned(),
+        status: if html.is_some() {
+            "ready"
+        } else {
+            "unavailable"
+        }
+        .to_owned(),
         locale: language,
         title,
         html,

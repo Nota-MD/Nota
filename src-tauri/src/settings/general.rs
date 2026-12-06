@@ -15,6 +15,8 @@ pub struct General {
 
     pub lua_hot_reload: bool,
 
+    pub language_dev_mode: bool,
+
     pub select_ui_text: bool,
 
     pub webview_default_shortcuts: bool,
@@ -35,6 +37,7 @@ impl Default for General {
             extensions_enabled: true,
             element_inspector: false,
             lua_hot_reload: false,
+            language_dev_mode: false,
             select_ui_text: false,
             webview_default_shortcuts: false,
             dev_bridge_enabled: false,
@@ -82,11 +85,13 @@ mod tests {
     fn developer_features_are_off_by_default_and_old_settings_backfill() {
         assert!(!General::default().element_inspector);
         assert!(!General::default().lua_hot_reload);
+        assert!(!General::default().language_dev_mode);
         assert!(!General::default().select_ui_text);
         assert!(!General::default().webview_default_shortcuts);
         let old: General = toml::from_str("language = \"auto\"").unwrap();
         assert!(!old.element_inspector);
         assert!(!old.lua_hot_reload);
+        assert!(!old.language_dev_mode);
         assert!(!old.select_ui_text);
         assert!(!old.webview_default_shortcuts);
     }

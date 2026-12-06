@@ -150,6 +150,11 @@ testCase("custom CDE icons exist and use a 16px source grid", () => {
 testCase("user assets resolve relative to CSS files without a fixed icon directory", () => {
   assertValue(assetsRs.includes('find("url(")'), "the backend does not parse relative CSS url() values");
   assertValue(assetsRs.includes("font/ttf") && assetsRs.includes("image/svg+xml"), "font or icon MIME types are missing");
+  assertValue(assetsRs.includes("fn decode_path"), "URL-encoded / Windows-style theme paths are not normalized");
+  assertValue(
+    assetsRs.includes("checked_add") && assetsRs.includes("MAX_TOTAL_BYTES"),
+    "the theme resource total budget is not enforced",
+  );
   assertValue(!uiStylesRs.includes('join("icons")'), "ui_styles.rs again hard-codes a theme icons directory");
 });
 

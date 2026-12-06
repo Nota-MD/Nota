@@ -237,6 +237,7 @@
   --radius-sm: 2px;
   --radius: 2px;
   --radius-lg: 4px;
+  --radius-pill: 0;
   --control-height: 32px;
   --spacing: 6px;
   --toolbar-shadow: none;

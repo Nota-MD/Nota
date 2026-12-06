@@ -616,6 +616,13 @@ the full path of `lang/<tag>.toml` is assembled by the host using **the plugin's
 There is no opening for "the plugin specifies where to read files from"—this is the same discipline as `[devserver]`'s `entry`.
 
 **⑥ Changing language requires a restart.** The application language is computed once in `lib.rs`; the plugin's tables are read in `on_load`.
+
+The host UI also has a developer-only language overlay
+(`general.language_dev_mode`). It snapshots the effective host locale into
+`data_dir()/languages/dev/pack.toml` and lets a developer edit rendered host
+text in place. It adds no plugin capability and does not change plugin language
+negotiation: extension strings still use the table selected at load time until
+the normal restart-based language switch occurs.
 The UI can perceive it (the frontend follows `nota_app_lang`), but **the plugin half only takes effect after a restart**.
 This is the current state, not the design goal (see the debt section in `docs/07`).
 

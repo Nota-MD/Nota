@@ -179,7 +179,11 @@ pub fn land_base(
                 },
             })
         }
-        PlacementPlan::WriteToDisk { bytes, to, destination_name } => {
+        PlacementPlan::WriteToDisk {
+            bytes,
+            to,
+            destination_name,
+        } => {
             let (path_3, need_write) = write_placement_file(to, destination_name, bytes)?;
             let src = render_placement_source(&path_3, document_directory, rule);
             Ok(PlacementOutcome {
@@ -195,7 +199,11 @@ pub fn land_base(
     }
 }
 
-fn write_placement_file(directory_2: &Path, destination_name: &str, bytes: &[u8]) -> Result<(PathBuf, bool)> {
+fn write_placement_file(
+    directory_2: &Path,
+    destination_name: &str,
+    bytes: &[u8],
+) -> Result<(PathBuf, bool)> {
     std::fs::create_dir_all(directory_2).map_err(|e| NotaError::Write {
         path: directory_2.to_path_buf(),
         source: e,

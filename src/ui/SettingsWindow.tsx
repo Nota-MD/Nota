@@ -24,6 +24,8 @@ import { ConfirmDialog } from "@/ui/ConfirmDialog";
 import type { ConfirmAnswer, ConfirmRequest } from "@/ui/useDialogs";
 import { ElementInspector } from "@/ui/element-inspector";
 import { useSelectableUiText } from "@/ui/useSelectableUiText";
+import { LanguageDevLayer } from "@/ui/LanguageDevLayer";
+import { useLanguagePackFiles } from "@/ui/useLanguagePackFiles";
 
 export function SettingsWindow() {
   const t = useT();
@@ -116,6 +118,10 @@ export function SettingsWindow() {
     confirmResolver.current = null;
     setConfirmRequest(null);
   }, []);
+  const { importLanguagePack, exportLanguagePack } = useLanguagePackFiles({
+    askConfirm,
+    toast,
+  });
 
   const refreshPlugins = useCallback(async () => {
     if (!extensionsEnabled) {
@@ -332,6 +338,8 @@ export function SettingsWindow() {
         pluginTrust={pluginTrust}
         pluginUpdate={pluginUpdate}
         pluginAction={pluginAction}
+        onImportLanguagePack={() => void importLanguagePack()}
+        onExportLanguagePack={() => void exportLanguagePack()}
         debugMode={settings.general.debug_mode}
         initialSection="appearance"
       />
@@ -353,6 +361,10 @@ export function SettingsWindow() {
           (settings.general.debug_mode ?? false) &&
           (settings.general.element_inspector ?? false)
         }
+      />
+      <LanguageDevLayer
+        settings={settings}
+        reportError={(message) => toast(message, "error")}
       />
     </ErrorBoundary>
   );

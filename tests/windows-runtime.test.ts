@@ -1,6 +1,7 @@
 /** Independent windows and on-demand entry points on Windows/WebView2. */
 
 import { readFileSync } from "node:fs";
+import { combinePath } from "../src/ui/file-path";
 
 let pass = 0;
 let fail = 0;
@@ -28,6 +29,32 @@ function assertValue(value: unknown, message: string): asserts value {
 const read = (path: string) => readFileSync(path, "utf8");
 
 console.log("\n[Windows runtime entry points]");
+
+testCase("Windows filesystem paths keep native separators", () => {
+  assertValue(
+    combinePath(String.raw`D:\markdown`, "book/chapter.md") ===
+      String.raw`D:\markdown\book\chapter.md`,
+    "drive-letter paths were joined with POSIX separators",
+  );
+  assertValue(
+    combinePath(String.raw`\\server\share`, "book.md") ===
+      String.raw`\\server\share\book.md`,
+    "UNC paths were joined with POSIX separators",
+  );
+  const paths = read("src-tauri/src/paths.rs");
+  assertValue(
+    paths.includes("clean_windows_path_text") &&
+      paths.includes(String.raw`strip_prefix(r"\\?\")`),
+    "the backend does not remove Windows verbatim prefixes",
+  );
+  const document = read("src-tauri/src/commands/document.rs");
+  const workspace = read("src-tauri/src/commands/workspace.rs");
+  assertValue(
+    document.includes("crate::paths::local_path(path)") &&
+      workspace.includes("crate::paths::local_path(&path)"),
+    "document and workspace entry points do not normalize frontend paths",
+  );
+});
 
 testCase("Utility windows use dedicated HTML entries", () => {
   for (const [path, marker] of [

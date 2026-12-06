@@ -7060,6 +7060,18 @@ Extension Management page. The focused frontend test also pins that placement
 so the switch and import/export actions cannot silently move back into an
 unrelated page.
 
+For Windows folder-tree path handling run:
+
+```sh
+bash tools/test-frontend.sh tests/windows-runtime.test.ts
+podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev \
+  cargo test --lib windows_verbatim_paths --locked
+```
+
+The static frontend check covers drive-letter and UNC joining. The Rust test pins
+`\\?\D:\folder/child.md` -> `D:\folder\child.md`; this is the regression for
+opening a Markdown file from a folder tree while direct file open still works.
+
 The extension-theme test pins the AI tab, dock tab, plugin badge and data-card
 radius tokens. The audit scans component CSS outside theme definition
 directories: literal component radii and `px` font sizes fail, while literal

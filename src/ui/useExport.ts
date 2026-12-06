@@ -55,6 +55,10 @@ import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 import { customExportParameter } from "@/ui/export-templates";
 import { openBrowserSystemPrint } from "@/ui/print-browser";
+import {
+  combinePath as joinFilesystemPath,
+  parentDirectory as filesystemParent,
+} from "@/ui/file-path";
 
 
 export interface PandocGate {
@@ -119,8 +123,7 @@ export interface exportApi {
 
 
 export function parentDirectory(path: string): string | null {
-  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  return cut <= 0 ? null : path.slice(0, cut);
+  return filesystemParent(path);
 }
 
 
@@ -136,8 +139,7 @@ export function parentDirectory(path: string): string | null {
 
 
 export function combinePath(dir: string, name: string): string {
-  const sep = dir.includes("\\") && !dir.includes("/") ? "\\" : "/";
-  return dir.endsWith(sep) ? dir + name : dir + sep + name;
+  return joinFilesystemPath(dir, name);
 }
 
 export function useExport(w: exportWiring): exportApi {

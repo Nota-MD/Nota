@@ -867,3 +867,10 @@ settings windows, holding interface text for 700 ms opens an in-place editor.
 Only the `dev` overlay changes; document content, code editors and form
 controls are excluded. `.nota-language` import/export is implemented, with an
 explicit confirmation and previous-pack backup before replacement.
+
+## Windows workspace file paths
+
+Folder-tree and flat-list rows now build child paths with the shared filesystem
+joiner instead of string interpolation. Windows canonical roots are normalized
+back from the Win32 verbatim `\\?\` form before storage, so opening a Markdown
+file from an opened folder resolves the same path as opening it directly.

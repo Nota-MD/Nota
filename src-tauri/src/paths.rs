@@ -172,6 +172,22 @@ mod tests {
     }
 
     #[test]
+    fn windows_verbatim_paths_are_made_win32_safe() {
+        assert_eq!(
+            clean_windows_path_text(r"\\?\D:\markdown/markdown语法教程.md"),
+            r"D:\markdown\markdown语法教程.md"
+        );
+        assert_eq!(
+            clean_windows_path_text(r"\\?\UNC\server\share/book.md"),
+            r"\\server\share\book.md"
+        );
+        assert_eq!(
+            clean_windows_path_text(r"D:/notes/book.md"),
+            r"D:\notes\book.md"
+        );
+    }
+
+    #[test]
     fn rejects_overlong_plugin_ids() {
         assert_eq!(safe_filename("nota.ai"), "nota.ai");
         assert_eq!(safe_filename("nota_git-2"), "nota_git-2");
@@ -335,9 +351,45 @@ pub fn builtin_plugins_dirs(resource_dir: Option<&Path>) -> Vec<PathBuf> {
 }
 
 pub fn path_to_string(path: &Path) -> Result<String> {
-    path.to_str()
+    let value = path
+        .to_str()
         .map(str::to_owned)
-        .ok_or_else(|| NotaError::NonUtf8Path(path.to_path_buf()))
+        .ok_or_else(|| NotaError::NonUtf8Path(path.to_path_buf()))?;
+    #[cfg(windows)]
+    {
+        Ok(clean_windows_path_text(&value))
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(value)
+    }
+}
+
+/// Convert a path received from the frontend into a normal filesystem path.
+/// Windows canonicalization adds a verbatim `\\?\` prefix; forwarding that
+/// prefix together with forward-slash child segments makes Win32 reject an
+/// otherwise valid path with `ERROR_INVALID_NAME` (os error 123).
+pub fn local_path(path: impl AsRef<Path>) -> PathBuf {
+    let path = path.as_ref();
+    #[cfg(windows)]
+    {
+        PathBuf::from(clean_windows_path_text(&path.to_string_lossy()))
+    }
+    #[cfg(not(windows))]
+    {
+        path.to_path_buf()
+    }
+}
+
+fn clean_windows_path_text(value: &str) -> String {
+    let normalized = value.replace('/', "\\");
+    if let Some(rest) = normalized.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = normalized.strip_prefix(r"\\?\") {
+        rest.to_owned()
+    } else {
+        normalized
+    }
 }
 
 pub fn ensure_dir(path: &Path) -> Result<()> {

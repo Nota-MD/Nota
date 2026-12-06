@@ -70,12 +70,12 @@ fn parse_options(opts: Option<TreeOptions>, set: &Files) -> ResolvedTreeOptions 
 
 #[tauri::command]
 pub fn nota_workspace_open(state: State<'_, AppState>, path: String) -> Result<String> {
-    let canonical = PathBuf::from(&path)
-        .canonicalize()
-        .map_err(|source| NotaError::Read {
-            path: PathBuf::from(&path),
-            source,
-        })?;
+    let requested = crate::paths::local_path(&path);
+    let canonical = requested.canonicalize().map_err(|source| NotaError::Read {
+        path: requested,
+        source,
+    })?;
+    let canonical = crate::paths::local_path(&canonical);
 
     if !canonical.is_dir() {
         return Err(NotaError::other(format!("{path} is not a folder")));
@@ -123,6 +123,7 @@ pub fn nota_workspace_delete_path(state: State<'_, AppState>, path: String) -> R
 }
 
 fn delete_workspace_path(root: &Path, path: &Path) -> Result<()> {
+    let path = crate::paths::local_path(path);
     let relative = path
         .strip_prefix(root)
         .map_err(|_| NotaError::other("Only files inside the current workspace can be deleted"))?;

@@ -12,6 +12,7 @@ import { api, type TreeNode, type WorkspaceExcerpt } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import { fileIconName } from "@/ui/file-icon";
 import { Icon } from "@/ui/Icon";
+import { combinePath } from "@/ui/file-path";
 
 interface FlatFile {
   name: string;
@@ -225,7 +226,7 @@ export function FileList(props: {
           />
         )}
         {visibleFiles.map((file) => {
-          const absolute = `${props.workspace}/${file.path}`;
+          const absolute = combinePath(props.workspace, file.path);
           const isActive = active !== null && active === normalize(absolute);
           const excerpt = excerpts[file.path];
           return (
@@ -237,7 +238,7 @@ export function FileList(props: {
                 title={absolute}
                 data-absolute-path={absolute}
                 data-directory-path={
-                  file.parent ? `${props.workspace}/${file.parent}` : props.workspace
+                  file.parent ? combinePath(props.workspace, file.parent) : props.workspace
                 }
                 onClick={() => props.onOpenFile(absolute)}
               >

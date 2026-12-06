@@ -2,6 +2,13 @@
 
 > Last synced: 2026-12-06
 
+**2026-12-06 Windows folder-tree open fix:** issue #10 reproduced a valid file
+being rejected as `\\?\D:\markdown/markdown语法教程.md` with Win32 os error 123.
+The workspace root now drops the verbatim prefix before being stored, document
+open normalizes incoming paths again, and tree/list rows use the shared native
+path joiner. Direct open already worked because it did not concatenate a
+canonical Windows root with a `/` child segment.
+
 **2026-11-07 developer access:** the public `--mcp` server and socket transport
 were removed. The normal Nota build now contains an opt-in authenticated Host
 Control bridge and the separate Nota DevKit repository consumes it. Bridge

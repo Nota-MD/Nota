@@ -46,7 +46,7 @@ pub fn nota_doc_open(
     watcher: State<'_, FileWatcher>,
     path: String,
 ) -> Result<DocId> {
-    let document_path = PathBuf::from(path);
+    let document_path = crate::paths::local_path(path);
     let (id, document_text) = {
         let mut docs = state.documents.lock().unwrap();
         let id = docs.open(&document_path)?;

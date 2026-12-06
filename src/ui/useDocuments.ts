@@ -58,7 +58,7 @@ import { optionKey, readMouthPath } from "@/ui/tree-options";
 import { useAutosave } from "@/ui/useAutosave";
 import type { Dialogs } from "@/ui/useDialogs";
 import { useQuitGuard } from "@/ui/useQuitGuard";
-import { parentDirectory, combinePath } from "@/ui/useExport";
+import { parentDirectory, combinePath } from "@/ui/file-path";
 import type { Toast } from "@/ui/Toasts";
 import { debugError, debugEvent } from "@/ui/debug-log";
 import { savingTextOf } from "@/ui/document-save-text";

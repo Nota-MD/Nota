@@ -256,3 +256,12 @@ assignments or counters against the last known source. A clean test suite does
 not prove that every command-side effect survived; source-shape tests should
 pin critical assignments such as in-memory workspace updates and skipped-file
 counters.
+
+Semantic English migration needs a separate gate from CJK and pinyin scans.
+Names such as `number_description`, `walk_deep` and `service_only` are ASCII and
+contain no pinyin, yet they obscure domain meaning. Review semantic candidates
+against declarations and call sites; never auto-rename them from a dictionary.
+
+Do not hide Chinese test fixtures or assertion messages as `\u{...}` escapes.
+Readable UTF-8 preserves the business meaning in failures. Unicode escapes are
+appropriate only when the test verifies parsing, encoding or byte behavior.

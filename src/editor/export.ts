@@ -132,7 +132,7 @@ const notaClassPrefix = /^nota-/;
 
 
 
-const removeRemoveOfAttribute = [
+const attributesToRemove = [
   "data-srcmark",
   "contenteditable",
   "spellcheck",
@@ -170,7 +170,7 @@ const removeRemoveOfAttribute = [
 
 
 
-const wholeBlockRemoveRemove = [
+const wholeBlockSelectorsToRemove = [
 
 
 
@@ -329,7 +329,7 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
 
 
 
-      for (const sel of wholeBlockRemoveRemove) {
+      for (const sel of wholeBlockSelectorsToRemove) {
         if (sel === ".nota-code-preview" && includeHtmlPreviews) continue;
         pm.querySelectorAll(sel).forEach((n) => n.remove());
       }
@@ -512,7 +512,7 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
         );
         if (keepActive.length) n.setAttribute("class", keepActive.join(" "));
         else n.removeAttribute("class");
-        for (const a of removeRemoveOfAttribute) n.removeAttribute(a);
+        for (const a of attributesToRemove) n.removeAttribute(a);
       }
 
 
@@ -621,7 +621,7 @@ const exportBaseStyles = [
 ].join("\n");
 
 
-const lightOutputStyleStyle = [
+const lightPrintStyles = [
   ":root, html, body { color-scheme: only light; }",
   "html, body { background: #fff !important; color: #1a1a1a !important; }",
 ].join("\n");
@@ -702,7 +702,7 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
 
 
   styleStyleBlock.push(exportBaseStyles);
-  if (opts.lightOutput) styleStyleBlock.push(lightOutputStyleStyle);
+  if (opts.lightOutput) styleStyleBlock.push(lightPrintStyles);
 
 
 

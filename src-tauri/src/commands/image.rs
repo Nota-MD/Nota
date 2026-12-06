@@ -351,7 +351,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn image_piece_expand_expand_name_give_out_validate_missing_mime() {
+    fn image_mime_from_extension() {
         assert_eq!(image_piece_mime(Path::new("a.PNG")), "image/png");
         assert_eq!(image_piece_mime(Path::new("a.jpeg")), "image/jpeg");
         assert_eq!(image_piece_mime(Path::new("a.svg")), "image/svg+xml");
@@ -362,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn image_piece_path_must_required_land_at_run_required_root_directory_inner() {
+    fn required_root_contains_image_path() {
         let root_2 = std::env::temp_dir().join(format!("nota-image-root-{}", std::process::id()));
         std::fs::create_dir_all(root_2.join("inside")).unwrap();
         std::fs::write(root_2.join("inside/a.png"), b"x").unwrap();
@@ -381,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn address_need_real_is_network_address() {
+    fn accepts_only_network_addresses() {
         assert!(boundary_2(ImageSourceInput::Url {
             url: "https://a/b.png".into()
         })
@@ -394,7 +394,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_path_not_is_path() {
+    fn image_path_cannot_be_empty() {
         assert!(boundary_2(ImageSourceInput::Path { path: "".into() }).is_err());
         assert!(boundary_2(ImageSourceInput::Path {
             path: "/home/u/x.png".into()
@@ -403,7 +403,7 @@ mod tests {
     }
 
     #[test]
-    fn clipboard_character_boundary_need_boundary_start_cut_not_is_empty() {
+    fn clipboard_base64_preserves_bytes_and_extension() {
         let ok = base64::engine::general_purpose::STANDARD.encode([1u8, 2, 3]);
         let r = boundary_2(ImageSourceInput::Base64 {
             data: ok.clone(),
@@ -415,11 +415,11 @@ mod tests {
                 assert_eq!(bytes, vec![1, 2, 3]);
                 assert_eq!(extension_2, "png");
             }
-            other => panic!("\u{5e94}\u{8be5}\u{662f}\u{526a}\u{8d34}\u{677f}\u{ff1a}{other:?}"),
+            other => panic!("应该是剪贴板：{other:?}"),
         }
 
         assert!(boundary_2(ImageSourceInput::Base64 {
-            data: "\u{8fd9}\u{4e0d}\u{662f} base64\u{ff01}\u{ff01}".into(),
+            data: "这不是 base64！！".into(),
             ext: None,
         })
         .is_err());
@@ -432,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn action_name_and_settings_inner_write_out_get_that_one_escape_one_only() {
+    fn parses_insert_image_action() {
         use crate::settings::image::Image;
         let table_2 = [
             ("none", crate::settings::image::InsertImageAction::None),
@@ -462,7 +462,7 @@ mod tests {
             .unwrap();
             assert!(
                 text_2.contains(&format!("insert_action = \"{name_2}\"")),
-                "\u{8bbe}\u{7f6e}\u{91cc}\u{5199}\u{51fa}\u{53bb}\u{7684}\u{4e0e}\u{547d}\u{4ee4}\u{91cc}\u{62a5}\u{7684}\u{4e0d}\u{662f}\u{4e00}\u{5957}\u{ff1a}{name_2}\n{text_2}"
+                "设置里写出去的与命令里报的不是一套：{name_2}\n{text_2}"
             );
         }
     }

@@ -9,10 +9,10 @@ use tauri::{Emitter, Manager};
 
 use crate::settings::Focus;
 
-const ONE_SCHEDULE: Duration = Duration::from_millis(1000);
+const TICK_INTERVAL: Duration = Duration::from_millis(1000);
 
-const SERVICE_ACTIVE_THREAD_MOST_SMALL: i64 = 10_000;
-const SERVICE_ACTIVE_THREAD_MOST_LARGE: i64 = 60_000;
+const MIN_REVIVAL_THRESHOLD_MS: i64 = 10_000;
+const MAX_REVIVAL_THRESHOLD_MS: i64 = 60_000;
 
 pub const EVENT_FOCUS: &str = "nota:focus-state";
 
@@ -20,13 +20,13 @@ pub const EVENT_FOCUS: &str = "nota:focus-state";
 enum FocusStage {
     Focusing,
 
-    Away { start_and_2: Instant },
+    Away { started_at: Instant },
 
     Alarm,
 }
 
 impl FocusStage {
-    fn name_2(&self) -> &'static str {
+    fn as_str(&self) -> &'static str {
         match self {
             FocusStage::Focusing => "focusing",
             FocusStage::Away { .. } => "away",
@@ -36,27 +36,24 @@ impl FocusStage {
 }
 
 struct FocusSession {
-    and_e_number_description: i64,
-    upper_thread_number_description: i64,
-    start_and: Instant,
-    upper_one_schedule: Instant,
-    boundary_segment: FocusStage,
+    balance_ms: i64,
+    cap_ms: i64,
+    started_at: Instant,
+    last_tick_at: Instant,
+    stage: FocusStage,
 
-    kind_record_convert_main: Duration,
+    focused_duration: Duration,
 
-    kind_record_inner_start: Duration,
+    away_duration: Duration,
 
-    static_package_word_data: u32,
+    alarm_count: u32,
 
-    cold_missing_middle: bool,
+    cooldown_active: bool,
 }
 
 impl FocusSession {
-    fn service_active_thread(&self) -> i64 {
-        (self.upper_thread_number_description / 4).clamp(
-            SERVICE_ACTIVE_THREAD_MOST_SMALL,
-            SERVICE_ACTIVE_THREAD_MOST_LARGE,
-        )
+    fn revival_threshold_ms(&self) -> i64 {
+        (self.cap_ms / 4).clamp(MIN_REVIVAL_THRESHOLD_MS, MAX_REVIVAL_THRESHOLD_MS)
     }
 }
 
@@ -105,32 +102,32 @@ pub struct FocusState {
     inner: Mutex<Option<FocusSession>>,
 }
 
-pub fn start_2(status_2: &FocusState, settings_2: &Focus) -> FocusSnapshot {
-    let mut inner = match status_2.inner.lock() {
+pub fn begin_session(state: &FocusState, settings: &Focus) -> FocusSnapshot {
+    let mut inner = match state.inner.lock() {
         Ok(g) => g,
         Err(p) => p.into_inner(),
     };
 
     if let Some(s) = inner.as_ref() {
-        return install_snapshot(s, settings_2);
+        return build_snapshot(s, settings);
     }
     let now = Instant::now();
     *inner = Some(FocusSession {
-        and_e_number_description: settings_2.initial_millis(),
-        upper_thread_number_description: settings_2.cap_millis(),
-        start_and: now,
-        upper_one_schedule: now,
-        boundary_segment: FocusStage::Focusing,
-        kind_record_convert_main: Duration::ZERO,
-        kind_record_inner_start: Duration::ZERO,
-        static_package_word_data: 0,
-        cold_missing_middle: false,
+        balance_ms: settings.initial_millis(),
+        cap_ms: settings.cap_millis(),
+        started_at: now,
+        last_tick_at: now,
+        stage: FocusStage::Focusing,
+        focused_duration: Duration::ZERO,
+        away_duration: Duration::ZERO,
+        alarm_count: 0,
+        cooldown_active: false,
     });
-    install_snapshot(inner.as_ref().unwrap(), settings_2)
+    build_snapshot(inner.as_ref().unwrap(), settings)
 }
 
-pub fn stop_2(status_2: &FocusState) -> FocusSnapshot {
-    let mut inner = match status_2.inner.lock() {
+pub fn stop_session(state: &FocusState) -> FocusSnapshot {
+    let mut inner = match state.inner.lock() {
         Ok(g) => g,
         Err(p) => p.into_inner(),
     };
@@ -138,158 +135,153 @@ pub fn stop_2(status_2: &FocusState) -> FocusSnapshot {
     FocusSnapshot::empty()
 }
 
-pub fn now(status_2: &FocusState) -> FocusSnapshot {
-    let inner = match status_2.inner.lock() {
+pub fn current_snapshot(state: &FocusState) -> FocusSnapshot {
+    let inner = match state.inner.lock() {
         Ok(g) => g,
         Err(p) => p.into_inner(),
     };
     match inner.as_ref() {
         None => FocusSnapshot::empty(),
 
-        Some(s) => install_snapshot(s, &Focus::default()),
+        Some(s) => build_snapshot(s, &Focus::default()),
     }
 }
 
-pub fn window_port_call_point(status_2: &FocusState, has_call_point: bool) {
-    let mut inner = match status_2.inner.lock() {
+pub fn update_window_focus(state: &FocusState, focused: bool) {
+    let mut inner = match state.inner.lock() {
         Ok(g) => g,
         Err(p) => p.into_inner(),
     };
     let Some(s) = inner.as_mut() else { return };
-    match (has_call_point, s.boundary_segment) {
-        (true, FocusStage::Away { .. }) => s.boundary_segment = FocusStage::Focusing,
+    match (focused, s.stage) {
+        (true, FocusStage::Away { .. }) => s.stage = FocusStage::Focusing,
 
         (false, FocusStage::Focusing) => {
-            s.boundary_segment = FocusStage::Away {
-                start_and_2: Instant::now(),
+            s.stage = FocusStage::Away {
+                started_at: Instant::now(),
             }
         }
         _ => {}
     }
 }
 
-pub fn confirm(status_2: &FocusState) -> FocusSnapshot {
-    let mut inner = match status_2.inner.lock() {
+pub fn acknowledge_alarm(state: &FocusState) -> FocusSnapshot {
+    let mut inner = match state.inner.lock() {
         Ok(g) => g,
         Err(p) => p.into_inner(),
     };
     let Some(s) = inner.as_mut() else {
         return FocusSnapshot::empty();
     };
-    s.boundary_segment = FocusStage::Focusing;
-    s.and_e_number_description = 0;
-    s.cold_missing_middle = true;
-    install_snapshot(s, &Focus::default())
+    s.stage = FocusStage::Focusing;
+    s.balance_ms = 0;
+    s.cooldown_active = true;
+    build_snapshot(s, &Focus::default())
 }
 
-fn install_snapshot(s: &FocusSession, settings_2: &Focus) -> FocusSnapshot {
+fn build_snapshot(s: &FocusSession, settings: &Focus) -> FocusSnapshot {
     let now = Instant::now();
 
-    let boundary_segment_name = s.boundary_segment.name_2();
-    let walk_deep_multiple_old = match s.boundary_segment {
-        FocusStage::Away { start_and_2 } => now.saturating_duration_since(start_and_2),
+    let phase_name = s.stage.as_str();
+    let away_elapsed = match s.stage {
+        FocusStage::Away { started_at } => now.saturating_duration_since(started_at),
         _ => Duration::ZERO,
     };
     FocusSnapshot {
         running: true,
-        balance_ms: s.and_e_number_description,
-        cap_ms: s.upper_thread_number_description,
-        phase: boundary_segment_name,
-        away_ms: walk_deep_multiple_old.as_millis() as u64,
-        elapsed_ms: now.saturating_duration_since(s.start_and).as_millis() as u64,
-        grace_ms: settings_2.grace_seconds as u64 * 1000,
-        focused_ms: s.kind_record_convert_main.as_millis() as u64,
-        away_total_ms: s.kind_record_inner_start.as_millis() as u64,
-        alarms: s.static_package_word_data,
+        balance_ms: s.balance_ms,
+        cap_ms: s.cap_ms,
+        phase: phase_name,
+        away_ms: away_elapsed.as_millis() as u64,
+        elapsed_ms: now.saturating_duration_since(s.started_at).as_millis() as u64,
+        grace_ms: settings.grace_seconds as u64 * 1000,
+        focused_ms: s.focused_duration.as_millis() as u64,
+        away_total_ms: s.away_duration.as_millis() as u64,
+        alarms: s.alarm_count,
     }
 }
 
 enum TickOutcome {
     Idle,
-    Expired,
+    AlarmTriggered,
 }
 
-fn walk_one_schedule(s: &mut FocusSession, settings_2: &Focus, now: Instant) -> TickOutcome {
-    let is_schedule = now.saturating_duration_since(s.upper_one_schedule);
-    s.upper_one_schedule = now;
-    let number_description = is_schedule.as_millis() as i64;
-    if number_description <= 0 {
+fn process_tick(s: &mut FocusSession, settings: &Focus, now: Instant) -> TickOutcome {
+    let elapsed_since_tick = now.saturating_duration_since(s.last_tick_at);
+    s.last_tick_at = now;
+    let delta_ms = elapsed_since_tick.as_millis() as i64;
+    if delta_ms <= 0 {
         return TickOutcome::Idle;
     }
 
-    match s.boundary_segment {
+    match s.stage {
         FocusStage::Focusing => {
-            s.kind_record_convert_main += is_schedule;
-            s.and_e_number_description = (s.and_e_number_description
-                + settings_2.gain(number_description))
-            .min(s.upper_thread_number_description);
+            s.focused_duration += elapsed_since_tick;
+            s.balance_ms = (s.balance_ms + settings.gain(delta_ms)).min(s.cap_ms);
         }
-        FocusStage::Away { start_and_2 } => {
-            let walk = now.saturating_duration_since(start_and_2);
-            let width_thread = Duration::from_secs(settings_2.grace_seconds as u64);
-            if walk > width_thread {
-                let port = settings_2.drain(number_description);
-                s.kind_record_inner_start += is_schedule;
-                s.and_e_number_description = (s.and_e_number_description - port).max(0);
+        FocusStage::Away { started_at } => {
+            let away_elapsed = now.saturating_duration_since(started_at);
+            let grace_duration = Duration::from_secs(settings.grace_seconds as u64);
+            if away_elapsed > grace_duration {
+                let drained_ms = settings.drain(delta_ms);
+                s.away_duration += elapsed_since_tick;
+                s.balance_ms = (s.balance_ms - drained_ms).max(0);
             }
         }
 
         FocusStage::Alarm => {}
     }
 
-    if s.cold_missing_middle && s.and_e_number_description >= s.service_active_thread() {
-        s.cold_missing_middle = false;
+    if s.cooldown_active && s.balance_ms >= s.revival_threshold_ms() {
+        s.cooldown_active = false;
     }
 
-    if s.and_e_number_description <= 0
-        && !s.cold_missing_middle
-        && s.boundary_segment != FocusStage::Alarm
-    {
-        s.boundary_segment = FocusStage::Alarm;
-        s.static_package_word_data += 1;
-        s.cold_missing_middle = true;
-        return TickOutcome::Expired;
+    if s.balance_ms <= 0 && !s.cooldown_active && s.stage != FocusStage::Alarm {
+        s.stage = FocusStage::Alarm;
+        s.alarm_count += 1;
+        s.cooldown_active = true;
+        return TickOutcome::AlarmTriggered;
     }
     TickOutcome::Idle
 }
 
-pub fn start(app: tauri::AppHandle) {
+pub fn spawn_tick_loop(app: tauri::AppHandle) {
     std::thread::spawn(move || loop {
-        std::thread::sleep(ONE_SCHEDULE);
+        std::thread::sleep(TICK_INTERVAL);
 
-        let Some(status_2) = app.try_state::<FocusState>() else {
+        let Some(state) = app.try_state::<FocusState>() else {
             continue;
         };
-        let Some(app_2) = app.try_state::<crate::state::AppState>() else {
+        let Some(app_state) = app.try_state::<crate::state::AppState>() else {
             continue;
         };
 
-        let settings_2 = match app_2.settings.lock() {
+        let settings = match app_state.settings.lock() {
             Ok(g) => g.focus.clone(),
             Err(_) => continue,
         };
 
-        let (snapshot_2, item, boundary_segment) = {
-            let mut inner = match status_2.inner.lock() {
+        let (snapshot, alarm_triggered, stage) = {
+            let mut inner = match state.inner.lock() {
                 Ok(g) => g,
                 Err(p) => p.into_inner(),
             };
             let Some(s) = inner.as_mut() else { continue };
-            let r = walk_one_schedule(s, &settings_2, Instant::now());
+            let r = process_tick(s, &settings, Instant::now());
             (
-                install_snapshot(s, &settings_2),
-                matches!(r, TickOutcome::Expired),
-                s.boundary_segment,
+                build_snapshot(s, &settings),
+                matches!(r, TickOutcome::AlarmTriggered),
+                s.stage,
             )
         };
 
-        let _ = app.emit(EVENT_FOCUS, &snapshot_2);
+        let _ = app.emit(EVENT_FOCUS, &snapshot);
 
-        if item {
-            alarm::sound_alarm(&app, &settings_2);
+        if alarm_triggered {
+            alarm::sound_alarm(&app, &settings);
         }
 
-        alarm::reconcile(&app, boundary_segment);
+        alarm::reconcile(&app, stage);
     });
 }
 
@@ -297,224 +289,237 @@ pub fn start(app: tauri::AppHandle) {
 mod tests {
     use super::*;
 
-    fn new_session(settings_2: &Focus) -> FocusSession {
+    fn new_session(settings: &Focus) -> FocusSession {
         let now = Instant::now();
         FocusSession {
-            and_e_number_description: settings_2.initial_millis(),
-            upper_thread_number_description: settings_2.cap_millis(),
-            start_and: now,
-            upper_one_schedule: now,
-            boundary_segment: FocusStage::Focusing,
-            kind_record_convert_main: Duration::ZERO,
-            kind_record_inner_start: Duration::ZERO,
-            static_package_word_data: 0,
-            cold_missing_middle: false,
+            balance_ms: settings.initial_millis(),
+            cap_ms: settings.cap_millis(),
+            started_at: now,
+            last_tick_at: now,
+            stage: FocusStage::Focusing,
+            focused_duration: Duration::ZERO,
+            away_duration: Duration::ZERO,
+            alarm_count: 0,
+            cooldown_active: false,
         }
     }
 
-    fn derive_enter(s: &mut FocusSession, settings_2: &Focus, description: u32) -> u32 {
+    fn advance_ticks(s: &mut FocusSession, settings: &Focus, tick_count: u32) -> u32 {
         let mut t = Instant::now();
-        let mut item = 0;
-        for _ in 0..description {
+        let mut alarm_triggered = 0;
+        for _ in 0..tick_count {
             t += Duration::from_secs(1);
-            if matches!(walk_one_schedule(s, settings_2, t), TickOutcome::Expired) {
-                item += 1;
+            if matches!(process_tick(s, settings, t), TickOutcome::AlarmTriggered) {
+                alarm_triggered += 1;
             }
         }
-        item
+        alarm_triggered
     }
 
     #[test]
-    fn one_only_convert_main_return_zan_to_upper_thread_old_listen() {
-        let settings_2 = Focus::default();
-        let mut s = new_session(&settings_2);
+    fn focusing_before_cooldown_refills_to_cap() {
+        let settings = Focus::default();
+        let mut s = new_session(&settings);
 
-        s.and_e_number_description = 0;
-        derive_enter(&mut s, &settings_2, 3600);
-        assert_eq!(s.and_e_number_description, settings_2.cap_millis());
-        assert_eq!(s.static_package_word_data, 0);
+        s.balance_ms = 0;
+        advance_ticks(&mut s, &settings, 3600);
+        assert_eq!(s.balance_ms, settings.cap_millis());
+        assert_eq!(s.alarm_count, 0);
     }
 
     #[test]
-    fn one_only_walk_deep_to_normalize_zero_extract_item_one_word() {
-        let settings_2 = Focus::default();
-        let mut s = new_session(&settings_2);
-        s.boundary_segment = FocusStage::Away {
-            start_and_2: Instant::now(),
-        };
+    fn away_time_triggers_only_one_alarm_during_cooldown() {
+        let settings = Focus::default();
+        let mut s = new_session(&settings);
 
-        s.boundary_segment = FocusStage::Away {
-            start_and_2: Instant::now() - Duration::from_secs(60),
+        s.stage = FocusStage::Away {
+            started_at: Instant::now() - Duration::from_secs(60),
         };
-        let item = derive_enter(&mut s, &settings_2, 25 * 60);
-        assert_eq!(item, 1, "\u{9ed8}\u{8ba4}\u{8bbe}\u{7f6e}\u{4e0b}\u{8d70}\u{795e}\u{8be5}\u{53ea}\u{54cd}\u{4e00}\u{6b21}\u{ff08}\u{51b7}\u{5374}\u{7ba1}\u{7740}\u{ff09}");
-        assert_eq!(s.and_e_number_description, 0);
-    }
-
-    #[test]
-    fn width_thread_start_inner_not_port_before() {
-        let settings_2 = Focus::default();
-        let mut s = new_session(&settings_2);
-        let source = s.and_e_number_description;
-        s.boundary_segment = FocusStage::Away {
-            start_and_2: Instant::now(),
-        };
-
-        derive_enter(&mut s, &settings_2, 5);
+        let alarm_triggered = advance_ticks(&mut s, &settings, 25 * 60);
         assert_eq!(
-            s.and_e_number_description, source,
-            "\u{5bbd}\u{9650}\u{671f}\u{5185}\u{4e00}\u{5206}\u{90fd}\u{4e0d}\u{8be5}\u{6263}"
+            alarm_triggered, 1,
+            "the default settings should trigger only one alarm during cooldown",
+        );
+        assert_eq!(s.balance_ms, 0);
+    }
+
+    #[test]
+    fn grace_period_preserves_balance() {
+        let settings = Focus::default();
+        let mut s = new_session(&settings);
+        let initial_balance = s.balance_ms;
+        s.stage = FocusStage::Away {
+            started_at: Instant::now(),
+        };
+
+        advance_ticks(&mut s, &settings, 5);
+        assert_eq!(
+            s.balance_ms, initial_balance,
+            "balance should not be reduced during the grace period",
         );
     }
 
     #[test]
-    fn walk_deep_overflow_passed_width_thread_extract_start_port() {
-        let settings_2 = Focus::default();
-        let mut s = new_session(&settings_2);
-        let source = s.and_e_number_description;
-        s.boundary_segment = FocusStage::Away {
-            start_and_2: Instant::now() - Duration::from_secs(11),
+    fn away_time_after_grace_drains_balance() {
+        let settings = Focus::default();
+        let mut s = new_session(&settings);
+        let initial_balance = s.balance_ms;
+        s.stage = FocusStage::Away {
+            started_at: Instant::now() - Duration::from_secs(11),
         };
-        derive_enter(&mut s, &settings_2, 10);
+        advance_ticks(&mut s, &settings, 10);
 
-        let port = source - s.and_e_number_description;
-        assert!((9_000..=11_000).contains(&port), "\u{6263}\u{4e86} {port} \u{6beb}\u{79d2}\u{ff0c}\u{8be5}\u{662f} 10 \u{79d2}\u{4e0a}\u{4e0b}");
+        let drained_ms = initial_balance - s.balance_ms;
+        assert!(
+            (9_000..=11_000).contains(&drained_ms),
+            "about ten seconds should be drained, but {drained_ms} ms was drained",
+        );
     }
 
     #[test]
-    fn cut_return_incoming_one_lower_refresh_not_out_e_read() {
-        let settings_2 = Focus::default();
-        let mut s = new_session(&settings_2);
+    fn brief_focus_restores_some_balance_before_the_next_alarm() {
+        let settings = Focus::default();
+        let mut s = new_session(&settings);
 
-        s.boundary_segment = FocusStage::Away {
-            start_and_2: Instant::now() - Duration::from_secs(11),
+        s.stage = FocusStage::Away {
+            started_at: Instant::now() - Duration::from_secs(11),
         };
-        derive_enter(&mut s, &settings_2, 19 * 60);
+        advance_ticks(&mut s, &settings, 19 * 60);
         assert_eq!(
-            s.static_package_word_data, 0,
-            "19 \u{5206}\u{949f}\u{8fd8}\u{4e0d}\u{8be5}\u{54cd}"
+            s.alarm_count, 0,
+            "nineteen minutes away should not trigger an alarm",
         );
 
         assert!(
-            (58_000..=62_000).contains(&s.and_e_number_description),
-            "\u{8d70}\u{795e} 19 \u{5206}\u{949f}\u{8be5}\u{53ea}\u{5269}\u{4e00}\u{5206}\u{949f}\u{4e0a}\u{4e0b}\u{ff0c}\u{5b9e}\u{5f97} {}",
-            s.and_e_number_description
+            (58_000..=62_000).contains(&s.balance_ms),
+            "nineteen minutes away should leave about one minute, but left {}",
+            s.balance_ms,
         );
 
-        s.boundary_segment = FocusStage::Focusing;
-        derive_enter(&mut s, &settings_2, 3);
+        s.stage = FocusStage::Focusing;
+        advance_ticks(&mut s, &settings, 3);
         assert!(
-            s.and_e_number_description < 66_000,
-            "\u{5207}\u{56de}\u{6765} 3 \u{79d2}\u{53ea}\u{8be5}\u{8865}\u{56de} 3 \u{79d2}\u{ff0c}\u{5b9e}\u{5f97} {}",
-            s.and_e_number_description
+            s.balance_ms < 66_000,
+            "three seconds focused should restore only three seconds, but reached {}",
+            s.balance_ms,
         );
 
-        s.boundary_segment = FocusStage::Away {
-            start_and_2: Instant::now() - Duration::from_secs(11),
+        s.stage = FocusStage::Away {
+            started_at: Instant::now() - Duration::from_secs(11),
         };
-        let item = derive_enter(&mut s, &settings_2, 120);
-        assert_eq!(item, 1, "\u{9760}\u{5207}\u{56de}\u{6765} 3 \u{79d2}\u{7eed}\u{547d}\u{ff0c}\u{5f88}\u{5feb}\u{5c31}\u{8be5}\u{54cd}\u{4e86}");
-        assert_eq!(s.static_package_word_data, 1, "\u{54cd}\u{8fc7}\u{4e00}\u{6b21}\u{4e4b}\u{540e}\u{51b7}\u{5374}\u{7ba1}\u{7740}\u{ff0c}\u{4e0d}\u{8be5}\u{8fde}\u{7740}\u{54cd}");
-    }
-
-    #[test]
-    fn static_package_middle_length_current_dynamic_boundary() {
-        let settings_2 = Focus::default();
-        let mut s = new_session(&settings_2);
-        s.boundary_segment = FocusStage::Alarm;
-        s.and_e_number_description = 0;
-        let item = derive_enter(&mut s, &settings_2, 600);
+        let alarm_triggered = advance_ticks(&mut s, &settings, 120);
         assert_eq!(
-            item, 0,
-            "\u{8b66}\u{62a5}\u{4e2d}\u{4e0d}\u{8be5}\u{91cd}\u{590d}\u{89e6}\u{53d1}"
+            alarm_triggered, 1,
+            "the balance restored by three focused seconds should soon expire",
+        );
+        assert_eq!(s.alarm_count, 1, "cooldown should prevent a second alarm",);
+    }
+
+    #[test]
+    fn alarm_stage_does_not_repeat_or_change_balance() {
+        let settings = Focus::default();
+        let mut s = new_session(&settings);
+        s.stage = FocusStage::Alarm;
+        s.balance_ms = 0;
+        let alarm_triggered = advance_ticks(&mut s, &settings, 600);
+        assert_eq!(
+            alarm_triggered, 0,
+            "the alarm stage should not trigger another alarm",
         );
         assert_eq!(
-            s.and_e_number_description, 0,
-            "\u{8b66}\u{62a5}\u{4e2d}\u{4f59}\u{989d}\u{4e0d}\u{8be5}\u{52a8}"
+            s.balance_ms, 0,
+            "the alarm stage should not change the balance",
         );
     }
 
     #[test]
-    fn cold_missing_need_zan_return_service_active_thread_extract_boundary_out() {
-        let settings_2 = Focus::default();
-        let mut s = new_session(&settings_2);
-        s.cold_missing_middle = true;
-        s.and_e_number_description = 0;
-        s.boundary_segment = FocusStage::Focusing;
+    fn cooldown_clears_at_revival_threshold() {
+        let settings = Focus::default();
+        let mut s = new_session(&settings);
+        s.cooldown_active = true;
+        s.balance_ms = 0;
+        s.stage = FocusStage::Focusing;
 
-        derive_enter(&mut s, &settings_2, 10);
+        advance_ticks(&mut s, &settings, 10);
         assert!(
-            s.cold_missing_middle,
-            "\u{624d}\u{6512} 10 \u{79d2}\u{ff0c}\u{51b7}\u{5374}\u{4e0d}\u{8be5}\u{89e3}\u{9664}"
+            s.cooldown_active,
+            "ten seconds of focus should not clear cooldown",
         );
-        assert!(s.and_e_number_description < s.service_active_thread());
+        assert!(s.balance_ms < s.revival_threshold_ms());
 
-        derive_enter(&mut s, &settings_2, 120);
+        advance_ticks(&mut s, &settings, 120);
         assert!(
-            !s.cold_missing_middle,
-            "\u{6512}\u{8fc7}\u{590d}\u{6d3b}\u{7ebf}\u{8be5}\u{89e3}\u{9664}\u{51b7}\u{5374}"
+            !s.cooldown_active,
+            "reaching the revival threshold should clear cooldown",
         );
     }
 
     #[test]
-    fn confirm_only_after_and_e_normalize_zero_cut_pending_cold_missing() {
-        let status_2 = FocusState::default();
-        let settings_2 = Focus::default();
-        start_2(&status_2, &settings_2);
-        confirm(&status_2);
-        let snapshot_2 = now(&status_2);
-        assert!(snapshot_2.running);
-        assert_eq!(snapshot_2.balance_ms, 0);
+    fn confirm_sets_zero_balance_and_enters_cooldown() {
+        let state = FocusState::default();
+        let settings = Focus::default();
+        begin_session(&state, &settings);
+        acknowledge_alarm(&state);
+        let snapshot = current_snapshot(&state);
+        assert!(snapshot.running);
+        assert_eq!(snapshot.balance_ms, 0);
     }
 
     #[test]
-    fn each_at_run_is_after_one_cut_all_is_empty() {
-        let status_2 = FocusState::default();
-        let snapshot_2 = now(&status_2);
-        assert!(!snapshot_2.running);
-        assert_eq!(snapshot_2.balance_ms, 0);
+    fn new_state_snapshot_is_empty() {
+        let state = FocusState::default();
+        let snapshot = current_snapshot(&state);
+        assert!(!snapshot.running);
+        assert_eq!(snapshot.balance_ms, 0);
     }
 
     #[test]
-    fn middle_service_start_not_return_middle_only_and_e() {
-        let status_2 = FocusState::default();
-        let settings_2 = Focus::default();
-        start_2(&status_2, &settings_2);
+    fn second_start_preserves_existing_balance() {
+        let state = FocusState::default();
+        let settings = Focus::default();
+        begin_session(&state, &settings);
         {
-            let mut inner = status_2.inner.lock().unwrap();
-            inner.as_mut().unwrap().and_e_number_description = 12345;
+            let mut inner = state.inner.lock().unwrap();
+            inner.as_mut().unwrap().balance_ms = 12345;
         }
-        let snapshot_2 = start_2(&status_2, &settings_2);
-        assert_eq!(snapshot_2.balance_ms, 12345, "\u{7b2c}\u{4e8c}\u{6b21}\u{5f00}\u{59cb}\u{4e0d}\u{8be5}\u{628a}\u{4f59}\u{989d}\u{6e05}\u{6389}");
+        let snapshot = begin_session(&state, &settings);
+        assert_eq!(
+            snapshot.balance_ms, 12345,
+            "starting again should preserve the existing balance",
+        );
     }
 
     #[test]
-    fn stop_only_after_snapshot_is_empty() {
-        let status_2 = FocusState::default();
-        start_2(&status_2, &Focus::default());
-        stop_2(&status_2);
-        assert!(!now(&status_2).running);
+    fn stop_clears_session() {
+        let state = FocusState::default();
+        begin_session(&state, &Focus::default());
+        stop_session(&state);
+        assert!(!current_snapshot(&state).running);
     }
 
     #[test]
-    fn call_return_handle_walk_deep_change_return_convert_main() {
-        let status_2 = FocusState::default();
-        start_2(&status_2, &Focus::default());
-        window_port_call_point(&status_2, false);
-        assert_eq!(now(&status_2).phase, "away");
-        window_port_call_point(&status_2, true);
-        assert_eq!(now(&status_2).phase, "focusing");
+    fn focus_loss_and_return_update_phase() {
+        let state = FocusState::default();
+        begin_session(&state, &Focus::default());
+        update_window_focus(&state, false);
+        assert_eq!(current_snapshot(&state).phase, "away");
+        update_window_focus(&state, true);
+        assert_eq!(current_snapshot(&state).phase, "focusing");
     }
 
     #[test]
-    fn static_package_middle_is_call_not_return_change_boundary_segment() {
-        let status_2 = FocusState::default();
-        start_2(&status_2, &Focus::default());
+    fn focus_change_does_not_replace_alarm_stage() {
+        let state = FocusState::default();
+        begin_session(&state, &Focus::default());
         {
-            let mut inner = status_2.inner.lock().unwrap();
-            inner.as_mut().unwrap().boundary_segment = FocusStage::Alarm;
+            let mut inner = state.inner.lock().unwrap();
+            inner.as_mut().unwrap().stage = FocusStage::Alarm;
         }
-        window_port_call_point(&status_2, false);
-        assert_eq!(now(&status_2).phase, "alarm", "\u{8b66}\u{62a5}\u{4e2d}\u{4e0d}\u{80fd}\u{88ab}\u{5931}\u{7126}\u{4e8b}\u{4ef6}\u{62fd}\u{8d70}");
+        update_window_focus(&state, false);
+        assert_eq!(
+            current_snapshot(&state).phase,
+            "alarm",
+            "a focus event must not replace the alarm stage",
+        );
     }
 }

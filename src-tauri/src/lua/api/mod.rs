@@ -103,7 +103,7 @@ pub fn build(
         )?;
     }
 
-    if install_ui(manifest) {
+    if install_ui_table(manifest) {
         set(nota.set("ui", ui::build(lua, manifest, ctx)?), lua)?;
     }
 
@@ -258,22 +258,22 @@ pub fn json_to_lua(lua: &Lua, v: &serde_json::Value) -> mlua::Result<Value> {
     })
 }
 
-const UI_CAN_INNER: [Capability; 4] = [
+const UI_CAPABILITIES: [Capability; 4] = [
     Capability::UiNotify,
     Capability::UiPanel,
     Capability::UiMenu,
     Capability::UiOpenUrl,
 ];
 
-fn install_ui(manifest: &Manifest) -> bool {
-    UI_CAN_INNER.iter().any(|c| manifest.has(*c))
+fn install_ui_table(manifest: &Manifest) -> bool {
+    UI_CAPABILITIES.iter().any(|c| manifest.has(*c))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn can_inner_name(c: Capability) -> String {
+    fn capability_name(c: Capability) -> String {
         serde_json::to_value(c)
             .unwrap()
             .as_str()
@@ -287,7 +287,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let caps = can_inner
             .iter()
-            .map(|c| format!("\"{}\"", can_inner_name(*c)))
+            .map(|c| format!("\"{}\"", capability_name(*c)))
             .collect::<Vec<_>>()
             .join(", ");
         std::fs::write(
@@ -305,46 +305,49 @@ mod tests {
     }
 
     #[test]
-    fn each_one_item_ui_can_inner_all_can_single_read_install_out_nota_ui() {
-        for (i, c) in UI_CAN_INNER.iter().enumerate() {
+    fn ui_capabilities_install_nota_ui() {
+        for (i, c) in UI_CAPABILITIES.iter().enumerate() {
             let m = create_manifest(&format!("u{i}"), &[*c]);
             assert!(
-                install_ui(&m),
-                "\u{53ea}\u{7533}\u{8bf7} `{}` \u{4e5f}\u{5e94}\u{8be5}\u{88c5}\u{51fa} nota.ui \u{2014}\u{2014} \u{6f0f}\u{4e86}\u{5b83}\u{ff0c}\u{62d3}\u{5c55}\u{4f1a}\u{62ff}\u{5230} nil \u{5e76}\u{62a5} \
-                 `attempt to index a nil value`\u{ff08}BUG-8\u{ff09}",
-                can_inner_name(*c)
+                install_ui_table(&m),
+                "只申请 `{}` 也应该装出 nota.ui —— 漏了它，拓展会拿到 nil 并报 \
+                 `attempt to index a nil value`（BUG-8）",
+                capability_name(*c)
             );
         }
     }
 
     #[test]
-    fn each_deep_request_ui_can_inner_old_not_install_nota_ui() {
+    fn non_ui_capabilities_skip_nota_ui() {
         let m = create_manifest("empty", &[Capability::ProcessGit, Capability::DocumentRead]);
-        assert!(!install_ui(&m), "\u{6ca1}\u{7533}\u{8bf7}\u{4efb}\u{4f55} ui.* \u{7684}\u{62d3}\u{5c55}\u{4e0d}\u{8be5}\u{62ff}\u{5230} nota.ui");
-    }
-
-    #[test]
-    fn ui_can_inner_manifest_need_and_ui_rs_pair_upper() {
-        let src = include_str!("ui.rs");
-        let is_record = src.matches("manifest.has(Capability::Ui").count();
-        assert_eq!(
-            is_record,
-            UI_CAN_INNER.len(),
-            "`ui.rs` \u{91cc}\u{6709} {is_record} \u{5904} `manifest.has(Capability::Ui\u{2026})`\u{ff0c}\
-             \u{800c} `UI\u{80fd}\u{529b}` \u{53ea}\u{6709} {} \u{9879}\u{3002}\u{4e24}\u{5904}\u{5fc5}\u{987b}\u{4e00}\u{4e00}\u{5bf9}\u{5e94}\u{ff1a}\u{5f80} `UI\u{80fd}\u{529b}` \u{8865}\u{4e0a}\u{7f3a}\u{7684}\u{90a3}\u{4e00}\u{9879}\u{ff0c}\
-             \u{5e76}\u{5728} `api/mod.rs` \u{7684}\u{8868}\u{88c5}\u{914d}\u{91cc}\u{4e5f}\u{5e26}\u{4e0a}\u{5b83}\u{2014}\u{2014}\u{6f0f}\u{4e00}\u{9879} = \u{90a3}\u{6761}\u{80fd}\u{529b}\u{5f62}\u{540c}\u{865a}\u{8bbe}\u{ff08}BUG-8\u{ff09}",
-            UI_CAN_INNER.len()
+        assert!(
+            !install_ui_table(&m),
+            "没申请任何 ui.* 的拓展不该拿到 nota.ui"
         );
     }
 
     #[test]
-    fn can_inner_serde_name_and_parse_say_same_one_escape_render() {
-        for c in UI_CAN_INNER {
-            let name = can_inner_name(c);
+    fn capability_table_matches_ui_source() {
+        let src = include_str!("ui.rs");
+        let is_record = src.matches("manifest.has(Capability::Ui").count();
+        assert_eq!(
+            is_record,
+            UI_CAPABILITIES.len(),
+            "`ui.rs` 里有 {is_record} 处 `manifest.has(Capability::Ui…)`，\
+             而 `UI能力` 只有 {} 项。两处必须一一对应：往 `UI能力` 补上缺的那一项，\
+             并在 `api/mod.rs` 的表装配里也带上它——漏一项 = 那条能力形同虚设（BUG-8）",
+            UI_CAPABILITIES.len()
+        );
+    }
+
+    #[test]
+    fn capability_names_round_trip() {
+        for c in UI_CAPABILITIES {
+            let name = capability_name(c);
             assert_eq!(
                 Capability::parse(&name).unwrap(),
                 c,
-                "`{name}` \u{8fd9}\u{4e2a}\u{540d}\u{5b57} `parse()` \u{8ba4}\u{ff0c}\u{4f46}\u{8ba4}\u{56de}\u{6765}\u{7684}\u{4e0d}\u{662f}\u{540c}\u{4e00}\u{4e2a}\u{53d8}\u{4f53}"
+                "`{name}` 这个名字 `parse()` 认，但认回来的不是同一个变体"
             );
         }
     }

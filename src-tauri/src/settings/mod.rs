@@ -148,7 +148,7 @@ impl Settings {
                     settings
                 })
                 .map_err(|e| {
-                    let passive_part = stream_one_part_passive_part(path);
+                    let passive_part = backup_settings_file(path);
                     let position_handle = match &passive_part {
                         Some(b) => format!("(the original file was saved as {})", b.display()),
                         None => String::new(),
@@ -233,7 +233,7 @@ fn replace_file(temporary: &Path, target: &Path) -> std::io::Result<()> {
     }
 }
 
-fn stream_one_part_passive_part(path: &Path) -> Option<PathBuf> {
+fn backup_settings_file(path: &Path) -> Option<PathBuf> {
     let mut raw = path.as_os_str().to_owned();
     raw.push(".bak");
     let bak = PathBuf::from(raw);
@@ -246,29 +246,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn read_not_dynamic_settings_return_thread_stream_one_part_passive_part() {
+    fn invalid_settings_are_backed_up_and_replaced() {
         let dir = std::env::temp_dir().join("nota-settings-backup-test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.toml");
-        std::fs::write(
-            &path,
-            "ui_style = [\u{8fd9}\u{4e0d}\u{662f}\u{5408}\u{6cd5}\u{7684} TOML",
-        )
-        .unwrap();
+        std::fs::write(&path, "ui_style = [这不是合法的 TOML").unwrap();
 
         let r = Settings::load_from(&path);
-        assert!(r.is_err(), "\u{89e3}\u{6790}\u{4e0d}\u{4e86}\u{8981}\u{62a5}\u{9519}\u{ff0c}\u{4e0d}\u{80fd}\u{9759}\u{9ed8}\u{56de}\u{9ed8}\u{8ba4}");
+        assert!(r.is_err(), "解析不了要报错，不能静默回默认");
 
         let bak = dir.join("settings.toml.bak");
-        assert!(
-            bak.exists(),
-            "\u{539f}\u{6587}\u{4ef6}\u{8981}\u{7559}\u{4e00}\u{4efd}\u{526f}\u{672c}"
-        );
+        assert!(bak.exists(), "原文件要留一份副本");
         assert_eq!(
             std::fs::read_to_string(&bak).unwrap(),
-            "ui_style = [\u{8fd9}\u{4e0d}\u{662f}\u{5408}\u{6cd5}\u{7684} TOML",
-            "\u{526f}\u{672c}\u{8981}\u{548c}\u{539f}\u{6587}\u{4ef6}\u{9010}\u{5b57}\u{8282}\u{4e00}\u{81f4}"
+            "ui_style = [这不是合法的 TOML",
+            "副本要和原文件逐字节一致"
         );
         assert!(
             r.unwrap_err().to_string().contains("saved as"),
@@ -279,7 +272,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_file_not_store_at_is_give_default_value_cut_not_stream_passive_part() {
+    fn missing_settings_use_defaults_without_backup() {
         let dir = std::env::temp_dir().join("nota-settings-absent-test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -287,7 +280,10 @@ mod tests {
 
         let s = Settings::load_from(&path).unwrap();
         assert_eq!(s.strict_markdown, Settings::default().strict_markdown);
-        assert!(!dir.join("settings.toml.bak").exists(), "\u{4ec0}\u{4e48}\u{90fd}\u{6ca1}\u{8bfb}\u{5230}\u{ff0c}\u{6ca1}\u{4ec0}\u{4e48}\u{53ef}\u{5907}\u{4efd}");
+        assert!(
+            !dir.join("settings.toml.bak").exists(),
+            "什么都没读到，没什么可备份"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -317,7 +313,7 @@ mod tests {
     }
 
     #[test]
-    fn default_settings_can_web_reverse_required_list_render() {
+    fn default_settings_serialize_and_reload() {
         let dir = std::env::temp_dir().join("nota-settings-test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -341,7 +337,7 @@ mod tests {
     }
 
     #[test]
-    fn file_not_store_at_is_return_default_two_not_is_package_error() {
+    fn missing_parent_directory_returns_defaults() {
         let path = std::env::temp_dir().join("nota-does-not-exist-xyz/settings.toml");
         let s = Settings::load_from(&path).unwrap();
         assert_eq!(s.ui_style, DEFAULT_UI_STYLE);
@@ -354,14 +350,11 @@ mod tests {
             ..Default::default()
         };
         let text = toml::to_string_pretty(&s).unwrap();
-        assert!(
-            text.contains(r#"ui_style = "macos""#),
-            "\u{5b9e}\u{9645}\u{662f}\u{ff1a}\n{text}"
-        );
+        assert!(text.contains(r#"ui_style = "macos""#), "实际是：\n{text}");
     }
 
     #[test]
-    fn physics_default_is_close_cut_can_web_reverse() {
+    fn physics_defaults_are_stable() {
         assert!(!Settings::default().enable_physics);
 
         let s = Settings {
@@ -369,16 +362,13 @@ mod tests {
             ..Default::default()
         };
         let text = toml::to_string_pretty(&s).unwrap();
-        assert!(
-            text.contains("enable_physics = true"),
-            "\u{5b9e}\u{9645}\u{662f}\u{ff1a}\n{text}"
-        );
+        assert!(text.contains("enable_physics = true"), "实际是：\n{text}");
         let back: Settings = toml::from_str(&text).unwrap();
         assert!(back.enable_physics);
     }
 
     #[test]
-    fn start_page_settings_can_validate_part_web_reverse() {
+    fn parses_supported_setting_values() {
         let dir = std::env::temp_dir().join("nota-settings-panes-test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -406,7 +396,7 @@ mod tests {
         assert_eq!(back.files.startup, files::StartupAction::LastSession);
         assert_eq!(back.editor.default_indent, 8);
         assert_eq!(back.editor.line_ending, editor::LineEnding::Crlf);
-        assert!(back.editor.keyboard_experience, "\u{952e}\u{76d8}\u{4f53}\u{9a8c}\u{4f18}\u{5316}\u{5fc5}\u{987b}\u{6574}\u{4efd}\u{5f80}\u{8fd4}");
+        assert!(back.editor.keyboard_experience, "键盘体验优化必须整份往返");
         assert_eq!(
             back.image.insert_action,
             image::InsertImageAction::CopyToAssets
@@ -430,24 +420,22 @@ mod tests {
     }
 
     #[test]
-    fn table_two_write_at_table_before_surface_fou_rule_toml_return_sentence_receive() {
+    fn settings_serialization_order_remains_stable() {
         let s = Settings::default();
-        let text = toml::to_string_pretty(&s).expect("\u{5e8f}\u{5217}\u{5316}\u{8be5}\u{6210}\u{529f}\u{ff08}\u{5b57}\u{6bb5}\u{987a}\u{5e8f}\u{9519}\u{4e86}\u{5c31}\u{4f1a}\u{5728}\u{8fd9}\u{513f}\u{70b8}\u{ff09}");
+        let text = toml::to_string_pretty(&s).expect("序列化该成功（字段顺序错了就会在这儿炸）");
 
-        let base_one_length_table = text
-            .find("\n[")
-            .expect("\u{8be5}\u{6709}\u{81f3}\u{5c11}\u{4e00}\u{5f20}\u{8868}");
+        let base_one_length_table = text.find("\n[").expect("该有至少一张表");
         let most_after_table_two = text
             .rfind("\nenable_physics = ")
-            .expect("enable_physics \u{8be5}\u{662f}\u{6700}\u{540e}\u{4e00}\u{4e2a}\u{9876}\u{5c42}\u{6807}\u{91cf}");
+            .expect("enable_physics 该是最后一个顶层标量");
         assert!(
             most_after_table_two < base_one_length_table,
-            "\u{6807}\u{91cf}\u{5fc5}\u{987b}\u{6392}\u{5728}\u{6240}\u{6709}\u{8868}\u{4e4b}\u{524d}\u{ff0c}\u{5b9e}\u{9645}\u{987a}\u{5e8f}\u{662f}\u{ff1a}\n{text}"
+            "标量必须排在所有表之前，实际顺序是：\n{text}"
         );
     }
 
     #[test]
-    fn old_settings_file_inner_each_has_that_start_length_table_is_full_is_default_value() {
+    fn old_settings_tables_receive_defaults() {
         let old_file = r#"
 ui_style = "ghub"
 ui_mode = "dark"
@@ -460,9 +448,7 @@ autosave_seconds = 60
 strict_markdown = true
 enable_physics = true
 "#;
-        let s: Settings = toml::from_str(old_file).expect(
-            "\u{8001}\u{6587}\u{4ef6}\u{5fc5}\u{987b}\u{4ecd}\u{7136}\u{80fd}\u{89e3}\u{6790}",
-        );
+        let s: Settings = toml::from_str(old_file).expect("老文件必须仍然能解析");
 
         assert_eq!(s.ui_style, "ghub");
         assert_eq!(s.ui_mode, UiMode::Dark);
@@ -471,13 +457,13 @@ enable_physics = true
         assert_eq!(s.content_width, 900);
         assert!(
             !s.limit_text_width,
-            "\u{8001}\u{6587}\u{4ef6}\u{91cc}\u{90a3}\u{4e2a} 900 \u{662f}**\u{65e7}\u{9ed8}\u{8ba4}\u{751f}\u{6548}\u{65f6}\u{4ee3}**\u{7559}\u{4e0b}\u{7684}\u{503c}\u{ff1b}\u{65b0}\u{52a0}\u{7684}\u{5f00}\u{5173}\u{5fc5}\u{987b}\u{9ed8}\u{8ba4}\u{5173}\u{ff0c}\
-             \u{5426}\u{5219}\u{5bbd}\u{7a97}\u{53e3}\u{53f3}\u{8fb9}\u{90a3}\u{6761}\u{7a7a}\u{6863}\u{7167}\u{65e7}\u{ff08}\u{7528}\u{6237} 2026-10-09 \u{62a5}\u{7684}\u{5c31}\u{662f}\u{5b83}\u{ff09}"
+            "老文件里那个 900 是**旧默认生效时代**留下的值；新加的开关必须默认关，\
+             否则宽窗口右边那条空档照旧（用户 2026-10-09 报的就是它）"
         );
         assert!(!s.confirm_unsaved);
         assert_eq!(s.autosave_seconds, 60);
-        assert!(s.strict_markdown, "\u{4e25}\u{683c}\u{6a21}\u{5f0f}\u{88ab}\u{9759}\u{9ed8}\u{5173}\u{4e86}\u{5c31}\u{662f}\u{8fd9}\u{6761}\u{8981}\u{6321}\u{7684}\u{4e8b}");
-        assert!(s.enable_physics, "physics \u{88ab}\u{9759}\u{9ed8}\u{5173}\u{4e86}\u{5c31}\u{662f}\u{8fd9}\u{6761}\u{8981}\u{6321}\u{7684}\u{4e8b}");
+        assert!(s.strict_markdown, "严格模式被静默关了就是这条要挡的事");
+        assert!(s.enable_physics, "physics 被静默关了就是这条要挡的事");
 
         assert_eq!(s.markdown, Markdown::default());
         assert_eq!(s.editor, Editor::default());

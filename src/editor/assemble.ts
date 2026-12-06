@@ -112,7 +112,7 @@ import { encloseBarLanguageFillAll } from "./fence-lang";
 
 
 
-import { mermaidCodeBlockConvertReplace, imageTableParse, imageTableSpecPlugin, imageTableInputRuleRule } from "./diagram-node";
+import { mermaidCodeBlockConvertReplace, imageTableParse, imageTableSpecPlugin, imageTableInputRule } from "./diagram-node";
 import {
   explicitImageInput,
   explicitImageTyping,
@@ -143,14 +143,14 @@ import { commonStyleBlockReturnCar, commonStyleCommit, commonStyleInput } from "
 
 
 import {
-  markDollarDollarNumber,
+  dollarDelimiterAnnotationPlugin,
   inlineMathHandler,
   inlineMathSpec,
   latexMathDelimiter,
 } from "./math-delim";
 
 
-import { receiveStrictDollarDollar } from "./math-currency";
+import { strictDollarDelimiterPlugin } from "./math-currency";
 
 
 
@@ -170,12 +170,12 @@ import { textHandlerChain } from "./text-handlers";
 
 
 import {
-  closeSingleWaveWaveNumberRemoveRemoveLine,
+  enableGfmStrikethrough,
   inlineMarkParse,
   inlineMarkHandler,
   inlineMarkSpecPlugin,
   inlineMarkCommand,
-  inlineMarkInputRuleRule,
+  inlineMarkInputRules,
   type InlineExtensionFlags,
 } from "./inline-marks";
 
@@ -214,7 +214,7 @@ import {
   selfActionLinkInput,
 } from "./url-link";
 
-import { pastePastePlaceManage } from "./paste";
+import { pastePlacementPlugin } from "./paste";
 
 
 import { tableTab } from "./table-tab";
@@ -231,7 +231,7 @@ import { moveKeymap } from "./move-block";
 
 
 
-import { emojiInputRuleRule, emojiFillAll } from "./emoji";
+import { emojiInputRules, emojiFillAll } from "./emoji";
 
 
 
@@ -349,7 +349,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
 
 
 
-      closeSingleWaveWaveNumberRemoveRemoveLine(ctx);
+      enableGfmStrikethrough(ctx);
 
 
 
@@ -515,7 +515,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
         ? []
         : [...linkSourceNodePlugins, linkSourceReveal],
     )
-    .use(inlineMarkInputRuleRule(inlineExtensions))
+    .use(inlineMarkInputRules(inlineExtensions))
     .use(gfm)
     .use(gfmTable)
     .use(codeBlockSchemaWithMeta)
@@ -540,7 +540,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
 
 
 
-    .use(emojiInputRuleRule(emoji))
+    .use(emojiInputRules(emoji))
 
 
 
@@ -590,7 +590,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
     .use(readOnly ? [] : [$prose(() => blinkingCaretPlugin())])
 
 
-    .use(pastePastePlaceManage(autoLinks))
+    .use(pastePlacementPlugin(autoLinks))
     .use(clipboard)
 
 
@@ -669,13 +669,13 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
 
     .use(inlineMathSpec)
     .use(latexMathDelimiter)
-    .use(markDollarDollarNumber)
+    .use(dollarDelimiterAnnotationPlugin)
 
 
 
 
 
-    .use(receiveStrictDollarDollar)
+    .use(strictDollarDelimiterPlugin)
 
 
 
@@ -688,7 +688,7 @@ export async function installConfigureActualExample(parameter: InstallConfigureP
 
     .use(imageTableSpecPlugin)
     .use(mermaidCodeBlockConvertReplace)
-    .use(imageTableInputRuleRule)
+    .use(imageTableInputRule)
     .use(imageTableParse())
     .use(diagramView)
 

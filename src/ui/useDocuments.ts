@@ -76,7 +76,7 @@ import { useWorkspaceDelete } from "@/ui/useWorkspaceDelete";
 
 
 
-let aboveCountOtherSaveItemRecord: string | null = null;
+let lastSaveDirectory: string | null = null;
 
 
 
@@ -101,7 +101,7 @@ let aboveCountOtherSaveItemRecord: string | null = null;
 function otherSaveDropPoint(doc: { path: string | null; title: string }): string {
   if (doc.path) return doc.path;
   const name = `${doc.title}.md`;
-  return aboveCountOtherSaveItemRecord ? combinePath(aboveCountOtherSaveItemRecord, name) : name;
+  return lastSaveDirectory ? combinePath(lastSaveDirectory, name) : name;
 }
 
 
@@ -111,9 +111,9 @@ function otherSaveDropPoint(doc: { path: string | null; title: string }): string
 
 
 
-function recordOtherSaveItemRecord(picked: string): void {
+function rememberSaveDirectory(picked: string): void {
   const dir = placeAtItemRecord(picked);
-  if (dir) aboveCountOtherSaveItemRecord = dir;
+  if (dir) lastSaveDirectory = dir;
 }
 
 export interface documentWiring {
@@ -300,7 +300,7 @@ export function useDocuments(w: documentWiring): documentApi {
           filters: [{ name: "Markdown", extensions: ["md", "markdown", "mdx"] }],
         });
         if (!picked) return false;
-        recordOtherSaveItemRecord(picked);
+        rememberSaveDirectory(picked);
         target = picked;
       }
 

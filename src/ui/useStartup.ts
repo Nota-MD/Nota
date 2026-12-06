@@ -117,7 +117,7 @@ export function useStartup(w: StartActionWiring): void {
 
 
 
-        const workWorkAreaTaskTask = api.workspace.get();
+        const workspaceRequest = api.workspace.get();
 
 
         const themeTask = api.theme.list();
@@ -127,7 +127,7 @@ export function useStartup(w: StartActionWiring): void {
 
 
 
-        const startActionTextItemTaskTask = api.startupFile().catch((e) => {
+        const startupFileRequest = api.startupFile().catch((e) => {
           debugError("startup", "command-line file lookup failed", e);
           toast(t("Could not open the file from the command line: {0}", String(e)), "error");
           return null;
@@ -156,7 +156,7 @@ export function useStartup(w: StartActionWiring): void {
           document_theme: s.document_theme,
           startup: s.files?.startup ?? "new-file",
         });
-        void workWorkAreaTaskTask
+        void workspaceRequest
           .then((ws) => {
             if (alive) {
               setWorkspace(ws);
@@ -182,7 +182,7 @@ export function useStartup(w: StartActionWiring): void {
             }
           });
 
-        const startActionTextItem = await startActionTextItemTaskTask;
+        const startActionTextItem = await startupFileRequest;
         if (!alive) return;
         debugEvent("startup", "command-line file resolved", {
           present: Boolean(startActionTextItem),

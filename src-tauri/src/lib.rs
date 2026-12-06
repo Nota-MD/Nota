@@ -420,7 +420,7 @@ pub fn run() {
 
 
             app.manage(focus::FocusState::default());
-            focus::start(app.handle().clone());
+            focus::spawn_tick_loop(app.handle().clone());
             app.manage(window_registry::WindowRegistry::register());
 
 
@@ -445,7 +445,7 @@ pub fn run() {
 
 
             if distribution_profile::is_official() {
-                url_scheme::main_side();
+                url_scheme::install_url_scheme_handler();
             }
 
 
@@ -668,7 +668,7 @@ pub fn run() {
                     let _ = window.hide();
                     return;
                 }
-                if window.label() == "main" && close_window_before_need_text(window) {
+                if window.label() == "main" && should_prompt_before_close(window) {
                     api.prevent_close();
                     let _ = window.app_handle().emit("nota:close-requested", ());
                 }
@@ -689,7 +689,7 @@ pub fn run() {
             if let tauri::WindowEvent::Focused(has_call_point) = event {
                 if window.label() == "main" {
                     if let Some(status_2) = window.try_state::<focus::FocusState>() {
-                        focus::window_port_call_point(&status_2, *has_call_point);
+                        focus::update_window_focus(&status_2, *has_call_point);
                     }
                 }
             }
@@ -734,7 +734,7 @@ pub fn run() {
 
                     l if l == focus::alarm::ALARM_LABEL => {
                         if let Some(status_2) = window.try_state::<focus::FocusState>() {
-                            focus::confirm(&status_2);
+                            focus::acknowledge_alarm(&status_2);
                         }
                     }
 
@@ -892,7 +892,7 @@ pub fn run() {
         })
 }
 
-fn close_window_before_need_text(window: &tauri::Window) -> bool {
+fn should_prompt_before_close(window: &tauri::Window) -> bool {
     let Some(state) = window.try_state::<AppState>() else {
         return false;
     };

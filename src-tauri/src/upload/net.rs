@@ -1,15 +1,15 @@
 use super::{
     content_kind_line, from_item_should_get_address, multiple_not_check_question_file,
     multiple_not_check_question_table_single, network_image_not_can_use_put, new_edit_boundary,
-    parse_request_request_header, segment_2, small_validate, UploadMethod, UploadSettings,
+    parse_request_headers, segment_2, small_validate, UploadMethod, UploadSettings,
 };
 use crate::error::{NotaError, Result};
 
-const UPLOAD_UPPER_THREAD: usize = 32 * 1024 * 1024;
+const MAX_UPLOAD_BYTES: usize = 32 * 1024 * 1024;
 
-const ITEM_SHOULD_UPPER_THREAD: u64 = 1024 * 1024;
+const MAX_RESPONSE_BYTES: u64 = 1024 * 1024;
 
-const UPLOAD_OVERFLOW_IS: std::time::Duration = std::time::Duration::from_secs(60);
+const UPLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
 pub enum UploadPayload {
@@ -29,14 +29,14 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
     small_validate(settings_2, is_network_2)?;
 
     let address_2 = settings_2.url.trim().to_string();
-    let method_method = match settings_2.method {
+    let http_method = match settings_2.method {
         UploadMethod::Post => "POST",
         UploadMethod::Put => "PUT",
     };
 
-    let lock_has_header = parse_request_request_header(&settings_2.headers)?;
+    let lock_has_header = parse_request_headers(&settings_2.headers)?;
 
-    let use_call_content_kind_line = lock_has_header
+    let configured_content_type = lock_has_header
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
         .map(|(_, value_2)| value_2.clone());
@@ -79,7 +79,7 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
 
             (
                 bytes,
-                use_call_content_kind_line
+                configured_content_type
                     .unwrap_or_else(|| content_kind_line(&filename_2).to_string()),
             )
         }
@@ -93,12 +93,12 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
     let match_only = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .max_redirects(5)
-        .timeout_global(Some(UPLOAD_OVERFLOW_IS))
+        .timeout_global(Some(UPLOAD_TIMEOUT))
         .user_agent(ua.clone())
         .build();
 
     let mut construct_create = ureq::http::Request::builder()
-        .method(method_method)
+        .method(http_method)
         .uri(&address_2)
         .header("user-agent", ua);
     for (name, value_2) in start_it_header {
@@ -121,7 +121,7 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
     let read_2 = item_should
         .body_mut()
         .with_config()
-        .limit(ITEM_SHOULD_UPPER_THREAD)
+        .limit(MAX_RESPONSE_BYTES)
         .read_to_string();
 
     if !(200..300).contains(&code) {
@@ -139,18 +139,18 @@ pub fn upload_once(settings_2: &UploadSettings, content_2: UploadPayload) -> Res
 
     let question = read_2.map_err(|e| {
         NotaError::other(format!(
-            "Upload succeeded but the response could not be read ({address_2}): {e} (limit {ITEM_SHOULD_UPPER_THREAD} bytes)"
+            "Upload succeeded but the response could not be read ({address_2}): {e} (limit {MAX_RESPONSE_BYTES} bytes)"
         ))
     })?;
     from_item_should_get_address(&question, &settings_2.url_path)
 }
 
 fn check_large_small(character_boundary_data: usize) -> Result<()> {
-    if character_boundary_data > UPLOAD_UPPER_THREAD {
+    if character_boundary_data > MAX_UPLOAD_BYTES {
         return Err(NotaError::other(format!(
             "This image is {:.1} MB, above the {:.0} MB upload limit; compress it first",
             character_boundary_data as f64 / 1048576.0,
-            UPLOAD_UPPER_THREAD as f64 / 1048576.0
+            MAX_UPLOAD_BYTES as f64 / 1048576.0
         )));
     }
     Ok(())

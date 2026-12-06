@@ -210,7 +210,7 @@ fn name_zero_success_work(program_2: &str, args_2: &[&str]) -> bool {
 
 pub fn check(replacements: &str, channel: ReleaseChannel) -> Result<UpdateStatus> {
     let manifest_2 = get_manifest(replacements, channel)?;
-    validate_validate_manifest(&manifest_2)?;
+    validate_channel_manifest(&manifest_2)?;
     let kind_line = current_install_kind();
     let package = select_package(&manifest_2, kind_line);
     let current_2 = env!("CARGO_PKG_VERSION");
@@ -224,7 +224,7 @@ pub fn check(replacements: &str, channel: ReleaseChannel) -> Result<UpdateStatus
         package_kind: kind_line,
         available: has_new_half,
         can_install: can_by_install,
-        release_url: and_method_page_surface(&manifest_2.release_url),
+        release_url: normalize_release_page_url(&manifest_2.release_url),
         notes: manifest_2.notes,
         asset_name: character_produce_name,
         install_command: by_install_name_zero_say_name(kind_line),
@@ -244,7 +244,7 @@ pub fn install(
     if cancelled() {
         return Err(NotaError::other("Update download was cancelled"));
     }
-    validate_validate_manifest(&manifest_2)?;
+    validate_channel_manifest(&manifest_2)?;
     let kind_line = current_install_kind();
     if kind_line == InstallKind::Dev {
         return Err(NotaError::other(format!(
@@ -260,7 +260,7 @@ pub fn install(
             kind_line.id()
         ))
     })?;
-    if !and_method_download_address(&package.url) {
+    if !is_official_download_url(&package.url) {
         return Err(NotaError::other(
             "The update package is not hosted on the official Nota release",
         ));
@@ -268,7 +268,7 @@ pub fn install(
     only_line(kind_line, package, replacements, enter_read, cancelled)
 }
 
-fn validate_validate_manifest(manifest_2: &ChannelManifest) -> Result<()> {
+fn validate_channel_manifest(manifest_2: &ChannelManifest) -> Result<()> {
     if !half_current_is_and_method(&manifest_2.version) {
         return Err(NotaError::other(
             "The update manifest contains an invalid version",
@@ -399,7 +399,7 @@ where
             })
         }
         InstallKind::AppImage => {
-            question_replace_app_image(&file_3)?;
+            replace_appimage_after_exit(&file_3)?;
             Ok(InstallResult {
                 message: "The update has been downloaded. Nota will replace the current build and restart after exit.".to_string(),
                 restart_required: true,
@@ -417,7 +417,7 @@ where
             })
         }
         InstallKind::Exe => {
-            question_replace_windows_edit_write_half(&file_3)?;
+            replace_portable_update_after_exit(&file_3)?;
             Ok(InstallResult {
                 message: "The portable update has been downloaded. Nota will replace the current build and restart after exit.".to_string(),
                 restart_required: true,
@@ -440,7 +440,7 @@ fn download_to_temp<F>(
 where
     F: Fn() -> bool,
 {
-    if !and_method_download_address(&package.url) {
+    if !is_official_download_url(&package.url) {
         return Err(NotaError::other(
             "The update package is not hosted on the official Nota release",
         ));
@@ -453,8 +453,7 @@ where
         PACKAGE_TIMEOUT,
         || cancelled(),
         |download_2, total_length| {
-            if value_package_height_enter_read(download_2, upper_word_package_height, total_length)
-            {
+            if should_report_progress(download_2, upper_word_package_height, total_length) {
                 upper_word_package_height = download_2;
                 enter_read(DownloadProgress {
                     phase: "downloading".to_string(),
@@ -483,13 +482,13 @@ where
     Ok(file_3)
 }
 
-fn value_package_height_enter_read(now: u64, upper_word: u64, total_length: Option<u64>) -> bool {
-    if now == 0 || upper_word == 0 {
+fn should_report_progress(now: u64, previous: u64, total_length: Option<u64>) -> bool {
+    if now == 0 || previous == 0 {
         return true;
     }
     match total_length.filter(|total| *total > 0) {
-        Some(total) => now.saturating_mul(100) / total != upper_word.saturating_mul(100) / total,
-        None => now.saturating_sub(upper_word) >= 512 * 1024,
+        Some(total) => now.saturating_mul(100) / total != previous.saturating_mul(100) / total,
+        None => now.saturating_sub(previous) >= 512 * 1024,
     }
 }
 
@@ -562,7 +561,7 @@ fn by_schedule_linux_package_by_install(an_install_action: &str, file_3: &Path) 
         .map_err(|e| NotaError::other(format!("Could not start the update installer: {e}")))
 }
 
-fn question_replace_app_image(new_file: &Path) -> Result<()> {
+fn replace_appimage_after_exit(new_file: &Path) -> Result<()> {
     let current_2 = std::env::var_os("APPIMAGE")
         .map(PathBuf::from)
         .ok_or_else(|| {
@@ -630,19 +629,19 @@ fn start_dynamic_windows_by_install_start(_file_2: &Path) -> Result<()> {
 }
 
 #[cfg(target_os = "windows")]
-fn question_replace_windows_edit_write_half(file_3: &Path) -> Result<()> {
-    start_dynamic_power_shell_edit_write_half_question_replace(file_3)
+fn replace_portable_update_after_exit(file_3: &Path) -> Result<()> {
+    start_portable_update_script(file_3)
 }
 
 #[cfg(not(target_os = "windows"))]
-fn question_replace_windows_edit_write_half(_file_2: &Path) -> Result<()> {
+fn replace_portable_update_after_exit(_file_2: &Path) -> Result<()> {
     Err(NotaError::other(
         "The Windows portable update can only run on Windows",
     ))
 }
 
 #[cfg(target_os = "windows")]
-fn start_dynamic_power_shell_edit_write_half_question_replace(file_3: &Path) -> Result<()> {
+fn start_portable_update_script(file_3: &Path) -> Result<()> {
     let exe = std::env::current_exe()
         .map_err(|e| NotaError::other(format!("Could not locate the current executable: {e}")))?;
     let call_current_path = std::env::temp_dir().join("nota-apply-update.ps1");
@@ -701,12 +700,12 @@ fn by_install_name_zero_say_name(kind_line: InstallKind) -> String {
     }
 }
 
-fn and_method_download_address(address_2: &str) -> bool {
+fn is_official_download_url(address_2: &str) -> bool {
     crate::distribution_profile::UPDATE_RELEASE_PREFIX
         .is_some_and(|prefix| address_2.starts_with(prefix))
 }
 
-fn and_method_page_surface(address_2: &str) -> String {
+fn normalize_release_page_url(address_2: &str) -> String {
     if crate::distribution_profile::UPDATE_RELEASE_PAGE
         .is_some_and(|page| address_2.starts_with(page))
     {
@@ -770,7 +769,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn half_current_compare_can_is_other_validate_is_and_and_emit_not() {
+    fn compares_versions() {
         assert!(version_greater("0.8.0-beta", "0.7.0-beta"));
         assert!(version_greater("0.7.0-beta.1", "0.7.0-beta"));
         assert!(version_greater("0.7.0", "0.7.0-beta.9"));
@@ -779,43 +778,39 @@ mod tests {
     }
 
     #[test]
-    fn only_boundary_receive_nota_close_method_release_download_address() {
-        assert!(and_method_download_address(
+    fn validates_release_download_urls() {
+        assert!(is_official_download_url(
             "https://github.com/Nota-MD/Nota/releases/download/v0.7.0-beta/a.deb"
         ));
-        assert!(!and_method_download_address("https://example.com/a.deb"));
-        assert!(!and_method_download_address(
+        assert!(!is_official_download_url("https://example.com/a.deb"));
+        assert!(!is_official_download_url(
             "https://github.com/other/Nota/releases/download/x/a"
         ));
     }
 
     #[test]
-    fn package_name_return_passive_request_system_success_single_segment_filename() {
+    fn safe_filename_strips_paths() {
         assert_eq!(safe_filename("../../evil.deb"), "evil.deb");
         assert_eq!(safe_filename("a b?.AppImage"), "a_b_.AppImage");
     }
 
     #[test]
     fn download_progress_is_throttled_by_percent_or_half_megabyte() {
-        assert!(value_package_height_enter_read(1, 0, Some(100)));
-        assert!(!value_package_height_enter_read(1, 1, Some(100)));
-        assert!(value_package_height_enter_read(2, 1, Some(100)));
-        assert!(!value_package_height_enter_read(600_000, 100_000, None));
-        assert!(value_package_height_enter_read(
-            512 * 1024 + 100_000,
-            100_000,
-            None
-        ));
+        assert!(should_report_progress(1, 0, Some(100)));
+        assert!(!should_report_progress(1, 1, Some(100)));
+        assert!(should_report_progress(2, 1, Some(100)));
+        assert!(!should_report_progress(600_000, 100_000, None));
+        assert!(should_report_progress(512 * 1024 + 100_000, 100_000, None));
     }
 
     #[test]
-    fn exeinstall_manifest_check_each_has_link_character_service() {
+    fn install_kind_serializes() {
         let json = serde_json::to_string(&InstallKind::ExeInstall).unwrap();
         assert_eq!(json, "\"exeinstall\"");
     }
 
     #[test]
-    fn emit_not_manifest_can_parse_cut_character_produce_address_all_at_close_method_release() {
+    fn parses_update_manifest() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../update/latest.json");
         let text = fs::read_to_string(path).unwrap();
         let envelope: UpdateEnvelope = serde_json::from_str(&text).unwrap();
@@ -825,21 +820,15 @@ mod tests {
             .get("unstable")
             .and_then(Clone::clone)
             .expect("unstable channel missing");
-        validate_validate_manifest(&manifest).unwrap();
+        validate_channel_manifest(&manifest).unwrap();
         for (kind, package) in &manifest.packages {
             assert!(
-                and_method_download_address(&package.url),
-                "{kind} \u{7684}\u{5730}\u{5740}\u{4e0d}\u{5728}\u{5b98}\u{65b9} Release\u{ff1a}{}",
+                is_official_download_url(&package.url),
+                "{kind} 的地址不在官方 Release：{}",
                 package.url
             );
-            assert!(
-                !package.sha256.is_empty(),
-                "{kind} \u{7f3a}\u{5c11} SHA-256"
-            );
-            assert!(
-                !package.file.is_empty(),
-                "{kind} \u{7f3a}\u{5c11}\u{6587}\u{4ef6}\u{540d}"
-            );
+            assert!(!package.sha256.is_empty(), "{kind} 缺少 SHA-256");
+            assert!(!package.file.is_empty(), "{kind} 缺少文件名");
         }
     }
 

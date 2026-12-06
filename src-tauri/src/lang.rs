@@ -266,7 +266,11 @@ mod tests {
     #[test]
     fn unknown_manual_language_uses_the_app_fallback() {
         assert_eq!(effective_language("zh-CN", None), "zh-CN");
-        assert_eq!(effective_language("zh_CN", None), "zh-CN", "\u{624b}\u{5199} settings.toml \u{7684}\u{4eba}\u{53ef}\u{80fd}\u{5199}\u{6210}\u{4e0b}\u{5212}\u{7ebf}");
+        assert_eq!(
+            effective_language("zh_CN", None),
+            "zh-CN",
+            "手写 settings.toml 的人可能写成下划线"
+        );
         assert_eq!(effective_language("en", None), "en");
 
         assert_eq!(effective_language("fr", None), APP_FALLBACK);
@@ -281,6 +285,6 @@ mod tests {
 
         assert!(read_language_file("[a]\nb = 1\n").is_err());
         assert!(read_language_file("n = 3\n").is_err());
-        assert!(read_language_file("\u{8fd9}\u{4e0d}\u{662f} toml").is_err());
+        assert!(read_language_file("这不是 toml").is_err());
     }
 }

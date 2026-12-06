@@ -136,7 +136,7 @@ fn plugin_table_ready_store() -> mlua::StdLib {
         | mlua::StdLib::MATH
 }
 
-const MUST_REQUIRED_POSITION_EMPTY_FULL_SENTENCE: [&str; 7] = [
+const BLOCKED_GLOBALS: [&str; 7] = [
     "io", "os", "package", "require", "dofile", "loadfile", "debug",
 ];
 
@@ -149,7 +149,7 @@ fn should_render_lua_active_error() -> std::result::Result<Lua, String> {
         .map_err(|e| format!("Could not create the Lua state: {e}"))?;
 
     let globals = lua.globals();
-    for name in MUST_REQUIRED_POSITION_EMPTY_FULL_SENTENCE {
+    for name in BLOCKED_GLOBALS {
         globals
             .set(name, mlua::Value::Nil)
             .map_err(|e| format!("Could not remove global `{name}`: {e}"))?;

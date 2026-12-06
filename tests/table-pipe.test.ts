@@ -92,7 +92,7 @@ import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 
-import { notConvertMeaningLineFirstVerticalLine, belowValueLineLikeSeparatorLine } from "../src/editor/table-pipe";
+import { notConvertMeaningLineFirstVerticalLine, isTableSeparatorRow } from "../src/editor/table-pipe";
 
 /* ── 一支极小的测试工装（与 `atom-space.test.ts` / `math-delim.test.ts` 同一套长相）── */
 
@@ -137,31 +137,31 @@ const paragraph2 = (...children: unknown[]) => ({ type: "paragraph", children })
 
 testCase("下一行是正经分隔行 → `true`（留着）", () => {
   const text2 = { type: "text", value: "| 1 | 2 |" };
-  equal(belowValueLineLikeSeparatorLine(text2, paragraph2(text2, { type: "break" }, { type: "text", value: "--- | ---" })), true, "像");
+  equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, { type: "text", value: "--- | ---" })), true, "像");
 });
 
 testCase("省略开头/结尾的竖线也算像（`:-:` / `-` 这几种写法）", () => {
   for (const line3 of ["--- | ---", ":--- | ---:", "-", " :- | - "]) {
     const text2 = { type: "text", value: "| 1 |" };
-    equal(belowValueLineLikeSeparatorLine(text2, paragraph2(text2, { type: "break" }, { type: "text", value: line3 })), true, line3);
+    equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, { type: "text", value: line3 })), true, line3);
   }
 });
 
 testCase("下一行是普通文字 → `false`（放掉）", () => {
   const text2 = { type: "text", value: "| 1 | 2 |" };
-  equal(belowValueLineLikeSeparatorLine(text2, paragraph2(text2, { type: "break" }, { type: "text", value: "正文" })), false, "不像");
+  equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, { type: "text", value: "正文" })), false, "不像");
 });
 
 testCase("⚠️ 下一行没有 `-` 的一律不像（空行、`| 1 |`、`|` 都不行）", () => {
   for (const line3 of ["", "| 1 |", "|", " : | : "]) {
     const text2 = { type: "text", value: "| 1 |" };
-    equal(belowValueLineLikeSeparatorLine(text2, paragraph2(text2, { type: "break" }, { type: "text", value: line3 })), false, JSON.stringify(line3));
+    equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, { type: "text", value: line3 })), false, JSON.stringify(line3));
   }
 });
 
 testCase("这一颗就是这一段最后一行（后面没有兄弟）→ 下一行是空行 ⇒ `false`", () => {
   const text2 = { type: "text", value: "| 1 | 2 |" };
-  equal(belowValueLineLikeSeparatorLine(text2, paragraph2({ type: "text", value: "甲" }, { type: "break" }, text2)), false, "段尾");
+  equal(isTableSeparatorRow(text2, paragraph2({ type: "text", value: "甲" }, { type: "break" }, text2)), false, "段尾");
 });
 
 testCase("⚠️ 下一行上夹着一颗**行内节点** ⇒ `false`（一定不像）", () => {
@@ -173,7 +173,7 @@ testCase("⚠️ 下一行上夹着一颗**行内节点** ⇒ `false`（一定�
     { type: "html", value: "<b>" },
     { type: "emphasis", children: [{ type: "text", value: "甲" }] },
   ]) {
-    equal(belowValueLineLikeSeparatorLine(text2, paragraph2(text2, { type: "break" }, token)), false, token.type);
+    equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, token)), false, token.type);
   }
 });
 
@@ -181,7 +181,7 @@ testCase("⚠️ 同一行里跟在我后面的兄弟**与我无关**（判的�
   const text2 = { type: "text", value: "| 1 | 2 |" };
   // `**粗**` 挨在我后面（同一行），再往后才是换行与分隔行：**照样像**。
   equal(
-    belowValueLineLikeSeparatorLine(text2, paragraph2(text2, { type: "emphasis", children: [] }, { type: "break" }, { type: "text", value: "---" })),
+    isTableSeparatorRow(text2, paragraph2(text2, { type: "emphasis", children: [] }, { type: "break" }, { type: "text", value: "---" })),
     true,
     "跳过同一行",
   );
@@ -190,32 +190,32 @@ testCase("⚠️ 同一行里跟在我后面的兄弟**与我无关**（判的�
 testCase("⚠️ 同一行里那颗兄弟**自己带着换行**（`**甲  \\n乙**`）⇒ `null`（说不准）", () => {
   const text2 = { type: "text", value: "| 1 | 2 |" };
   const coarse = { type: "strong", children: [{ type: "text", value: "甲" }, { type: "break" }] };
-  equal(belowValueLineLikeSeparatorLine(text2, paragraph2(text2, coarse)), null, "说不准");
+  equal(isTableSeparatorRow(text2, paragraph2(text2, coarse)), null, "说不准");
 });
 
 testCase("换行藏在兄弟的 `value` 里（软换行）→ 照样读得出下一行", () => {
   const text2 = { type: "text", value: "| 1 |" };
-  equal(belowValueLineLikeSeparatorLine(text2, paragraph2(text2, { type: "text", value: "甲\n--- | ---" })), true, "带 \\n 的兄弟");
-  equal(belowValueLineLikeSeparatorLine(text2, paragraph2(text2, { type: "text", value: "甲\n正文" })), false, "带 \\n 的兄弟（普通行）");
+  equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "text", value: "甲\n--- | ---" })), true, "带 \\n 的兄弟");
+  equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "text", value: "甲\n正文" })), false, "带 \\n 的兄弟（普通行）");
 });
 
 testCase("本行之后的第二行才是分隔行 → 只看**紧接着**那一行", () => {
   const text2 = { type: "text", value: "| 1 |" };
-  equal(belowValueLineLikeSeparatorLine(text2, paragraph2(text2, { type: "break" }, { type: "text", value: "甲\n---" })), false, "下一行是甲");
+  equal(isTableSeparatorRow(text2, paragraph2(text2, { type: "break" }, { type: "text", value: "甲\n---" })), false, "下一行是甲");
 });
 
 testCase("`parent` 是 `undefined`（`mdast-util-to-markdown` 处理根节点时那一次）→ `null`，也不抛", () => {
-  equal(belowValueLineLikeSeparatorLine({ type: "text", value: "| 1 |" }, undefined), null, "没有 parent");
+  equal(isTableSeparatorRow({ type: "text", value: "| 1 |" }, undefined), null, "没有 parent");
 });
 
 testCase("⚠️ 这颗节点压根不在兄弟里（认不出这一段）⇒ `null`（一个字都不许动）", () => {
   const text2 = { type: "text", value: "| 1 | 2 |" };
-  equal(belowValueLineLikeSeparatorLine(text2, paragraph2({ type: "text", value: "甲" })), null, "找不到我");
+  equal(isTableSeparatorRow(text2, paragraph2({ type: "text", value: "甲" })), null, "找不到我");
 });
 
 testCase("没有 `value` 的节点 → 按空串算，不抛", () => {
   const emptyValue = { type: "text" };
-  equal(belowValueLineLikeSeparatorLine(emptyValue, paragraph2(emptyValue)), false, "没有 value");
+  equal(isTableSeparatorRow(emptyValue, paragraph2(emptyValue)), false, "没有 value");
 });
 
 /* ── 二、包装那一层 ──────────────────────────────────────────────────── */

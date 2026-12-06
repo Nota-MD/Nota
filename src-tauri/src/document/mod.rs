@@ -410,164 +410,130 @@ mod tests {
     const STRICT: bool = true;
 
     #[test]
-    fn table_question_has_thread_get_front_matter() {
-        let text = "---\ntitle: \u{6211}\u{7684}\u{7b14}\u{8bb0}\n---\n\n# \u{522b}\u{7684}\u{6807}\u{9898}\n";
-        assert_eq!(
-            derive_title(text, None, 1, LAX),
-            "\u{6211}\u{7684}\u{7b14}\u{8bb0}"
-        );
+    fn derives_title_from_front_matter() {
+        let text = "---\ntitle: 我的笔记\n---\n\n# 别的标题\n";
+        assert_eq!(derive_title(text, None, 1, LAX), "我的笔记");
     }
 
     #[test]
-    fn each_has_front_matter_is_get_base_one_table_question() {
-        let text =
-            "\u{524d}\u{8a00}\n\n## \u{5c0f}\u{8282}\u{6807}\u{9898} ##\n\n\u{6b63}\u{6587}\n";
-        assert_eq!(
-            derive_title(text, None, 1, LAX),
-            "\u{5c0f}\u{8282}\u{6807}\u{9898}"
-        );
+    fn derives_title_from_first_heading() {
+        let text = "前言\n\n## 小节标题 ##\n\n正文\n";
+        assert_eq!(derive_title(text, None, 1, LAX), "小节标题");
     }
 
     #[test]
-    fn pending_block_inner_static_number_not_compute_table_question() {
-        let text = "```sh\n# \u{8fd9}\u{662f}\u{6ce8}\u{91ca}\u{4e0d}\u{662f}\u{6807}\u{9898}\n```\n\n# \u{771f}\u{6807}\u{9898}\n";
-        assert_eq!(derive_title(text, None, 1, LAX), "\u{771f}\u{6807}\u{9898}");
+    fn ignores_heading_syntax_inside_fenced_code() {
+        let text = "```sh\n# 这是注释不是标题\n```\n\n# 真标题\n";
+        assert_eq!(derive_title(text, None, 1, LAX), "真标题");
     }
 
     #[test]
-    fn static_number_after_each_empty_validate_suffix_is_not_compute_table_question() {
-        let text = "#\u{6807}\u{7b7e} \u{4e0d}\u{662f}\u{6807}\u{9898}\n";
+    fn hashtag_is_not_a_strict_heading() {
+        let text = "#标签 不是标题\n";
         assert_eq!(derive_title(text, None, 7, STRICT), "Untitled 7");
 
-        assert_eq!(
-            derive_title(text, None, 7, LAX),
-            "\u{6807}\u{7b7e} \u{4e0d}\u{662f}\u{6807}\u{9898}"
-        );
+        assert_eq!(derive_title(text, None, 7, LAX), "标签 不是标题");
     }
 
     #[test]
-    fn check_store_is_old_handle_table_question_options_define_lower_incoming() {
+    fn strict_and_lax_stores_use_different_heading_rules() {
         let validate = DocumentStore::new(STRICT);
         let mut validate = validate;
         let id = validate.create_untitled();
-        validate.sync(id, "#\u{6807}\u{7b7e}\n".to_owned()).unwrap();
+        validate.sync(id, "#标签\n".to_owned()).unwrap();
         assert_eq!(
             validate.get(id).unwrap().title,
             "Untitled 1",
-            "\u{4e25}\u{683c}\u{4ed3}\u{91cc}\u{8fd9}\u{884c}\u{4e0d}\u{662f}\u{6807}\u{9898}"
+            "严格仓里这行不是标题"
         );
 
         let mut width_loose = DocumentStore::new(LAX);
         let id = width_loose.create_untitled();
-        width_loose
-            .sync(id, "#\u{6807}\u{7b7e}\n".to_owned())
-            .unwrap();
+        width_loose.sync(id, "#标签\n".to_owned()).unwrap();
         assert_eq!(
             width_loose.get(id).unwrap().title,
-            "\u{6807}\u{7b7e}",
-            "\u{5bbd}\u{677e}\u{4ed3}\u{91cc}\u{5b83}\u{662f}\u{6807}\u{9898}"
+            "标签",
+            "宽松仓里它是标题"
         );
     }
 
     #[test]
-    fn to_into_body_only_boundary_check_out_dirty_document_and_has_thread_is_use_body_table_question(
-    ) {
+    fn imported_heading_uses_inline_title() {
         let mut s = DocumentStore::new(LAX);
         let id = s.create_untitled_with_text(
-            "# \u{5bfc}\u{5165}\u{7684}\u{6807}\u{9898}\n\n\u{6b63}\u{6587}".to_string(),
-            Some("\u{539f}\u{6587}\u{4ef6}\u{540d}".to_string()),
+            "# 导入的标题\n\n正文".to_string(),
+            Some("原文件名".to_string()),
         );
-        let doc = s
-            .get(id)
-            .expect("\u{521a}\u{5efa}\u{7684}\u{6587}\u{6863}\u{5e94}\u{5f53}\u{5728}");
-        assert_eq!(doc.title, "\u{5bfc}\u{5165}\u{7684}\u{6807}\u{9898}");
-        assert_eq!(
-            doc.text,
-            "# \u{5bfc}\u{5165}\u{7684}\u{6807}\u{9898}\n\n\u{6b63}\u{6587}"
-        );
-        assert!(doc.dirty, "\u{5bfc}\u{5165}\u{5185}\u{5bb9}\u{8fd8}\u{6ca1}\u{6709}\u{5b58}\u{76d8}\u{ff0c}\u{5fc5}\u{987b}\u{663e}\u{793a}\u{672a}\u{4fdd}\u{5b58}\u{72b6}\u{6001}");
+        let doc = s.get(id).expect("刚建的文档应当在");
+        assert_eq!(doc.title, "导入的标题");
+        assert_eq!(doc.text, "# 导入的标题\n\n正文");
+        assert!(doc.dirty, "导入内容还没有存盘，必须显示未保存状态");
         assert_eq!(doc.clean_text, "");
     }
 
     #[test]
-    fn to_into_body_each_has_table_question_is_use_source_filename_all_base() {
+    fn imported_plain_text_uses_source_filename() {
         let mut s = DocumentStore::new(LAX);
-        let id = s.create_untitled_with_text(
-            "\u{53ea}\u{6709}\u{6b63}\u{6587}".to_string(),
-            Some("\u{4f1a}\u{8bae}\u{8bb0}\u{5f55}".to_string()),
-        );
-        assert_eq!(
-            s.get(id)
-                .expect("\u{521a}\u{5efa}\u{7684}\u{6587}\u{6863}\u{5e94}\u{5f53}\u{5728}")
-                .title,
-            "\u{4f1a}\u{8bae}\u{8bb0}\u{5f55}"
-        );
+        let id = s.create_untitled_with_text("只有正文".to_string(), Some("会议记录".to_string()));
+        assert_eq!(s.get(id).expect("刚建的文档应当在").title, "会议记录");
     }
 
     #[test]
-    fn static_number_after_has_empty_two_middle_suffix_is_all_compute_table_question() {
-        let text = "# \u{4f60}\u{597d}\n";
-        assert_eq!(derive_title(text, None, 7, STRICT), "\u{4f60}\u{597d}");
-        assert_eq!(derive_title(text, None, 7, LAX), "\u{4f60}\u{597d}");
+    fn hashtag_with_space_is_a_heading_in_both_modes() {
+        let text = "# 你好\n";
+        assert_eq!(derive_title(text, None, 7, STRICT), "你好");
+        assert_eq!(derive_title(text, None, 7, LAX), "你好");
     }
 
     #[test]
-    fn get_not_to_old_return_derive_to_filename_active_position_name_name() {
+    fn filename_fallback_strips_extension() {
         assert_eq!(
-            derive_title(
-                "\u{6b63}\u{6587}\u{800c}\u{5df2}",
-                Some(Path::new("/tmp/\u{6211}\u{7684}\u{6587}\u{6863}.md")),
-                1,
-                LAX
-            ),
-            "\u{6211}\u{7684}\u{6587}\u{6863}"
+            derive_title("正文而已", Some(Path::new("/tmp/我的文档.md")), 1, LAX),
+            "我的文档"
         );
-        assert_eq!(
-            derive_title("\u{6b63}\u{6587}\u{800c}\u{5df2}", None, 3, LAX),
-            "Untitled 3"
-        );
+        assert_eq!(derive_title("正文而已", None, 3, LAX), "Untitled 3");
     }
 
     #[test]
-    fn cut_replace_validate_suffix_is_return_middle_compute_table_question() {
+    fn changing_heading_mode_updates_title() {
         let mut s = DocumentStore::new(LAX);
         let id = s.create_untitled();
-        s.sync(id, "#\u{6807}\u{7b7e}\n".to_owned()).unwrap();
+        s.sync(id, "#标签\n".to_owned()).unwrap();
 
-        assert_eq!(s.get(id).unwrap().title, "\u{6807}\u{7b7e}");
+        assert_eq!(s.get(id).unwrap().title, "标签");
 
         let dirty = s.get(id).unwrap().dirty;
 
         s.set_strict_markdown(STRICT);
-        assert_eq!(s.get(id).unwrap().title, "Untitled 1", "\u{4e25}\u{683c}\u{4e4b}\u{540e}\u{8fd9}\u{884c}\u{4e0d}\u{662f}\u{6807}\u{9898}\u{4e86}");
-
-        s.set_strict_markdown(LAX);
         assert_eq!(
             s.get(id).unwrap().title,
-            "\u{6807}\u{7b7e}",
-            "\u{6539}\u{56de}\u{6765}\u{8981}\u{8ddf}\u{7740}\u{56de}\u{6765}"
+            "Untitled 1",
+            "严格之后这行不是标题了"
         );
+
+        s.set_strict_markdown(LAX);
+        assert_eq!(s.get(id).unwrap().title, "标签", "改回来要跟着回来");
 
         assert_eq!(
             s.get(id).unwrap().dirty,
             dirty,
-            "\u{91cd}\u{7b97}\u{6807}\u{9898}\u{4e0d}\u{8be5}\u{987a}\u{624b}\u{628a}\u{6587}\u{6863}\u{6807}\u{6210}\u{5df2}\u{4fee}\u{6539}"
+            "重算标题不该顺手把文档标成已修改"
         );
     }
 
     #[test]
-    fn same_not_item_same_content_not_dynamic_revision() {
+    fn unchanged_content_preserves_revision() {
         let mut s = DocumentStore::new(LAX);
         let id = s.create_untitled();
         let r0 = s.get(id).unwrap().revision;
         assert_eq!(s.sync(id, String::new()).unwrap(), r0);
-        let r1 = s.sync(id, "\u{53d8}\u{4e86}".to_owned()).unwrap();
+        let r1 = s.sync(id, "变了".to_owned()).unwrap();
         assert_eq!(r1, r0 + 1);
         assert!(s.get(id).unwrap().dirty);
     }
 
     #[test]
-    fn same_one_path_only_open_one_part() {
+    fn opening_same_path_reuses_tab() {
         let dir = std::env::temp_dir().join("nota-docstore-dedupe");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -622,23 +588,20 @@ mod tests {
     }
 
     #[test]
-    fn store_parse_after_dirty_normalize_zero_cut_zero_wai_store_can_replace_path() {
+    fn save_as_clears_unsaved_state() {
         let dir = std::env::temp_dir().join("nota-docstore-save");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
         let mut s = DocumentStore::new(LAX);
         let id = s.create_untitled();
-        s.sync(id, "# \u{4f60}\u{597d}\n".to_owned()).unwrap();
+        s.sync(id, "# 你好\n".to_owned()).unwrap();
         assert!(s.has_unsaved());
 
         let target = dir.join("out.md");
         s.save(id, Some(target.clone())).unwrap();
         assert!(!s.has_unsaved());
-        assert_eq!(
-            std::fs::read_to_string(&target).unwrap(),
-            "# \u{4f60}\u{597d}\n"
-        );
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "# 你好\n");
         assert_eq!(s.get(id).unwrap().path.as_deref(), Some(target.as_path()));
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -650,86 +613,75 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("gbk.md");
-        crate::text_encoding::an_encoding_write(
-            &path,
-            "# \u{521d}\u{59cb}\u{4e2d}\u{6587}\n",
-            "GBK",
-        )
-        .unwrap();
+        crate::text_encoding::an_encoding_write(&path, "# 初始中文\n", "GBK").unwrap();
 
         let mut s = DocumentStore::new(LAX);
         let id = s.open(&path).unwrap();
         let opened = s.get(id).unwrap();
-        assert_eq!(opened.text, "# \u{521d}\u{59cb}\u{4e2d}\u{6587}\n");
+        assert_eq!(opened.text, "# 初始中文\n");
         assert_eq!(opened.encoding, "GBK");
 
-        s.sync(
-            id,
-            "# \u{4fee}\u{6539}\u{540e}\u{7684}\u{4e2d}\u{6587}\n".to_owned(),
-        )
-        .unwrap();
+        s.sync(id, "# 修改后的中文\n".to_owned()).unwrap();
         s.save(id, None).unwrap();
 
         let raw = std::fs::read(&path).unwrap();
         let (decoded, encoding) = crate::text_encoding::guess_decode(&raw);
         assert_eq!(encoding, "GBK", "saving changed the encoding");
-        assert_eq!(
-            decoded,
-            "# \u{4fee}\u{6539}\u{540e}\u{7684}\u{4e2d}\u{6587}\n"
-        );
+        assert_eq!(decoded, "# 修改后的中文\n");
 
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn move_passed_only_after_path_and_table_question_root_replace_two_change_not_dynamic() {
+    fn move_document_preserves_dirty_content() {
         let dir = std::env::temp_dir().join("nota-docstore-move");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
-        let old = dir.join("\u{8001}\u{540d}\u{5b57}.md");
-        std::fs::write(&old, "\u{76d8}\u{4e0a}\u{7684}\u{65e7}\u{5185}\u{5bb9}\n").unwrap();
+        let old = dir.join("老名字.md");
+        std::fs::write(&old, "盘上的旧内容\n").unwrap();
 
         let mut s = DocumentStore::new(LAX);
         let id = s.open(&old).unwrap();
 
-        s.sync(id, "\u{76d8}\u{4e0a}\u{7684}\u{65e7}\u{5185}\u{5bb9}\n\n\u{65b0}\u{5199}\u{7684}\u{4e00}\u{6bb5}\n".to_owned()).unwrap();
+        s.sync(id, "盘上的旧内容\n\n新写的一段\n".to_owned())
+            .unwrap();
         let move_before_half_current = s.get(id).unwrap().revision;
         assert!(s.get(id).unwrap().dirty);
 
-        let new = dir.join("\u{65b0}\u{540d}\u{5b57}.md");
+        let new = dir.join("新名字.md");
         let target_3 = s.move_to_2(id, new.clone()).unwrap();
 
         assert_eq!(target_3, new);
-        assert!(
-            !old.exists(),
-            "\u{76d8}\u{4e0a}\u{90a3}\u{4efd}\u{8981}\u{8ddf}\u{7740}\u{6539}\u{540d}"
-        );
+        assert!(!old.exists(), "盘上那份要跟着改名");
         assert_eq!(
             std::fs::read_to_string(&new).unwrap(),
-            "\u{76d8}\u{4e0a}\u{7684}\u{65e7}\u{5185}\u{5bb9}\n",
-            "\u{76d8}\u{4e0a}\u{7559}\u{7684}\u{662f}**\u{4e0a}\u{4e00}\u{6b21}\u{5b58}\u{8fc7}\u{7684}**\u{5185}\u{5bb9}\u{ff0c}\u{672a}\u{4fdd}\u{5b58}\u{7684}\u{6539}\u{52a8}\u{8fd8}\u{5728}\u{5185}\u{5b58}\u{91cc}"
+            "盘上的旧内容\n",
+            "盘上留的是**上一次存过的**内容，未保存的改动还在内存里"
         );
         let doc = s.get(id).unwrap();
         assert_eq!(doc.path.as_deref(), Some(new.as_path()));
-        assert_eq!(doc.title, "\u{65b0}\u{540d}\u{5b57}", "\u{6807}\u{9898}\u{53d6}\u{81ea}\u{6587}\u{4ef6}\u{540d}\u{ff0c}\u{6539}\u{4e86}\u{540d}\u{5c31}\u{8be5}\u{6362}");
-        assert!(doc.dirty, "\u{672a}\u{4fdd}\u{5b58}\u{7684}\u{6539}\u{52a8}\u{4e0d}\u{8bb8}\u{88ab}\u{8fd9}\u{4e00}\u{6b21}\u{632a}\u{52a8}\u{62b9}\u{6389}");
-        assert_eq!(doc.text, "\u{76d8}\u{4e0a}\u{7684}\u{65e7}\u{5185}\u{5bb9}\n\n\u{65b0}\u{5199}\u{7684}\u{4e00}\u{6bb5}\n");
-        assert!(doc.revision > move_before_half_current, "\u{8def}\u{5f84}\u{53d8}\u{4e86}\u{4e5f}\u{662f}\u{4e00}\u{6b21}\u{8be5}\u{8ba9}\u{63d2}\u{4ef6}\u{77e5}\u{9053}\u{7684}\u{53d8}\u{5316}");
+        assert_eq!(doc.title, "新名字", "标题取自文件名，改了名就该换");
+        assert!(doc.dirty, "未保存的改动不许被这一次挪动抹掉");
+        assert_eq!(doc.text, "盘上的旧内容\n\n新写的一段\n");
+        assert!(
+            doc.revision > move_before_half_current,
+            "路径变了也是一次该让插件知道的变化"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn move_is_percent_is_document_still_only_old_path() {
+    fn failed_move_preserves_original_document() {
         let dir = std::env::temp_dir().join("nota-docstore-move-fail");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
-        let old = dir.join("\u{7532}.md");
-        std::fs::write(&old, "\u{7532}\u{7684}\u{6b63}\u{6587}\n").unwrap();
-        let expand = dir.join("\u{4e59}.md");
-        std::fs::write(&expand, "\u{4e59}\u{7684}\u{6b63}\u{6587}\n").unwrap();
+        let old = dir.join("甲.md");
+        std::fs::write(&old, "甲的正文\n").unwrap();
+        let expand = dir.join("乙.md");
+        std::fs::write(&expand, "乙的正文\n").unwrap();
 
         let mut s = DocumentStore::new(LAX);
         let id = s.open(&old).unwrap();
@@ -739,58 +691,50 @@ mod tests {
 
         let doc = s.get(id).unwrap();
         assert_eq!(doc.path.as_deref(), Some(old.as_path()));
-        assert_eq!(doc.title, "\u{7532}");
-        assert_eq!(
-            doc.revision, move_before_half_current,
-            "\u{6ca1}\u{632a}\u{6210}\u{5c31}\u{4ec0}\u{4e48}\u{90fd}\u{6ca1}\u{53d8}"
-        );
-        assert_eq!(
-            std::fs::read_to_string(&expand).unwrap(),
-            "\u{4e59}\u{7684}\u{6b63}\u{6587}\n"
-        );
+        assert_eq!(doc.title, "甲");
+        assert_eq!(doc.revision, move_before_half_current, "没挪成就什么都没变");
+        assert_eq!(std::fs::read_to_string(&expand).unwrap(), "乙的正文\n");
 
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn each_store_passed_parse_document_move_not() {
+    fn moving_untitled_document_requires_save_as() {
         let mut s = DocumentStore::new(LAX);
         let id = s.create_untitled();
-        let to = std::env::temp_dir().join("nota-\u{4e0d}\u{8be5}\u{51fa}\u{73b0}\u{7684}.md");
+        let to = std::env::temp_dir().join("nota-不该出现的.md");
         let error = s.move_to_2(id, to.clone()).unwrap_err().to_string();
 
         assert!(
             error.contains("Save As"),
             "expected actionable guidance: {error}"
         );
-        assert!(!to.exists(), "\u{4e0d}\u{8bb8}\u{5728}\u{7528}\u{6237}\u{6ca1}\u{9009}\u{8fc7}\u{7684}\u{5730}\u{65b9}\u{7559}\u{4e0b}\u{4e00}\u{4efd}\u{6587}\u{4ef6}");
+        assert!(!to.exists(), "不许在用户没选过的地方留下一份文件");
     }
 
     #[test]
-    fn each_path_has_each_save_as_need_package_error() {
+    fn save_as_requires_a_path() {
         let mut s = DocumentStore::new(LAX);
         let id = s.create_untitled();
         assert!(s.save(id, None).is_err());
     }
 
     #[test]
-    fn position_name_name_required_number_not_return_passive_large_character_suffix_drop() {
+    fn untitled_titles_are_assigned_as_distinct_numbers() {
         let mut s = DocumentStore::new(LAX);
         let a = s.create_untitled();
         let b = s.create_untitled();
         assert_eq!(s.get(a).unwrap().title, "Untitled 1");
         assert_eq!(s.get(b).unwrap().title, "Untitled 2");
 
-        s.sync(a, "\u{53ea}\u{662f}\u{6b63}\u{6587}".to_owned())
-            .unwrap();
-        s.sync(b, "\u{53e6}\u{4e00}\u{4efd}\u{6b63}\u{6587}".to_owned())
-            .unwrap();
+        s.sync(a, "只是正文".to_owned()).unwrap();
+        s.sync(b, "另一份正文".to_owned()).unwrap();
         assert_eq!(s.get(a).unwrap().title, "Untitled 1");
         assert_eq!(s.get(b).unwrap().title, "Untitled 2");
     }
 
     #[test]
-    fn install_at_is_normalize_reverse_render_not_compute_use_call_change() {
+    fn normalization_marks_document_dirty() {
         let dir = std::env::temp_dir().join("nota-docstore-settle");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -799,52 +743,40 @@ mod tests {
 
         let mut s = DocumentStore::new(LAX);
         let id = s.open(&path).unwrap();
-        assert!(
-            !s.get(id).unwrap().dirty,
-            "\u{521a}\u{6253}\u{5f00}\u{4e0d}\u{8be5}\u{810f}"
-        );
+        assert!(!s.get(id).unwrap().dirty, "刚打开不该脏");
 
         s.sync(id, "# A\n\n".to_owned()).unwrap();
-        assert!(s.get(id).unwrap().dirty, "\u{89c4}\u{8303}\u{5316}\u{786e}\u{5b9e}\u{8ba9}\u{5b83}\u{4e0e}\u{78c1}\u{76d8}\u{4e0d}\u{540c}\u{4e86}");
+        assert!(s.get(id).unwrap().dirty, "规范化确实让它与磁盘不同了");
 
         s.settle(id, "# A\n\n".to_owned()).unwrap();
-        assert!(
-            !s.get(id).unwrap().dirty,
-            "settle \u{4e4b}\u{540e}\u{4e0d}\u{8be5}\u{810f}"
-        );
+        assert!(!s.get(id).unwrap().dirty, "settle 之后不该脏");
 
-        s.sync(id, "# A\n\n\u{65b0}\u{5199}\u{7684}".to_owned())
-            .unwrap();
+        s.sync(id, "# A\n\n新写的".to_owned()).unwrap();
         assert!(s.get(id).unwrap().dirty);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn position_name_name_document_empty_not_dirty() {
+    fn syncing_empty_text_does_not_mark_dirty() {
         let mut s = DocumentStore::new(LAX);
         let id = s.create_untitled();
         assert!(!s.get(id).unwrap().dirty);
         s.sync(id, "".to_owned()).unwrap();
-        assert!(
-            !s.get(id).unwrap().dirty,
-            "\u{63a8}\u{7a7a}\u{4e32}\u{4e0d}\u{8be5}\u{53d8}\u{810f}"
-        );
-        s.sync(id, "\u{6709}\u{4e1c}\u{897f}\u{4e86}".to_owned())
-            .unwrap();
+        assert!(!s.get(id).unwrap().dirty, "推空串不该变脏");
+        s.sync(id, "有东西了".to_owned()).unwrap();
         assert!(s.get(id).unwrap().dirty);
 
         let path = std::env::temp_dir().join("nota-docstore-untitled-clean.md");
         s.save(id, Some(path.clone())).unwrap();
         assert!(!s.get(id).unwrap().dirty);
-        s.sync(id, "\u{6709}\u{4e1c}\u{897f}\u{4e86}".to_owned())
-            .unwrap();
-        assert!(!s.get(id).unwrap().dirty, "\u{63a8}\u{56de}\u{4e00}\u{6a21}\u{4e00}\u{6837}\u{7684}\u{5185}\u{5bb9}\u{4e0d}\u{8be5}\u{53d8}\u{810f}");
+        s.sync(id, "有东西了".to_owned()).unwrap();
+        assert!(!s.get(id).unwrap().dirty, "推回一模一样的内容不该变脏");
         let _ = std::fs::remove_file(&path);
     }
 
     #[test]
-    fn save_selection_not_touch_half_current_page_not_touch_dirty_table_record() {
+    fn saving_selection_preserves_revision_and_dirty_state() {
         let mut s = DocumentStore::new(LAX);
         let id = s.create_untitled();
 
@@ -854,24 +786,18 @@ mod tests {
         s.save_selection(
             id,
             SelectionSnapshot {
-                text: "\u{9009}\u{4e2d}".to_owned(),
+                text: "选中".to_owned(),
                 empty: false,
             },
         )
         .unwrap();
 
         let d = s.get(id).unwrap();
-        assert_eq!(d.select_get.as_ref().unwrap().text, "\u{9009}\u{4e2d}");
+        assert_eq!(d.select_get.as_ref().unwrap().text, "选中");
         assert!(!d.select_get.as_ref().unwrap().empty);
-        assert_eq!(
-            d.revision, half_current,
-            "\u{9009}\u{533a}\u{4e0d}\u{8be5}\u{649e} revision"
-        );
-        assert!(!d.dirty, "\u{9009}\u{533a}\u{4e0d}\u{8be5}\u{649e} dirty");
-        assert!(
-            d.text.is_empty(),
-            "\u{9009}\u{533a}\u{4e0d}\u{8be5}\u{6539}\u{6b63}\u{6587}\u{955c}\u{50cf}"
-        );
+        assert_eq!(d.revision, half_current, "选区不该撞 revision");
+        assert!(!d.dirty, "选区不该撞 dirty");
+        assert!(d.text.is_empty(), "选区不该改正文镜像");
 
         s.save_selection(
             id,
@@ -890,7 +816,7 @@ mod tests {
     }
 
     #[test]
-    fn select_middle_source_character_is_text_position_empty_single_select_get_not_empty() {
+    fn selection_snapshot_can_be_nonempty_but_textless() {
         let snapshot_2 = SelectionSnapshot {
             text: String::new(),
             empty: false,

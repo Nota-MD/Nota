@@ -250,7 +250,7 @@ function roundtrip(source3: string): string {
 }
 
 /** 把一棵 PM 文档树写回 markdown。 */
-function writeReturn(doc: PMNode): string {
+function serializeDocument(doc: PMNode): string {
   return SerializerState.create(schema, createPlaceManageMachine())(doc);
 }
 
@@ -425,7 +425,7 @@ testCase("连插两条 → 1 与 2（⚠️ 第二条引用嵌在**第一条定�
 });
 
 testCase("⚠️ 插完取出来的 markdown 真是脚注（不是六个字面字符）", () => {
-  const source3 = writeReturn(footNoteTransaction(createState2("正文\n"))!.doc);
+  const source3 = serializeDocument(footNoteTransaction(createState2("正文\n"))!.doc);
   equal(source3, "[^1]正文\n\n[^1]: \n", "存出来的字节");
   equal(roundtrip(source3), source3, "存出来再打开再存，仍然一样");
 });
@@ -434,7 +434,7 @@ testCase("⚠️ 定义里写上一句之后，取出来是 `[^1]: 说明`", () 
   const tr = footNoteTransaction(createState2("正文\n"))!;
   // 往那个空段落里塞一句话：光标已经在里面（`tr.selection.from`）。
   tr.insertText("说明", tr.selection.from);
-  equal(writeReturn(tr.doc), "[^1]正文\n\n[^1]: 说明\n", "存出来的字节");
+  equal(serializeDocument(tr.doc), "[^1]正文\n\n[^1]: 说明\n", "存出来的字节");
 });
 
 /** 一份**没有**那两颗脚注节点的最小 schema（＝没挂 gfm 的编辑器）。 */

@@ -99,14 +99,14 @@ mod tests {
     }
 
     #[test]
-    fn ui_style_ids_use_the_same_contract_as_document_themes() {
+    fn ui_styles_use_theme_contract() {
         for bad in [
             "",
             "..",
             "../../etc/passwd",
             "a/b",
             "a\\b",
-            "\u{6211}\u{7684}\u{98ce}\u{683c}",
+            "我的风格",
             ".hidden",
         ] {
             assert!(check_id(bad).is_err(), "invalid id was accepted: {bad}");

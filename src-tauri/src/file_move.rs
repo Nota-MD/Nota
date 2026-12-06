@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::error::{io_message, NotaError, Result};
 
 pub fn one_dynamic(from: &Path, to: &Path) -> Result<()> {
-    if same_one_file(from, to) {
+    if same_file(from, to) {
         return Ok(());
     }
 
@@ -37,7 +37,7 @@ pub fn one_dynamic(from: &Path, to: &Path) -> Result<()> {
     match std::fs::rename(from, to) {
         Ok(()) => Ok(()),
 
-        Err(e) if is_cross_set_passive(&e) => replace_set_passive_half(from, to),
+        Err(e) if is_cross_device_error(&e) => move_across_filesystems(from, to),
         Err(e) => Err(NotaError::other(format!(
             "Could not move \"{}\" to \"{}\": {}",
             from.display(),
@@ -47,7 +47,7 @@ pub fn one_dynamic(from: &Path, to: &Path) -> Result<()> {
     }
 }
 
-fn same_one_file(value_4: &Path, value_2: &Path) -> bool {
+fn same_file(value_4: &Path, value_2: &Path) -> bool {
     match (
         std::fs::canonicalize(value_4),
         std::fs::canonicalize(value_2),
@@ -57,11 +57,11 @@ fn same_one_file(value_4: &Path, value_2: &Path) -> bool {
     }
 }
 
-fn is_cross_set_passive(e: &std::io::Error) -> bool {
+fn is_cross_device_error(e: &std::io::Error) -> bool {
     matches!(e.kind(), std::io::ErrorKind::CrossesDevices)
 }
 
-fn replace_set_passive_half(from: &Path, to: &Path) -> Result<()> {
+fn move_across_filesystems(from: &Path, to: &Path) -> Result<()> {
     let temp_2 = temp_target(to);
 
     if let Err(e) = std::fs::copy(from, &temp_2) {
@@ -112,7 +112,7 @@ mod tests {
     impl Sandbox {
         fn new(name: &str) -> Self {
             let data_directory_value =
-                std::env::temp_dir().join(format!("nota-\u{632a}-{}-{name}", std::process::id()));
+                std::env::temp_dir().join(format!("nota-挪-{}-{name}", std::process::id()));
             let _ = std::fs::remove_dir_all(&data_directory_value);
             std::fs::create_dir_all(&data_directory_value).unwrap();
             Self(data_directory_value)
@@ -136,22 +136,22 @@ mod tests {
     }
 
     #[test]
-    fn move_to_only_after_source_each_target_at_content_one_sample() {
-        let sandbox = Sandbox::new("\u{57fa}\u{672c}");
-        let from = sandbox.write_2("\u{65e7}.md", "\u{6b63}\u{6587}");
-        let to = sandbox.path_3("\u{65b0}.md");
+    fn move_replaces_source_with_target() {
+        let sandbox = Sandbox::new("基本");
+        let from = sandbox.write_2("旧.md", "正文");
+        let to = sandbox.path_3("新.md");
 
         one_dynamic(&from, &to).unwrap();
 
-        assert!(!from.exists(), "\u{6e90}\u{5e94}\u{5f53}\u{6ca1}\u{4e86}");
-        assert_eq!(std::fs::read_to_string(&to).unwrap(), "\u{6b63}\u{6587}");
+        assert!(!from.exists(), "源应当没了");
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "正文");
     }
 
     #[test]
-    fn target_one_static_at_old_sentence_absolute_two_cut_one_character_boundary_all_not_dynamic() {
-        let sandbox = Sandbox::new("\u{522b}\u{8986}\u{76d6}");
-        let from = sandbox.write_2("\u{7532}.md", "\u{7532}\u{7684}\u{6b63}\u{6587}");
-        let to = sandbox.write_2("\u{4e59}.md", "\u{4e59}\u{7684}\u{6b63}\u{6587}");
+    fn refuses_to_overwrite_existing_target() {
+        let sandbox = Sandbox::new("别覆盖");
+        let from = sandbox.write_2("甲.md", "甲的正文");
+        let to = sandbox.write_2("乙.md", "乙的正文");
 
         let error = one_dynamic(&from, &to).unwrap_err().to_string();
 
@@ -159,114 +159,95 @@ mod tests {
             error.contains("already exists"),
             "expected a clear conflict reason: {error}"
         );
-        assert_eq!(
-            std::fs::read_to_string(&from).unwrap(),
-            "\u{7532}\u{7684}\u{6b63}\u{6587}"
-        );
+        assert_eq!(std::fs::read_to_string(&from).unwrap(), "甲的正文");
         assert_eq!(
             std::fs::read_to_string(&to).unwrap(),
-            "\u{4e59}\u{7684}\u{6b63}\u{6587}",
-            "\u{76ee}\u{6807}\u{4e00}\u{4e2a}\u{5b57}\u{90fd}\u{4e0d}\u{8bb8}\u{53d8}"
+            "乙的正文",
+            "目标一个字都不许变"
         );
     }
 
     #[test]
-    fn target_is_one_item_broken_link_boundary_page_compute_one_static_at() {
-        let sandbox = Sandbox::new("\u{574f}\u{94fe}\u{63a5}");
-        let from = sandbox.write_2("\u{7532}.md", "\u{7532}\u{7684}\u{6b63}\u{6587}");
-        let to = sandbox.path_3("\u{574f}.md");
-        std::os::unix::fs::symlink(
-            sandbox.path_3("\u{538b}\u{6839}\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}"),
-            &to,
-        )
-        .unwrap();
+    fn refuses_broken_symlink_target() {
+        let sandbox = Sandbox::new("坏链接");
+        let from = sandbox.write_2("甲.md", "甲的正文");
+        let to = sandbox.path_3("坏.md");
+        std::os::unix::fs::symlink(sandbox.path_3("压根没有这个"), &to).unwrap();
 
         one_dynamic(&from, &to).unwrap_err();
 
-        assert!(
-            from.exists(),
-            "\u{62d2}\u{7edd}\u{4e4b}\u{540e}\u{6e90}\u{8981}\u{8fd8}\u{5728}"
-        );
-        assert!(
-            to.symlink_metadata().is_ok(),
-            "\u{90a3}\u{6761}\u{94fe}\u{63a5}\u{4e5f}\u{8981}\u{8fd8}\u{5728}"
-        );
+        assert!(from.exists(), "拒绝之后源要还在");
+        assert!(to.symlink_metadata().is_ok(), "那条链接也要还在");
     }
 
     #[test]
-    fn target_old_is_source_character_record_is_after_deep_all_not_left() {
-        let sandbox = Sandbox::new("\u{6ca1}\u{6539}\u{540d}");
-        let from = sandbox.write_2("\u{7532}.md", "\u{6b63}\u{6587}");
+    fn moving_to_same_path_is_noop() {
+        let sandbox = Sandbox::new("没改名");
+        let from = sandbox.write_2("甲.md", "正文");
 
         one_dynamic(&from, &from).unwrap();
-        assert_eq!(std::fs::read_to_string(&from).unwrap(), "\u{6b63}\u{6587}");
+        assert_eq!(std::fs::read_to_string(&from).unwrap(), "正文");
     }
 
     #[test]
-    fn same_one_file_zero_one_middle_write_method_page_compute_each_change_name() {
-        let sandbox = Sandbox::new("\u{522b}\u{540d}");
-        let from = sandbox.write_2("\u{7532}.md", "\u{6b63}\u{6587}");
-        let alias_path = sandbox.0.join(".").join("\u{7532}.md");
+    fn lexical_alias_of_same_file_is_noop() {
+        let sandbox = Sandbox::new("别名");
+        let from = sandbox.write_2("甲.md", "正文");
+        let alias_path = sandbox.0.join(".").join("甲.md");
 
         one_dynamic(&from, &alias_path).unwrap();
-        assert_eq!(std::fs::read_to_string(&from).unwrap(), "\u{6b63}\u{6587}");
+        assert_eq!(std::fs::read_to_string(&from).unwrap(), "正文");
     }
 
     #[test]
-    fn source_not_at_return_say_request_is_that_one() {
-        let sandbox = Sandbox::new("\u{6e90}\u{6ca1}\u{4e86}");
-        let error = one_dynamic(
-            &sandbox.path_3("\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}.md"),
-            &sandbox.path_3("\u{65b0}.md"),
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(error.contains("\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}.md"), "\u{9519}\u{8bef}\u{91cc}\u{8981}\u{5e26}\u{4e0a}\u{662f}\u{54ea}\u{4e2a}\u{6587}\u{4ef6}\u{ff1a}{error}");
+    fn missing_source_reports_path() {
+        let sandbox = Sandbox::new("源没了");
+        let error = one_dynamic(&sandbox.path_3("没有这个.md"), &sandbox.path_3("新.md"))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("没有这个.md"),
+            "错误里要带上是哪个文件：{error}"
+        );
     }
 
     #[test]
     fn file_add_not_move() {
-        let sandbox = Sandbox::new("\u{662f}\u{76ee}\u{5f55}");
-        let from = sandbox.path_3("\u{4e00}\u{4e2a}\u{76ee}\u{5f55}");
+        let sandbox = Sandbox::new("是目录");
+        let from = sandbox.path_3("一个目录");
         std::fs::create_dir_all(&from).unwrap();
 
-        let error = one_dynamic(&from, &sandbox.path_3("\u{65b0}\u{76ee}\u{5f55}"))
+        let error = one_dynamic(&from, &sandbox.path_3("新目录"))
             .unwrap_err()
             .to_string();
         assert!(error.contains("folder"), "{error}");
-        assert!(
-            from.is_dir(),
-            "\u{6321}\u{4f4f}\u{4e4b}\u{540e}\u{76ee}\u{5f55}\u{8981}\u{8fd8}\u{5728}"
-        );
+        assert!(from.is_dir(), "挡住之后目录要还在");
     }
 
     #[test]
-    fn target_that_one_layer_directory_return_check_out_incoming() {
-        let sandbox = Sandbox::new("\u{5efa}\u{76ee}\u{5f55}");
-        let from = sandbox.write_2("\u{7532}.md", "\u{6b63}\u{6587}");
-        let to = sandbox
-            .path_3("\u{5b50}")
-            .join("\u{6df1}\u{4e00}\u{5c42}")
-            .join("\u{7532}.md");
+    fn creates_missing_target_directory() {
+        let sandbox = Sandbox::new("建目录");
+        let from = sandbox.write_2("甲.md", "正文");
+        let to = sandbox.path_3("子").join("深一层").join("甲.md");
 
         one_dynamic(&from, &to).unwrap();
-        assert_eq!(std::fs::read_to_string(&to).unwrap(), "\u{6b63}\u{6587}");
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "正文");
     }
 
     #[test]
-    fn replace_set_passive_that_item_path_upper_content_and_full_thread_all_root_walk() {
+    fn cross_device_move_preserves_content_and_permissions() {
         use std::os::unix::fs::PermissionsExt;
 
-        let sandbox = Sandbox::new("\u{642c}");
-        let from = sandbox.write_2("\u{7532}.md", "\u{6b63}\u{6587}");
+        let sandbox = Sandbox::new("搬");
+        let from = sandbox.write_2("甲.md", "正文");
 
         std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o600)).unwrap();
-        let to = sandbox.path_3("\u{65b0}.md");
+        let to = sandbox.path_3("新.md");
 
-        replace_set_passive_half(&from, &to).unwrap();
+        move_across_filesystems(&from, &to).unwrap();
 
-        assert_eq!(std::fs::read_to_string(&to).unwrap(), "\u{6b63}\u{6587}");
-        assert!(!from.exists(), "\u{6e90}\u{8981}\u{5220}\u{6389}\u{ff08}\u{4e0d}\u{7136}\u{90a3}\u{662f}\u{300c}\u{590d}\u{5236}\u{300d}\u{4e0d}\u{662f}\u{300c}\u{632a}\u{300d}\u{ff09}");
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "正文");
+        assert!(!from.exists(), "源要删掉（不然那是「复制」不是「挪」）");
         assert_eq!(
             std::fs::metadata(&to).unwrap().permissions().mode() & 0o777,
             0o600
@@ -276,58 +257,45 @@ mod tests {
             .unwrap()
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| n.contains("nota-\u{632a}"))
+            .filter(|n| n.contains("nota-挪"))
             .collect();
-        assert!(
-            leftovers.is_empty(),
-            "\u{4e34}\u{65f6}\u{6587}\u{4ef6}\u{4e0d}\u{8be5}\u{7559}\u{4e0b}\u{ff1a}{leftovers:?}"
-        );
+        assert!(leftovers.is_empty(), "临时文件不该留下：{leftovers:?}");
     }
 
     #[test]
-    fn service_only_is_percent_is_target_name_upper_deep_all_each_has() {
-        let sandbox = Sandbox::new("\u{590d}\u{5236}\u{5931}\u{8d25}");
-        let to = sandbox.path_3("\u{65b0}.md");
+    fn failed_cross_device_move_leaves_no_target() {
+        let sandbox = Sandbox::new("复制失败");
+        let to = sandbox.path_3("新.md");
 
-        replace_set_passive_half(&sandbox.path_3("\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}.md"), &to)
-            .unwrap_err();
+        move_across_filesystems(&sandbox.path_3("没有这个.md"), &to).unwrap_err();
 
-        assert!(
-            to.symlink_metadata().is_err(),
-            "\u{76ee}\u{6807}\u{540d}\u{4e0a}\u{4e0d}\u{8bb8}\u{51fa}\u{73b0}\u{4e1c}\u{897f}"
-        );
+        assert!(to.symlink_metadata().is_err(), "目标名上不许出现东西");
         let leftovers: Vec<_> = std::fs::read_dir(&sandbox.0)
             .unwrap()
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
-        assert!(
-            leftovers.is_empty(),
-            "\u{4e34}\u{65f6}\u{6587}\u{4ef6}\u{4e5f}\u{8981}\u{6e05}\u{6389}\u{ff1a}{leftovers:?}"
-        );
+        assert!(leftovers.is_empty(), "临时文件也要清掉：{leftovers:?}");
     }
 
     #[test]
-    fn cross_set_passive_parse_sentence_person_is_error_kind_not_is_error() {
+    fn recognizes_cross_device_error_codes() {
         let e = std::io::Error::from_raw_os_error(18);
-        assert!(
-            is_cross_set_passive(&e),
-            "Linux \u{7684} EXDEV(18) \u{8981}\u{8ba4}\u{51fa}\u{6765}"
-        );
+        assert!(is_cross_device_error(&e), "Linux 的 EXDEV(18) 要认出来");
         let other = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "x");
-        assert!(!is_cross_set_passive(&other));
+        assert!(!is_cross_device_error(&other));
     }
 
     #[test]
-    fn real_cross_set_passive_is_segment_to_segment_page_walk_same() {
+    fn real_cross_device_move_uses_copy_and_remove() {
         use std::os::unix::fs::MetadataExt;
 
-        let sandbox = Sandbox::new("\u{771f}\u{8de8}\u{8bbe}\u{5907}");
-        let from = sandbox.write_2("\u{7532}.md", "\u{6b63}\u{6587}");
+        let sandbox = Sandbox::new("真跨设备");
+        let from = sandbox.write_2("甲.md", "正文");
 
         let that_edit = PathBuf::from("/dev/shm");
         if !that_edit.is_dir() {
-            eprintln!("\u{8df3}\u{8fc7}\u{ff1a}\u{8fd9}\u{53f0}\u{673a}\u{5668}\u{4e0a}\u{6ca1}\u{6709} /dev/shm");
+            eprintln!("跳过：这台机器上没有 /dev/shm");
             return;
         }
         let same_set_passive = match (std::fs::metadata(&from), std::fs::metadata(&that_edit)) {
@@ -335,21 +303,18 @@ mod tests {
             _ => true,
         };
         if same_set_passive {
-            eprintln!("\u{8df3}\u{8fc7}\u{ff1a}/dev/shm \u{4e0e}\u{4e34}\u{65f6}\u{76ee}\u{5f55}\u{5728}\u{540c}\u{4e00}\u{4e2a}\u{8bbe}\u{5907}\u{4e0a}");
+            eprintln!("跳过：/dev/shm 与临时目录在同一个设备上");
             return;
         }
 
-        let to = that_edit.join(format!(
-            "nota-\u{632a}\u{771f}\u{8de8}-{}-\u{7532}.md",
-            std::process::id()
-        ));
+        let to = that_edit.join(format!("nota-挪真跨-{}-甲.md", std::process::id()));
         let _ = std::fs::remove_file(&to);
         let result_3 = one_dynamic(&from, &to);
         let content_2 = std::fs::read_to_string(&to).unwrap_or_default();
         let _ = std::fs::remove_file(&to);
 
         result_3.unwrap();
-        assert_eq!(content_2, "\u{6b63}\u{6587}");
+        assert_eq!(content_2, "正文");
         assert!(!from.exists());
     }
 }

@@ -175,12 +175,12 @@ function meetingNotMeetingCrossLine(section: MdastNode): boolean {
 
 
 export function tightConnectOfThatValueLine(node: MdastNode, parent: MdastNode | undefined): BelowValueLineDetermineFixed {
-  const brotherBrother = parent?.children;
-  if (!Array.isArray(brotherBrother)) return { shape: "uncertain" };
+  const siblings = parent?.children;
+  if (!Array.isArray(siblings)) return { shape: "uncertain" };
   let toDone = false;
   let localLineNotComplete = true;
   let output2 = "";
-  for (const child2 of brotherBrother) {
+  for (const child2 of siblings) {
     if (child2 === node) {
       toDone = true;
       continue;
@@ -235,7 +235,7 @@ export function tightConnectOfThatValueLine(node: MdastNode, parent: MdastNode |
 
 
 
-export function belowValueLineLikeSeparatorLine(node: MdastNode, parent: MdastNode | undefined): boolean | null {
+export function isTableSeparatorRow(node: MdastNode, parent: MdastNode | undefined): boolean | null {
   const determine = tightConnectOfThatValueLine(node, parent);
   if (determine.shape === "uncertain") return null;
   if (determine.shape === "never a separator row") return false;
@@ -266,10 +266,10 @@ export function notConvertMeaningLineFirstVerticalLine(source?: textHandler): te
       const lineNumber = output.slice(0, offset + before2.length + 1).split("\n").length - 1;
 
 
-      const localNodeInsideOfBelowValueLine = localLine[lineNumber + 1];
-      const like = localNodeInsideOfBelowValueLine === undefined
-        ? belowValueLineLikeSeparatorLine(node as MdastNode, parentNode)
-        : likeSeparatorLine.test(localNodeInsideOfBelowValueLine);
+      const nextLine = localLine[lineNumber + 1];
+      const like = nextLine === undefined
+        ? isTableSeparatorRow(node as MdastNode, parentNode)
+        : likeSeparatorLine.test(nextLine);
       return like === false ? before2 + verticalLine : wholeString;
     });
   };

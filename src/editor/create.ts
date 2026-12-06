@@ -53,6 +53,7 @@ import { removeViewMode, setViewMode2, type changePreview, type previewMode } fr
 
 
 import { setPreview } from "./review-prose";
+import { linkSourceRevealKey } from "./link-source-reveal";
 
 import { DefaultInlineExtensionFlags } from "./inline-marks";
 
@@ -70,7 +71,7 @@ import {
   setQuery,
   walk,
   clearRemove,
-  replaceReplaceCurrent,
+  replaceCurrentMatch,
   replaceAll as replaceAllMatches,
   type FindOptions,
 } from "./find";
@@ -375,13 +376,16 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
 
       const newValueOf = splitFrontMatter(markdown);
       frontMatter = newValueOf.frontMatter;
-      const replaceReplace = replaceAllContent(newValueOf.body2);
+      const replaceDocument = replaceAllContent(newValueOf.body2);
       editor.action((ctx) => {
-        replaceReplace(ctx);
+        replaceDocument(ctx);
         if (readOnly) return;
         const view = ctx.get(editorViewCtx);
         view.dispatch(
-          view.state.tr.setSelection(TextSelection.atStart(view.state.doc)).scrollIntoView(),
+          view.state.tr
+            .setSelection(TextSelection.atStart(view.state.doc))
+            .setMeta(linkSourceRevealKey, "settle")
+            .scrollIntoView(),
         );
       });
     },
@@ -454,7 +458,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
       editor.action((ctx) => walk(ctx.get(editorViewCtx), direction)),
     clearFind: () => editor.action((ctx) => clearRemove(ctx.get(editorViewCtx))),
     replaceCurrent: (text: string) =>
-      editor.action((ctx) => replaceReplaceCurrent(ctx.get(editorViewCtx), text)),
+      editor.action((ctx) => replaceCurrentMatch(ctx.get(editorViewCtx), text)),
     replaceAll: (text: string) =>
       editor.action((ctx) => replaceAllMatches(ctx.get(editorViewCtx), text)),
 

@@ -36,9 +36,7 @@ mod tests {
         let decode = json.get::<mlua::Function>("decode").unwrap();
 
         let (value, error) = decode
-            .call::<(Value, Value)>(
-                "{\"choices\":[{\"message\":{\"content\":\"\u{4f60}\u{597d}\"}}]}",
-            )
+            .call::<(Value, Value)>("{\"choices\":[{\"message\":{\"content\":\"你好\"}}]}")
             .unwrap();
         assert!(
             matches!(error, Value::Nil),
@@ -59,7 +57,7 @@ mod tests {
                 .unwrap()
                 .get::<String>("content")
                 .unwrap(),
-            "\u{4f60}\u{597d}"
+            "你好"
         );
     }
 

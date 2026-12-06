@@ -98,7 +98,7 @@ fn classify(path: &str) -> Option<(ThemeKind, String, String)> {
     Some((kind, id, parts[index..].join("/")))
 }
 
-fn normalize_main_css(id: &str, package: &mut ThemeFiles) -> Result<()> {
+fn normalize_theme_css(id: &str, package: &mut ThemeFiles) -> Result<()> {
     if package.files.contains_key("theme.css") {
         return Ok(());
     }
@@ -363,7 +363,7 @@ fn prepare_packages(
     }
     let mut normalized: BTreeMap<(ThemeKind, String), ThemeFiles> = BTreeMap::new();
     for ((kind, folder_id), mut package) in packages {
-        normalize_main_css(&folder_id, &mut package)?;
+        normalize_theme_css(&folder_id, &mut package)?;
         let id = if kind == ThemeKind::Ui {
             let css = std::str::from_utf8(
                 package
@@ -529,7 +529,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_interface_and_document_themes_from_one_archive() {
+    fn reads_interface_and_document_theme() {
         let mut bytes = Cursor::new(Vec::new());
         {
             let mut zip = zip::ZipWriter::new(&mut bytes);
@@ -634,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    fn installs_interface_document_dark_patch_and_assets_from_one_zip() {
+    fn installs_combined_theme_archive() {
         let mut bytes = Cursor::new(Vec::new());
         {
             let mut zip = zip::ZipWriter::new(&mut bytes);

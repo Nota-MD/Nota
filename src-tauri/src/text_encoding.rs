@@ -24,12 +24,12 @@ pub const COMMON_ENCODINGS: &[(&str, &str)] = &[
     ("ISO-8859-1", "ISO-8859-1 (Western European)"),
 ];
 
-pub fn person_encoding(label: &str) -> Option<&'static Encoding> {
+pub fn resolve_encoding(label: &str) -> Option<&'static Encoding> {
     Encoding::for_label(label.trim().as_bytes())
 }
 
 pub fn normalize_reverse_name(label: &str) -> Option<String> {
-    person_encoding(label).map(|e| e.name().to_string())
+    resolve_encoding(label).map(|e| e.name().to_string())
 }
 
 pub fn read_file(path: &Path) -> Result<(String, String)> {
@@ -37,7 +37,7 @@ pub fn read_file(path: &Path) -> Result<(String, String)> {
         path: path.to_path_buf(),
         source,
     })?;
-    if one_is_two_enter_only(&bytes) {
+    if looks_binary(&bytes) {
         return Err(NotaError::other(format!(
             "Refusing to open probable binary file {}; Nota will not rewrite it as text",
             path.display()
@@ -46,12 +46,12 @@ pub fn read_file(path: &Path) -> Result<(String, String)> {
     Ok(guess_decode(&bytes))
 }
 
-fn one_is_two_enter_only(bytes: &[u8]) -> bool {
+fn looks_binary(bytes: &[u8]) -> bool {
     bytes.contains(&0)
 }
 
 pub fn an_encoding_read(path: &Path, label: &str) -> Result<String> {
-    let encoding_2 = person_encoding(label)
+    let encoding_2 = resolve_encoding(label)
         .ok_or_else(|| NotaError::other(format!("Unknown encoding: {label}")))?;
     let bytes = std::fs::read(path).map_err(|source| NotaError::Read {
         path: path.to_path_buf(),
@@ -62,7 +62,7 @@ pub fn an_encoding_read(path: &Path, label: &str) -> Result<String> {
 }
 
 pub fn an_encoding_write(path: &Path, text_2: &str, label: &str) -> Result<()> {
-    let encoding_2 = person_encoding(label)
+    let encoding_2 = resolve_encoding(label)
         .ok_or_else(|| NotaError::other(format!("Unknown encoding: {label}")))?;
     let bytes = encoding_after_character_boundary(encoding_2, text_2);
     std::fs::write(path, bytes).map_err(|source| NotaError::Write {
@@ -113,7 +113,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn normalize_reverse_name_handle_other_name_receive_success_same_one() {
+    fn normalizes_encoding_aliases() {
         assert_eq!(normalize_reverse_name("gb2312").as_deref(), Some("GBK"));
         assert_eq!(normalize_reverse_name("gbk").as_deref(), Some("GBK"));
         assert_eq!(normalize_reverse_name("utf8").as_deref(), Some("UTF-8"));
@@ -121,33 +121,28 @@ mod tests {
             normalize_reverse_name("  UTF-8  ").as_deref(),
             Some("UTF-8")
         );
-        assert_eq!(
-            normalize_reverse_name("\u{8fd9}\u{4e0d}\u{662f}\u{7f16}\u{7801}"),
-            None
-        );
+        assert_eq!(normalize_reverse_name("这不是编码"), None);
     }
 
     #[test]
-    fn pure_ascii_and_and_method_utf8_all_when_utf8() {
+    fn detects_utf8() {
         assert_eq!(guess_decode(b"hello world").1, "UTF-8");
-        assert_eq!(
-            guess_decode("\u{4e2d}\u{6587}\u{6b63}\u{6587}".as_bytes()).1,
-            "UTF-8"
-        );
+        assert_eq!(guess_decode("中文正文".as_bytes()).1, "UTF-8");
     }
 
     #[test]
-    fn bom_say_compute() {
-        let le = encoding_after_character_boundary(UTF_16LE, "\u{4e2d}\u{6587}");
+    fn bom_is_written() {
+        let le = encoding_after_character_boundary(UTF_16LE, "中文");
         let (text_2, encoding_name) = guess_decode(&le);
         assert_eq!(encoding_name, "UTF-16LE");
-        assert_eq!(text_2, "\u{4e2d}\u{6587}");
+        assert_eq!(text_2, "中文");
     }
 
     #[test]
-    fn gbk_web_reverse() {
-        let source_text = "\u{4e2d}\u{6587}\u{7b14}\u{8bb0}\u{ff1a}\u{4e00}\u{4e8c}\u{4e09}\n\u{7b2c}\u{4e8c}\u{884c}\n";
-        let bytes = encoding_after_character_boundary(person_encoding("gbk").unwrap(), source_text);
+    fn gbk_round_trip() {
+        let source_text = "中文笔记：一二三\n第二行\n";
+        let bytes =
+            encoding_after_character_boundary(resolve_encoding("gbk").unwrap(), source_text);
 
         assert!(bytes.len() >= source_text.chars().count() * 2 - 4);
         let (return_2, encoding_name) = guess_decode(&bytes);
@@ -156,17 +151,17 @@ mod tests {
     }
 
     #[test]
-    fn big5_and_shiftjis_page_person() {
+    fn recognizes_common_encodings() {
         for table_before in ["big5", "shift_jis", "euc-kr", "utf-16le"] {
             assert!(
-                person_encoding(table_before).is_some(),
-                "{table_before} \u{5e94}\u{8be5}\u{8ba4}\u{5f97}\u{51fa}"
+                resolve_encoding(table_before).is_some(),
+                "{table_before} 应该认得出"
             );
         }
     }
 
     #[test]
-    fn utf16_write_parse_not_bom_two_utf8_not_not() {
+    fn encoding_adds_utf16_bom_only_for_utf16() {
         let text = "abc";
         let le = encoding_after_character_boundary(UTF_16LE, text);
         assert_eq!(&le[..2], &[0xFF, 0xFE]);
@@ -178,30 +173,24 @@ mod tests {
     }
 
     #[test]
-    fn person_not_out_encoding_package_person_render() {
-        let error = an_encoding_write(
-            Path::new("/tmp/nota-\u{4e0d}\u{5b58}\u{5728}-\u{7684}\u{76ee}\u{5f55}/x.txt"),
-            "a",
-            "\u{4e71}\u{5199}\u{7684}",
-        );
-        assert!(error.is_err(), "\u{8ba4}\u{4e0d}\u{51fa}\u{7684}\u{7f16}\u{7801}\u{8981}\u{5148}\u{62a5}\u{9519}\u{ff0c}\u{800c}\u{4e0d}\u{662f}\u{53bb}\u{5199}\u{76d8}");
+    fn rejects_unknown_encoding() {
+        let error = an_encoding_write(Path::new("/tmp/nota-不存在-的目录/x.txt"), "a", "乱写的");
+        assert!(error.is_err(), "认不出的编码要先报错，而不是去写盘");
     }
 
     #[test]
-    fn long_use_encoding_table_inner_each_one_all_can_person() {
+    fn supports_common_encodings() {
         for (table_before, _) in COMMON_ENCODINGS {
             assert!(
-                person_encoding(table_before).is_some(),
-                "\u{8868}\u{91cc}\u{7684} {table_before} \u{5fc5}\u{987b}\u{8ba4}\u{5f97}\u{51fa}"
+                resolve_encoding(table_before).is_some(),
+                "表里的 {table_before} 必须认得出"
             );
         }
     }
 
     #[test]
-    fn contain_nul_file_sentence_absolute_enter_into_text_edit_record_start() {
-        assert!(one_is_two_enter_only(b"%PDF-1.7\0binary"));
-        assert!(!one_is_two_enter_only(
-            "Markdown\n\t\u{6b63}\u{6587}".as_bytes()
-        ));
+    fn detects_binary_nul() {
+        assert!(looks_binary(b"%PDF-1.7\0binary"));
+        assert!(!looks_binary("Markdown\n\t正文".as_bytes()));
     }
 }

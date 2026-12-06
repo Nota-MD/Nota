@@ -107,7 +107,7 @@ function isExternalPartAddress(address: string): boolean {
 }
 
 
-export function localLocalImageSliceAbsoluteCorrectPath(address: string, documentPath: string | null): string | null {
+export function resolveLocalImageSourcePath(address: string, documentPath: string | null): string | null {
   return resolveLocalImagePath(address.trim(), documentPath);
 }
 

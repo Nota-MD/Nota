@@ -84,7 +84,7 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> Result<Table,
                 )?;
                 t.set("revision", half_current)?;
                 t.set("path", path_3)?;
-                t.set("clock_ms", single_drop_number_description())?;
+                t.set("clock_ms", elapsed_millis())?;
                 Ok(t)
             })
             .map_err(mlua_to_nota)?;
@@ -174,7 +174,7 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> Result<Table,
     Ok(t)
 }
 
-fn single_drop_number_description() -> u64 {
+fn elapsed_millis() -> u64 {
     static START_POINT: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
     START_POINT
@@ -242,22 +242,19 @@ mod tests {
     use super::word_count;
 
     #[test]
-    fn middle_text_by_character_compute() {
-        assert_eq!(word_count("\u{4f60}\u{597d}"), 2);
-        assert_eq!(
-            word_count("\u{4f60}\u{597d}\u{ff0c}\u{4e16}\u{754c}\u{3002}"),
-            5
-        );
+    fn counts_cjk_by_character() {
+        assert_eq!(word_count("你好"), 2);
+        assert_eq!(word_count("你好，世界。"), 5);
     }
 
     #[test]
-    fn should_text_by_word_compute_two_not_is_by_character_target() {
+    fn counts_words_by_whitespace() {
         assert_eq!(word_count("Hello, world!"), 2);
         assert_eq!(word_count("a b c"), 3);
     }
 
     #[test]
-    fn slash_number_and_link_character_service_all_not_segment_word() {
+    fn counts_hyphenated_and_apostrophe_words_as_one() {
         assert_eq!(word_count("don't"), 1);
         assert_eq!(word_count("well-known"), 1);
 
@@ -266,7 +263,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_percent_and_ascii_table_point_not_record_data() {
+    fn ignores_punctuation_only_tokens() {
         assert_eq!(word_count("  \n\t  "), 0);
         assert_eq!(word_count("..."), 0);
         assert_eq!(word_count(""), 0);
@@ -274,18 +271,15 @@ mod tests {
     }
 
     #[test]
-    fn middle_should_hybrid_schedule_by_character_record_rule() {
-        assert_eq!(word_count("abc\u{4e2d}\u{6587}"), 3);
+    fn mixes_cjk_and_ascii_words() {
+        assert_eq!(word_count("abc中文"), 3);
 
-        assert_eq!(word_count("abc\u{5199}def"), 3);
+        assert_eq!(word_count("abc写def"), 3);
     }
 
     #[test]
-    fn replace_line_and_empty_at_middle_text_inner_page_not_record_data() {
-        assert_eq!(
-            word_count("\u{7b2c}\u{4e00}\u{6bb5}\n\n\u{7b2c}\u{4e8c}\u{6bb5}"),
-            6
-        );
+    fn counts_cjk_without_spaces() {
+        assert_eq!(word_count("第一段\n\n第二段"), 6);
     }
 
     #[test]

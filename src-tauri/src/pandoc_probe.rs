@@ -152,7 +152,7 @@ impl ProbeCandidate {
 pub(crate) fn speed_main_point_piece() -> Vec<(String, String)> {
     let mut out = Vec::new();
 
-    let store = speed_main_store_directory();
+    let store = host_pandoc_library_directories();
     if !store.is_empty() {
         out.push(("LD_LIBRARY_PATH".to_string(), store.join(":")));
     }
@@ -177,7 +177,7 @@ pub(crate) fn speed_main_point_piece() -> Vec<(String, String)> {
     out
 }
 
-fn speed_main_store_directory() -> Vec<String> {
+fn host_pandoc_library_directories() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for service in ["/run/host/usr/lib", "/run/host/lib"] {
         let service = Path::new(service);

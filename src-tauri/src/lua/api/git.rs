@@ -383,57 +383,52 @@ fn parse_image_date_only(stdout: &str) -> Vec<GraphEntry> {
 mod tests {
     use super::*;
 
-    fn passive_position_panel_sentence(r: &NotaResult<GitOutput>) -> bool {
+    fn is_policy_rejection(r: &NotaResult<GitOutput>) -> bool {
         matches!(r, Err(e) if e.to_string().contains("does not accept"))
     }
 
     #[test]
-    fn middle_define_item_target_directory_args_need_sentence() {
+    fn rejects_git_directory_override() {
         let cwd = std::env::temp_dir();
         let r = run_git(&cwd, &["-C", "/tmp", "status"]);
-        assert!(
-            passive_position_panel_sentence(&r),
-            "`-C` \u{5e94}\u{5f53}\u{88ab}\u{56f4}\u{680f}\u{62d2}\u{6389}"
-        );
+        assert!(is_policy_rejection(&r), "`-C` 应当被围栏拒掉");
     }
 
     #[test]
-    fn wait_number_write_method_middle_define_item_same_sample_need_sentence() {
+    fn rejects_git_dir_and_work_tree_overrides() {
         let cwd = std::env::temp_dir();
-        assert!(passive_position_panel_sentence(&run_git(
+        assert!(is_policy_rejection(&run_git(
             &cwd,
             &["--git-dir=/tmp/x", "status"]
         )));
-        assert!(passive_position_panel_sentence(&run_git(
+        assert!(is_policy_rejection(&run_git(
             &cwd,
             &["--work-tree=/tmp/x", "status"]
         )));
     }
 
     #[test]
-    fn plain_same_args_not_change_passive_position_panel_none_upper() {
+    fn allows_ordinary_git_arguments() {
         let cwd = std::env::temp_dir();
         let r = run_git(&cwd, &["status", "--porcelain=v1"]);
-        assert!(!passive_position_panel_sentence(&r), "\u{666e}\u{901a}\u{53c2}\u{6570}\u{88ab}\u{56f4}\u{680f}\u{8bef}\u{4f24}\u{4e86}\u{ff1a}{r:?}");
+        assert!(!is_policy_rejection(&r), "普通参数被围栏误伤了：{r:?}");
     }
 
     #[test]
-    fn start_workspace_old_use_workspace() {
-        let got = item_work_left_directory(
-            Some(PathBuf::from("/\u{5de5}\u{4f5c}\u{533a}")),
-            Some(PathBuf::from("/\u{6587}\u{7a3f}")),
-        );
-        assert_eq!(got.unwrap(), PathBuf::from("/\u{5de5}\u{4f5c}\u{533a}"));
+    fn workspace_precedes_document_folder() {
+        let got =
+            item_work_left_directory(Some(PathBuf::from("/工作区")), Some(PathBuf::from("/文稿")));
+        assert_eq!(got.unwrap(), PathBuf::from("/工作区"));
     }
 
     #[test]
-    fn each_workspace_old_derive_to_document_lock_at_directory() {
-        let got = item_work_left_directory(None, Some(PathBuf::from("/\u{6587}\u{7a3f}")));
-        assert_eq!(got.unwrap(), PathBuf::from("/\u{6587}\u{7a3f}"));
+    fn document_folder_used_without_workspace() {
+        let got = item_work_left_directory(None, Some(PathBuf::from("/文稿")));
+        assert_eq!(got.unwrap(), PathBuf::from("/文稿"));
     }
 
     #[test]
-    fn two_all_each_has_is_replace_static_not_sentence_passive_not_is_plugin_broken() {
+    fn missing_workspace_and_document_directory_errors() {
         let err = item_work_left_directory(None, None).unwrap_err();
         assert!(
             err.contains("Cannot determine a Git directory"),
@@ -446,42 +441,36 @@ mod tests {
     }
 
     #[test]
-    fn empty_data_out_is_empty_list_table_two_not_is_one_sentence_package_error() {
+    fn empty_status_output_returns_empty_state() {
         assert_eq!(parse_status_2(""), (String::new(), Vec::new()));
     }
 
     #[test]
-    fn part_only_line_link_upper_has_and_ahead_one_start_that_out_incoming() {
+    fn parses_ahead_status_header() {
         let (branch, entries) = parse_status_2(&status_2(&["## main...origin/main [ahead 1]"]));
         assert_eq!(branch, "main...origin/main [ahead 1]");
         assert!(entries.is_empty());
     }
 
     #[test]
-    fn each_has_part_only_segment_is_base_one_item_change_not_can_passive_hold_drop() {
-        let (branch, entries) = parse_status_2(&status_2(&[" M \u{7532}.md", "?? \u{4e59}.md"]));
+    fn parses_unstaged_and_untracked_entries() {
+        let (branch, entries) = parse_status_2(&status_2(&[" M 甲.md", "?? 乙.md"]));
         assert_eq!(branch, "");
         assert_eq!(entries.len(), 2);
-        assert_eq!(entries[0].path, "\u{7532}.md");
+        assert_eq!(entries[0].path, "甲.md");
     }
 
     #[test]
-    fn middle_text_path_source_sample_out_incoming() {
-        let (_, entries) = parse_status_2(&status_2(&[
-            "## main",
-            " M \u{4e2d}\u{6587} \u{6587}\u{4ef6}\u{540d}.md",
-        ]));
-        assert_eq!(
-            entries[0].path,
-            "\u{4e2d}\u{6587} \u{6587}\u{4ef6}\u{540d}.md"
-        );
+    fn preserves_non_ascii_status_path() {
+        let (_, entries) = parse_status_2(&status_2(&["## main", " M 中文 文件名.md"]));
+        assert_eq!(entries[0].path, "中文 文件名.md");
     }
 
     #[test]
-    fn four_middle_status_character_normalize_pair_kind() {
+    fn classifies_status_codes() {
         let (_, e) = parse_status_2(&status_2(&[
             "## main",
-            "?? \u{65b0}.md",
+            "?? 新.md",
             "M  a.md",
             "MM b.md",
             " M c.md",
@@ -491,60 +480,59 @@ mod tests {
     }
 
     #[test]
-    fn middle_name_name_need_multiple_hold_drop_one_segment_source_path() {
+    fn parses_rename_source_and_target_paths() {
         let (_, e) = parse_status_2(&status_2(&["## main", "R  b.md", "a.md", " M c.md"]));
         assert_eq!(e.len(), 2);
         assert_eq!(e[0].path, "b.md");
         assert_eq!(e[0].orig.as_deref(), Some("a.md"));
         assert_eq!(e[1].path, "c.md");
-        assert_eq!(e[1].orig, None, "\u{4e0d}\u{662f}\u{91cd}\u{547d}\u{540d}\u{7684}\u{4e0d}\u{8be5}\u{6709}\u{539f}\u{8def}\u{5f84}");
+        assert_eq!(e[1].orig, None, "不是重命名的不该有原路径");
     }
 
     #[test]
 
-    fn service_only_c_page_compute_multiple_one_segment() {
+    fn parses_copied_file_source_path() {
         let (_, e) = parse_status_2(&status_2(&["## main", "C  b.md", "a.md"]));
         assert_eq!(e.len(), 1);
         assert_eq!(e[0].orig.as_deref(), Some("a.md"));
     }
 
     #[test]
-    fn item_target_few_one_segment_page_not_return_click() {
+    fn rename_without_source_path_remains_valid() {
         let (_, e) = parse_status_2(&status_2(&["## main", "R  b.md"]));
         assert_eq!(e.len(), 1);
         assert_eq!(e[0].orig, None);
     }
 
     const GRAPH_SAMPLE: &str = concat!(
-        "*   \u{1f}f40c61c\u{1f}d9d8ce9 1583864\u{1f} (HEAD -> main)\u{1f}\u{5408}\u{5e76}\u{652f}\u{7ebf}\n",
+        "*   f40c61cd9d8ce9 1583864 (HEAD -> main)合并支线\n",
         "|\\  \n",
-        "* | \u{1f}d9d8ce9\u{1f}a2def45\u{1f}\u{1f}\u{4e3b}\u{7ebf}\u{5f80}\u{524d}\u{8d70}\n",
-        "| * \u{1f}1583864\u{1f}32b98f1\u{1f} (\u{652f}\u{7ebf})\u{1f}\u{652f}\u{7ebf}\u{4e0a}\u{518d}\u{6539}\u{4e00}\u{5904}\n",
-        "| * \u{1f}32b98f1\u{1f}a2def45\u{1f}\u{1f}\u{652f}\u{7ebf}\u{4e0a}\u{52a0}\u{4e00}\u{4efd} b.md\n",
+        "* | d9d8ce9a2def45主线往前走\n",
+        "| * 158386432b98f1 (支线)支线上再改一处\n",
+        "| * 32b98f1a2def45支线上加一份 b.md\n",
         "|/  \n",
-        "* \u{1f}a2def45\u{1f}0a703e9\u{1f}\u{1f}\u{8865}\u{4e00}\u{6bb5}\n",
-        "* \u{1f}0a703e9\u{1f}\u{1f}\u{1f}\u{7b2c}\u{4e00}\u{7248}\u{ff1a}a.md\n",
+        "* a2def450a703e9补一段\n",
+        "* 0a703e9第一版：a.md\n",
     );
 
     #[test]
-    fn image_date_only_cut_out_image_thread_and_character_segment() {
+    fn parses_commit_graph_rows() {
         let rows = parse_image_date_only(GRAPH_SAMPLE);
-        assert_eq!(
-            rows.len(),
-            8,
-            "6 \u{4e2a}\u{63d0}\u{4ea4} + 2 \u{6761}\u{8fde}\u{63a5}\u{7ebf}"
-        );
+        assert_eq!(rows.len(), 8, "6 个提交 + 2 条连接线");
 
         let first = &rows[0];
-        assert_eq!(first.art, "*   ", "\u{56fe}\u{7ebf}\u{4e0a}\u{7684}\u{5bf9}\u{9f50}\u{7a7a}\u{683c}\u{8981}\u{539f}\u{6837}\u{7559}\u{4f4f}");
+        assert_eq!(first.art, "*   ", "图线上的对齐空格要原样留住");
         assert_eq!(first.hash.as_deref(), Some("f40c61c"));
-        assert_eq!(first.parent, "d9d8ce9", "\u{5408}\u{5e76}\u{63d0}\u{4ea4}\u{53ea}\u{53d6}**\u{7b2c}\u{4e00}\u{4e2a}**\u{7236}\u{ff08}\u{4e3b}\u{5e72}\u{90a3}\u{4fa7}\u{ff09}");
-        assert_eq!(first.refs, "HEAD -> main", "\u{4e24}\u{5934}\u{7684}\u{62ec}\u{53f7}\u{548c}\u{7a7a}\u{683c}\u{8981}\u{53bb}\u{6389}");
-        assert_eq!(first.subject, "\u{5408}\u{5e76}\u{652f}\u{7ebf}");
+        assert_eq!(
+            first.parent, "d9d8ce9",
+            "合并提交只取**第一个**父（主干那侧）"
+        );
+        assert_eq!(first.refs, "HEAD -> main", "两头的括号和空格要去掉");
+        assert_eq!(first.subject, "合并支线");
     }
 
     #[test]
-    fn pure_link_boundary_thread_line_each_has_question_call_single_image_thread_stream() {
+    fn preserves_graph_connector_rows() {
         let rows = parse_image_date_only(GRAPH_SAMPLE);
         assert_eq!(rows[1].hash, None);
         assert_eq!(rows[1].art, "|\\  ");
@@ -553,7 +541,7 @@ mod tests {
     }
 
     #[test]
-    fn root_question_call_service_is_empty_stream_two_not_is_missing_character_segment() {
+    fn root_commit_has_no_parent_or_refs() {
         let rows = parse_image_date_only(GRAPH_SAMPLE);
         let root = &rows[7];
         assert_eq!(root.hash.as_deref(), Some("0a703e9"));
@@ -562,19 +550,16 @@ mod tests {
     }
 
     #[test]
-    fn each_has_part_only_table_before_question_call_refs_is_empty_stream() {
+    fn parses_graph_refs_and_subject() {
         let rows = parse_image_date_only(GRAPH_SAMPLE);
         assert_eq!(rows[2].refs, "");
-        assert_eq!(rows[2].subject, "\u{4e3b}\u{7ebf}\u{5f80}\u{524d}\u{8d70}");
-        assert_eq!(rows[3].refs, "\u{652f}\u{7ebf}");
+        assert_eq!(rows[2].subject, "主线往前走");
+        assert_eq!(rows[3].refs, "支线");
     }
 
     #[test]
-    fn empty_data_out_and_position_follow_replace_line_all_not_return_multiple_out_one_line() {
+    fn ignores_empty_and_malformed_graph_output() {
         assert!(parse_image_date_only("").is_empty());
-        assert_eq!(
-            parse_image_date_only("* \u{1f}abc\u{1f}\u{1f}\u{1f}\u{6807}\u{9898}\n").len(),
-            1
-        );
+        assert_eq!(parse_image_date_only("* abc标题\n").len(), 1);
     }
 }

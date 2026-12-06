@@ -5,17 +5,17 @@ use serde::Serialize;
 
 use crate::error::{NotaError, Result};
 
-const BOUNDARY_PACKAGE_UPPER_THREAD: u64 = 128 * 1024 * 1024;
+const MAX_DICTIONARY_BYTES: u64 = 128 * 1024 * 1024;
 
-pub fn use_call_word_point_directory() -> Result<PathBuf> {
+pub fn dictionaries_directory() -> Result<PathBuf> {
     Ok(crate::paths::config_dir()?.join("dictionaries"))
 }
 
-pub fn use_call_word_table_file() -> Result<PathBuf> {
-    Ok(use_call_word_point_directory()?.join("user-words.txt"))
+pub fn user_dictionary_file() -> Result<PathBuf> {
+    Ok(dictionaries_directory()?.join("user-words.txt"))
 }
 
-pub fn system_same_word_point_directory_list() -> Vec<PathBuf> {
+pub fn system_dictionary_directories() -> Vec<PathBuf> {
     let mut out = Vec::new();
     #[cfg(target_os = "linux")]
     {
@@ -58,7 +58,7 @@ pub struct DictionaryEntry {
     pub directory_2: String,
 }
 
-fn normalize_one(table_before: &str) -> String {
+fn normalize_dictionary_name(table_before: &str) -> String {
     table_before
         .chars()
         .map(|c| match c {
@@ -68,11 +68,11 @@ fn normalize_one(table_before: &str) -> String {
         .collect()
 }
 
-fn directory_inner_find_one_pair(
+fn find_dictionary_pair_in_directory(
     directory_2: &Path,
     table_before: &str,
 ) -> Option<(Option<PathBuf>, PathBuf)> {
-    let wanted_content = normalize_one(table_before);
+    let wanted_content = normalize_dictionary_name(table_before);
     let mut dic = None;
     let mut aff = None;
     for item in std::fs::read_dir(directory_2).ok()?.flatten() {
@@ -86,7 +86,7 @@ fn directory_inner_find_one_pair(
         let Some(static_2) = path_3.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        if normalize_one(static_2) != wanted_content {
+        if normalize_dictionary_name(static_2) != wanted_content {
             continue;
         }
         match extension_2.to_ascii_lowercase().as_str() {
@@ -98,35 +98,35 @@ fn directory_inner_find_one_pair(
     Some((aff, dic?))
 }
 
-pub fn find_one_pair(
+pub fn find_dictionary_pair(
     table_before: &str,
-    use_call_directory: Option<&Path>,
+    dictionaries_directory: Option<&Path>,
 ) -> Option<(Option<PathBuf>, PathBuf)> {
-    if let Some(directory_2) = use_call_directory {
-        if let Some(pair) = directory_inner_find_one_pair(directory_2, table_before) {
+    if let Some(directory_2) = dictionaries_directory {
+        if let Some(pair) = find_dictionary_pair_in_directory(directory_2, table_before) {
             return Some(pair);
         }
     }
-    for directory_2 in system_same_word_point_directory_list() {
-        if let Some(pair) = directory_inner_find_one_pair(&directory_2, table_before) {
+    for directory_2 in system_dictionary_directories() {
+        if let Some(pair) = find_dictionary_pair_in_directory(&directory_2, table_before) {
             return Some(pair);
         }
     }
     None
 }
 
-pub fn list_out(use_call_directory: Option<&Path>) -> Vec<DictionaryEntry> {
+pub fn list_out(dictionaries_directory: Option<&Path>) -> Vec<DictionaryEntry> {
     let mut method_item: Vec<(DictionarySource, PathBuf)> = Vec::new();
-    if let Some(directory_2) = use_call_directory {
+    if let Some(directory_2) = dictionaries_directory {
         method_item.push((DictionarySource::User, directory_2.to_path_buf()));
     }
-    for directory_2 in system_same_word_point_directory_list() {
+    for directory_2 in system_dictionary_directories() {
         method_item.push((DictionarySource::System, directory_2));
     }
-    list_out_from(method_item)
+    list_dictionaries(method_item)
 }
 
-fn list_out_from(method_item: Vec<(DictionarySource, PathBuf)>) -> Vec<DictionaryEntry> {
+fn list_dictionaries(method_item: Vec<(DictionarySource, PathBuf)>) -> Vec<DictionaryEntry> {
     let mut out: Vec<DictionaryEntry> = Vec::new();
     let mut check_passed: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (source_2, directory_2) in method_item {
@@ -150,10 +150,10 @@ fn list_out_from(method_item: Vec<(DictionarySource, PathBuf)>) -> Vec<Dictionar
                 continue;
             };
 
-            if normalize_one(static_2) == "index" {
+            if normalize_dictionary_name(static_2) == "index" {
                 continue;
             }
-            if !check_passed.insert(normalize_one(static_2)) {
+            if !check_passed.insert(normalize_dictionary_name(static_2)) {
                 continue;
             }
             out.push(DictionaryEntry {
@@ -167,7 +167,7 @@ fn list_out_from(method_item: Vec<(DictionarySource, PathBuf)>) -> Vec<Dictionar
     out
 }
 
-fn table_before_of(package_inner_path: &str) -> Option<String> {
+fn dictionary_language_tag(package_inner_path: &str) -> Option<String> {
     let segment: Vec<&str> = package_inner_path
         .split('/')
         .filter(|s| !s.is_empty())
@@ -187,7 +187,7 @@ struct DictionaryArchive {
     dic: Option<Vec<u8>>,
 }
 
-pub fn to_into_press_lock_package(path_3: &Path) -> Result<String> {
+pub fn install_dictionary_package(path_3: &Path) -> Result<String> {
     let bytes = std::fs::read(path_3)
         .map_err(|e| NotaError::other(format!("Could not read this file: {e}")))?;
     let mut ar = zip::ZipArchive::new(std::io::Cursor::new(bytes))
@@ -214,28 +214,27 @@ pub fn to_into_press_lock_package(path_3: &Path) -> Result<String> {
         if extension_2 != "aff" && extension_2 != "dic" {
             continue;
         }
-        let Some(table_before) = table_before_of(&name_2) else {
+        let Some(table_before) = dictionary_language_tag(&name_2) else {
             continue;
         };
         let mut content_2 = Vec::new();
 
         if e.by_ref()
-            .take(BOUNDARY_PACKAGE_UPPER_THREAD + 1)
+            .take(MAX_DICTIONARY_BYTES + 1)
             .read_to_end(&mut content_2)
             .is_err()
         {
             continue;
         }
         total += content_2.len() as u64;
-        if total > BOUNDARY_PACKAGE_UPPER_THREAD {
+        if total > MAX_DICTIONARY_BYTES {
             return Err(NotaError::other(
                 "The extracted ZIP is too large to be a dictionary".to_string(),
             ));
         }
-        match pair_list
-            .iter_mut()
-            .find(|f| normalize_one(&f.table_before) == normalize_one(&table_before))
-        {
+        match pair_list.iter_mut().find(|f| {
+            normalize_dictionary_name(&f.table_before) == normalize_dictionary_name(&table_before)
+        }) {
             Some(cao) => {
                 if extension_2 == "aff" {
                     cao.aff = Some(content_2);
@@ -257,7 +256,7 @@ pub fn to_into_press_lock_package(path_3: &Path) -> Result<String> {
         ));
     };
 
-    let target_directory = use_call_word_point_directory()?;
+    let target_directory = dictionaries_directory()?;
     std::fs::create_dir_all(&target_directory)
         .map_err(|e| NotaError::other(format!("Could not create the dictionary directory: {e}")))?;
     let word_table = is_to.dic.expect("already checked with dic.is_some()");
@@ -268,7 +267,7 @@ pub fn to_into_press_lock_package(path_3: &Path) -> Result<String> {
     .map_err(|e| NotaError::other(format!("Could not write the word list: {e}")))?;
     let aff = is_to
         .aff
-        .unwrap_or_else(|| most_small_affix().as_bytes().to_vec());
+        .unwrap_or_else(|| minimal_affix().as_bytes().to_vec());
     std::fs::write(
         target_directory.join(format!("{}.aff", is_to.table_before)),
         aff,
@@ -278,7 +277,7 @@ pub fn to_into_press_lock_package(path_3: &Path) -> Result<String> {
     Ok(is_to.table_before)
 }
 
-pub fn most_small_affix() -> &'static str {
+pub fn minimal_affix() -> &'static str {
     "SET UTF-8\n"
 }
 
@@ -287,45 +286,53 @@ mod tests {
     use super::*;
 
     #[test]
-    fn link_character_service_and_lower_render_thread_is_same_one_list_language() {
-        assert_eq!(normalize_one("en-US"), normalize_one("en_US"));
-        assert_eq!(normalize_one("EN_us"), normalize_one("en_US"));
-        assert_ne!(normalize_one("en_US"), normalize_one("en_GB"));
+    fn normalizes_language_tags() {
+        assert_eq!(
+            normalize_dictionary_name("en-US"),
+            normalize_dictionary_name("en_US")
+        );
+        assert_eq!(
+            normalize_dictionary_name("EN_us"),
+            normalize_dictionary_name("en_US")
+        );
+        assert_ne!(
+            normalize_dictionary_name("en_US"),
+            normalize_dictionary_name("en_GB")
+        );
     }
 
     #[test]
-    fn package_inner_table_before_by_three_middle_thread_long_get() {
-        assert_eq!(table_before_of("en_US.dic").unwrap(), "en_US");
+    fn extracts_language_tag_from_path() {
+        assert_eq!(dictionary_language_tag("en_US.dic").unwrap(), "en_US");
 
-        assert_eq!(table_before_of("en_US/en_US.aff").unwrap(), "en_US");
+        assert_eq!(dictionary_language_tag("en_US/en_US.aff").unwrap(), "en_US");
 
         assert_eq!(
-            table_before_of("dictionaries/en-US/index.aff").unwrap(),
+            dictionary_language_tag("dictionaries/en-US/index.aff").unwrap(),
             "en-US"
         );
     }
 
     #[test]
-    fn use_call_at_that_directory_old_thread_see_that() {
+    fn finds_user_dictionary_pair() {
         let root_2 = std::env::temp_dir().join(format!("nota-store-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root_2);
         let use_call = root_2.join("user");
         std::fs::create_dir_all(&use_call).unwrap();
         std::fs::write(use_call.join("en_US.dic"), "1\nmine\n").unwrap();
 
-        let (aff, dic) = find_one_pair("en_US", Some(&use_call)).unwrap();
+        let (aff, dic) = find_dictionary_pair("en_US", Some(&use_call)).unwrap();
         assert!(dic.starts_with(&use_call));
-        assert!(aff.is_none(), "\u{53ea}\u{6709}\u{8bcd}\u{8868}\u{65f6} aff \u{8be5}\u{662f} None\u{ff0c}\u{522b}\u{51ed}\u{7a7a}\u{9020}\u{4e00}\u{4efd}");
+        assert!(aff.is_none(), "只有词表时 aff 该是 None，别凭空造一份");
 
-        assert!(find_one_pair("en-us", Some(&use_call)).is_some());
+        assert!(find_dictionary_pair("en-us", Some(&use_call)).is_some());
 
-        assert!(find_one_pair("zz_ZZ", Some(&use_call)).is_none());
+        assert!(find_dictionary_pair("zz_ZZ", Some(&use_call)).is_none());
         let _ = std::fs::remove_dir_all(&root_2);
     }
 
     #[test]
-    fn list_out_incoming_not_required_middle_sample_use_call_that_current_change_main_system_same_that_current(
-    ) {
+    fn lists_dictionaries_with_user_precedence() {
         let root_2 = std::env::temp_dir().join(format!("nota-store-list-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root_2);
         let use_call = root_2.join("user");
@@ -341,7 +348,7 @@ mod tests {
         std::fs::write(use_call.join("index.dic"), "1\nx\n").unwrap();
         std::fs::write(use_call.join("notes.txt"), "x").unwrap();
 
-        let out = list_out_from(vec![
+        let out = list_dictionaries(vec![
             (DictionarySource::User, use_call.clone()),
             (DictionarySource::System, system_same),
         ]);
@@ -361,7 +368,7 @@ mod tests {
     static TEST_ENVIRONMENT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
-    fn to_into_one_real_zip_three_middle_thread_long_all_land_lower_get() {
+    fn installs_dictionary_from_zip() {
         use std::io::Write as _;
         let _guard = TEST_ENVIRONMENT_LOCK
             .lock()
@@ -399,30 +406,32 @@ mod tests {
             }
             write_2.finish().unwrap();
 
-            let table_before = to_into_press_lock_package(&package)
-                .expect("\u{5bfc}\u{5165}\u{8be5}\u{6210}\u{529f}");
+            let table_before = install_dictionary_package(&package).expect("导入该成功");
             assert_eq!(table_before, when);
-            let target_3 = use_call_word_point_directory().unwrap();
+            let target_3 = dictionaries_directory().unwrap();
             let word_table = std::fs::read_to_string(target_3.join(format!("{when}.dic"))).unwrap();
             assert!(
                 word_table.contains("2\n") || word_table.starts_with('1'),
-                "\u{8bcd}\u{8868}\u{5185}\u{5bb9}\u{4e0d}\u{5bf9}\u{ff1a}{word_table}"
+                "词表内容不对：{word_table}"
             );
 
             assert!(
                 target_3.join(format!("{when}.aff")).is_file(),
-                "\u{6ca1}\u{843d} aff\u{ff1a}{when}"
+                "没落 aff：{when}"
             );
         }
 
-        let empty_package = root_2.join("\u{7a7a}.zip");
+        let empty_package = root_2.join("空.zip");
         let mut write_2 = zip::ZipWriter::new(std::fs::File::create(&empty_package).unwrap());
         write_2
             .start_file("readme.txt", zip::write::SimpleFileOptions::default())
             .unwrap();
         write_2.write_all(b"not a dictionary").unwrap();
         write_2.finish().unwrap();
-        assert!(to_into_press_lock_package(&empty_package).is_err(), "\u{4e00}\u{4e2a}\u{6ca1}\u{6709} .dic \u{7684}\u{5305}\u{4e0d}\u{8be5}\u{88ab}\u{5f53}\u{6210}\u{8bcd}\u{5178}");
+        assert!(
+            install_dictionary_package(&empty_package).is_err(),
+            "一个没有 .dic 的包不该被当成词典"
+        );
 
         match old {
             Some(v) => std::env::set_var("XDG_CONFIG_HOME", v),
@@ -432,10 +441,10 @@ mod tests {
     }
 
     #[test]
-    fn to_into_three_middle_thread_long_all_person_out_incoming() {
-        let level_plain = table_before_of("en_US.dic").unwrap();
-        let pending_directory = table_before_of("en_US/en_US.aff").unwrap();
-        let wooorm = table_before_of("dictionaries/en-US/index.dic").unwrap();
+    fn extracts_supported_dictionary_tags() {
+        let level_plain = dictionary_language_tag("en_US.dic").unwrap();
+        let pending_directory = dictionary_language_tag("en_US/en_US.aff").unwrap();
+        let wooorm = dictionary_language_tag("dictionaries/en-US/index.dic").unwrap();
         assert_eq!(
             (
                 level_plain.as_str(),

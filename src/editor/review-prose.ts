@@ -420,21 +420,21 @@ export function previewPlugin(
             };
           },
           apply: (tr, prev) => {
-            const loadLoad = tr.getMeta(previewDollar) as changePreview | null | undefined;
-            if (loadLoad === undefined) {
+            const previewPatch = tr.getMeta(previewDollar) as changePreview | null | undefined;
+            if (previewPatch === undefined) {
 
 
 
               return tr.docChanged ? emptyState2 : prev;
             }
-            if (loadLoad === null) return emptyState2;
+            if (previewPatch === null) return emptyState2;
             return {
-              preview: loadLoad,
+              preview: previewPatch,
               decoration: computeDecorations(
                 (n) => ctx.get(serializerCtx)(n),
                 (md) => ctx.get(parserCtx)(md) as unknown as pMNode,
                 tr.doc,
-                loadLoad,
+                previewPatch,
                 ctx.get(katexOptionsCtx.key),
               ),
             };

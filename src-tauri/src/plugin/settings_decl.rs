@@ -407,7 +407,7 @@ unit = "s"
 "#;
 
     #[test]
-    fn declaration_settings_old_parse_out_incoming() {
+    fn parses_existing_settings_declaration() {
         let m = pending_settings_manifest("good", TEST_SETTINGS, "\"settings.own\"").unwrap();
         assert_eq!(m.settings.len(), 1);
         let s = &m.settings[0];
@@ -422,67 +422,44 @@ unit = "s"
     }
 
     #[test]
-    fn settings_value_return_add_enter_reverse_position_and_pair_start_not_length() {
+    fn clamps_numeric_settings() {
         let m = pending_settings_manifest("clamp", TEST_SETTINGS, "\"settings.own\"").unwrap();
         let s = &m.settings[0];
-        assert_eq!(
-            s.add_enter(5.0),
-            5.0,
-            "\u{8303}\u{56f4}\u{5185}\u{7684}\u{539f}\u{6837}"
-        );
-        assert_eq!(
-            s.add_enter(999.0),
-            60.0,
-            "\u{8d85}\u{4e0a}\u{754c}\u{5939}\u{5230}\u{4e0a}\u{754c}"
-        );
-        assert_eq!(
-            s.add_enter(-3.0),
-            1.0,
-            "\u{4f4e}\u{4e8e}\u{4e0b}\u{754c}\u{5939}\u{5230}\u{4e0b}\u{754c}"
-        );
-        assert_eq!(
-            s.add_enter(2.7),
-            3.0,
-            "\u{6b65}\u{957f} 1 \u{4e0a}\u{5bf9}\u{9f50}\u{5230} 3"
-        );
+        assert_eq!(s.add_enter(5.0), 5.0, "范围内的原样");
+        assert_eq!(s.add_enter(999.0), 60.0, "超上界夹到上界");
+        assert_eq!(s.add_enter(-3.0), 1.0, "低于下界夹到下界");
+        assert_eq!(s.add_enter(2.7), 3.0, "步长 1 上对齐到 3");
         assert_eq!(s.add_enter(2.4), 2.0);
 
-        assert_eq!(
-            s.add_enter(f64::NAN),
-            5.0,
-            "\u{4e0d}\u{662f}\u{6570}\u{5c31}\u{7528}\u{9ed8}\u{8ba4}\u{503c}"
-        );
+        assert_eq!(s.add_enter(f64::NAN), 5.0, "不是数就用默认值");
 
         assert_eq!(s.add_enter(1.0), 1.0);
     }
 
     #[test]
-    fn declaration_settings_missing_each_deep_request_can_inner_need_package_error() {
+    fn dependent_settings_require_capability() {
         let err = pending_settings_manifest("nocap", TEST_SETTINGS, "\"ui.panel\"").unwrap_err();
-        assert!(
-            err.contains("settings.own"),
-            "\u{5b9e}\u{9645}\u{ff1a}{err}"
-        );
+        assert!(err.contains("settings.own"), "实际：{err}");
     }
 
     #[test]
-    fn only_has_can_inner_not_declaration_settings_is_validate_long() {
+    fn capabilities_are_required_for_settings() {
         let m = pending_settings_manifest("caponly", "", "\"settings.own\"").unwrap();
         assert!(m.settings.is_empty());
     }
 
     #[test]
-    fn person_not_out_empty_check_kind_line_need_package_error() {
+    fn rejects_unknown_setting_kind() {
         let segment = TEST_SETTINGS.replace("kind = \"range\"", "kind = \"slider\"");
         let err = pending_settings_manifest("kind", &segment, "\"settings.own\"").unwrap_err();
-        assert!(err.contains("slider"), "\u{5b9e}\u{9645}\u{ff1a}{err}");
+        assert!(err.contains("slider"), "实际：{err}");
     }
 
     #[test]
-    fn range_three_check_escape_missing_one_need_package_error() {
+    fn range_requires_default_and_max() {
         let segment = TEST_SETTINGS.replace("default = 5\n", "");
         let err = pending_settings_manifest("nodefault", &segment, "\"settings.own\"").unwrap_err();
-        assert!(err.contains("default"), "\u{5b9e}\u{9645}\u{ff1a}{err}");
+        assert!(err.contains("default"), "实际：{err}");
 
         let segment = TEST_SETTINGS.replace("max = 60\n", "");
         let err = pending_settings_manifest("nomax", &segment, "\"settings.own\"").unwrap_err();
@@ -493,7 +470,7 @@ unit = "s"
     }
 
     #[test]
-    fn default_value_out_boundary_active_reverse_position_point_to_need_package_error() {
+    fn rejects_default_outside_range() {
         let err = pending_settings_manifest(
             "outofrange",
             &TEST_SETTINGS.replace("default = 5", "default = 99"),
@@ -515,7 +492,7 @@ unit = "s"
     }
 
     #[test]
-    fn settings_check_middle_service_need_package_error() {
+    fn rejects_duplicate_setting_keys() {
         let segment = format!("{TEST_SETTINGS}{TEST_SETTINGS}");
         let err = pending_settings_manifest("dup", &segment, "\"settings.own\"").unwrap_err();
         assert!(
@@ -525,7 +502,7 @@ unit = "s"
     }
 
     #[test]
-    fn settings_check_inner_has_unexpected_character_service_need_package_error() {
+    fn rejects_invalid_setting_key() {
         let err = pending_settings_manifest(
             "badkey",
             &TEST_SETTINGS.replace("window_seconds", "window.seconds"),
@@ -559,7 +536,7 @@ default_on = true
 "#;
 
     #[test]
-    fn text_character_and_enabled_that_two_when_parse_out_incoming() {
+    fn parses_text_and_toggle_settings() {
         let m =
             pending_settings_manifest("text-toggle", TEXT_AND_TOGGLE_SETTINGS, "\"settings.own\"")
                 .unwrap();
@@ -573,10 +550,7 @@ default_on = true
         assert_eq!(m.settings[2].kind, "toggle");
         assert_eq!(m.settings[2].default_on, Some(true));
 
-        assert_eq!(
-            m.settings[0].default_on, None,
-            "\u{53ea}\u{6709} toggle \u{90a3}\u{4e00}\u{6863}\u{624d}\u{8ba4}\u{5b83}"
-        );
+        assert_eq!(m.settings[0].default_on, None, "只有 toggle 那一档才认它");
     }
 
     #[test]
@@ -602,7 +576,7 @@ multiline = true
     }
 
     #[test]
-    fn when_position_and_character_segment_pair_not_upper_need_package_error() {
+    fn text_and_toggle_reject_range_fields() {
         let err = pending_settings_manifest(
             "toggle-min",
             &TEXT_AND_TOGGLE_SETTINGS.replace("default_on = true", "default_on = true\nmin = 1"),
@@ -630,7 +604,7 @@ multiline = true
     }
 
     #[test]
-    fn three_when_value_all_read_return_incoming() {
+    fn serializes_each_value_type() {
         let m = pending_settings_manifest(
             "values",
             &format!("{TEST_SETTINGS}{TEXT_AND_TOGGLE_SETTINGS}"),
@@ -682,7 +656,7 @@ multiline = true
     }
 
     #[test]
-    fn receive_value_by_when_position_small_validate() {
+    fn validates_default_values() {
         let m = pending_settings_manifest(
             "collect",
             &format!("{TEST_SETTINGS}{TEXT_AND_TOGGLE_SETTINGS}"),
@@ -705,7 +679,7 @@ multiline = true
         );
         assert!(
             character_2.receive_value(&serde_json::json!(12)).is_err(),
-            "\u{6587}\u{672c}\u{90a3}\u{6863}\u{4e0d}\u{6536}\u{6570}"
+            "文本那档不收数"
         );
         assert_eq!(
             enabled_2.receive_value(&serde_json::json!(true)).unwrap(),
@@ -713,7 +687,7 @@ multiline = true
         );
         assert!(
             enabled_2.receive_value(&serde_json::json!("1")).is_err(),
-            "\u{5f00}\u{5173}\u{90a3}\u{6863}\u{4e0d}\u{6536}\u{5b57}\u{7b26}\u{4e32}"
+            "开关那档不收字符串"
         );
 
         assert_eq!(
@@ -721,12 +695,12 @@ multiline = true
             toml::Value::Float(60.0)
         );
 
-        let length = "\u{5b57}".repeat(4001);
+        let length = "字".repeat(4001);
         assert!(
             character_2
                 .receive_value(&serde_json::json!(length))
                 .is_err(),
-            "\u{8fc7}\u{957f}\u{7684}\u{6587}\u{672c}\u{8981}\u{62d2}"
+            "过长的文本要拒"
         );
     }
 

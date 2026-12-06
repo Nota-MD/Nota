@@ -300,7 +300,7 @@ const languageField = StateField.define<string>({
 const heavyComputeEffectResult = StateEffect.define<null>();
 
 
-export function needWantDelayDelayActiveColor(lengthDegree: number): boolean {
+export function shouldDebounceHighlight(lengthDegree: number): boolean {
   return lengthDegree > 2_000;
 }
 
@@ -322,7 +322,7 @@ const shareColorPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     private countTime: number | null = null;
-    private activeActive = true;
+    private isActive = true;
     constructor(private view: EditorView) {
       this.decorations = computeDecorations(view.state);
     }
@@ -338,7 +338,7 @@ const shareColorPlugin = ViewPlugin.fromClass(
         return;
       }
       if (!u.docChanged) return;
-      if (!needWantDelayDelayActiveColor(u.state.doc.length)) {
+      if (!shouldDebounceHighlight(u.state.doc.length)) {
         if (this.countTime !== null) window.clearTimeout(this.countTime);
         this.countTime = null;
         this.decorations = computeDecorations(u.state);
@@ -351,12 +351,12 @@ const shareColorPlugin = ViewPlugin.fromClass(
       if (this.countTime !== null) window.clearTimeout(this.countTime);
       this.countTime = window.setTimeout(() => {
         this.countTime = null;
-        if (!this.activeActive) return;
+        if (!this.isActive) return;
         this.view.dispatch({ effects: heavyComputeEffectResult.of(null) });
       }, lengthBlockActiveColorEqualPendingMilliSeconds);
     }
     destroy() {
-      this.activeActive = false;
+      this.isActive = false;
       if (this.countTime !== null) window.clearTimeout(this.countTime);
       this.countTime = null;
     }

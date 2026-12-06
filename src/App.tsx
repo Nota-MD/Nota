@@ -330,7 +330,7 @@ export default function App() {
   const menu = useMenuTable({
     allMenus,
     recent,
-    coverCover: settings?.keys?.overrides,
+    keyOverrides: settings?.keys?.overrides,
     exporter: customExporter,
   });
 
@@ -634,7 +634,7 @@ export default function App() {
 
     cutPasteBoardCutSplit: cutPasteBoard.cutSplit,
     cutPasteBoardCopy: cutPasteBoard.copy,
-    cutPasteBoardPastePaste: cutPasteBoard.pastePaste,
+    cutPasteBoardPastePaste: cutPasteBoard.pasteFromClipboard,
     cutPasteBoardCopyAsMarkdown: cutPasteBoard.copyAsMarkdown,
     cutPasteBoardCopyAsPlainText: cutPasteBoard.copyAsPlainText,
     cutPasteBoardCopyAsHTML: cutPasteBoard.copyAsHTML,

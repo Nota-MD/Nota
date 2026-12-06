@@ -279,8 +279,8 @@ mod tests {
         ("Ctrl+C", Some("CmdOrCtrl+C")),
         ("Ctrl+V", Some("CmdOrCtrl+V")),
         ("Ctrl+Shift+C", Some("CmdOrCtrl+Shift+C")),
-        ("Alt+\u{2191}", Some("Alt+Up")),
-        ("Alt+\u{2193}", Some("Alt+Down")),
+        ("Alt+↑", Some("Alt+Up")),
+        ("Alt+↓", Some("Alt+Down")),
         ("Ctrl+H", Some("CmdOrCtrl+H")),
         ("Ctrl+1", Some("CmdOrCtrl+1")),
         ("Ctrl+2", Some("CmdOrCtrl+2")),
@@ -354,14 +354,14 @@ mod tests {
             Some("CmdOrCtrl+Shift+S")
         );
 
-        assert_eq!(to_native_accel("Alt+\u{2191}").as_deref(), Some("Alt+Up"));
+        assert_eq!(to_native_accel("Alt+↑").as_deref(), Some("Alt+Up"));
     }
 
     #[test]
     fn unknown_shortcuts_are_rejected() {
         assert_eq!(to_native_accel("Ctrl+Foo+S"), None);
         assert_eq!(to_native_accel("Ctrl+S+N"), None);
-        assert_eq!(to_native_accel("Ctrl+\u{20ac}"), None);
+        assert_eq!(to_native_accel("Ctrl+€"), None);
         assert_eq!(to_native_accel("Ctrl+"), None);
         assert_eq!(to_native_accel(""), None);
         assert_eq!(to_native_accel("Ctrl+F25"), None);

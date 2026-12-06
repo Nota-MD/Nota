@@ -37,7 +37,7 @@ import type { DocId, Document } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import { Icon } from "@/ui/Icon";
 import { MenuPopup } from "@/ui/MenuPopup";
-import { popupSelfSelfAtRoll } from "@/ui/popup-scroll";
+import { isInsidePopup } from "@/ui/popup-scroll";
 import type { MenuEntry } from "@/ui/commands";
 import { useTablistKeys } from "@/ui/useTablistKeys";
 import { usePointerTabReorder } from "@/ui/tab-order";
@@ -148,7 +148,7 @@ export function TabBar(props: {
 
 
     const closeRoll = (e: Event) => {
-      if (popupSelfSelfAtRoll(e.target)) return;
+      if (isInsidePopup(e.target)) return;
       closeMenu();
     };
     window.addEventListener("resize", closeMenu);

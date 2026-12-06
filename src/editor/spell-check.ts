@@ -42,7 +42,7 @@ let language = "";
 let isOpen = true;
 
 
-const activeActiveOf = new Set<EditorView>();
+const activeViews = new Set<EditorView>();
 
 
 export function setCombineWriteLanguage(next: string): void {
@@ -59,7 +59,7 @@ export function setCombineWriteLanguage(next: string): void {
 export function setCombineWriteFlag(on: boolean): void {
   if (isOpen === on) return;
   isOpen = on;
-  for (const view of activeActiveOf) rechecks.get(view)?.();
+  for (const view of activeViews) rechecks.get(view)?.();
 }
 
 
@@ -73,7 +73,7 @@ const className2 = "nota-spell-error";
 
 
 export function findView(node: Node): EditorView | null {
-  for (const view of activeActiveOf) {
+  for (const view of activeViews) {
     if (view.dom.contains(node)) return view;
   }
   return null;
@@ -93,7 +93,7 @@ export function heavyNewValueCheckCombineWrite(view: EditorView): void {
 }
 
 
-export function replaceReplaceCombineWrite(view: EditorView, from: number, to2: number, createProposal: string): void {
+export function replaceSpellSuggestion(view: EditorView, from: number, to2: number, createProposal: string): void {
   view.dispatch(view.state.tr.insertText(createProposal, from, to2).scrollIntoView());
 }
 
@@ -282,7 +282,7 @@ export function combineWriteCheckCheckPlugin(): Plugin<DecorationSet> {
         if (fixedTime !== null) window.clearTimeout(fixedTime);
         void ask();
       });
-      activeActiveOf.add(view);
+      activeViews.add(view);
 
 
       arrange();
@@ -293,7 +293,7 @@ export function combineWriteCheckCheckPlugin(): Plugin<DecorationSet> {
         destroy() {
           if (fixedTime !== null) window.clearTimeout(fixedTime);
           rechecks.delete(view);
-          activeActiveOf.delete(view);
+          activeViews.delete(view);
         },
       };
     },

@@ -49,7 +49,7 @@ pub struct PrintPreview {
 }
 
 #[cfg(target_os = "linux")]
-const AND_PANEL_UPPER_THREAD: usize = 40;
+const MAX_PREVIEW_PAGES: usize = 40;
 
 #[cfg(target_os = "linux")]
 const AND_PANEL_PART_EDIT_LV: &str = "72";
@@ -86,7 +86,7 @@ fn request_old(root_2: &Path) {
     }
 }
 
-fn only_length_hold_store(name_2: &str) -> (f64, f64) {
+fn resolve_paper_size(name_2: &str) -> (f64, f64) {
     match name_2.trim().to_ascii_lowercase().as_str() {
         "a5" => (148.0, 210.0),
         "b5" => (176.0, 250.0),
@@ -101,7 +101,7 @@ pub fn list_printers() -> PrintEnvironment {
     {
         let result_3 = crate::cups::list_printers();
         PrintEnvironment {
-            cups_available: result_3.service_none_available,
+            cups_available: result_3.available,
             problem: result_3.text_question,
             printers: result_3
                 .print_record
@@ -132,7 +132,7 @@ pub fn ready_passive(
 ) -> Result<PrintPreview> {
     #[cfg(target_os = "linux")]
     {
-        let (width, height) = only_length_hold_store(&layout_2.paper);
+        let (width, height) = resolve_paper_size(&layout_2.paper);
         let directory_2 = work_left_directory()?;
         let pdf = directory_2.join("print.pdf");
         let engine = crate::pdf_render::render_2(
@@ -193,7 +193,7 @@ pub fn system_print(
     base_dir: Option<&Path>,
     layout_2: LayoutRequest,
 ) -> Result<()> {
-    let (width, height) = only_length_hold_store(&layout_2.paper);
+    let (width, height) = resolve_paper_size(&layout_2.paper);
     crate::pdf_print::print_html_dialog_with(
         app,
         html,
@@ -246,7 +246,7 @@ fn out_lock_ignore_image(
     directory_2: &Path,
     page_data: usize,
 ) -> Result<(Vec<String>, bool)> {
-    let need_out = page_data.min(AND_PANEL_UPPER_THREAD);
+    let need_out = page_data.min(MAX_PREVIEW_PAGES);
     let before_append = directory_2.join("page");
     let arguments_value = vec![
         "-png".to_string(),
@@ -333,29 +333,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_length_name_person_record_long_use() {
-        assert_eq!(only_length_hold_store("A4"), (210.0, 297.0));
-        assert_eq!(only_length_hold_store(" a5 "), (148.0, 210.0));
-        assert_eq!(only_length_hold_store("Letter"), (215.9, 279.4));
+    fn resolves_named_paper_sizes() {
+        assert_eq!(resolve_paper_size("A4"), (210.0, 297.0));
+        assert_eq!(resolve_paper_size(" a5 "), (148.0, 210.0));
+        assert_eq!(resolve_paper_size("Letter"), (215.9, 279.4));
 
-        assert_eq!(only_length_hold_store("babylon"), (210.0, 297.0));
+        assert_eq!(resolve_paper_size("babylon"), (210.0, 297.0));
     }
 
     #[test]
-    fn request_old_only_touch_pure_data_character_directory() {
+    fn cleanup_only_removes_numeric_print_directories() {
         let root_2 = std::env::temp_dir().join(format!("nota-print-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root_2);
         std::fs::create_dir_all(root_2.join("1712345678")).unwrap();
-        std::fs::create_dir_all(root_2.join("\u{522b}\u{52a8}\u{6211}")).unwrap();
+        std::fs::create_dir_all(root_2.join("别动我")).unwrap();
         request_old(&root_2);
-        assert!(
-            !root_2.join("1712345678").exists(),
-            "\u{7eaf}\u{6570}\u{5b57}\u{76ee}\u{5f55}\u{8be5}\u{88ab}\u{6e05}\u{6389}"
-        );
-        assert!(
-            root_2.join("\u{522b}\u{52a8}\u{6211}").exists(),
-            "\u{522b}\u{7684}\u{540d}\u{5b57}\u{4e0d}\u{8bb8}\u{78b0}"
-        );
+        assert!(!root_2.join("1712345678").exists(), "纯数字目录该被清掉");
+        assert!(root_2.join("别动我").exists(), "别的名字不许碰");
         let _ = std::fs::remove_dir_all(&root_2);
     }
 }

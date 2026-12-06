@@ -58,7 +58,7 @@ import {
   decorationClearSingle,
   punctuationInput,
   punctuationDecoration,
-  onlyHasHorizontalLineBoneFrame,
+  isTableDelimiterOnly,
   DefaultPunctuationSettings,
   type punctuationSettings,
 } from "../src/editor/smart-punctuation";
@@ -329,19 +329,19 @@ group("五、横线骨架那道守卫（`只有横线骨架`）");
 
 testCase("整行只有骨架字符时不转换：分割线那一类", () => {
   for (const text4 of ["", "  ", "---", "----", "  --  "]) {
-    equal(onlyHasHorizontalLineBoneFrame(text4), true, `「${text4}」该被豁免`);
+    equal(isTableDelimiterOnly(text4), true, `「${text4}」该被豁免`);
   }
 });
 
 testCase("表格行也豁免：竖线与对齐冒号都算骨架", () => {
   for (const text4 of ["|", "| --", "| ---", "| --- | ---", "| :--- | ---:", "-- | --", " : --"]) {
-    equal(onlyHasHorizontalLineBoneFrame(text4), true, `「${text4}」该被豁免`);
+    equal(isTableDelimiterOnly(text4), true, `「${text4}」该被豁免`);
   }
 });
 
 testCase("行里已经有字就照转（数据格里的 `--` 本来就该变 `–`）", () => {
   for (const text4 of ["a--b", "他说 --", "| a | --", "- a --", "| a | b | --"]) {
-    equal(onlyHasHorizontalLineBoneFrame(text4), false, `「${text4}」不该被豁免`);
+    equal(isTableDelimiterOnly(text4), false, `「${text4}」不该被豁免`);
   }
 });
 
@@ -354,7 +354,7 @@ testCase("⚠️ 敲分隔行的**每一个瞬间**都豁免得住（BUG-51 的�
     for (let i = 1; i <= line3.length; i++) {
       const prefixText = line3.slice(0, i);
       if (!/-{2,3}$/.test(prefixText)) continue; // 只有"规则会命中的那几刀"才算
-      equal(onlyHasHorizontalLineBoneFrame(prefixText), true, `敲到「${prefixText}」时被豁免`);
+      equal(isTableDelimiterOnly(prefixText), true, `敲到「${prefixText}」时被豁免`);
     }
   }
 });

@@ -47,7 +47,7 @@ export function FindBar({
     { key: "wildcard", label: "\u2731", title: t("Wildcards: * for any run of characters, ? for exactly one") },
   ];
   const [query, setQuery] = useState("");
-  const [replaceReplaceBecome, setReplaceReplaceBecome] = useState("");
+  const [replacement, setReplaceReplaceBecome] = useState("");
   const [options, setOptions] = useState<FindOptions>(defaultFindOptions);
 
 
@@ -220,7 +220,7 @@ export function FindBar({
         <input
           className="find-input"
           type="text"
-          value={replaceReplaceBecome}
+          value={replacement}
           placeholder={t("Replace with")}
           spellCheck={false}
           aria-label={t("Replacement text")}
@@ -232,7 +232,7 @@ export function FindBar({
 
 
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onReplace(replaceReplaceBecome)}
+          onClick={() => onReplace(replacement)}
         >
           {t("Replace")}
         </button>
@@ -240,7 +240,7 @@ export function FindBar({
           type="button"
           className="find-btn find-btn-wide"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onReplaceAll(replaceReplaceBecome)}
+          onClick={() => onReplaceAll(replacement)}
         >
           {t("Replace All")}
         </button>

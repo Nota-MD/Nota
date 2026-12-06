@@ -38,7 +38,7 @@
 
 import { setLanguage } from "@/i18n";
 import { createCommandTable, pickCandidate, candidateLimit, type candidate } from "../src/editor/math-commands";
-import { createCreateProposalBox, type CreateProposalBox } from "../src/editor/math-suggest";
+import { createProposalBox, type CreateProposalBox } from "../src/editor/math-suggest";
 import { fakeElement, installFakedocument } from "./fake-dom";
 
 installFakedocument();
@@ -104,7 +104,7 @@ function create(
   rendered = [];
   receivePass = [];
   activity = [];
-  return createCreateProposalBox({
+  return createProposalBox({
     table2,
     inline,
     drawPreview: opts.drawPreview ?? ((sample, target) => {

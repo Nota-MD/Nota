@@ -1,6 +1,6 @@
 # 05 — Editor Bridge: Milkdown Assembly, Bidirectional Channels, and Outline
 
-> Last synced: 2026-10-25
+> Last synced: 2026-12-06
 
 This document covers **the editor half**: why the ProseMirror family, what `src/editor/create.ts` actually installs,
 **the three editing modes** (WYSIWYG / source / split, see §3.1 and §2.5), where the boundary between React and the editor is drawn,
@@ -4208,6 +4208,12 @@ inside its character range. Its two outer boundaries are document positions, so
 collapsing the source must not immediately reveal it again. This prevents the
 collapse/reveal transaction loop that can otherwise stall IME input at the right
 edge of a visible link source.
+
+Replacing a document sets the initial caret at the document start with the
+link-source reconciliation meta marker. That synthetic selection must not reveal
+a source node when the first inline run happens to be a link; otherwise a freshly
+opened document briefly shows a mixed rendered-link/source-editor surface until
+the first pointer interaction settles it.
 
 When the Vim extension is enabled, embedded CodeMirror editors for fenced code,
 Mermaid source and block LaTeX use the same extension activation state. Each

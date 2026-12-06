@@ -56,7 +56,7 @@ import {
   generateBecomeItemRecord,
   computeItemRecordBlock,
   findItemRecord,
-  replaceReplaceItemRecord,
+  replaceTableOfContentsBlock,
   tocBlockText,
   tocStartMarker,
   tocEndMarker,
@@ -506,9 +506,9 @@ testCase("没有标记、或者只有一半 → `null`（按「没有」处理�
 
 testCase("替换只动那一段，别处一个字不变", () => {
   const text4 = `前言。\n\n${tocBlockText("- [甲](#甲)")}\n\n正文。\n`;
-  const newValue = replaceReplaceItemRecord(text4, tocBlockText("- [乙](#乙)"));
+  const newValue = replaceTableOfContentsBlock(text4, tocBlockText("- [乙](#乙)"));
   equal(newValue, `前言。\n\n${tocBlockText("- [乙](#乙)")}\n\n正文。\n`, "换掉整块");
-  equal(replaceReplaceItemRecord("没有目录。\n", "x"), null, "没有就给 `null`（调用方据此走插入）");
+  equal(replaceTableOfContentsBlock("没有目录。\n", "x"), null, "没有就给 `null`（调用方据此走插入）");
 });
 
 /* ── 四、目录事务（真 EditorState ＋ 真 schema）───────────────────────── */

@@ -47,7 +47,7 @@ fn imports_flat_directory_without_rewriting_its_css() {
 }
 
 #[test]
-fn imports_one_css_with_only_its_dependencies() {
+fn one_css_bundle_imports_dependencies() {
     let root = temp_root("single-css");
     std::fs::create_dir_all(root.join("parts")).unwrap();
     std::fs::create_dir_all(root.join("images")).unwrap();

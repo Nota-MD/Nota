@@ -62,7 +62,7 @@ import {
   inlineIcon,
   combineWriteAddWordDictionary,
   combineWriteIgnoreOmit,
-  combineWriteReplaceReplacePrefix,
+  spellReplaceCommandPrefix,
   combineWriteLine,
   buildRows,
   type line3,
@@ -482,8 +482,8 @@ testCase("建议在前、两个动作在后，id 都带 `spell.` 前缀", () => 
   const combineWriteItem = rows.filter((r) => r.kind === "spell");
   equal(combineWriteItem.length, 4, "两条建议 ＋ 两个动作");
   const ids = combineWriteItem.map((r) => (r.kind === "spell" ? r.id : ""));
-  equal(ids[0], `${combineWriteReplaceReplacePrefix}0`, "第一条建议的 id");
-  equal(ids[1], `${combineWriteReplaceReplacePrefix}1`, "第二条建议的 id");
+  equal(ids[0], `${spellReplaceCommandPrefix}0`, "第一条建议的 id");
+  equal(ids[1], `${spellReplaceCommandPrefix}1`, "第二条建议的 id");
   equal(ids[2], combineWriteAddWordDictionary, "「加入词典」的 id");
   equal(ids[3], combineWriteIgnoreOmit, "「忽略」的 id");
   // ⚠️ 标签**原样**（不过 `t()`）：那是从词典里查出来的真词，不是文案。
@@ -523,7 +523,7 @@ testCase("给行 · 输入框那一档不挂拼写（那里没有正文、也没
 });
 
 testCase("⚠️ 拼写那一段**永远不灰**（它不在 `灰名单` 里，照那份名单查会被当成灰的）", () => {
-  const fullyDisabled = new Set(["spell.add", "spell.ignore", `${combineWriteReplaceReplacePrefix}0`]);
+  const fullyDisabled = new Set(["spell.add", "spell.ignore", `${spellReplaceCommandPrefix}0`]);
   // ⚠️ 只查**拼写条目**那几行：同一份里那两条分隔线是"恒灰"的
   //（`整行灰` 对 `sep` 一律给 `true`），拿它们来判会把一条永远成立的事
   // 报成缺陷。
@@ -547,7 +547,7 @@ testCase("三个动作在 `context-menu-spell.ts` 里都有落点（id 打错就
     source3.includes("id === combineWriteIgnoreOmit"),
     "`combineWriteIgnoreOmit` 在拼写分支里没有落点",
   );
-  assertValue(source3.includes("combineWriteReplaceReplacePrefix"), "没找到建议条目的 id");
+  assertValue(source3.includes("spellReplaceCommandPrefix"), "没找到建议条目的 id");
 });
 
 

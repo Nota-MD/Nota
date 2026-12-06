@@ -5,17 +5,17 @@ use mlua::{Lua, Table, Value};
 use super::{lua_err, lua_to_json, mlua_to_nota};
 use crate::error::{NotaError, Result as NotaResult};
 
-const DEFAULT_OVERFLOW_IS: Duration = Duration::from_secs(30);
+const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
-const MOST_LENGTH_OVERFLOW_IS: Duration = Duration::from_secs(180);
+const MAX_REQUEST_TIMEOUT: Duration = Duration::from_secs(180);
 
-const ITEM_SHOULD_UPPER_THREAD: u64 = 2 * 1024 * 1024;
+const MAX_RESPONSE_BYTES: u64 = 2 * 1024 * 1024;
 
-const REQUEST_REQUEST_UPPER_THREAD: usize = 1024 * 1024;
+const MAX_STREAM_EVENT_BYTES: usize = 1024 * 1024;
 
-const MOST_LARGE_MIDDLE_DEFINE_ITEM: u32 = 5;
+const MAX_STREAM_EVENTS: u32 = 5;
 
-const RUN_REQUIRED_METHOD_METHOD: [&str; 6] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
+const ALLOWED_HTTP_METHODS: [&str; 6] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
 
 struct HttpResponse {
     code: u16,
@@ -38,15 +38,17 @@ pub fn build(lua: &Lua) -> NotaResult<Table> {
     let t = lua.create_table().map_err(mlua_to_nota)?;
 
     let request = lua
-        .create_function(move |lua, spec: Table| receive_port(lua, emit_one_word(lua, &spec)))
+        .create_function(move |lua, spec: Table| {
+            request_response_table(lua, execute_request(lua, &spec))
+        })
         .map_err(mlua_to_nota)?;
     t.set("request", request).map_err(mlua_to_nota)?;
 
-    for (name, method_method) in [("get", "GET"), ("post", "POST")] {
+    for (name, http_method) in [("get", "GET"), ("post", "POST")] {
         let f = lua
             .create_function(move |lua, spec: Value| {
-                let spec = normalize_one_render(lua, spec, method_method)?;
-                receive_port(lua, emit_one_word(lua, &spec))
+                let spec = normalize_request(lua, spec, http_method)?;
+                request_response_table(lua, execute_request(lua, &spec))
             })
             .map_err(mlua_to_nota)?;
         t.set(name, f).map_err(mlua_to_nota)?;
@@ -54,7 +56,7 @@ pub fn build(lua: &Lua) -> NotaResult<Table> {
 
     let stream = lua
         .create_function(move |lua, (spec, receive_to): (Table, mlua::Function)| {
-            receive_port(lua, stream_is(lua, &spec, &receive_to))
+            request_response_table(lua, stream_is(lua, &spec, &receive_to))
         })
         .map_err(mlua_to_nota)?;
     t.set("stream", stream).map_err(mlua_to_nota)?;
@@ -62,7 +64,7 @@ pub fn build(lua: &Lua) -> NotaResult<Table> {
     Ok(t)
 }
 
-fn receive_port(lua: &Lua, r: NotaResult<RequestOutcome>) -> mlua::Result<Table> {
+fn request_response_table(lua: &Lua, r: NotaResult<RequestOutcome>) -> mlua::Result<Table> {
     let out = lua.create_table()?;
     let (package, stream) = match r {
         Err(e) => return Err(lua_err(e)),
@@ -94,23 +96,23 @@ fn receive_port(lua: &Lua, r: NotaResult<RequestOutcome>) -> mlua::Result<Table>
     Ok(out)
 }
 
-fn normalize_one_render(lua: &Lua, spec: Value, method_method: &str) -> mlua::Result<Table> {
+fn normalize_request(lua: &Lua, spec: Value, http_method: &str) -> mlua::Result<Table> {
     match spec {
         Value::String(s) => {
             let t = lua.create_table()?;
             t.set("url", s)?;
-            t.set("method", method_method)?;
+            t.set("method", http_method)?;
             Ok(t)
         }
         Value::Table(t) => {
             if t.get::<Option<String>>("method")?.is_none() {
-                t.set("method", method_method)?;
+                t.set("method", http_method)?;
             }
             Ok(t)
         }
         other => Err(mlua::Error::RuntimeError(format!(
             "nota.http.{}(...) expects a URL string or request table, received {}",
-            method_method.to_lowercase(),
+            http_method.to_lowercase(),
             kind_line_name(&other)
         ))),
     }
@@ -123,34 +125,34 @@ fn write_content_type(headers: &Table) -> bool {
         .any(|(k, _)| k.eq_ignore_ascii_case("content-type"))
 }
 
-fn spell_request_request(lua: &Lua, spec: &Table) -> NotaResult<ureq::http::Request<Vec<u8>>> {
+fn build_request(lua: &Lua, spec: &Table) -> NotaResult<ureq::http::Request<Vec<u8>>> {
     let url: String = spec
         .get("url")
         .map_err(|_| NotaError::other("nota.http requires a `url` field"))?;
     check_address(&url)?;
 
-    let method_method = spec
+    let http_method = spec
         .get::<Option<String>>("method")
         .ok()
         .flatten()
         .unwrap_or_else(|| "GET".to_owned())
         .to_ascii_uppercase();
-    if !RUN_REQUIRED_METHOD_METHOD.contains(&method_method.as_str()) {
+    if !ALLOWED_HTTP_METHODS.contains(&http_method.as_str()) {
         return Err(NotaError::other(format!(
-            "Unsupported HTTP method `{method_method}`; allowed methods: {}",
-            RUN_REQUIRED_METHOD_METHOD.join(" / ")
+            "Unsupported HTTP method `{http_method}`; allowed methods: {}",
+            ALLOWED_HTTP_METHODS.join(" / ")
         )));
     }
 
     let mut req = ureq::http::Request::builder()
-        .method(method_method.as_str())
+        .method(http_method.as_str())
         .uri(&url);
 
     req = req.header("user-agent", format!("Nota/{}", env!("CARGO_PKG_VERSION")));
 
     let mut is_json = false;
     let header_table = spec.get::<Option<Table>>("headers").ok().flatten();
-    let character_record_write_content_type = header_table.as_ref().is_some_and(write_content_type);
+    let has_content_type = header_table.as_ref().is_some_and(write_content_type);
     if let Some(headers) = header_table {
         for pair in headers.pairs::<String, Value>() {
             let (k, v) = pair.map_err(mlua_to_nota)?;
@@ -190,13 +192,13 @@ fn spell_request_request(lua: &Lua, spec: &Table) -> NotaResult<ureq::http::Requ
             )))
         }
     }
-    if body.len() > REQUEST_REQUEST_UPPER_THREAD {
+    if body.len() > MAX_STREAM_EVENT_BYTES {
         return Err(NotaError::other(format!(
-            "The request body is {} bytes, above the {REQUEST_REQUEST_UPPER_THREAD} byte limit",
+            "The request body is {} bytes, above the {MAX_STREAM_EVENT_BYTES} byte limit",
             body.len()
         )));
     }
-    if is_json && !character_record_write_content_type {
+    if is_json && !has_content_type {
         req = req.header("content-type", "application/json");
     }
 
@@ -211,7 +213,7 @@ fn pending_inner(spec: &Table) -> NotaResult<ureq::Agent> {
     Ok(ureq::Agent::new_with_config(
         ureq::Agent::config_builder()
             .http_status_as_error(false)
-            .max_redirects(MOST_LARGE_MIDDLE_DEFINE_ITEM)
+            .max_redirects(MAX_STREAM_EVENTS)
             .timeout_global(None)
             .timeout_per_call(None)
             .timeout_resolve(Some(is_thread))
@@ -224,8 +226,8 @@ fn pending_inner(spec: &Table) -> NotaResult<ureq::Agent> {
     ))
 }
 
-fn emit_one_word(lua: &Lua, spec: &Table) -> NotaResult<RequestOutcome> {
-    let request_data = spell_request_request(lua, spec)?;
+fn execute_request(lua: &Lua, spec: &Table) -> NotaResult<RequestOutcome> {
+    let request_data = build_request(lua, spec)?;
     let is_thread = overflow_is(spec)?;
 
     let mut resp = match pending_inner(spec)?.run(request_data) {
@@ -241,24 +243,24 @@ fn emit_one_word(lua: &Lua, spec: &Table) -> NotaResult<RequestOutcome> {
     let text = match resp
         .body_mut()
         .with_config()
-        .limit(ITEM_SHOULD_UPPER_THREAD)
+        .limit(MAX_RESPONSE_BYTES)
         .read_to_string()
     {
         Ok(t) => t,
         Err(e) => {
-            return Ok(RequestOutcome::EnvironmentFailure(
-                read_item_should_is_percent_render(&e, is_thread),
-            ))
+            return Ok(RequestOutcome::EnvironmentFailure(describe_response_error(
+                &e, is_thread,
+            )))
         }
     };
 
     Ok(RequestOutcome::Response(HttpResponse { code, text }))
 }
 
-fn read_item_should_is_percent_render(e: &ureq::Error, is_thread: Duration) -> String {
+fn describe_response_error(e: &ureq::Error, is_thread: Duration) -> String {
     match e {
         ureq::Error::BodyExceedsLimit(_) => {
-            format!("The response body exceeded the {ITEM_SHOULD_UPPER_THREAD} byte limit: {e}")
+            format!("The response body exceeded the {MAX_RESPONSE_BYTES} byte limit: {e}")
         }
 
         ureq::Error::Timeout(_) => format!(
@@ -269,7 +271,7 @@ fn read_item_should_is_percent_render(e: &ureq::Error, is_thread: Duration) -> S
     }
 }
 
-fn read_item_should_is_percent_render_io(e: &std::io::Error, is_thread: Duration) -> String {
+fn describe_response_io_error(e: &std::io::Error, is_thread: Duration) -> String {
     match e.kind() {
         std::io::ErrorKind::TimedOut => {
             format!(
@@ -280,7 +282,7 @@ fn read_item_should_is_percent_render_io(e: &std::io::Error, is_thread: Duration
         _ => {
             let source_render = e.to_string();
             if source_render.contains("BodyExceedsLimit") || source_render.contains("limit") {
-                format!("The response body exceeded the {ITEM_SHOULD_UPPER_THREAD} byte limit: {e}")
+                format!("The response body exceeded the {MAX_RESPONSE_BYTES} byte limit: {e}")
             } else {
                 format!("Could not read the response: {e}")
             }
@@ -289,7 +291,7 @@ fn read_item_should_is_percent_render_io(e: &std::io::Error, is_thread: Duration
 }
 
 fn stream_is(lua: &Lua, spec: &Table, receive_to: &mlua::Function) -> NotaResult<RequestOutcome> {
-    let request_data = spell_request_request(lua, spec)?;
+    let request_data = build_request(lua, spec)?;
     let is_thread = overflow_is(spec)?;
 
     let mut resp = match pending_inner(spec)?.run(request_data) {
@@ -305,7 +307,7 @@ fn stream_is(lua: &Lua, spec: &Table, receive_to: &mlua::Function) -> NotaResult
     let mut read_2 = resp
         .body_mut()
         .with_config()
-        .limit(ITEM_SHOULD_UPPER_THREAD)
+        .limit(MAX_RESPONSE_BYTES)
         .reader();
 
     let mut full_document = String::new();
@@ -319,7 +321,7 @@ fn stream_is(lua: &Lua, spec: &Table, receive_to: &mlua::Function) -> NotaResult
             Ok(n) => n,
             Err(e) => {
                 return Ok(RequestOutcome::EnvironmentFailure(
-                    read_item_should_is_percent_render_io(&e, is_thread),
+                    describe_response_io_error(&e, is_thread),
                 ))
             }
         };
@@ -405,12 +407,12 @@ fn cut_out_complete_validate_segment(buf: &mut Vec<u8>) -> Option<String> {
 fn overflow_is(spec: &Table) -> NotaResult<Duration> {
     let ms = spec.get::<Option<u64>>("timeout_ms").ok().flatten();
     let Some(ms) = ms else {
-        return Ok(DEFAULT_OVERFLOW_IS);
+        return Ok(DEFAULT_REQUEST_TIMEOUT);
     };
     if ms == 0 {
         return Err(NotaError::other("timeout_ms cannot be 0"));
     }
-    Ok(Duration::from_millis(ms).min(MOST_LENGTH_OVERFLOW_IS))
+    Ok(Duration::from_millis(ms).min(MAX_REQUEST_TIMEOUT))
 }
 
 fn check_address(url: &str) -> NotaResult<()> {
@@ -423,7 +425,7 @@ fn check_address(url: &str) -> NotaResult<()> {
     match scheme.to_ascii_lowercase().as_str() {
         "https" => Ok(()),
         "http" => {
-            let main_record = get_main_record(rest);
+            let main_record = request_origin(rest);
             if is_return_replace(&main_record) {
                 Ok(())
             } else {
@@ -438,7 +440,7 @@ fn check_address(url: &str) -> NotaResult<()> {
     }
 }
 
-fn get_main_record(rest: &str) -> String {
+fn request_origin(rest: &str) -> String {
     let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
 
     let host = authority.rsplit('@').next().unwrap_or(authority);

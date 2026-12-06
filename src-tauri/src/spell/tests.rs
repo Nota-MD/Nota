@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn data_out_word_can_pair_return_source_incoming_lower_table() {
+fn matches_duplicate_words_to_original_indexes() {
     let word_list: Vec<String> = ["helo", "hello", "wrold", "hello"]
         .iter()
         .map(|s| s.to_string())
@@ -12,7 +12,7 @@ fn data_out_word_can_pair_return_source_incoming_lower_table() {
 }
 
 #[test]
-fn same_one_word_out_thread_two_word_is_two_lower_table_all_need_table_out_incoming() {
+fn matches_repeated_words_by_index() {
     let word_list: Vec<String> = ["helo", "x", "helo"]
         .iter()
         .map(|s| s.to_string())
@@ -25,14 +25,14 @@ fn same_one_word_out_thread_two_word_is_two_lower_table_all_need_table_out_incom
 }
 
 #[test]
-fn after_segment_each_say_render_is_one_all_not_table() {
+fn empty_word_list_returns_empty() {
     let word_list: Vec<String> = vec!["hello".to_string()];
     assert!(pair_return_lower_table(&word_list, "").is_empty());
     assert!(pair_return_lower_table(&word_list, "   \n\n").is_empty());
 }
 
 #[test]
-fn check_one_from_close_to_suffix_is_data_out_inner_port() {
+fn parses_ispell_suggestions() {
     let data_out = "@(#) International Ispell Version 3.2.06\n\
                  & helo 5 0: hello, halo, help, hell, hero\n\
                  * ok\n";
@@ -48,29 +48,29 @@ fn check_one_from_close_to_suffix_is_data_out_inner_port() {
 }
 
 #[test]
-fn each_has_current_word_point_is_that_sentence_render_need_say_out_three_item_out_path() {
+fn missing_dictionary_error_mentions_package() {
     let render = each_has_current_word_point_render("zh_CN");
 
     assert!(render.contains("zh_CN"), "{render}");
 
     assert!(
         render.contains("hunspell-zh_CN"),
-        "\u{5c11}\u{4e86}\u{88c5}\u{7cfb}\u{7edf}\u{5305}\u{90a3}\u{6761}\u{ff1a}{render}"
+        "少了装系统包那条：{render}"
     );
     assert!(
         render.to_lowercase().contains("zip"),
-        "\u{5c11}\u{4e86}\u{5bfc}\u{5165}\u{90a3}\u{6761}\u{ff1a}{render}"
+        "少了导入那条：{render}"
     );
     assert!(
         render.contains("dictionaries"),
-        "\u{5c11}\u{4e86}\u{62f7}\u{8fdb}\u{76ee}\u{5f55}\u{90a3}\u{6761}\u{ff1a}{render}"
+        "少了拷进目录那条：{render}"
     );
 
-    assert!(!render.contains("\u{62fc}\u{9519}"), "{render}");
+    assert!(!render.contains("拼错"), "{render}");
 }
 
 #[test]
-fn use_call_word_and_call_ignore_word_all_not_get_text_engine() {
+fn ignores_user_and_ignored_words() {
     let word_list: Vec<String> = ["hello", "Nota", "foobarbaz", "world"]
         .iter()
         .map(|s| s.to_string())
@@ -83,18 +83,18 @@ fn use_call_word_and_call_ignore_word_all_not_get_text_engine() {
 }
 
 #[test]
-fn use_call_word_table_must_large_small_write_not_min_clean() {
+fn normalize_dictionary_name_trims_and_lowercases() {
     let word_list: Vec<String> = vec!["Nota".to_string()];
     let use_call: HashSet<String> = ["nota".to_string()].into_iter().collect();
     assert!(need_real_check(&word_list, &use_call, &HashSet::new()).is_empty());
 
-    assert_eq!(normalize_one("NOTA"), "nota");
-    assert_eq!(normalize_one("  Nota  "), "nota");
+    assert_eq!(normalize_dictionary_name("NOTA"), "nota");
+    assert_eq!(normalize_dictionary_name("  Nota  "), "nota");
 }
 
 #[cfg(unix)]
 #[test]
-fn add_after_segment_still_real_can_run_one_edit_check_to_word_and_check_one() {
+fn backend_reports_spelling_suggestions() {
     use std::os::unix::fs::PermissionsExt;
     let directory_2 = std::env::temp_dir().join(format!("nota-spell-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory_2);
@@ -114,7 +114,7 @@ fn add_after_segment_still_real_can_run_one_edit_check_to_word_and_check_one() {
 
     let after_segment = CommandLineBackend {
         program_2,
-        use_call_word_point_directory: None,
+        dictionaries_directory: None,
     };
     let word_list: Vec<String> = ["helo", "hello"].iter().map(|s| s.to_string()).collect();
     assert_eq!(after_segment.check_2("en_US", &word_list), Some(vec![0]));
@@ -129,7 +129,7 @@ fn add_after_segment_still_real_can_run_one_edit_check_to_word_and_check_one() {
 }
 
 #[test]
-fn use_call_word_point_at_is_give_path_not_at_is_give_language_names() {
+fn resolves_dictionary_by_language_name() {
     let temp_2 = std::env::temp_dir().join(format!("nota-dicts-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&temp_2);
     std::fs::create_dir_all(&temp_2).unwrap();
@@ -137,7 +137,7 @@ fn use_call_word_point_at_is_give_path_not_at_is_give_language_names() {
     std::fs::write(temp_2.join("en_US.aff"), b"SET UTF-8\n").unwrap();
     let pending = CommandLineBackend {
         program_2: "enchant-2",
-        use_call_word_point_directory: Some(temp_2.clone()),
+        dictionaries_directory: Some(temp_2.clone()),
     };
 
     assert_eq!(
@@ -148,7 +148,7 @@ fn use_call_word_point_at_is_give_path_not_at_is_give_language_names() {
     assert_eq!(pending.word_point_args("zh_CN"), "zh_CN");
     let not_pending = CommandLineBackend {
         program_2: "enchant-2",
-        use_call_word_point_directory: None,
+        dictionaries_directory: None,
     };
     assert_eq!(not_pending.word_point_args("en_US"), "en_US");
     let _ = std::fs::remove_dir_all(&temp_2);

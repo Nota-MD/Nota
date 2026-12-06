@@ -155,22 +155,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lock_method_default_one_percent_two_not_is_zero() {
+    fn default_zoom_is_100() {
         assert_eq!(Appearance::default().zoom, 100);
     }
 
     #[test]
-    fn extract_single_panel_sample_is_default_nota_and_can_cut_replace_system_same() {
+    fn default_menu_renderer_is_nota() {
         assert_eq!(
             Appearance::default().menu_renderer,
             MenuBarRenderer::Nota,
-            "\u{9ed8}\u{8ba4}\u{5fc5}\u{987b}\u{4fdd}\u{6301}\u{8de8}\u{5e73}\u{53f0}\u{4e00}\u{81f4}\u{7684} Nota \u{81ea}\u{7ed8}\u{83dc}\u{5355}"
+            "默认必须保持跨平台一致的 Nota 自绘菜单"
         );
-        let old: Appearance = toml::from_str("").expect("\u{65e7}\u{8bbe}\u{7f6e}\u{6587}\u{4ef6}\u{6ca1}\u{6709}\u{8fd9}\u{4e00}\u{683c}\u{4e5f}\u{8981}\u{80fd}\u{8bfb}");
+        let old: Appearance = toml::from_str("").expect("旧设置文件没有这一格也要能读");
         assert_eq!(
             old.menu_renderer,
             MenuBarRenderer::Nota,
-            "\u{65e7}\u{8bbe}\u{7f6e}\u{6587}\u{4ef6}\u{7f3a} menu_renderer \u{65f6}\u{5fc5}\u{987b}\u{8865}\u{6210} Nota"
+            "旧设置文件缺 menu_renderer 时必须补成 Nota"
         );
         for (renderer, word) in [
             (MenuBarRenderer::Nota, "nota"),
@@ -180,9 +180,9 @@ mod tests {
                 menu_renderer: renderer,
                 ..Appearance::default()
             })
-            .expect("\u{5e8f}\u{5217}\u{5316}\u{8be5}\u{6210}\u{529f}");
+            .expect("序列化该成功");
             assert!(text.contains(&format!("menu_renderer = \"{word}\"")));
-            let back: Appearance = toml::from_str(&text).expect("\u{8bfb}\u{5f97}\u{56de}\u{6765}");
+            let back: Appearance = toml::from_str(&text).expect("读得回来");
             assert_eq!(back.menu_renderer, renderer);
         }
     }
@@ -229,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_smooth_caret_is_read_but_not_written_back() {
+    fn legacy_smooth_caret_is_migrated() {
         let legacy: Appearance =
             toml::from_str("smooth_caret = true").expect("legacy settings must still load");
         assert!(legacy.legacy_smooth_caret);
@@ -238,16 +238,16 @@ mod tests {
     }
 
     #[test]
-    fn character_number_only_has_one_part_two_not_two_only_is_compute_not_compute_data() {
+    fn custom_font_size_is_off_by_default() {
         let a = Appearance::default();
-        assert!(!a.custom_font_size, "\u{9ed8}\u{8ba4}\u{8be5}\u{662f}\u{300c}\u{81ea}\u{52a8}\u{300d}\u{ff0c}\u{4e0d}\u{662f}\u{300c}\u{81ea}\u{5b9a}\u{4e49}\u{300d}");
+        assert!(!a.custom_font_size, "默认该是「自动」，不是「自定义」");
 
         let s = crate::settings::Settings::default();
         assert_eq!(s.ui_font_size, 15);
     }
 
     #[test]
-    fn ctrl_gun_argument_default_change_character_number_two_not_is_lock_method() {
+    fn ctrl_wheel_target_defaults_to_font_size() {
         assert_eq!(
             Appearance::default().ctrl_wheel_target,
             CtrlWheelTarget::FontSize
@@ -255,7 +255,7 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_gun_argument_two_when_at_settings_file_inner_is_two_word() {
+    fn serializes_ctrl_wheel_target() {
         for (target, word) in [
             (CtrlWheelTarget::FontSize, "font_size"),
             (CtrlWheelTarget::Zoom, "zoom"),
@@ -264,33 +264,32 @@ mod tests {
                 ctrl_wheel_target: target,
                 ..Appearance::default()
             })
-            .expect("\u{5e8f}\u{5217}\u{5316}\u{8be5}\u{6210}\u{529f}");
+            .expect("序列化该成功");
             assert!(
                 text.contains(&format!("ctrl_wheel_target = \"{word}\"")),
-                "`{target:?}` \u{8be5}\u{843d}\u{6210} `{word}`\u{ff0c}\u{5b9e}\u{9645}\u{662f}\u{ff1a}\n{text}"
+                "`{target:?}` 该落成 `{word}`，实际是：\n{text}"
             );
-            let back: Appearance = toml::from_str(&text).expect("\u{8bfb}\u{5f97}\u{56de}\u{6765}");
+            let back: Appearance = toml::from_str(&text).expect("读得回来");
             assert_eq!(back.ctrl_wheel_target, target);
         }
     }
 
     #[test]
-    fn old_settings_file_inner_each_has_gun_argument_target_that_one_page_can_read() {
+    fn old_ctrl_wheel_settings_remain_readable() {
         let old_table = "ctrl_wheel_zoom = true\nzoom = 150\n";
-        let a: Appearance = toml::from_str(old_table)
-            .expect("\u{8001}\u{8868}\u{5fc5}\u{987b}\u{4ecd}\u{7136}\u{80fd}\u{89e3}\u{6790}");
+        let a: Appearance = toml::from_str(old_table).expect("老表必须仍然能解析");
         assert_eq!(a.ctrl_wheel_target, CtrlWheelTarget::FontSize);
-        assert!(a.ctrl_wheel_zoom, "\u{8001}\u{6587}\u{4ef6}\u{91cc}\u{90a3}\u{4e2a}\u{5f00}\u{5173}\u{5fc5}\u{987b}\u{7167}\u{65e7}\u{8ba4}");
-        assert_eq!(a.zoom, 150, "`zoom` \u{672c}\u{8eab}\u{4e0d}\u{53d7}\u{5f71}\u{54cd}\u{ff0c}\u{53ea}\u{662f}\u{6eda}\u{8f6e}\u{4e0d}\u{518d}\u{53bb}\u{62e8}\u{5b83}");
+        assert!(a.ctrl_wheel_zoom, "老文件里那个开关必须照旧认");
+        assert_eq!(a.zoom, 150, "`zoom` 本身不受影响，只是滚轮不再去拨它");
     }
 
     #[test]
-    fn work_sentence_panel_default_not_thread_is_is_estimate_one() {
+    fn toolbar_defaults_to_hidden() {
         assert_eq!(Appearance::default().toolbar, ToolbarMode::Never);
     }
 
     #[test]
-    fn work_sentence_panel_three_when_at_settings_file_inner_is_three_word() {
+    fn serializes_toolbar_mode() {
         for (mode, word) in [
             (ToolbarMode::Always, "always"),
             (ToolbarMode::Hover, "hover"),
@@ -300,35 +299,32 @@ mod tests {
                 toolbar: mode,
                 ..Appearance::default()
             })
-            .expect("\u{5e8f}\u{5217}\u{5316}\u{8be5}\u{6210}\u{529f}");
+            .expect("序列化该成功");
             assert!(
                 text.contains(&format!("toolbar = \"{word}\"")),
-                "`{mode:?}` \u{8be5}\u{843d}\u{6210} `{word}`\u{ff0c}\u{5b9e}\u{9645}\u{662f}\u{ff1a}\n{text}"
+                "`{mode:?}` 该落成 `{word}`，实际是：\n{text}"
             );
 
-            let back: Appearance = toml::from_str(&text).expect("\u{8bfb}\u{5f97}\u{56de}\u{6765}");
+            let back: Appearance = toml::from_str(&text).expect("读得回来");
             assert_eq!(back.toolbar, mode);
         }
     }
 
     #[test]
-    fn old_settings_file_inner_that_not_two_passive_call_ignore_two_not_is_package_error() {
+    fn old_show_toolbar_setting_is_ignored_without_breaking_zoom() {
         let old_table = "show_toolbar = true\n";
-        let a: Appearance = toml::from_str(old_table)
-            .expect("\u{8001}\u{8868}\u{5fc5}\u{987b}\u{4ecd}\u{7136}\u{80fd}\u{89e3}\u{6790}");
+        let a: Appearance = toml::from_str(old_table).expect("老表必须仍然能解析");
         assert_eq!(a.toolbar, ToolbarMode::Never);
 
         assert_eq!(a.zoom, 100);
     }
 
     #[test]
-    fn status_panel_same_record_two_default_is_word_data_old_table_inner_each_has_one_page_read_enter_incoming(
-    ) {
+    fn old_status_bar_settings_remain_readable() {
         let old_table = "zoom = 120\nshow_status_bar = true\n";
-        let a: Appearance = toml::from_str(old_table)
-            .expect("\u{8001}\u{8868}\u{5fc5}\u{987b}\u{4ecd}\u{7136}\u{80fd}\u{89e3}\u{6790}");
+        let a: Appearance = toml::from_str(old_table).expect("老表必须仍然能解析");
         assert_eq!(a.status_metric, StatusMetric::Words);
-        assert_eq!(a.zoom, 120, "\u{540c}\u{4e00}\u{5f20}\u{8868}\u{91cc}\u{522b}\u{7684}\u{9879}\u{4e0d}\u{80fd}\u{53d7}\u{5f71}\u{54cd}");
+        assert_eq!(a.zoom, 120, "同一张表里别的项不能受影响");
 
         for (text_value, expected_2) in [
             ("words", StatusMetric::Words),
@@ -337,17 +333,14 @@ mod tests {
             ("minutes", StatusMetric::Minutes),
         ] {
             let table_2 = format!("status_metric = {text_value:?}\n");
-            let b: Appearance = toml::from_str(&table_2)
-                .unwrap_or_else(|e| panic!("`{text_value}` \u{8be5}\u{80fd}\u{8bfb}\u{ff1a}{e}"));
-            assert_eq!(
-                b.status_metric, expected_2,
-                "`{text_value}` \u{8ba4}\u{9519}\u{4e86}\u{9879}"
-            );
+            let b: Appearance =
+                toml::from_str(&table_2).unwrap_or_else(|e| panic!("`{text_value}` 该能读：{e}"));
+            assert_eq!(b.status_metric, expected_2, "`{text_value}` 认错了项");
         }
     }
 
     #[test]
-    fn status_panel_same_record_two_store_lower_get_at_read_return_incoming_not_edit() {
+    fn serializes_status_metric() {
         for value_2 in [
             StatusMetric::Words,
             StatusMetric::Characters,
@@ -358,8 +351,8 @@ mod tests {
                 status_metric: value_2,
                 ..Appearance::default()
             })
-            .expect("\u{5e8f}\u{5217}\u{5316}\u{8be5}\u{6210}\u{529f}");
-            let back: Appearance = toml::from_str(&text).expect("\u{8bfb}\u{5f97}\u{56de}\u{6765}");
+            .expect("序列化该成功");
+            let back: Appearance = toml::from_str(&text).expect("读得回来");
             assert_eq!(back.status_metric, value_2);
         }
     }
@@ -370,29 +363,25 @@ mod tests {
     }
 
     #[test]
-    fn theme_color_source_sample_store_get_not_change_write() {
+    fn theme_color_is_preserved_without_validation() {
         for value_2 in ["#3584e4", "#3584E4", "3584e4", ""] {
             let text = toml::to_string_pretty(&Appearance {
                 accent: value_2.to_string(),
                 ..Appearance::default()
             })
-            .expect("\u{5e8f}\u{5217}\u{5316}\u{8be5}\u{6210}\u{529f}");
-            let back: Appearance = toml::from_str(&text).expect("\u{8bfb}\u{5f97}\u{56de}\u{6765}");
-            assert_eq!(
-                back.accent, value_2,
-                "`{value_2}` \u{8be5}\u{539f}\u{6837}\u{56de}\u{6765}"
-            );
+            .expect("序列化该成功");
+            let back: Appearance = toml::from_str(&text).expect("读得回来");
+            assert_eq!(back.accent, value_2, "`{value_2}` 该原样回来");
         }
     }
 
     #[test]
-    fn theme_color_write_one_person_not_out_incoming_value_page_not_required_handle_settings_read_four(
-    ) {
-        for broken in ["red", "#12345", "rgb(1,2,3)", "\u{1f7e5}", "   "] {
+    fn invalid_accent_is_preserved_for_frontend_validation() {
+        for broken in ["red", "#12345", "rgb(1,2,3)", "🟥", "   "] {
             let table_2 = format!("accent = {broken:?}\n");
             let a: Appearance = toml::from_str(&table_2)
-                .unwrap_or_else(|e| panic!("`{broken}` \u{5fc5}\u{987b}\u{4ecd}\u{7136}\u{80fd}\u{89e3}\u{6790}\u{ff0c}\u{5b9e}\u{9645}\u{62a5}\u{9519}\u{ff1a}{e}"));
-            assert_eq!(a.accent, broken, "\u{540e}\u{7aef}\u{8be5}\u{539f}\u{6837}\u{7559}\u{7740}\u{ff0c}\u{4ea4}\u{7ed9}\u{524d}\u{7aef}\u{5224}");
+                .unwrap_or_else(|e| panic!("`{broken}` 必须仍然能解析，实际报错：{e}"));
+            assert_eq!(a.accent, broken, "后端该原样留着，交给前端判");
 
             assert_eq!(a.zoom, 100);
             assert_eq!(a.toolbar, ToolbarMode::Never);
@@ -400,63 +389,54 @@ mod tests {
     }
 
     #[test]
-    fn old_settings_file_inner_each_has_theme_color_that_one_page_can_read() {
+    fn missing_accent_follows_theme() {
         let old_table = "zoom = 120\ntoolbar = \"always\"\n";
-        let a: Appearance = toml::from_str(old_table)
-            .expect("\u{8001}\u{8868}\u{5fc5}\u{987b}\u{4ecd}\u{7136}\u{80fd}\u{89e3}\u{6790}");
-        assert_eq!(a.accent, "", "\u{7f3a}\u{952e}\u{8be5}\u{8865}\u{6210}\u{300c}\u{8ddf}\u{968f}\u{98ce}\u{683c}\u{300d}");
-        assert_eq!(a.zoom, 120, "\u{540c}\u{4e00}\u{5f20}\u{8868}\u{91cc}\u{522b}\u{7684}\u{9879}\u{4e0d}\u{80fd}\u{53d7}\u{5f71}\u{54cd}");
+        let a: Appearance = toml::from_str(old_table).expect("老表必须仍然能解析");
+        assert_eq!(a.accent, "", "缺键该补成「跟随风格」");
+        assert_eq!(a.zoom, 120, "同一张表里别的项不能受影响");
         assert_eq!(a.toolbar, ToolbarMode::Always);
     }
 
     #[test]
-    fn extract_single_panel_default_thread_is_two_work_sentence_panel_default_not_thread_is_is_two_item_not_same_get_set(
-    ) {
+    fn menu_and_status_bars_are_visible_by_default() {
         let a = Appearance::default();
-        assert!(
-            a.show_menu_bar,
-            "\u{83dc}\u{5355}\u{680f}\u{9ed8}\u{8ba4}\u{8be5}\u{663e}\u{793a}"
-        );
-        assert!(
-            a.show_status_bar,
-            "\u{72b6}\u{6001}\u{680f}\u{9ed8}\u{8ba4}\u{4e5f}\u{662f}\u{663e}\u{793a}"
-        );
-        assert_eq!(a.toolbar, ToolbarMode::Never, "\u{5de5}\u{5177}\u{680f}\u{9ed8}\u{8ba4}\u{4ecd}\u{7136}\u{662f}\u{4e0d}\u{663e}\u{793a}");
+        assert!(a.show_menu_bar, "菜单栏默认该显示");
+        assert!(a.show_status_bar, "状态栏默认也是显示");
+        assert_eq!(a.toolbar, ToolbarMode::Never, "工具栏默认仍然是不显示");
     }
 
     #[test]
-    fn extract_single_panel_enabled_source_sample_store_get() {
+    fn serializes_menu_bar_visibility() {
         for value_2 in [true, false] {
             let text = toml::to_string_pretty(&Appearance {
                 show_menu_bar: value_2,
                 ..Appearance::default()
             })
-            .expect("\u{5e8f}\u{5217}\u{5316}\u{8be5}\u{6210}\u{529f}");
+            .expect("序列化该成功");
             assert!(
                 text.contains(&format!("show_menu_bar = {value_2}")),
-                "\u{8be5}\u{843d}\u{6210} `show_menu_bar = {value_2}`\u{ff0c}\u{5b9e}\u{9645}\u{662f}\u{ff1a}\n{text}"
+                "该落成 `show_menu_bar = {value_2}`，实际是：\n{text}"
             );
-            let back: Appearance = toml::from_str(&text).expect("\u{8bfb}\u{5f97}\u{56de}\u{6765}");
+            let back: Appearance = toml::from_str(&text).expect("读得回来");
             assert_eq!(back.show_menu_bar, value_2);
         }
     }
 
     #[test]
-    fn old_settings_file_inner_each_has_extract_single_panel_that_one_old_is_thread_is() {
+    fn missing_menu_bar_setting_defaults_to_visible() {
         let old_table = "zoom = 120\n";
-        let a: Appearance = toml::from_str(old_table)
-            .expect("\u{8001}\u{8868}\u{5fc5}\u{987b}\u{4ecd}\u{7136}\u{80fd}\u{89e3}\u{6790}");
-        assert!(a.show_menu_bar, "\u{7f3a}\u{952e}\u{8be5}\u{8865}\u{6210}\u{300c}\u{663e}\u{793a}\u{300d}\u{ff0c}\u{4e0d}\u{80fd}\u{662f}\u{300c}\u{9690}\u{85cf}\u{300d}");
-        assert_eq!(a.zoom, 120, "\u{540c}\u{4e00}\u{5f20}\u{8868}\u{91cc}\u{522b}\u{7684}\u{9879}\u{4e0d}\u{80fd}\u{53d7}\u{5f71}\u{54cd}");
+        let a: Appearance = toml::from_str(old_table).expect("老表必须仍然能解析");
+        assert!(a.show_menu_bar, "缺键该补成「显示」，不能是「隐藏」");
+        assert_eq!(a.zoom, 120, "同一张表里别的项不能受影响");
     }
 
     #[test]
-    fn convert_main_press_by_default_table_ready_two_not_is_more_qiang() {
+    fn focus_dim_defaults_to_standard() {
         assert_eq!(Appearance::default().focus_mode_dim, FocusDim::Standard);
     }
 
     #[test]
-    fn convert_main_press_by_three_when_at_settings_file_inner_is_three_word() {
+    fn serializes_focus_dim() {
         for (when, word) in [
             (FocusDim::Standard, "standard"),
             (FocusDim::Strong, "strong"),
@@ -466,46 +446,41 @@ mod tests {
                 focus_mode_dim: when,
                 ..Appearance::default()
             })
-            .expect("\u{5e8f}\u{5217}\u{5316}\u{8be5}\u{6210}\u{529f}");
+            .expect("序列化该成功");
             assert!(
                 text.contains(&format!("focus_mode_dim = \"{word}\"")),
-                "`{when:?}` \u{8be5}\u{843d}\u{6210} `{word}`\u{ff0c}\u{5b9e}\u{9645}\u{662f}\u{ff1a}\n{text}"
+                "`{when:?}` 该落成 `{word}`，实际是：\n{text}"
             );
-            let back: Appearance = toml::from_str(&text).expect("\u{8bfb}\u{5f97}\u{56de}\u{6765}");
+            let back: Appearance = toml::from_str(&text).expect("读得回来");
             assert_eq!(back.focus_mode_dim, when);
         }
     }
 
     #[test]
-    fn old_settings_file_inner_each_has_convert_main_press_by_that_one_page_can_read() {
+    fn missing_focus_dim_defaults_to_standard() {
         let old_table = "zoom = 120\nfocus_mode_dim = \"strong\"\n";
-        let a: Appearance = toml::from_str("zoom = 120\n")
-            .expect("\u{8001}\u{8868}\u{5fc5}\u{987b}\u{4ecd}\u{7136}\u{80fd}\u{89e3}\u{6790}");
-        assert_eq!(
-            a.focus_mode_dim,
-            FocusDim::Standard,
-            "\u{7f3a}\u{952e}\u{8865}\u{6807}\u{51c6}\u{90a3}\u{4e00}\u{6863}"
-        );
-        assert_eq!(a.zoom, 120, "\u{540c}\u{4e00}\u{5f20}\u{8868}\u{91cc}\u{522b}\u{7684}\u{9879}\u{4e0d}\u{80fd}\u{53d7}\u{5f71}\u{54cd}");
+        let a: Appearance = toml::from_str("zoom = 120\n").expect("老表必须仍然能解析");
+        assert_eq!(a.focus_mode_dim, FocusDim::Standard, "缺键补标准那一档");
+        assert_eq!(a.zoom, 120, "同一张表里别的项不能受影响");
 
-        let b: Appearance = toml::from_str(old_table).expect("\u{8bfb}\u{5f97}\u{56de}\u{6765}");
+        let b: Appearance = toml::from_str(old_table).expect("读得回来");
         assert_eq!(b.focus_mode_dim, FocusDim::Strong);
     }
 
     #[test]
-    fn table_question_panel_filename_default_pending_two_one_close_drop() {
+    fn filename_in_titlebar_defaults_to_on_and_serializes() {
         assert!(Appearance::default().show_filename_in_titlebar);
         for (value_2, word) in [(true, "true"), (false, "false")] {
             let text = toml::to_string_pretty(&Appearance {
                 show_filename_in_titlebar: value_2,
                 ..Appearance::default()
             })
-            .expect("\u{5e8f}\u{5217}\u{5316}\u{8be5}\u{6210}\u{529f}");
+            .expect("序列化该成功");
             assert!(
                 text.contains(&format!("show_filename_in_titlebar = {word}")),
-                "\u{8be5}\u{843d}\u{6210} `show_filename_in_titlebar = {word}`\u{ff0c}\u{5b9e}\u{9645}\u{662f}\u{ff1a}\n{text}"
+                "该落成 `show_filename_in_titlebar = {word}`，实际是：\n{text}"
             );
-            let back: Appearance = toml::from_str(&text).expect("\u{8bfb}\u{5f97}\u{56de}\u{6765}");
+            let back: Appearance = toml::from_str(&text).expect("读得回来");
             assert_eq!(back.show_filename_in_titlebar, value_2);
         }
     }

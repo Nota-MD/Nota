@@ -36,7 +36,7 @@ import type { CommandPayload, EditorCommand } from "@/editor/create";
 import type { Dialogs } from "@/ui/useDialogs";
 import type { Toast } from "@/ui/Toasts";
 import { useT } from "@/i18n";
-import { localLocalImageSliceAbsoluteCorrectPath } from "@/editor/video-view";
+import { resolveLocalImageSourcePath } from "@/editor/video-view";
 import { anchor } from "@/editor/toc";
 
 
@@ -103,8 +103,8 @@ function openRawHtmlLink(
     return;
   }
 
-  const localLocal = localLocalImageSliceAbsoluteCorrectPath(address, documentPath);
-  if (localLocal) void openDocument(localLocal);
+  const localPath = resolveLocalImageSourcePath(address, documentPath);
+  if (localPath) void openDocument(localPath);
 }
 
 

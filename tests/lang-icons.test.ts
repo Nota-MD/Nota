@@ -231,14 +231,14 @@ group("五、抽样：这几个语言**必须**有真图（不然这个功能等
 testCase("最常贴进 Markdown 的那些都在", () => {
   //  ⚠️ 抽样不是"必须覆盖多少"的意思——是"要是连这几个都没有，先别急着
   //     调样式，回头看看表是不是整块没生效"。
-  const mustMustHas = [
+  const requiredLanguages = [
     "javascript", "typescript", "jsx", "tsx", "python", "rust", "go",
     "c", "cpp", "java", "kotlin", "swift", "ruby", "php", "lua",
     "html", "css", "scss", "json", "yaml", "toml",
     "bash", "shell", "powershell", "sql", "docker", "dockerfile",
     "markdown", "latex", "text", "mermaid", "git", "diff",
   ];
-  const missing2 = mustMustHas.filter((id) => iconName(id) === null);
+  const missing2 = requiredLanguages.filter((id) => iconName(id) === null);
   assertion(missing2.length === 0, `这几个语言没有真图标：${missing2.join("、")}`);
 });
 

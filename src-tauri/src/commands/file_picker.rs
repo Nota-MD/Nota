@@ -173,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn directory_list_puts_folders_first_and_can_hide_dotfiles() {
+    fn directory_list_sorts_folders_first() {
         let root = std::env::temp_dir().join(format!("nota-picker-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("dir")).unwrap();

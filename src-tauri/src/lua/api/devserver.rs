@@ -136,7 +136,11 @@ fn probe_package_table(lua: &Lua, p: &Probe) -> mlua::Result<Table> {
     Ok(t)
 }
 
-fn check_middle_table(lua: &Lua, spec: &DevServerSpec, root: Option<&Path>) -> mlua::Result<Table> {
+fn checking_status_table(
+    lua: &Lua,
+    spec: &DevServerSpec,
+    root: Option<&Path>,
+) -> mlua::Result<Table> {
     let t = lua.create_table()?;
     t.set("state", "checking")?;
     t.set("command", spec.command())?;
@@ -194,7 +198,7 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> NotaResult<Ta
             }) {
                 Some(p) => probe_package_table(lua, &p),
 
-                None => check_middle_table(lua, &spec2, root.as_deref()),
+                None => checking_status_table(lua, &spec2, root.as_deref()),
             }
         })
         .map_err(mlua_to_nota)?;
@@ -377,17 +381,17 @@ mod tests {
     }
 
     #[test]
-    fn status_character_surface_two_is_segment_horizontal_thread_that_escape() {
+    fn serializes_probe_states() {
         assert_eq!(probe_state_str(ProbeState::Ready), "ready");
         assert_eq!(probe_state_str(ProbeState::Missing), "missing");
         assert_eq!(probe_state_str(ProbeState::Unknown), "unknown");
     }
 
     #[test]
-    fn frame_block_inner_plugin_character_record_write_address_return_passive_suffix_drop() {
+    fn frame_validation_removes_untrusted_url_and_alive_fields() {
         let mut v = serde_json::json!({
             "kind": "frame",
-            "url": "https://example.com/\u{5077}\u{6765}\u{7684}",
+            "url": "https://example.com/偷来的",
             "alive": true,
             "height": 520
         });
@@ -396,16 +400,16 @@ mod tests {
         map.remove("alive");
         map.insert("url".to_owned(), serde_json::Value::Null);
         map.insert("alive".to_owned(), serde_json::Value::Bool(false));
-        assert_eq!(v["url"], serde_json::Value::Null, "\u{62d3}\u{5c55}\u{5199}\u{7684}\u{5730}\u{5740}\u{5fc5}\u{987b}\u{88ab}\u{62b9}\u{6389}");
+        assert_eq!(v["url"], serde_json::Value::Null, "拓展写的地址必须被抹掉");
         assert_eq!(v["alive"], serde_json::Value::Bool(false));
 
         assert_eq!(v["height"], 520);
     }
 
     #[test]
-    fn manifest_inner_into_port_suffix_half_by_document_expand_start() {
+    fn validates_devserver_manifest() {
         let m = create_manifest("tpl");
-        let spec = m.devserver.as_ref().expect("[devserver] \u{8be5}\u{5728}");
+        let spec = m.devserver.as_ref().expect("[devserver] 该在");
         assert_eq!(spec.entry_name(7).unwrap(), ".nota-tpl-7.md");
     }
 
@@ -422,18 +426,21 @@ mod tests {
     }
 
     #[test]
-    fn probe_passed_success_middle_at_text_not_return_has_start_one_item() {
+    fn probe_cache_schedules_then_returns_running() {
         let c = ProbeCache::new();
         assert!(
             matches!(
                 c.get_active_expand_position("nota.a", &None, &None),
                 Peek::Go
             ),
-            "\u{7b2c}\u{4e00}\u{6b21}\u{8be5}\u{53bb}\u{5f00}\u{63a2}\u{6d4b}"
+            "第一次该去开探测"
         );
         assert!(
-            matches!(c.get_active_expand_position("nota.a", &None, &None), Peek::Running),
-            "\u{8fd8}\u{5728}\u{63a2}\u{7684}\u{65f6}\u{5019}\u{518d}\u{95ee}\u{ff0c}\u{8be5}\u{8bf4}\u{300c}\u{5728}\u{63a2}\u{300d}\u{800c}\u{4e0d}\u{662f}\u{518d}\u{5f00}\u{4e00}\u{6761}"
+            matches!(
+                c.get_active_expand_position("nota.a", &None, &None),
+                Peek::Running
+            ),
+            "还在探的时候再问，该说「在探」而不是再开一条"
         );
         c.receive_lower("nota.a", &None, &None, add_boundary_argument());
         assert!(
@@ -441,32 +448,32 @@ mod tests {
                 c.get_active_expand_position("nota.a", &None, &None),
                 Peek::Ready(_)
             ),
-            "\u{7ed3}\u{8bba}\u{56de}\u{6765}\u{4e86}"
+            "结论回来了"
         );
     }
 
     #[test]
-    fn replace_item_target_root_need_middle_probe() {
+    fn changing_project_root_reprobes() {
         let c = ProbeCache::new();
         c.receive_lower("nota.a", &None, &None, add_boundary_argument());
         assert!(matches!(
             c.get_active_expand_position("nota.a", &None, &None),
             Peek::Ready(_)
         ));
-        let other_root = Some("/tmp/\u{522b}\u{7684}\u{9879}\u{76ee}".to_owned());
+        let other_root = Some("/tmp/别的项目".to_owned());
         assert!(
             matches!(
                 c.get_active_expand_position("nota.a", &other_root, &None),
                 Peek::Go
             ),
-            "\u{6839}\u{6362}\u{4e86}\u{8981}\u{91cd}\u{63a2}"
+            "根换了要重探"
         );
     }
 
     #[test]
-    fn replace_need_text_dynamic_system_page_need_middle_probe() {
+    fn changing_theme_entry_reprobes() {
         let c = ProbeCache::new();
-        let root_2 = Some("/tmp/\u{9879}\u{76ee}".to_owned());
+        let root_2 = Some("/tmp/项目".to_owned());
         let value_4 = Some("node_modules/@slidev/theme-default".to_owned());
         let value_2 = Some("node_modules/@slidev/theme-seriph".to_owned());
         assert!(matches!(
@@ -479,21 +486,21 @@ mod tests {
                 c.get_active_expand_position("nota.a", &root_2, &value_4),
                 Peek::Ready(_)
             ),
-            "\u{540c}\u{4e00}\u{4e2a}\u{95ee}\u{9898}\u{6709}\u{7ed3}\u{8bba}"
+            "同一个问题有结论"
         );
         assert!(
             matches!(
                 c.get_active_expand_position("nota.a", &root_2, &value_2),
                 Peek::Go
             ),
-            "\u{6362}\u{4e86}\u{4e2a}\u{4e1c}\u{897f}\u{8981}\u{91cd}\u{63a2}"
+            "换了个东西要重探"
         );
     }
 
     #[test]
-    fn give_error_root_boundary_argument_return_passive_discard_drop() {
+    fn stale_probe_result_is_ignored_after_root_change() {
         let c = ProbeCache::new();
-        let new_root = Some("/tmp/\u{65b0}".to_owned());
+        let new_root = Some("/tmp/新".to_owned());
         assert!(matches!(
             c.get_active_expand_position("nota.a", &new_root, &None),
             Peek::Go
@@ -501,30 +508,33 @@ mod tests {
 
         c.receive_lower("nota.a", &None, &None, add_boundary_argument());
         assert!(
-            matches!(c.get_active_expand_position("nota.a", &new_root, &None), Peek::Running),
-            "\u{65e7}\u{6839}\u{7684}\u{7ed3}\u{8bba}\u{4e0d}\u{8bb8}\u{9876}\u{66ff}\u{65b0}\u{6839}\u{90a3}\u{6b21}\u{63a2}\u{6d4b}"
+            matches!(
+                c.get_active_expand_position("nota.a", &new_root, &None),
+                Peek::Running
+            ),
+            "旧根的结论不许顶替新根那次探测"
         );
     }
 
     #[test]
-    fn check_middle_that_length_table_not_pending_still_each_see_passed_is_is() {
+    fn devserver_status_table_reports_checking() {
         let lua = Lua::new();
         let m = create_manifest("checking");
-        let spec = m.devserver.as_ref().expect("[devserver] \u{8be5}\u{5728}");
-        let t = check_middle_table(&lua, spec, Some(Path::new("/tmp/\u{9879}\u{76ee}"))).unwrap();
+        let spec = m.devserver.as_ref().expect("[devserver] 该在");
+        let t = checking_status_table(&lua, spec, Some(Path::new("/tmp/项目"))).unwrap();
 
         assert_eq!(t.get::<String>("state").unwrap(), "checking");
         assert_eq!(t.get::<String>("command").unwrap(), spec.command());
-        assert_eq!(t.get::<String>("root").unwrap(), "/tmp/\u{9879}\u{76ee}");
+        assert_eq!(t.get::<String>("root").unwrap(), "/tmp/项目");
         assert!(
             t.get::<Value>("marker_found").unwrap().is_nil(),
-            "\u{8fd8}\u{6ca1}\u{770b}\u{5c31}\u{8bf4}\u{300c}\u{6ca1}\u{627e}\u{5230}\u{300d}\u{ff0c}\u{7b49}\u{4e8e}\u{66ff}\u{62d3}\u{5c55}\u{4e0b}\u{4e86}\u{7ed3}\u{8bba}"
+            "还没看就说「没找到」，等于替拓展下了结论"
         );
         assert!(t.get::<Value>("version").unwrap().is_nil());
         assert!(t.get::<Value>("detail").unwrap().is_nil());
         assert!(
             t.get::<Value>("need_found").unwrap().is_nil(),
-            "`nil` = \u{6ca1}\u{95ee}\u{8fc7}\u{ff0c}`false` = \u{95ee}\u{4e86}\u{6ca1}\u{6709}\u{2014}\u{2014}\u{8fd9}\u{4e00}\u{6863}\u{8fde}\u{95ee}\u{90fd}\u{6ca1}\u{95ee}"
+            "`nil` = 没问过，`false` = 问了没有——这一档连问都没问"
         );
     }
 }

@@ -54,13 +54,13 @@ export function SoftwareUpdatePane({ autoCheck = true }: { autoCheck?: boolean }
 
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
-    let activeActive = true;
+    let shouldUpdate = true;
     void on<UpdateDownloadProgress>(events.updateProgress, setProgress).then((un) => {
-      if (activeActive) unsubscribe = un;
+      if (shouldUpdate) unsubscribe = un;
       else un();
     });
     return () => {
-      activeActive = false;
+      shouldUpdate = false;
       unsubscribe?.();
     };
   }, []);

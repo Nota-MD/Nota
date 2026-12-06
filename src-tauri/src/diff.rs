@@ -100,12 +100,12 @@ mod tests {
     #[test]
     fn pure_check_into() {
         assert_eq!(
-            unified_diff_2("\u{4e00}\n\u{4e09}\n", "\u{4e00}\n\u{4e8c}\n\u{4e09}\n", 3),
+            unified_diff_2("一\n三\n", "一\n二\n三\n", 3),
             vec![
                 line("hunk", "@@ -1,2 +1,3 @@"),
-                line("ctx", "\u{4e00}"),
-                line("add", "\u{4e8c}"),
-                line("ctx", "\u{4e09}"),
+                line("ctx", "一"),
+                line("add", "二"),
+                line("ctx", "三"),
             ]
         );
     }
@@ -113,98 +113,91 @@ mod tests {
     #[test]
     fn pure_delete() {
         assert_eq!(
-            unified_diff_2("\u{4e00}\n\u{4e8c}\n\u{4e09}\n", "\u{4e00}\n\u{4e09}\n", 3),
+            unified_diff_2("一\n二\n三\n", "一\n三\n", 3),
             vec![
                 line("hunk", "@@ -1,3 +1,2 @@"),
-                line("ctx", "\u{4e00}"),
-                line("del", "\u{4e8c}"),
-                line("ctx", "\u{4e09}"),
+                line("ctx", "一"),
+                line("del", "二"),
+                line("ctx", "三"),
             ]
         );
     }
 
     #[test]
-    fn one_line_replace_success_one_line_segment_header_is_segment_that() {
+    fn single_line_replacement_emits_delete_and_add() {
         assert_eq!(
-            unified_diff_2(
-                "\u{4ed6}\u{6162}\u{6162}\u{5730}\u{8d70}\u{4e86}\u{8fc7}\u{6765}\u{3002}\n",
-                "\u{4ed6}\u{8d70}\u{8fc7}\u{6765}\u{3002}\n",
-                3
-            ),
+            unified_diff_2("他慢慢地走了过来。\n", "他走过来。\n", 3),
             vec![
                 line("hunk", "@@ -1 +1 @@"),
-                line(
-                    "del",
-                    "\u{4ed6}\u{6162}\u{6162}\u{5730}\u{8d70}\u{4e86}\u{8fc7}\u{6765}\u{3002}"
-                ),
-                line("add", "\u{4ed6}\u{8d70}\u{8fc7}\u{6765}\u{3002}"),
+                line("del", "他慢慢地走了过来。"),
+                line("add", "他走过来。"),
             ]
         );
     }
 
     #[test]
-    fn one_sample_two_part_give_empty_table() {
-        assert!(unified_diff_2("\u{7532}\n\u{4e59}\n", "\u{7532}\n\u{4e59}\n", 3).is_empty());
+    fn identical_text_produces_no_hunks() {
+        assert!(unified_diff_2("甲\n乙\n", "甲\n乙\n", 3).is_empty());
         assert!(
-            unified_diff_2("\u{7532}\n\u{4e59}\n", "\u{7532}\n\u{4e59}\n", 0).is_empty(),
-            "\u{4e0a}\u{4e0b}\u{6587} 0 \u{4e5f}\u{4e0d}\u{8bb8}\u{6324}\u{51fa}\u{7a7a}\u{6bb5}\u{5934}"
+            unified_diff_2("甲\n乙\n", "甲\n乙\n", 0).is_empty(),
+            "上下文 0 也不许挤出空段头"
         );
     }
 
     #[test]
-    fn empty_enter_empty_out_not_create_empty_segment_header() {
+    fn empty_text_produces_no_empty_hunk_headers() {
         assert!(unified_diff_2("", "", 3).is_empty());
         assert!(unified_diff_2("", "", 0).is_empty());
 
         assert_eq!(
-            unified_diff_2("", "\u{7532}\n\u{4e59}\n", 3),
+            unified_diff_2("", "甲\n乙\n", 3),
             vec![
                 line("hunk", "@@ -0,0 +1,2 @@"),
-                line("add", "\u{7532}"),
-                line("add", "\u{4e59}"),
+                line("add", "甲"),
+                line("add", "乙"),
             ]
         );
 
         assert_eq!(
-            unified_diff_2("\u{7532}\n", "", 3),
-            vec![line("hunk", "@@ -1 +0,0 @@"), line("del", "\u{7532}")]
+            unified_diff_2("甲\n", "", 3),
+            vec![line("hunk", "@@ -1 +0,0 @@"), line("del", "甲")]
         );
     }
 
     #[test]
-    fn receive_position_replace_line_check_not_out_one_line() {
-        assert!(unified_diff_2("\u{7532}\n", "\u{7532}", 3).is_empty());
-        assert!(unified_diff_2("\u{7532}", "\u{7532}\n", 3).is_empty());
+    fn terminal_newline_is_ignored() {
+        assert!(unified_diff_2("甲\n", "甲", 3).is_empty());
+        assert!(unified_diff_2("甲", "甲\n", 3).is_empty());
 
         assert_eq!(
-            unified_diff_2("\u{7532}\n\u{4e59}\n", "\u{7532}\n\n\u{4e59}\n", 3),
+            unified_diff_2("甲\n乙\n", "甲\n\n乙\n", 3),
             vec![
                 line("hunk", "@@ -1,2 +1,3 @@"),
-                line("ctx", "\u{7532}"),
+                line("ctx", "甲"),
                 line("add", ""),
-                line("ctx", "\u{4e59}"),
+                line("ctx", "乙"),
             ]
         );
     }
 
     #[test]
-    fn crlf_not_give_line_position_stream_lower_return_carrier() {
+    fn crlf_is_stripped_from_diff_lines() {
         assert_eq!(
-            unified_diff_2("\u{7532}\r\n\u{4e59}\r\n", "\u{7532}\r\n\u{4e19}\r\n", 3),
+            unified_diff_2("甲\r\n乙\r\n", "甲\r\n丙\r\n", 3),
             vec![
                 line("hunk", "@@ -1,2 +1,2 @@"),
-                line("ctx", "\u{7532}"),
-                line("del", "\u{4e59}"),
-                line("add", "\u{4e19}"),
+                line("ctx", "甲"),
+                line("del", "乙"),
+                line("add", "丙"),
             ],
-            "`\\r` \u{4e0d}\u{6390}\u{7684}\u{8bdd}\u{ff0c}\u{754c}\u{9762}\u{4e0a}\u{6bcf}\u{884c}\u{884c}\u{5c3e}\u{591a}\u{4e00}\u{4e2a}\u{65b9}\u{5757}"
+            "`\\r` 不掐的话，界面上每行行尾多一个方块"
         );
 
-        assert!(unified_diff_2("\u{7532}\n\u{4e59}\n", "\u{7532}\r\n\u{4e59}\r\n", 3).is_empty());
+        assert!(unified_diff_2("甲\n乙\n", "甲\r\n乙\r\n", 3).is_empty());
     }
 
     #[test]
-    fn upper_lower_text_zero_and_three_is_two_part_not_same_segment_header() {
+    fn nearby_changes_share_one_hunk() {
         let old = "1\n2\n3\n4\n5\n";
         let new = "1\n2\nX\n4\n5\n";
 
@@ -232,21 +225,21 @@ mod tests {
     }
 
     #[test]
-    fn only_has_one_line_not_same() {
+    fn single_line_edit_is_reported() {
         assert_eq!(
-            unified_diff_2("\u{7532}", "\u{4e59}", 3),
+            unified_diff_2("甲", "乙", 3),
             vec![
                 line("hunk", "@@ -1 +1 @@"),
-                line("del", "\u{7532}"),
-                line("add", "\u{4e59}")
+                line("del", "甲"),
+                line("add", "乙")
             ]
         );
     }
 
     #[test]
-    fn source_two_out_change_is_two_segment_header() {
-        let old = "\u{7b2c}\u{4e00}\u{7ae0}\n\u{7b2c}\u{4e00}\u{53e5}\n\u{7b2c}\u{4e8c}\u{53e5}\n\u{7b2c}\u{4e09}\u{53e5}\n\u{7b2c}\u{56db}\u{53e5}\n\u{7b2c}\u{4e94}\u{53e5}\n\u{7b2c}\u{516d}\u{53e5}\n\u{7b2c}\u{4e03}\u{53e5}\n\u{7b2c}\u{516b}\u{53e5}\n\u{7b2c}\u{4e5d}\u{53e5}\n\u{7b2c}\u{5341}\u{53e5}\n";
-        let new = "\u{7b2c}\u{4e00}\u{7ae0}\n\u{5f00}\u{5934}\u{4e00}\u{53e5}\n\u{7b2c}\u{4e8c}\u{53e5}\n\u{7b2c}\u{4e09}\u{53e5}\n\u{7b2c}\u{56db}\u{53e5}\n\u{7b2c}\u{4e94}\u{53e5}\n\u{7b2c}\u{516d}\u{53e5}\n\u{7b2c}\u{4e03}\u{53e5}\n\u{7b2c}\u{516b}\u{53e5}\n\u{7b2c}\u{4e5d}\u{53e5}\n\u{6536}\u{5c3e}\u{4e00}\u{53e5}\n";
+    fn distant_changes_create_separate_hunks() {
+        let old = "第一章\n第一句\n第二句\n第三句\n第四句\n第五句\n第六句\n第七句\n第八句\n第九句\n第十句\n";
+        let new = "第一章\n开头一句\n第二句\n第三句\n第四句\n第五句\n第六句\n第七句\n第八句\n第九句\n收尾一句\n";
 
         let result_3 = unified_diff_2(old, new, 3);
         assert_eq!(
@@ -256,97 +249,85 @@ mod tests {
                 .map(|l| l.text.as_str())
                 .collect::<Vec<_>>(),
             vec!["@@ -1,5 +1,5 @@", "@@ -8,4 +8,4 @@"],
-            "\u{7a7a}\u{9699}\u{6709} 8 \u{884c} > 2\u{d7}3\u{ff0c}\u{5207}\u{4e24}\u{6bb5}\u{ff1a}{:?}",
+            "空隙有 8 行 > 2×3，切两段：{:?}",
             result_3
         );
-        assert_eq!(
-            result_3.len(),
-            13,
-            "\u{7b2c}\u{4e00}\u{6bb5} 1+6 \u{884c}\u{3001}\u{7b2c}\u{4e8c}\u{6bb5} 1+5 \u{884c}"
-        );
+        assert_eq!(result_3.len(), 13, "第一段 1+6 行、第二段 1+5 行");
 
         assert_eq!(
             result_3[7..].to_vec(),
             vec![
                 line("hunk", "@@ -8,4 +8,4 @@"),
-                line("ctx", "\u{7b2c}\u{4e03}\u{53e5}"),
-                line("ctx", "\u{7b2c}\u{516b}\u{53e5}"),
-                line("ctx", "\u{7b2c}\u{4e5d}\u{53e5}"),
-                line("del", "\u{7b2c}\u{5341}\u{53e5}"),
-                line("add", "\u{6536}\u{5c3e}\u{4e00}\u{53e5}"),
+                line("ctx", "第七句"),
+                line("ctx", "第八句"),
+                line("ctx", "第九句"),
+                line("del", "第十句"),
+                line("add", "收尾一句"),
             ],
-            "\u{6574}\u{4efd}\u{ff1a}{:?}",
+            "整份：{:?}",
             result_3
         );
     }
 
     #[test]
-    fn ai_enter_two_out_change_and_success_one_segment() {
-        let result_3 = unified_diff_2(
-            "\u{7532}\n\u{4e59}\n\u{4e19}\n\u{4e01}\n",
-            "\u{6539}\u{7532}\n\u{4e59}\n\u{4e19}\n\u{6539}\u{4e01}\n",
-            3,
-        );
+    fn changes_at_both_ends_share_one_hunk() {
+        let result_3 = unified_diff_2("甲\n乙\n丙\n丁\n", "改甲\n乙\n丙\n改丁\n", 3);
         assert_eq!(
             result_3.iter().filter(|l| l.op == "hunk").count(),
             1,
-            "\u{8be5}\u{5e76}\u{6210}\u{4e00}\u{6bb5}\u{ff1a}{:?}",
+            "该并成一段：{:?}",
             result_3
         );
         assert_eq!(
             result_3[0],
             line("hunk", "@@ -1,4 +1,4 @@"),
-            "\u{5e76}\u{8d77}\u{6765}\u{4e4b}\u{540e}\u{884c}\u{53f7}\u{662f}\u{6574}\u{7bc7}\u{7684}\u{ff1a}{:?}",
+            "并起来之后行号是整篇的：{:?}",
             result_3
         );
     }
 
     #[test]
-    fn text_inner_not_contain_line_receive_table_record() {
+    fn lines_starting_with_diff_markers_are_preserved() {
         assert_eq!(
-            unified_diff_2("+ \u{8fd9}\u{4e00}\u{884c}\u{4ee5}\u{52a0}\u{53f7}\u{5f00}\u{5934}\n-- \u{5206}\u{9694}\u{7ebf}\n", "", 3),
+            unified_diff_2("+ 这一行以加号开头\n-- 分隔线\n", "", 3),
             vec![
                 line("hunk", "@@ -1,2 +0,0 @@"),
-                line("del", "+ \u{8fd9}\u{4e00}\u{884c}\u{4ee5}\u{52a0}\u{53f7}\u{5f00}\u{5934}"),
-                line("del", "-- \u{5206}\u{9694}\u{7ebf}"),
+                line("del", "+ 这一行以加号开头"),
+                line("del", "-- 分隔线"),
             ]
         );
     }
 
     #[test]
-    fn four_character_surface_two_and_before_segment_pair_start() {
-        let result_3 = unified_diff_2(
-            "\u{4e00}\n\u{4e8c}\n\u{4e09}\n",
-            "\u{4e00}\n\u{6539}\n\u{4e09}\n",
-            3,
-        );
+    fn hunk_operations_use_frontend_literals() {
+        let result_3 = unified_diff_2("一\n二\n三\n", "一\n改\n三\n", 3);
         let check_passed: Vec<&str> = result_3.iter().map(|l| l.op.as_str()).collect();
         assert_eq!(check_passed, vec!["hunk", "ctx", "del", "add", "ctx"]);
         for op in check_passed {
             assert!(
                 ["del", "add", "ctx", "hunk"].contains(&op),
-                "`{op}` \u{4e0d}\u{5728}\u{524d}\u{7aef}\u{8ba4}\u{5f97}\u{7684}\u{5b57}\u{9762}\u{91cf}\u{91cc}\u{ff08}\u{90a3}\u{8fb9}\u{4f1a}\u{9759}\u{9ed8}\u{753b}\u{6210}\u{7eff}\u{7684}\u{ff09}"
+                "`{op}` 不在前端认得的字面量里（那边会静默画成绿的）"
             );
         }
     }
 
     #[test]
-    fn segment_header_is_validate_line_source_sample() {
-        let result_3 = unified_diff_2("\u{4e00}\n\u{4e8c}\n", "\u{4e00}\n\u{6539}\n", 3);
+    fn hunk_header_has_valid_range() {
+        let result_3 = unified_diff_2("一\n二\n", "一\n改\n", 3);
         assert_eq!(result_3[0].op, "hunk");
         assert!(result_3[0].text.starts_with("@@ -"), "{}", result_3[0].text);
         assert!(result_3[0].text.ends_with(" @@"), "{}", result_3[0].text);
     }
 
     #[test]
-    fn upper_lower_text_give_to_field_upper_page_not_click() {
+    fn large_context_is_clamped_to_document_size() {
         assert_eq!(
-            unified_diff_2("\u{4e00}\n\u{4e8c}\n", "\u{4e00}\n\u{6539}\n", usize::MAX),
+            unified_diff_2("一\n二\n", "一\n改\n", usize::MAX),
             vec![
                 line("hunk", "@@ -1,2 +1,2 @@"),
-                line("ctx", "\u{4e00}"),
-                line("del", "\u{4e8c}"),
-                line("add", "\u{6539}"),
+                line("ctx", "一"),
+                line("del", "二"),
+                line("add", "改"),
             ]
         );
     }

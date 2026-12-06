@@ -17,8 +17,8 @@ import { useModalTrap } from "@/ui/useModalTrap";
 import { ActionButton, Note, Select, SettingRow, SettingsGroup, TextInput, Toggle } from "../primitives";
 import { paneWriter, type PaneProps } from "./props";
 
-const FixedFixedPage = ["general", "pdf", "html", "html-plain", "image"] as const;
-type FixedFixedPage = (typeof FixedFixedPage)[number];
+const FixedPageId = ["general", "pdf", "html", "html-plain", "image"] as const;
+type FixedPageId = (typeof FixedPageId)[number];
 
 function ToolbarGlyph(props: { kind: "add" | "remove" | "up" | "down" | "edit" }) {
   const path = {
@@ -35,7 +35,7 @@ function ToolbarGlyph(props: { kind: "add" | "remove" | "up" | "down" | "edit" }
   );
 }
 
-function styleStyleTextItemFilterSelect(format: string): { name: string; extensions: string[] } {
+function fileFilterForFormat(format: string): { name: string; extensions: string[] } {
   if (format === "docx") return { name: "Word", extensions: ["docx"] };
   if (format === "odt") return { name: "OpenDocument", extensions: ["odt"] };
   if (format === "epub") return { name: "CSS", extensions: ["css"] };
@@ -49,11 +49,11 @@ export function ExportPane({ settings, onChange }: PaneProps) {
   const e = settings.export;
   const exporters = Array.isArray(e.custom_exporters) ? e.custom_exporters : [];
   const [selected, setSelected] = useState<string>("general");
-  const [addAddOpen, setAddAddOpen] = useState(false);
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [modelBoard, setModelBoard] = useState(addableTemplates[0]?.format ?? "pdf");
   const nameBoxid = "export-exporter-name";
   const templateSelectId = "export-template-select";
-  const addAddBox = useRef<HTMLDivElement>(null);
+  const addDialog = useRef<HTMLDivElement>(null);
 
   const currentCustom = useMemo(
     () => exporters.find((item) => item.id === selected) ?? null,
@@ -61,22 +61,22 @@ export function ExportPane({ settings, onChange }: PaneProps) {
   );
 
   useEffect(() => {
-    if (selected === "general" || FixedFixedPage.includes(selected as FixedFixedPage)) return;
+    if (selected === "general" || FixedPageId.includes(selected as FixedPageId)) return;
     if (!exporters.some((item) => item.id === selected)) setSelected("general");
   }, [exporters, selected]);
 
-  useModalTrap(addAddBox, {
-    enabled: addAddOpen,
-    onEscape: () => setAddAddOpen(false),
+  useModalTrap(addDialog, {
+    enabled: addDialogOpen,
+      onEscape: () => setAddDialogOpen(false),
   });
 
   useEffect(() => {
-    if (!addAddOpen) return;
+    if (!addDialogOpen) return;
     const frame = requestAnimationFrame(() => {
       document.getElementById(templateSelectId)?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [addAddOpen]);
+  }, [addDialogOpen]);
 
   const changeCustom = (id: string, patch: Partial<CustomExporter>) => {
     write({
@@ -86,7 +86,7 @@ export function ExportPane({ settings, onChange }: PaneProps) {
     });
   };
 
-  const addAdd = () => {
+  const addExporter = () => {
     const info = exportTemplateInfo(modelBoard);
     if (!info) return;
     const sameCellStyleNumber = exporters.filter((item) => item.format === info.format).length;
@@ -101,12 +101,12 @@ export function ExportPane({ settings, onChange }: PaneProps) {
       style_file: "",
       open_after_export: false,
     };
-    setAddAddOpen(false);
+    setAddDialogOpen(false);
     setSelected(id);
     write({ custom_exporters: [...exporters, newValueItem2] });
   };
 
-  const removeRemove = () => {
+  const removeExporter = () => {
     if (!currentCustom) return;
     const index = exporters.findIndex((item) => item.id === currentCustom.id);
     write({ custom_exporters: exporters.filter((item) => item.id !== currentCustom.id) });
@@ -126,7 +126,7 @@ export function ExportPane({ settings, onChange }: PaneProps) {
     write({ custom_exporters: belowOneDocument });
   };
 
-  const fixedFixedGuideNavigation: ReadonlyArray<{ id: FixedFixedPage; label: string }> = [
+  const fixedNavigation: ReadonlyArray<{ id: FixedPageId; label: string }> = [
     { id: "general", label: t("General") },
     { id: "pdf", label: "PDF" },
     { id: "html", label: "HTML" },
@@ -143,7 +143,7 @@ export function ExportPane({ settings, onChange }: PaneProps) {
       <div className="export-settings-layout">
         <aside className="export-nav" aria-label={t("Export settings")}>
           <div className="export-nav-fixed" role="tablist">
-            {fixedFixedGuideNavigation.map((item) => (
+            {fixedNavigation.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -172,7 +172,7 @@ export function ExportPane({ settings, onChange }: PaneProps) {
             ))}
           </div>
           <div className="export-nav-tools" role="toolbar" aria-label={t("Custom exporters")}>
-            <button type="button" title={t("Add")} aria-label={t("Add")} onClick={() => setAddAddOpen(true)}>
+            <button type="button" title={t("Add")} aria-label={t("Add")} onClick={() => setAddDialogOpen(true)}>
               <ToolbarGlyph kind="add" />
             </button>
             <button
@@ -180,7 +180,7 @@ export function ExportPane({ settings, onChange }: PaneProps) {
               title={t("Delete")}
               aria-label={t("Delete")}
               disabled={!currentCustom}
-              onClick={removeRemove}
+              onClick={removeExporter}
             >
               <ToolbarGlyph kind="remove" />
             </button>
@@ -387,7 +387,7 @@ export function ExportPane({ settings, onChange }: PaneProps) {
                           title: t("Choose a style file"),
                           mode: "open",
                           defaultPath: currentCustom.style_file || undefined,
-                          filters: [styleStyleTextItemFilterSelect(currentCustom.format)],
+                          filters: [fileFilterForFormat(currentCustom.format)],
                         }).then((path) => {
                           if (path) changeCustom(currentCustom.id, { style_file: path });
                         });
@@ -411,10 +411,10 @@ export function ExportPane({ settings, onChange }: PaneProps) {
         </section>
       </div>
 
-      {addAddOpen && (
+      {addDialogOpen && (
         <div className="export-template-backdrop" role="presentation">
           <div
-            ref={addAddBox}
+            ref={addDialog}
             className="export-template-dialog"
             role="dialog"
             aria-modal="true"
@@ -428,7 +428,7 @@ export function ExportPane({ settings, onChange }: PaneProps) {
                 className="export-template-close"
                 title={t("Close")}
                 aria-label={t("Close")}
-                onClick={() => setAddAddOpen(false)}
+                onClick={() => setAddDialogOpen(false)}
               >
                 <Icon name="nota-close-symbolic" size={14} />
               </button>
@@ -446,11 +446,11 @@ export function ExportPane({ settings, onChange }: PaneProps) {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={addAdd}
+                onClick={addExporter}
               >
                 {t("Add")}
               </button>
-              <button type="button" className="btn" onClick={() => setAddAddOpen(false)}>
+              <button type="button" className="btn" onClick={() => setAddDialogOpen(false)}>
                 {t("Cancel")}
               </button>
             </div>

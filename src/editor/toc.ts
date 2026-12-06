@@ -186,7 +186,7 @@ export function findItemRecord(markdown: string): { start5: number; end2: number
 
 
 
-export function replaceReplaceItemRecord(markdown: string, newValueBlock: string): string | null {
+export function replaceTableOfContentsBlock(markdown: string, newValueBlock: string): string | null {
   const range = findItemRecord(markdown);
   if (!range) return null;
   return markdown.slice(0, range.start5) + newValueBlock + markdown.slice(range.end2);

@@ -79,6 +79,25 @@ testCase("language audit protects the migration baseline", () => {
   assert(Object.keys(baseline.files).length >= 0, "baseline files are invalid");
 });
 
+testCase("semantic and readable-test audits are wired into routine verification", () => {
+  const pkg = JSON.parse(read("package.json")) as {
+    scripts: Record<string, string>;
+  };
+  const semantic = read("tools/semantic-identifier-audit.mjs");
+  const unicode = read("tools/rust-test-unicode-audit.mjs");
+  const baseline = JSON.parse(
+    read("tools/semantic-identifier-baseline.json"),
+  ) as { entries: Record<string, unknown> };
+
+  assert(pkg.scripts["audit:semantic"]?.includes("--check"), "semantic audit is not wired");
+  assert(pkg.scripts["audit:test-unicode"]?.includes("--check"), "test-unicode audit is not wired");
+  assert(pkg.scripts["audit:all"]?.includes("audit:semantic"), "aggregate audit skips semantics");
+  assert(pkg.scripts["verify:light"]?.includes("audit:all"), "verify:light skips language audits");
+  assert(semantic.includes("candidate finder"), "semantic audit must not claim to be an oracle");
+  assert(unicode.includes("readable UTF-8"), "test-unicode audit must document readable fixtures");
+  assert(Object.keys(baseline.entries).length === 0, "semantic migration debt remains");
+});
+
 testCase("migrated download modules contain no Chinese", () => {
   for (const file of ["src-tauri/src/remote.rs", "src-tauri/src/settings/download.rs"]) {
     assert(!cjkPattern.test(read(file)), `${file} still contains Chinese`);

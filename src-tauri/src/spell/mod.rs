@@ -27,20 +27,20 @@ static USE_CALL_WORD: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
 static CALL_IGNORE_WORD: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
-fn use_call_word_table() -> &'static Mutex<HashSet<String>> {
-    USE_CALL_WORD.get_or_init(|| Mutex::new(read_use_call_word_table()))
+fn user_dictionary() -> &'static Mutex<HashSet<String>> {
+    USE_CALL_WORD.get_or_init(|| Mutex::new(read_user_dictionary()))
 }
 
 fn call_ignore_word_table() -> &'static Mutex<HashSet<String>> {
     CALL_IGNORE_WORD.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
-fn normalize_one(word: &str) -> String {
+fn normalize_dictionary_name(word: &str) -> String {
     word.trim().to_lowercase()
 }
 
-fn read_use_call_word_table() -> HashSet<String> {
-    let Ok(path_3) = store::use_call_word_table_file() else {
+fn read_user_dictionary() -> HashSet<String> {
+    let Ok(path_3) = store::user_dictionary_file() else {
         return HashSet::new();
     };
     let Ok(text) = std::fs::read_to_string(path_3) else {
@@ -54,13 +54,13 @@ fn read_use_call_word_table() -> HashSet<String> {
 }
 
 pub fn add_into_use_call_word(word: &str) -> Result<String> {
-    let normalized = normalize_one(word);
+    let normalized = normalize_dictionary_name(word);
     if normalized.is_empty() {
         return Err(NotaError::other(
             "An empty word cannot be added".to_string(),
         ));
     }
-    if let Ok(mut table_2) = use_call_word_table().lock() {
+    if let Ok(mut table_2) = user_dictionary().lock() {
         if !table_2.insert(normalized.clone()) {
             return Ok(normalized);
         }
@@ -68,7 +68,7 @@ pub fn add_into_use_call_word(word: &str) -> Result<String> {
     if let Ok(mut table_2) = call_ignore_word_table().lock() {
         table_2.remove(&normalized);
     }
-    let path_3 = store::use_call_word_table_file()?;
+    let path_3 = store::user_dictionary_file()?;
     if let Some(service) = path_3.parent() {
         std::fs::create_dir_all(service).map_err(|e| {
             NotaError::other(format!("Could not create the dictionary directory: {e}"))
@@ -86,14 +86,14 @@ pub fn add_into_use_call_word(word: &str) -> Result<String> {
 }
 
 pub fn call_ignore_one_word(word: &str) -> String {
-    let normalized = normalize_one(word);
+    let normalized = normalize_dictionary_name(word);
     if normalized.is_empty() {
         return normalized;
     }
     if let Ok(mut table_2) = call_ignore_word_table().lock() {
         table_2.insert(normalized.clone());
     }
-    if let Ok(mut table_2) = use_call_word_table().lock() {
+    if let Ok(mut table_2) = user_dictionary().lock() {
         table_2.remove(&normalized);
     }
     normalized
@@ -108,7 +108,7 @@ pub(crate) fn need_real_check<'a>(
         .iter()
         .enumerate()
         .filter(|(_, word)| {
-            let normalized = normalize_one(word);
+            let normalized = normalize_dictionary_name(word);
             !use_call.contains(&normalized) && !call_ignore.contains(&normalized)
         })
         .map(|(i, word)| (i, word.as_str()))
@@ -116,7 +116,7 @@ pub(crate) fn need_real_check<'a>(
 }
 
 fn pending_candidates(word_list: &[String]) -> Vec<(usize, String)> {
-    let use_call = use_call_word_table()
+    let use_call = user_dictionary()
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
@@ -187,7 +187,7 @@ pub fn item_after_segment() -> Option<Box<dyn Backend>> {
         .find(|program_2| at_path_inner(program_2))
         .map(|program_2| CommandLineBackend {
             program_2,
-            use_call_word_point_directory: store::use_call_word_point_directory().ok(),
+            dictionaries_directory: store::dictionaries_directory().ok(),
         });
 
     Some(Box::new(CompositeBackend {
@@ -210,12 +210,12 @@ fn at_path_inner(name_2: &str) -> bool {
 pub struct CommandLineBackend {
     pub program_2: &'static str,
 
-    pub use_call_word_point_directory: Option<PathBuf>,
+    pub dictionaries_directory: Option<PathBuf>,
 }
 
 impl CommandLineBackend {
     fn word_point_args(&self, language_2: &str) -> String {
-        if let Some(directory_2) = &self.use_call_word_point_directory {
+        if let Some(directory_2) = &self.dictionaries_directory {
             let candidates_2 = directory_2.join(format!("{language_2}.dic"));
             if candidates_2.is_file() {
                 return directory_2.join(language_2).display().to_string();
@@ -347,18 +347,14 @@ mod tests;
 pub async fn nota_spell_check(language: String, words: Vec<String>) -> Result<Vec<usize>> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(after_segment) = item_after_segment() else {
-            return Err(NotaError::other(each_has_engine_render()));
+            return Err(NotaError::other(missing_engine_message()));
         };
         after_segment
             .check_2(&language, &words)
             .ok_or_else(|| NotaError::other(each_has_current_word_point_render(&language)))
     })
     .await
-    .map_err(|e| {
-        NotaError::other(format!(
-            "\u{62fc}\u{5199}\u{68c0}\u{67e5}\u{7684}\u{7ebf}\u{7a0b}\u{6302}\u{4e86}\u{ff1a}{e}"
-        ))
-    })?
+    .map_err(|e| NotaError::other(format!("拼写检查的线程挂了：{e}")))?
 }
 
 #[tauri::command]
@@ -377,7 +373,7 @@ pub async fn nota_spell_suggest(language: String, word: String) -> Result<Vec<St
 pub async fn nota_spell_dictionaries() -> Result<Vec<store::DictionaryEntry>> {
     tauri::async_runtime::spawn_blocking(|| {
         Ok(store::list_out(
-            store::use_call_word_point_directory().ok().as_deref(),
+            store::dictionaries_directory().ok().as_deref(),
         ))
     })
     .await
@@ -386,15 +382,13 @@ pub async fn nota_spell_dictionaries() -> Result<Vec<store::DictionaryEntry>> {
 
 #[tauri::command]
 pub async fn nota_spell_dict_dir() -> Result<String> {
-    Ok(store::use_call_word_point_directory()?
-        .display()
-        .to_string())
+    Ok(store::dictionaries_directory()?.display().to_string())
 }
 
 #[tauri::command]
 pub async fn nota_spell_dict_reveal(app: tauri::AppHandle) -> Result<String> {
     use tauri_plugin_opener::OpenerExt as _;
-    let directory_2 = store::use_call_word_point_directory()?;
+    let directory_2 = store::dictionaries_directory()?;
     std::fs::create_dir_all(&directory_2)
         .map_err(|e| NotaError::other(format!("Could not create the dictionary directory: {e}")))?;
     let thread_is = crate::paths::path_to_string(&directory_2)?;
@@ -407,9 +401,9 @@ pub async fn nota_spell_dict_reveal(app: tauri::AppHandle) -> Result<String> {
 #[tauri::command]
 pub async fn nota_spell_dict_import(path: String) -> Result<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let table_before = store::to_into_press_lock_package(std::path::Path::new(&path))?;
+        let table_before = store::install_dictionary_package(std::path::Path::new(&path))?;
 
-        native::request_replace_store();
+        native::reset_cache();
         Ok(table_before)
     })
     .await
@@ -428,12 +422,12 @@ pub async fn nota_spell_word_ignore(word: String) -> Result<String> {
     Ok(call_ignore_one_word(&word))
 }
 
-fn each_has_engine_render() -> String {
+fn missing_engine_message() -> String {
     "The spell-check engine could not start. This is an internal bug, not a missing system dependency.".to_string()
 }
 
 pub fn each_has_current_word_point_render(language: &str) -> String {
-    let directory_2 = store::use_call_word_point_directory()
+    let directory_2 = store::dictionaries_directory()
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| "<config-dir>/nota/dictionaries".to_string());
     format!(

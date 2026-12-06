@@ -277,20 +277,20 @@ testCase("⚠️ 拨两下回到原样（摘一次、再按原样包一次）", 
 
 group("四、`source-commands.ts` 的接线（2026-10-07 从 `source.ts` 搬出来）");
 
-const sourceSource = readFileSync(join("src", "editor", "source-commands.ts"), "utf8");
+const sourceCommands = readFileSync(join("src", "editor", "source-commands.ts"), "utf8");
 
 testCase("八族行内标记与注释走的都是 `切换行内标记`（开关）", () => {
-  const match = sourceSource.match(/splitReplaceInlineMark\(view,/g) ?? [];
+  const match = sourceCommands.match(/splitReplaceInlineMark\(view,/g) ?? [];
   equal(match.length, 9, "`splitReplaceInlineMark(view,` 的条数");
 });
 
 testCase("链接仍旧走 `wrapSelection`（「再插一次链接」算不算开关**还没拍板**）", () => {
   // ⚠️ 这一条是**故意的**：链接的右定界符里带着地址，开关语义得单独判。
-  equal(sourceSource.includes('wrapSelection(view, "[", `](${payload.href})`'), true, "链接那一行");
+  equal(sourceCommands.includes('wrapSelection(view, "[", `](${payload.href})`'), true, "链接那一行");
 });
 
 testCase("`wrapSelection` 只剩「被开关函数回调」与链接两处调用点", () => {
-  const match = sourceSource.match(/wrapSelection\(view,/g) ?? [];
+  const match = sourceCommands.match(/wrapSelection\(view,/g) ?? [];
   equal(match.length, 2, "`wrapSelection(view,` 的条数");
 });
 

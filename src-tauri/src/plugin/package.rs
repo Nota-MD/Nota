@@ -14,11 +14,11 @@ pub const SIGNATURE_FILE: &str = "nota-signature.toml";
 
 pub const MANIFEST_FILE: &str = "plugin.toml";
 
-const TOTAL_UPPER_THREAD: u64 = 32 * 1024 * 1024;
-const SINGLE_FILE_UPPER_THREAD: u64 = 16 * 1024 * 1024;
-const ITEM_TARGET_UPPER_THREAD: usize = 2048;
+const MAX_PACKAGE_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_PACKAGE_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_PACKAGE_ENTRIES: usize = 2048;
 
-const NAME_UPPER_THREAD: usize = 512;
+const MAX_PACKAGE_ENTRY_NAME_BYTES: usize = 512;
 
 #[derive(Debug, Clone)]
 pub struct PackageFile {
@@ -48,9 +48,9 @@ impl Package {
             NotaError::other(format!("This is not a readable extension package: {e}"))
         })?;
 
-        if ar.len() > ITEM_TARGET_UPPER_THREAD {
+        if ar.len() > MAX_PACKAGE_ENTRIES {
             return Err(NotaError::other(format!(
-                "The package has too many entries ({}; limit {ITEM_TARGET_UPPER_THREAD})",
+                "The package has too many entries ({}; limit {MAX_PACKAGE_ENTRIES})",
                 ar.len()
             )));
         }
@@ -70,23 +70,23 @@ impl Package {
             let mut content_2 = Vec::new();
 
             e.by_ref()
-                .take(SINGLE_FILE_UPPER_THREAD + 1)
+                .take(MAX_PACKAGE_ENTRY_BYTES + 1)
                 .read_to_end(&mut content_2)
                 .map_err(|e| {
                     NotaError::other(format!(
                         "Could not extract `{path_3}` from the package: {e}"
                     ))
                 })?;
-            if content_2.len() as u64 > SINGLE_FILE_UPPER_THREAD {
+            if content_2.len() as u64 > MAX_PACKAGE_ENTRY_BYTES {
                 return Err(NotaError::other(format!(
-                    "Package entry `{path_3}` exceeds {SINGLE_FILE_UPPER_THREAD} bytes"
+                    "Package entry `{path_3}` exceeds {MAX_PACKAGE_ENTRY_BYTES} bytes"
                 )));
             }
 
             total += content_2.len() as u64;
-            if total > TOTAL_UPPER_THREAD {
+            if total > MAX_PACKAGE_BYTES {
                 return Err(NotaError::other(format!(
-                    "The extracted package exceeds {TOTAL_UPPER_THREAD} bytes and was rejected"
+                    "The extracted package exceeds {MAX_PACKAGE_BYTES} bytes and was rejected"
                 )));
             }
             files_2.push(PackageFile { path_3, content_2 });
@@ -164,7 +164,7 @@ impl Package {
             )
         })?;
 
-        let real_fingerprint = super::installed::work_need_fingerprint(&sig.public_key);
+        let real_fingerprint = super::installed::fingerprint(&sig.public_key);
         if real_fingerprint != sig.key_id {
             return Err(NotaError::other(format!(
                 "Signature key_id (`{}`) does not match the public key (`{real_fingerprint}`)",
@@ -217,36 +217,36 @@ fn receive_directory(
             continue;
         }
 
-        let item_pair = path.strip_prefix(root).map_err(|_| {
+        let relative_target = path.strip_prefix(root).map_err(|_| {
             NotaError::other(format!(
                 "{} is not inside the extension directory",
                 path.display()
             ))
         })?;
-        let name = item_pair.to_string_lossy().replace('\\', "/");
+        let name = relative_target.to_string_lossy().replace('\\', "/");
         let path_3 = path_and_method(&name)?;
 
         let content_2 = std::fs::read(&path).map_err(|source| NotaError::Read {
             path: path.clone(),
             source,
         })?;
-        if content_2.len() as u64 > SINGLE_FILE_UPPER_THREAD {
+        if content_2.len() as u64 > MAX_PACKAGE_ENTRY_BYTES {
             return Err(NotaError::other(format!(
-                "`{path_3}` exceeds {SINGLE_FILE_UPPER_THREAD} bytes"
+                "`{path_3}` exceeds {MAX_PACKAGE_ENTRY_BYTES} bytes"
             )));
         }
 
-        if *total > TOTAL_UPPER_THREAD {
+        if *total > MAX_PACKAGE_BYTES {
             return Err(NotaError::other(format!(
-                "The extension directory exceeds {TOTAL_UPPER_THREAD} bytes and was rejected"
+                "The extension directory exceeds {MAX_PACKAGE_BYTES} bytes and was rejected"
             )));
         }
         out.push(PackageFile { path_3, content_2 });
     }
 
-    if out.len() > ITEM_TARGET_UPPER_THREAD {
+    if out.len() > MAX_PACKAGE_ENTRIES {
         return Err(NotaError::other(format!(
-            "Too many files (limit {ITEM_TARGET_UPPER_THREAD})"
+            "Too many files (limit {MAX_PACKAGE_ENTRIES})"
         )));
     }
     Ok(())
@@ -259,7 +259,7 @@ pub fn path_and_method(name: &str) -> Result<String> {
     if name.is_empty() {
         return Err(NotaError::other("The package contains an empty path"));
     }
-    if name.len() > NAME_UPPER_THREAD {
+    if name.len() > MAX_PACKAGE_ENTRY_NAME_BYTES {
         return Err(NotaError::other(format!(
             "The package contains an overlong path ({} bytes)",
             name.len()
@@ -387,7 +387,7 @@ mod tests {
         let summary: [u8; 32] = h.finalize().into();
         let sig = key.sign(&summary).to_bytes();
 
-        let fingerprint_2 = super::super::installed::work_need_fingerprint(&pk);
+        let fingerprint_2 = super::super::installed::fingerprint(&pk);
         let before_name_block = format!(
             "[signature]\nalgorithm = \"ed25519\"\nkey_id = \"{fingerprint_2}\"\n\
              public_key = \"{}\"\nsignature = \"{}\"\nsigned_at = \"2026-09-24\"\n",
@@ -418,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn each_before_name_old_is_position_before_name_not_is_error() {
+    fn signature_file_does_not_need_to_be_listed() {
         let p = Package::from_files(vec![
             PackageFile {
                 path_3: MANIFEST_FILE.to_owned(),
@@ -436,26 +436,23 @@ mod tests {
             Signature::Unsigned
         );
         assert_eq!(p.files_2.len(), 2);
-        assert_eq!(
-            p.files_2[0].path_3, "main.lua",
-            "\u{6309}\u{8def}\u{5f84}\u{6392}\u{5e8f}"
-        );
+        assert_eq!(p.files_2[0].path_3, "main.lua", "按路径排序");
     }
 
     #[test]
-    fn before_name_pair_cut_trust_person_old_is_one_validate_validate() {
+    fn valid_signature_is_verified() {
         let (p, fingerprint_2) = pending_before_name_package(&[
             (MANIFEST_FILE, "[plugin]\nid = \"a.b\"\n"),
             ("main.lua", "x"),
         ]);
         let store = TrustStore::from_text(&format!(
-            "[keys.\"{fingerprint_2}\"]\nname = \"\u{6d4b}\u{8bd5}\"\npublic_key = \"AA==\"\n"
+            "[keys.\"{fingerprint_2}\"]\nname = \"测试\"\npublic_key = \"AA==\"\n"
         ));
         assert_eq!(p.validate_before(&store).unwrap(), Signature::Verified);
     }
 
     #[test]
-    fn before_name_pair_single_each_trust_person_old_is_position_only_before_name() {
+    fn unsigned_package_is_unknown() {
         let (p, _) = pending_before_name_package(&[(MANIFEST_FILE, "[plugin]\nid = \"a.b\"\n")]);
         assert_eq!(
             p.validate_before(&TrustStore::from_text("")).unwrap(),
@@ -464,7 +461,7 @@ mod tests {
     }
 
     #[test]
-    fn before_complete_at_change_one_character_boundary_old_sentence() {
+    fn signature_covers_every_byte() {
         let (mut p, _) = pending_before_name_package(&[
             (MANIFEST_FILE, "[plugin]\nid = \"a.b\"\n"),
             ("main.lua", "x"),
@@ -502,19 +499,19 @@ mod tests {
     }
 
     #[test]
-    fn summary_not_contain_before_name_file_character_record() {
+    fn signature_file_does_not_affect_summary() {
         let (p, _) = pending_before_name_package(&[(MANIFEST_FILE, "[plugin]\nid = \"a.b\"\n")]);
         let only_has_at_and = Package::from_files(p.files_2.clone()).unwrap();
         assert!(only_has_at_and.before_name.is_none());
         assert_eq!(
             p.summary(),
             only_has_at_and.summary(),
-            "\u{7b7e}\u{540d}\u{6587}\u{4ef6}\u{4e0d}\u{8be5}\u{5f71}\u{54cd}\u{6458}\u{8981}"
+            "签名文件不该影响摘要"
         );
     }
 
     #[test]
-    fn item_target_sequence_required_not_should_item_summary() {
+    fn package_summary_is_order_independent() {
         let a = Package::from_files(vec![
             PackageFile {
                 path_3: "a".to_owned(),
@@ -541,7 +538,7 @@ mod tests {
     }
 
     #[test]
-    fn package_inner_path_item_not_out_target_directory() {
+    fn rejects_paths_outside_package() {
         for broken in [
             "../evil",
             "a/../../evil",
@@ -553,17 +550,10 @@ mod tests {
             "",
             "..",
         ] {
-            assert!(
-                path_and_method(broken).is_err(),
-                "`{broken}` \u{8be5}\u{88ab}\u{62d2}"
-            );
+            assert!(path_and_method(broken).is_err(), "`{broken}` 该被拒");
         }
         for ok_2 in ["plugin.toml", "main.lua", "icons/a.png", "a/b/c/d.lua"] {
-            assert_eq!(
-                path_and_method(ok_2).unwrap(),
-                ok_2,
-                "`{ok_2}` \u{662f}\u{5408}\u{6cd5}\u{8def}\u{5f84}"
-            );
+            assert_eq!(path_and_method(ok_2).unwrap(), ok_2, "`{ok_2}` 是合法路径");
         }
 
         assert_eq!(path_and_method("a\\b").unwrap(), "a/b");
@@ -572,7 +562,7 @@ mod tests {
     }
 
     #[test]
-    fn from_zip_boundary_start_can_read_to_file() {
+    fn zip_reader_accepts_header_boundary() {
         use std::io::Write;
         let mut buf = Vec::new();
         {
@@ -589,13 +579,13 @@ mod tests {
         let p = Package::from_zip(&buf).unwrap();
         assert_eq!(p.files_2.len(), 2);
         assert_eq!(p.find("main.lua").unwrap(), b"return {}\n");
-        assert_eq!(p.find("\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}"), None);
+        assert_eq!(p.find("没有这个"), None);
         assert!(p.before_name.is_none());
     }
 
     #[test]
-    fn not_is_zip_old_package_error_not_panic() {
-        let err = Package::from_zip("\u{8fd9}\u{662f}\u{4e00}\u{6bb5}\u{666e}\u{901a}\u{6587}\u{672c}\u{ff0c}\u{4e0d}\u{662f} zip".as_bytes())
+    fn non_zip_input_returns_error_without_panic() {
+        let err = Package::from_zip("这是一段普通文本，不是 zip".as_bytes())
             .unwrap_err()
             .to_string();
         assert!(err.contains("extension package"), "unexpected error: {err}");
@@ -603,13 +593,13 @@ mod tests {
 
     #[test]
     fn broken_trust_store_is_treated_as_empty() {
-        let store = TrustStore::from_text("\u{4e0d}\u{662f} TOML {{{");
-        assert!(!store.contains("\u{968f}\u{4fbf}"));
+        let store = TrustStore::from_text("不是 TOML {{{");
+        assert!(!store.contains("随便"));
         assert_eq!(store.len(), 0);
     }
 
     #[test]
-    fn field_data_replace_success_work_inner_date_start() {
+    fn trust_record_has_iso_date() {
         assert_eq!(civil_date(0), (1970, 1, 1));
         assert_eq!(civil_date(-1), (1969, 12, 31));
         assert_eq!(civil_date(19_723), (2024, 1, 1));
@@ -620,7 +610,7 @@ mod tests {
     #[test]
     fn enter_field_length_item_date_start() {
         let t = today();
-        assert_eq!(t.len(), 10, "\u{5b9e}\u{9645}\u{ff1a}{t}");
+        assert_eq!(t.len(), 10, "实际：{t}");
         let position: Vec<char> = t.chars().collect();
         assert_eq!(position[4], '-');
         assert_eq!(position[7], '-');
@@ -628,26 +618,17 @@ mod tests {
             if i == 4 || i == 7 {
                 continue;
             }
-            assert!(
-                c.is_ascii_digit(),
-                "\u{7b2c} {i} \u{4f4d}\u{4e0d}\u{662f}\u{6570}\u{5b57}\u{ff1a}{t}"
-            );
+            assert!(c.is_ascii_digit(), "第 {i} 位不是数字：{t}");
         }
-        assert!(t.starts_with("20"), "\u{8fd9}\u{4e2a}\u{5b57}\u{6bb5}\u{662f}\u{7ed9}\u{4eba}\u{770b}\u{7684}\u{ff0c}\u{56db}\u{4f4d}\u{5e74}\u{ff1a}{t}");
+        assert!(t.starts_with("20"), "这个字段是给人看的，四位年：{t}");
     }
 
     #[test]
-    fn record_lower_need_is_pending_date_start() {
+    fn trust_record_has_nonempty_timestamp() {
         let mut store = TrustStore::from_text("");
-        store.insert_memory("deadbeefdeadbeef", "\u{67d0}\u{4eba}", "AAA=");
+        store.insert_memory("deadbeefdeadbeef", "某人", "AAA=");
         let text_2 = store.to_text().unwrap();
-        assert!(
-            !text_2.contains(r#"added_at = """#),
-            "\u{65e5}\u{671f}\u{662f}\u{7a7a}\u{7684}\u{ff1a}{text_2}"
-        );
-        assert!(
-            text_2.contains(&today()),
-            "\u{5b9e}\u{9645}\u{ff1a}{text_2}"
-        );
+        assert!(!text_2.contains(r#"added_at = """#), "日期是空的：{text_2}");
+        assert!(text_2.contains(&today()), "实际：{text_2}");
     }
 }

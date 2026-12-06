@@ -12,7 +12,7 @@ pub(crate) fn and_panel_table(
     lua.create_function(move |lua, id: Option<String>| {
         use tauri::Emitter;
         if let Some(panel) = id.as_deref() {
-            if !super::ui::has_surface_half(lua, panel) {
+            if !super::ui::has_panel(lua, panel) {
                 return Err(mlua::Error::RuntimeError(format!(
                     "Extension {plugin_id} does not declare panel `{panel}`"
                 )));

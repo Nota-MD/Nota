@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-06T04:29:44.913Z",
+  "generatedFrom": [
+    "src",
+    "src-tauri/src",
+    "tests"
+  ],
+  "note": "A baseline entry records unresolved migration debt. It does not mean the identifier passed semantic review.",
+  "entries": {}
+}

@@ -158,7 +158,7 @@ export function mathDelimiterText(node: { attrs?: unknown; data?: unknown }, clo
 
 
 
-export function numberOpenHeadDollarDollar(source3: string, start5: number): number {
+export function dollarDelimiterLength(source3: string, start5: number): number {
   let n = 0;
   while (source3[start5 + n] === "$") n++;
   return n >= 2 ? 2 : 1;
@@ -208,7 +208,7 @@ type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"dollar delimit
 
 
 
-export const markDollarDollarNumberPlugin: ReturnType<ConvertReplaceDeviceWorkFactory> = () => (tree, textItem) => {
+export const annotateDollarDelimiterPlugin: ReturnType<ConvertReplaceDeviceWorkFactory> = () => (tree, textItem) => {
   const source3 = typeof textItem?.value === "string" ? textItem.value : "";
   if (!source3) return;
 
@@ -223,7 +223,7 @@ export const markDollarDollarNumberPlugin: ReturnType<ConvertReplaceDeviceWorkFa
             : "dollar";
         node.data = {
           ...node.data,
-          [dollarCountAttribute]: numberOpenHeadDollarDollar(source3, start5),
+          [dollarCountAttribute]: dollarDelimiterLength(source3, start5),
           [mathDelimiterAttribute]: delimiter,
         };
       }
@@ -237,10 +237,10 @@ export const markDollarDollarNumberPlugin: ReturnType<ConvertReplaceDeviceWorkFa
 };
 
 
-const markDollarDollarNumberWorkFactory: ConvertReplaceDeviceWorkFactory = () => markDollarDollarNumberPlugin;
+const createDollarDelimiterAnnotationPlugin: ConvertReplaceDeviceWorkFactory = () => annotateDollarDelimiterPlugin;
 
 
-export const markDollarDollarNumber = $remark("dollar delimiter count", markDollarDollarNumberWorkFactory);
+export const dollarDelimiterAnnotationPlugin = $remark("dollar delimiter count", createDollarDelimiterAnnotationPlugin);
 
 
 

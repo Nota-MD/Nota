@@ -97,7 +97,7 @@ export function ShortcutsPane({ menus, settings, onChange }: Props) {
   const t = useT();
 
 
-  const coverCover = settings?.keys?.overrides ?? {};
+  const keyOverrides = settings?.keys?.overrides ?? {};
 
 
   const [recordMakeMiddle, setRecordMakeMiddle] = useState<string | null>(null);
@@ -128,9 +128,9 @@ export function ShortcutsPane({ menus, settings, onChange }: Props) {
 
   const write = useCallback(
     (fill: Record<string, string>) => {
-      onChange({ keys: { overrides: { ...coverCover, ...fill } } });
+      onChange({ keys: { overrides: { ...keyOverrides, ...fill } } });
     },
-    [onChange, coverCover],
+    [onChange, keyOverrides],
   );
 
 
@@ -182,7 +182,7 @@ export function ShortcutsPane({ menus, settings, onChange }: Props) {
   }, [recordMakeMiddle, keyPositionReturnBelong, write, t]);
 
 
-  const changePass = (id: string) => id in coverCover;
+  const changePass = (id: string) => id in keyOverrides;
 
   return (
     <div className="stg-shortcuts">
@@ -232,7 +232,7 @@ export function ShortcutsPane({ menus, settings, onChange }: Props) {
                   {changePass(s.id) && (
                     <ActionButton
                       onClick={() => {
-                        const newValue = { ...coverCover };
+                        const newValue = { ...keyOverrides };
                         delete newValue[s.id];
                         onChange({ keys: { overrides: newValue } });
                       }}
@@ -258,13 +258,13 @@ export function ShortcutsPane({ menus, settings, onChange }: Props) {
                                                  }
       {
                                    }
-      {Object.keys(coverCover).length > 0 && (
+      {Object.keys(keyOverrides).length > 0 && (
         <div className="stg-keys-reset-all">
           <ActionButton onClick={() => onChange({ keys: { overrides: {} } })}>
             {t("Reset all")}
           </ActionButton>
           <span className="stg-keys-hint">
-            {t("{0} changed. After resetting, every binding follows the factory defaults in commands.ts.", Object.keys(coverCover).length)}
+            {t("{0} changed. After resetting, every binding follows the factory defaults in commands.ts.", Object.keys(keyOverrides).length)}
           </span>
         </div>
       )}

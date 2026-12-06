@@ -6,7 +6,7 @@ pub(crate) fn write_manifest(dir: &Path, body: &str) {
 }
 
 #[test]
-fn ok_manifest_can_parse_out_can_inner() {
+fn loads_valid_manifest() {
     let dir = std::env::temp_dir().join("nota-manifest-good");
     let _ = std::fs::remove_dir_all(&dir);
     write_manifest(
@@ -22,10 +22,7 @@ capabilities = ["document.read", "process.git"]
 
     let m = Manifest::load(&dir.join("plugin.toml")).unwrap();
     assert_eq!(m.meta.id, "nota.git");
-    assert_eq!(
-        m.meta.entry, "main.lua",
-        "entry \u{8be5}\u{6709}\u{9ed8}\u{8ba4}\u{503c}"
-    );
+    assert_eq!(m.meta.entry, "main.lua", "entry 该有默认值");
     assert!(m.has(Capability::ProcessGit));
     assert!(!m.has(Capability::NetworkHttp));
 
@@ -33,29 +30,24 @@ capabilities = ["document.read", "process.git"]
 }
 
 #[test]
-fn same_to_name_inner_point_need_replace_success_link_character_service() {
+fn normalizes_channel_ids() {
     assert_eq!(channel_id("nota.git"), "nota-git");
     assert_eq!(channel_id("nota.ai"), "nota-ai");
 
     assert_eq!(channel_id("a_b-c"), "a_b-c");
 
-    for id in [
-        "nota.git",
-        "a.b.c",
-        "x/y",
-        "\u{5e26}\u{4e2d}\u{6587}\u{7684}",
-    ] {
+    for id in ["nota.git", "a.b.c", "x/y", "带中文的"] {
         let c = channel_id(id);
         assert!(
             c.chars()
                 .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_'),
-            "`{id}` \u{5f52}\u{4e00}\u{540e}\u{4ecd}\u{6709}\u{4e0d}\u{5408}\u{6cd5}\u{5b57}\u{7b26}\u{ff1a}{c}"
+            "`{id}` 归一后仍有不合法字符：{c}"
         );
     }
 }
 
 #[test]
-fn api_half_current_not_service_need_sentence_at() {
+fn rejects_unsupported_api_minor() {
     let dir = std::env::temp_dir().join("nota-manifest-apimismatch");
     let _ = std::fs::remove_dir_all(&dir);
     write_manifest(
@@ -122,7 +114,7 @@ fn legacy_numeric_api_is_read_as_minor_zero() {
 }
 
 #[test]
-fn entry_not_required_escape_out_plugin_directory() {
+fn rejects_entry_escaping_plugin_directory() {
     let dir = std::env::temp_dir().join("nota-manifest-escape");
     let _ = std::fs::remove_dir_all(&dir);
     write_manifest(
@@ -136,7 +128,7 @@ fn entry_not_required_escape_out_plugin_directory() {
 }
 
 #[test]
-fn not_person_is_can_inner_need_package_error_two_not_is_static_suffix_call_ignore() {
+fn rejects_unknown_capabilities() {
     let dir = std::env::temp_dir().join("nota-manifest-unknowncap");
     let _ = std::fs::remove_dir_all(&dir);
     write_manifest(
@@ -145,16 +137,13 @@ fn not_person_is_can_inner_need_package_error_two_not_is_static_suffix_call_igno
     );
 
     let err = Manifest::load(&dir.join("plugin.toml")).unwrap_err();
-    assert!(
-        err.to_string().contains("fs.everything"),
-        "\u{5b9e}\u{9645}\u{ff1a}{err}"
-    );
+    assert!(err.to_string().contains("fs.everything"), "实际：{err}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn point_start_header_directory_not_when_plugin() {
+fn rejects_invalid_manifest_header() {
     let dir = std::env::temp_dir().join("nota-manifest-dotdir");
     let _ = std::fs::remove_dir_all(&dir);
     write_manifest(
@@ -162,19 +151,15 @@ fn point_start_header_directory_not_when_plugin() {
         "[plugin]\nid = \"a.b\"\nname = \"A\"\napi = \"v2.3\"\n",
     );
     write_manifest(
-        &dir.join(".\u{88c5}\u{5230}\u{4e00}\u{534a}-1"),
+        &dir.join(".装到一半-1"),
         "[plugin]\nid = \"a.b\"\nname = \"A\"\napi = \"v2.3\"\n",
     );
 
     let find_to = find_manifests(&dir);
-    assert_eq!(
-        find_to.len(),
-        1,
-        "\u{5b9e}\u{9645}\u{627e}\u{5230}\u{ff1a}{find_to:?}"
-    );
+    assert_eq!(find_to.len(), 1, "实际找到：{find_to:?}");
     assert!(
         find_to[0].ends_with("a.b/plugin.toml"),
-        "\u{5b9e}\u{9645}\u{ff1a}{:?}",
+        "实际：{:?}",
         find_to[0]
     );
 
@@ -182,7 +167,7 @@ fn point_start_header_directory_not_when_plugin() {
 }
 
 #[test]
-fn update_manifest_must_required_is_https_active_current_record_return_replace() {
+fn update_manifest_requires_https() {
     let dir = std::env::temp_dir().join("nota-manifest-update-url");
     let _ = std::fs::remove_dir_all(&dir);
     write_manifest(

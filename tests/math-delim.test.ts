@@ -67,8 +67,8 @@ import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import remarkMath from "remark-math";
 import {
-  numberOpenHeadDollarDollar,
-  markDollarDollarNumberPlugin,
+  dollarDelimiterLength,
+  annotateDollarDelimiterPlugin,
   notConvertMeaningDollarDollar,
   dollarCountAttribute,
   countDollars,
@@ -247,7 +247,7 @@ const schema = new Schema({
 const placeManageMachine = unified()
   .use(remarkParse)
   .use(remarkMath)
-  .use(markDollarDollarNumberPlugin)
+  .use(annotateDollarDelimiterPlugin)
   .use(remarkStringify, {
     handlers: { inlineMath: inlineMathHandler() },
   });
@@ -276,21 +276,21 @@ function headOneTokenInline(doc: PMNode): PMNode | null {
 group("一、`数开头美元`（纯函数）");
 
 testCase("`$$x$$` 数出 2、`$x$` 数出 1", () => {
-  equal(numberOpenHeadDollarDollar("$$x$$", 0), 2, "两个 `$`");
-  equal(numberOpenHeadDollarDollar("$x$", 0), 1, "一个 `$`");
+  equal(dollarDelimiterLength("$$x$$", 0), 2, "两个 `$`");
+  equal(dollarDelimiterLength("$x$", 0), 1, "一个 `$`");
 });
 
 testCase("偏移指的不是 `$`（位置算歪了）→ 退回 1，不硬猜", () => {
   // ⚠️ 退回 1 的代价只是"这一次没保留住"；要是硬按"数到几个算几个"，
   // 写出 0 个 `$` 就把公式拆成两半了。
-  equal(numberOpenHeadDollarDollar("甲$$x$$", 0), 1, "开头是普通字");
-  equal(numberOpenHeadDollarDollar("", 0), 1, "空源");
-  equal(numberOpenHeadDollarDollar("$x$", 5), 1, "越界");
+  equal(dollarDelimiterLength("甲$$x$$", 0), 1, "开头是普通字");
+  equal(dollarDelimiterLength("", 0), 1, "空源");
+  equal(dollarDelimiterLength("$x$", 5), 1, "越界");
 });
 
 testCase("三个及以上的 `$` → 夹到 2（那种源码 micromark 不当公式读，到不了这里）", () => {
-  equal(numberOpenHeadDollarDollar("$$$ab$$", 0), 2, "三个");
-  equal(numberOpenHeadDollarDollar("$$$$ab$$", 0), 2, "四个");
+  equal(dollarDelimiterLength("$$$ab$$", 0), 2, "三个");
+  equal(dollarDelimiterLength("$$$$ab$$", 0), 2, "四个");
 });
 
 testCase("`读美元数`：没有这个属性就是 1（老数据、粘贴、手工建节点都走这条）", () => {
@@ -365,7 +365,7 @@ testCase("已有文件里的 `\\[\\LaTeX\\]` 解析成带分隔符信息的公�
     children: Array<{ children?: Array<Record<string, unknown>> }>;
   };
   latexMathDelimiterPlugin()(tree as never, { value: source3 });
-  markDollarDollarNumberPlugin(tree as never, { value: source3 });
+  annotateDollarDelimiterPlugin(tree as never, { value: source3 });
   const children = tree.children[0]?.children ?? [];
   equal(children[1]?.type, "inlineMath", "中间那颗是公式");
   equal(children[1]?.value, "\\LaTeX", "公式源码");
@@ -537,7 +537,7 @@ group("七、`不转义美元`（判据 1 ＋ 判据 2）");
 const fakeSource = (node: { value?: string }): string => (node.value ?? "").replace(/\$/g, "\\$");
 
 /** 跑一趟这一层：`父` 不给就是"认不出父节点"那一档。 */
-const runDollarDollar = (value2: string, parent?: unknown): string =>
+const runDollarUnescape = (value2: string, parent?: unknown): string =>
   notConvertMeaningDollarDollar(fakeSource)(
     { type: "text", value: value2 } as never,
     parent as never,
@@ -548,30 +548,30 @@ const runDollarDollar = (value2: string, parent?: unknown): string =>
 const paragraph2 = (...children: unknown[]) => ({ type: "paragraph", children });
 
 testCase("一对 ⇒ 放回 `$`（用户打它就是想写公式）", () => {
-  equal(runDollarDollar("$ 你好 $", paragraph2({ type: "text", value: "$ 你好 $" })), "$ 你好 $", "段落里的一对");
+  equal(runDollarUnescape("$ 你好 $", paragraph2({ type: "text", value: "$ 你好 $" })), "$ 你好 $", "段落里的一对");
 });
 
 testCase("一颗孤立 ⇒ **也**放回（一颗拼不成公式，字节守恒）", () => {
-  equal(runDollarDollar("价格 100$ 起", paragraph2({ type: "text", value: "价格 100$ 起" })), "价格 100$ 起", "一颗");
+  equal(runDollarUnescape("价格 100$ 起", paragraph2({ type: "text", value: "价格 100$ 起" })), "价格 100$ 起", "一颗");
 });
 
 testCase("判据 1：标题、表格格子也算认得的父", () => {
-  equal(runDollarDollar("$ 甲 $", { type: "heading", children: [{ type: "text", value: "$ 甲 $" }] }), "$ 甲 $", "标题");
-  equal(runDollarDollar("$ 甲 $", { type: "tableCell", children: [{ type: "text", value: "$ 甲 $" }] }), "$ 甲 $", "表格格子");
+  equal(runDollarUnescape("$ 甲 $", { type: "heading", children: [{ type: "text", value: "$ 甲 $" }] }), "$ 甲 $", "标题");
+  equal(runDollarUnescape("$ 甲 $", { type: "tableCell", children: [{ type: "text", value: "$ 甲 $" }] }), "$ 甲 $", "表格格子");
 });
 
 testCase("⚠️ 判据 1：父是粗体/链接 ⇒ **一个字都不动**（跨过行内节点的配对是真的）", () => {
-  equal(runDollarDollar("$ 你好 $", { type: "strong", children: [{ type: "text", value: "$ 你好 $" }] }), "\\$ 你好 \\$", "粗体");
-  equal(runDollarDollar("$ 你好 $", { type: "link", children: [{ type: "text", value: "$ 你好 $" }] }), "\\$ 你好 \\$", "链接");
+  equal(runDollarUnescape("$ 你好 $", { type: "strong", children: [{ type: "text", value: "$ 你好 $" }] }), "\\$ 你好 \\$", "粗体");
+  equal(runDollarUnescape("$ 你好 $", { type: "link", children: [{ type: "text", value: "$ 你好 $" }] }), "\\$ 你好 \\$", "链接");
 });
 
 testCase("判据 1：`parent` 没到手 ⇒ 不动", () => {
-  equal(runDollarDollar("$ 你好 $"), "\\$ 你好 \\$", "没有父");
+  equal(runDollarUnescape("$ 你好 $"), "\\$ 你好 \\$", "没有父");
 });
 
 testCase("⚠️ 判据 2：兄弟里还有带 `$` 的文本 ⇒ 不动（看不清就别替用户改）", () => {
   equal(
-    runDollarDollar("甲 $ 乙", paragraph2({ type: "text", value: "甲 $ 乙" }, { type: "text", value: "丙 $ 丁" })),
+    runDollarUnescape("甲 $ 乙", paragraph2({ type: "text", value: "甲 $ 乙" }, { type: "text", value: "丙 $ 丁" })),
     "甲 \\$ 乙",
     "兄弟里还有一颗",
   );
@@ -579,14 +579,14 @@ testCase("⚠️ 判据 2：兄弟里还有带 `$` 的文本 ⇒ 不动（看不
 
 testCase("⚠️ 判据 2：兄弟是一颗公式 ⇒ 不动（那两颗由 `dollars` 补回来，别数漏）", () => {
   equal(
-    runDollarDollar("甲 $ 乙", paragraph2({ type: "text", value: "甲 $ 乙" }, { type: "inlineMath", value: "x" })),
+    runDollarUnescape("甲 $ 乙", paragraph2({ type: "text", value: "甲 $ 乙" }, { type: "inlineMath", value: "x" })),
     "甲 \\$ 乙",
     "公式也算 `$`",
   );
 });
 
 testCase("输出里没有 `\\$` ⇒ 原样（顺带：`$` 由上一层的产物决定，本层不加）", () => {
-  equal(runDollarDollar("甲 乙", paragraph2({ type: "text", value: "甲 乙" })), "甲 乙", "没有美元");
+  equal(runDollarUnescape("甲 乙", paragraph2({ type: "text", value: "甲 乙" })), "甲 乙", "没有美元");
 });
 
 testCase("⚠️ 前面已经是反斜杠的不碰（`\\\\$` 那种是文件里本来就有的字节）", () => {
@@ -620,7 +620,7 @@ group("八、端到端：正文里的 `$` 不要被写进文件");
 const placeManageMachineWithTextLayer = unified()
   .use(remarkParse)
   .use(remarkMath)
-  .use(markDollarDollarNumberPlugin)
+  .use(annotateDollarDelimiterPlugin)
   .use(remarkStringify, {
     handlers: { inlineMath: inlineMathHandler(), text: notConvertMeaningDollarDollar(defaultHandlers.text) },
   });

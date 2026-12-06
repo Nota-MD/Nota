@@ -101,18 +101,18 @@ export function ReviewPane({
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
-    let returnActiveActive = true;
+    let shouldUpdate = true;
 
     void on<PanelDirtyPayload>(events.pluginPanel, ({ plugin: p, id }) => {
       if (p !== plugin) return;
       if (id === null || id === panel) void pull();
     }).then((u) => {
-      if (returnActiveActive) unsubscribe = u;
+      if (shouldUpdate) unsubscribe = u;
       else u();
     });
 
     return () => {
-      returnActiveActive = false;
+      shouldUpdate = false;
       unsubscribe?.();
     };
   }, [plugin, panel, pull]);

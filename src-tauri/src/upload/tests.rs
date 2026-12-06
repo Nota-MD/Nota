@@ -23,37 +23,25 @@ fn configured(address_2: &str) -> UploadSettings {
 }
 
 #[test]
-fn default_is_close_two_cut_deep_all_each_field() {
+fn default_settings_disable_uploads() {
     let s = UploadSettings::default();
-    assert!(
-        !s.enabled,
-        "\u{603b}\u{5f00}\u{5173}\u{9ed8}\u{8ba4}\u{5fc5}\u{987b}\u{662f}\u{5173}\u{7684}"
-    );
-    assert!(
-        !s.auto,
-        "\u{81ea}\u{52a8}\u{4e0a}\u{4f20}\u{9ed8}\u{8ba4}\u{5fc5}\u{987b}\u{662f}\u{5173}\u{7684}"
-    );
-    assert!(!s.available_2(), "\u{6ca1}\u{914d}\u{7684}\u{8bbe}\u{7f6e}\u{5728}\u{754c}\u{9762}\u{4e0a}\u{5e94}\u{5f53}\u{88ab}\u{5f53}\u{6210}\u{300c}\u{4e0d}\u{80fd}\u{4e0a}\u{4f20}\u{300d}");
+    assert!(!s.enabled, "总开关默认必须是关的");
+    assert!(!s.auto, "自动上传默认必须是关的");
+    assert!(!s.available_2(), "没配的设置在界面上应当被当成「不能上传」");
     assert_eq!(s.method, UploadMethod::Post);
     assert_eq!(s.field, "file");
     assert_eq!(s.url_path, "data.url");
     assert_eq!(s.headers, "");
     assert_eq!(s.url, "");
-    assert_eq!(s.remote_field, "", "\u{7559}\u{7a7a} = \u{7f51}\u{7edc}\u{56fe}\u{7247}\u{4e0d}\u{4e0a}\u{4f20}\u{ff0c}\u{8fd9}\u{662f}\u{9ed8}\u{8ba4}\u{9009}\u{62e9}");
+    assert_eq!(s.remote_field, "", "留空 = 网络图片不上传，这是默认选择");
 
     let text_2 = toml::to_string_pretty(&s).unwrap();
-    assert!(
-        text_2.contains("enabled = false"),
-        "\u{5b9e}\u{9645}\u{662f}\u{ff1a}\n{text_2}"
-    );
-    assert!(
-        text_2.contains("auto = false"),
-        "\u{5b9e}\u{9645}\u{662f}\u{ff1a}\n{text_2}"
-    );
+    assert!(text_2.contains("enabled = false"), "实际是：\n{text_2}");
+    assert!(text_2.contains("auto = false"), "实际是：\n{text_2}");
 }
 
 #[test]
-fn not_and_set_person_and_service_none_upper() {
+fn default_settings_contain_no_provider_presets() {
     let text_2 = toml::to_string_pretty(&UploadSettings::default()).unwrap();
     let small_write = text_2.to_lowercase();
     for add_3 in [
@@ -61,7 +49,7 @@ fn not_and_set_person_and_service_none_upper() {
     ] {
         assert!(
             !small_write.contains(add_3),
-            "\u{4e0a}\u{4f20}\u{8bbe}\u{7f6e}\u{91cc}\u{51fa}\u{73b0}\u{4e86}\u{670d}\u{52a1}\u{5546}\u{300c}{add_3}\u{300d}\u{2014}\u{2014}\u{8fd9}\u{4e00}\u{5757}\u{4e0d}\u{8bb8}\u{6709}\u{9884}\u{8bbe}\u{ff0c}\u{5168}\u{662f}\u{7528}\u{6237}\u{586b}\u{7684}\u{ff1a}\n{text_2}"
+            "上传设置里出现了服务商「{add_3}」——这一块不许有预设，全是用户填的：\n{text_2}"
         );
     }
 
@@ -70,61 +58,54 @@ fn not_and_set_person_and_service_none_upper() {
 }
 
 #[test]
-fn write_lower_get_value_read_return_incoming() {
+fn missing_settings_file_uses_defaults() {
     let path_3 = temp_directory("roundtrip").join("image-upload.toml");
     let source = UploadSettings {
         enabled: true,
         auto: true,
-        url: "https://\u{56fe}\u{5e8a}.example.com/api/upload".to_string(),
+        url: "https://图床.example.com/api/upload".to_string(),
         method: UploadMethod::Put,
         field: "smfile".to_string(),
 
-        headers: "Authorization: Bearer \u{5047}token-0123456789\nX-Api-Key: \u{5047}key"
-            .to_string(),
+        headers: "Authorization: Bearer 假token-0123456789\nX-Api-Key: 假key".to_string(),
         url_path: "data.links.url".to_string(),
         remote_field: "url".to_string(),
     };
     write_file_2(&path_3, &source).unwrap();
 
-    assert_eq!(read_file_2(&path_3), source, "\u{5199}\u{4e0b}\u{53bb}\u{518d}\u{8bfb}\u{56de}\u{6765}\u{5fc5}\u{987b}\u{4e00}\u{6a21}\u{4e00}\u{6837}");
+    assert_eq!(read_file_2(&path_3), source, "写下去再读回来必须一模一样");
 
     let text_2 = std::fs::read_to_string(&path_3).unwrap();
     assert!(
         text_2.starts_with("# Nota image upload service settings."),
         "missing file header:\n{text_2}"
     );
-    assert!(
-        text_2.contains("0600"),
-        "\u{6587}\u{4ef6}\u{5934}\u{8981}\u{8bf4}\u{660e}\u{6743}\u{9650}\u{7684}\u{6765}\u{7531}"
-    );
+    assert!(text_2.contains("0600"), "文件头要说明权限的来由");
 }
 
 #[test]
-fn read_not_out_incoming_when_each_match_two_not_is_package_error() {
+fn missing_or_broken_settings_use_defaults() {
     let directory_2 = temp_directory("broken");
 
     assert_eq!(
-        read_file_2(&directory_2.join("\u{4e0d}\u{5728}.toml")),
+        read_file_2(&directory_2.join("不在.toml")),
         UploadSettings::default(),
-        "\u{6587}\u{4ef6}\u{4e0d}\u{5728}\u{8be5}\u{56de}\u{9ed8}\u{8ba4}\u{503c}\u{ff08}\u{ff1d}\u{4ec0}\u{4e48}\u{90fd}\u{4e0d}\u{4f20}\u{ff09}"
+        "文件不在该回默认值（＝什么都不传）"
     );
 
-    let broken = directory_2.join("\u{574f}.toml");
-    std::fs::write(&broken, "\u{8fd9}\u{4e0d}\u{662f} = = toml").unwrap();
+    let broken = directory_2.join("坏.toml");
+    std::fs::write(&broken, "这不是 = = toml").unwrap();
     assert_eq!(
         read_file_2(&broken),
         UploadSettings::default(),
-        "\u{4e00}\u{4efd}\u{624b}\u{6539}\u{574f}\u{7684}\u{8bbe}\u{7f6e}\u{8be5}\u{8868}\u{73b0}\u{4e3a}\u{300c}\u{56de}\u{5230}\u{9ed8}\u{8ba4}\u{300d}\u{ff0c}\u{800c}\u{4e0d}\u{662f}\u{8ba9}\u{5e94}\u{7528}\u{8d77}\u{4e0d}\u{6765}"
+        "一份手改坏的设置该表现为「回到默认」，而不是让应用起不来"
     );
 
-    let few_item = directory_2.join("\u{5c11}.toml");
+    let few_item = directory_2.join("少.toml");
     std::fs::write(&few_item, "enabled = true\nurl = \"https://a/b\"\n").unwrap();
     let return_2 = read_file_2(&few_item);
     assert!(return_2.enabled);
-    assert_eq!(
-        return_2.field, "file",
-        "\u{7f3a}\u{7684}\u{9879}\u{8981}\u{8865}\u{9ed8}\u{8ba4}\u{503c}"
-    );
+    assert_eq!(return_2.field, "file", "缺的项要补默认值");
     assert_eq!(return_2.url_path, "data.url");
 }
 
@@ -135,55 +116,52 @@ fn settings_file_is_0600() {
     let path_3 = temp_directory("mode").join("image-upload.toml");
     write_file_2(&path_3, &UploadSettings::default()).unwrap();
     let suffix_is = std::fs::metadata(&path_3).unwrap().permissions().mode() & 0o777;
-    assert_eq!(suffix_is, 0o600, "\u{4e0a}\u{4f20}\u{8bbe}\u{7f6e}\u{6587}\u{4ef6}\u{6743}\u{9650}\u{6210}\u{4e86} {suffix_is:o}\u{ff0c}\u{91cc}\u{9762}\u{4f1a}\u{6709} token");
+    assert_eq!(
+        suffix_is, 0o600,
+        "上传设置文件权限成了 {suffix_is:o}，里面会有 token"
+    );
 
     write_file_2(&path_3, &configured("https://a/b")).unwrap();
     let suffix_is = std::fs::metadata(&path_3).unwrap().permissions().mode() & 0o777;
-    assert_eq!(suffix_is, 0o600, "\u{7b2c}\u{4e8c}\u{6b21}\u{5199}\u{4e4b}\u{540e}\u{6743}\u{9650}\u{53d8}\u{6210}\u{4e86} {suffix_is:o}");
+    assert_eq!(suffix_is, 0o600, "第二次写之后权限变成了 {suffix_is:o}");
 }
 
 #[test]
-fn request_request_header_one_line_one_item() {
-    let header = parse_request_request_header(
-        "# \u{8fd9}\u{4e00}\u{884c}\u{662f}\u{6ce8}\u{91ca}\n\
+fn parses_request_headers() {
+    let header = parse_request_headers(
+        "# 这一行是注释\n\
          \n\
          Authorization: Bearer a:b:c\n\
-         X-Api-Key:   \u{6709}\u{7a7a}\u{683c}\u{7684}\u{503c}  \n",
+         X-Api-Key:   有空格的值  \n",
     )
     .unwrap();
     assert_eq!(
         header,
         vec![
             ("Authorization".to_string(), "Bearer a:b:c".to_string()),
-            (
-                "X-Api-Key".to_string(),
-                "\u{6709}\u{7a7a}\u{683c}\u{7684}\u{503c}".to_string()
-            ),
+            ("X-Api-Key".to_string(), "有空格的值".to_string()),
         ]
     );
 }
 
 #[test]
-fn write_broken_request_request_header_need_say_request_out_is_base_record_line() {
-    let e = parse_request_request_header(
-        "Authorization: ok\n\u{8fd9}\u{4e0d}\u{662f}\u{4e00}\u{884c}\u{5934}\n",
-    )
-    .unwrap_err();
+fn request_header_error_names_line() {
+    let e = parse_request_headers("Authorization: ok\n这不是一行头\n").unwrap_err();
     let render = e.to_string();
     assert!(
         render.contains("Request header line 2"),
         "expected the failing line number: {render}"
     );
 
-    assert!(parse_request_request_header(": v\n").is_err());
-    assert!(parse_request_request_header("A:\n").is_err());
+    assert!(parse_request_headers(": v\n").is_err());
+    assert!(parse_request_headers("A:\n").is_err());
 }
 
 #[test]
-fn character_record_compute_header_not_required_use_call_write() {
+fn rejects_reserved_request_headers() {
     for enter in [
         "Content-Length: 12",
-        "Host: \u{522b}\u{5904}.example",
+        "Host: 别处.example",
         "Transfer-Encoding: chunked",
     ] {
         let s = UploadSettings {
@@ -203,14 +181,14 @@ fn character_record_compute_header_not_required_use_call_write() {
     };
     assert!(
         small_validate(&s, false).is_ok(),
-        "content-type \u{662f}\u{7528}\u{6237}\u{80fd}\u{81ea}\u{5df1}\u{5b9a}\u{7684}"
+        "content-type 是用户能自己定的"
     );
 }
 
 #[test]
-fn request_request_header_value_not_required_is_middle_text() {
+fn rejects_non_ascii_request_headers() {
     let s = UploadSettings {
-        headers: "Authorization: Bearer \u{5047}token".to_string(),
+        headers: "Authorization: Bearer 假token".to_string(),
         ..configured("https://a/b")
     };
     let render = small_validate(&s, false).unwrap_err().to_string();
@@ -236,7 +214,7 @@ fn request_request_header_value_not_required_is_middle_text() {
 }
 
 #[test]
-fn each_match_ok_is_each_one_item_all_has_one_sentence_person_render() {
+fn validates_enabled_upload_configuration() {
     let empty = UploadSettings::default();
     assert!(small_validate(&empty, false)
         .unwrap_err()
@@ -252,10 +230,8 @@ fn each_match_ok_is_each_one_item_all_has_one_sentence_person_render() {
         .to_string()
         .contains("URL is missing"));
 
-    let not_is_web_only = configured("/home/\u{6211}/\u{56fe}.png");
-    let render = small_validate(&not_is_web_only, false)
-        .unwrap_err()
-        .to_string();
+    let local_only = configured("/home/我/图.png");
+    let render = small_validate(&local_only, false).unwrap_err().to_string();
     assert!(
         render.contains("HTTP or HTTPS"),
         "unexpected error: {render}"
@@ -263,20 +239,23 @@ fn each_match_ok_is_each_one_item_all_has_one_sentence_person_render() {
 }
 
 #[test]
-fn network_image_piece_add_put_is_name_missing_package_error() {
+fn remote_image_requires_post() {
     let s = UploadSettings {
         method: UploadMethod::Put,
         remote_field: "url".to_string(),
         ..configured("https://a/b")
     };
     let render = small_validate(&s, true).unwrap_err().to_string();
-    assert!(render.contains("POST"), "\u{8981}\u{544a}\u{8bc9}\u{7528}\u{6237}\u{600e}\u{4e48}\u{529e}\u{ff0c}\u{800c}\u{4e0d}\u{53ea}\u{662f}\u{8bf4}\u{4e0d}\u{884c}\u{ff1a}{render}");
+    assert!(
+        render.contains("POST"),
+        "要告诉用户怎么办，而不只是说不行：{render}"
+    );
 
     assert!(small_validate(&s, false).is_ok());
 }
 
 #[test]
-fn network_image_piece_character_segment_empty_old_not_stream() {
+fn rejects_uploads_for_remote_images() {
     let s = configured("https://a/b");
     let render = small_validate(&s, true).unwrap_err().to_string();
     assert!(
@@ -286,7 +265,7 @@ fn network_image_piece_character_segment_empty_old_not_stream() {
 }
 
 #[test]
-fn post_must_required_has_character_segment_name() {
+fn post_requires_file_field_name() {
     let s = UploadSettings {
         field: "  ".to_string(),
         ..configured("https://a/b")
@@ -305,7 +284,7 @@ fn post_must_required_has_character_segment_name() {
 }
 
 #[test]
-fn platform_length_item_store_not_enter_get() {
+fn shape_validation_reports_service_url() {
     let s = UploadSettings {
         url: "x".repeat(2049),
         ..Default::default()
@@ -319,17 +298,17 @@ fn platform_length_item_store_not_enter_get() {
 }
 
 #[test]
-fn point_path_can_get_to_real_is_image_window_that_middle_return_render() {
-    let return_2 = "{\"success\":true,\"code\":\"success\",\"data\":{\"url\":\"https://cdn.example.com/a/\u{56fe}.png\",\n       \"links\":{\"url\":\"https://cdn.example.com/a/\u{56fe}.png\"},\"id\":42,\n       \"list\":[{\"url\":\"https://cdn.example.com/b.png\"}]}}";
+fn resolves_json_paths_and_falls_back_to_urls() {
+    let return_2 = "{\"success\":true,\"code\":\"success\",\"data\":{\"url\":\"https://cdn.example.com/a/图.png\",\n       \"links\":{\"url\":\"https://cdn.example.com/a/图.png\"},\"id\":42,\n       \"list\":[{\"url\":\"https://cdn.example.com/b.png\"}]}}";
     let v: serde_json::Value = serde_json::from_str(return_2).unwrap();
 
     assert_eq!(
         point_path_get_value(&v, "data.url").unwrap(),
-        "https://cdn.example.com/a/\u{56fe}.png"
+        "https://cdn.example.com/a/图.png"
     );
     assert_eq!(
         point_path_get_value(&v, "data.links.url").unwrap(),
-        "https://cdn.example.com/a/\u{56fe}.png"
+        "https://cdn.example.com/a/图.png"
     );
 
     assert_eq!(point_path_get_value(&v, "data.id").unwrap(), "42");
@@ -339,11 +318,14 @@ fn point_path_can_get_to_real_is_image_window_that_middle_return_render() {
         "https://cdn.example.com/b.png"
     );
 
-    assert!(point_path_get_value(&v, "data.\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}").is_none());
-    assert!(point_path_get_value(&v, "data.url.deeper").is_none(), "\u{5728}\u{5b57}\u{7b26}\u{4e32}\u{4e0a}\u{518d}\u{5f80}\u{4e0b}\u{8d70}\u{8981}\u{5f53}\u{53d6}\u{4e0d}\u{5230}");
+    assert!(point_path_get_value(&v, "data.没有这个").is_none());
+    assert!(
+        point_path_get_value(&v, "data.url.deeper").is_none(),
+        "在字符串上再往下走要当取不到"
+    );
     assert!(
         point_path_get_value(&v, "data.").is_none(),
-        "\u{7a7a}\u{7684}\u{4e00}\u{6bb5}\u{5f53}\u{6ca1}\u{5199}\u{5bf9}"
+        "空的一段当没写对"
     );
 
     let n: serde_json::Value = serde_json::from_str(r#"{"data":{"url":null}}"#).unwrap();
@@ -351,7 +333,7 @@ fn point_path_can_get_to_real_is_image_window_that_middle_return_render() {
 }
 
 #[test]
-fn from_item_should_get_address_person_three_middle_return_method() {
+fn extracts_upload_url_from_json_or_text() {
     assert_eq!(
         from_item_should_get_address(r#"{"data":{"url":"https://a/x.png"}}"#, "data.url").unwrap(),
         "https://a/x.png"
@@ -369,12 +351,10 @@ fn from_item_should_get_address_person_three_middle_return_method() {
 }
 
 #[test]
-fn get_out_incoming_not_is_address_old_not_write_enter_document() {
-    let e = from_item_should_get_address(
-        "{\"data\":{\"url\":\"\u{4e0a}\u{4f20}\u{5931}\u{8d25}\u{ff1a}token \u{65e0}\u{6548}\"}}",
-        "data.url",
-    );
-    assert!(e.is_err(), "\u{4e0d}\u{8be5}\u{628a}\u{4e00}\u{53e5}\u{9519}\u{8bef}\u{8bdd}\u{5f53}\u{5730}\u{5740}\u{5199}\u{8fdb}\u{6587}\u{6863}");
+fn rejects_error_messages_as_urls() {
+    let e =
+        from_item_should_get_address("{\"data\":{\"url\":\"上传失败：token 无效\"}}", "data.url");
+    assert!(e.is_err(), "不该把一句错误话当地址写进文档");
     assert!(e
         .unwrap_err()
         .to_string()
@@ -398,50 +378,48 @@ fn get_out_incoming_not_is_address_old_not_write_enter_document() {
             .to_string();
     assert!(
         render.contains("data.url") && render.contains("result"),
-        "\u{5b9e}\u{9645}\u{662f}\u{ff1a}{render}"
+        "实际是：{render}"
     );
 }
 
 #[test]
-fn package_error_inner_return_render_need_press_line_thread_length() {
+fn upload_error_is_compact() {
     let length = format!("<html>\n{}\n</html>", "x".repeat(2000));
     let render = from_item_should_get_address(&length, "data.url")
         .unwrap_err()
         .to_string();
-    assert!(!render.contains('\n'), "\u{63d0}\u{793a}\u{6761}\u{91cc}\u{4e0d}\u{8be5}\u{51fa}\u{73b0}\u{6362}\u{884c}\u{ff1a}{render}");
+    assert!(!render.contains('\n'), "提示条里不该出现换行：{render}");
     assert!(
         render.chars().count() < 600,
-        "\u{56de}\u{8bdd}\u{8981}\u{622a}\u{65ad}\u{ff1a}{}",
+        "回话要截断：{}",
         render.chars().count()
     );
 }
 
 #[test]
-fn before_check_inner_check_only_person_write_pair_that_record_middle_write_method() {
-    let has_2 = |v: &str| {
-        format!("---\ntitle: \u{7b14}\u{8bb0}\n{AUTO_UPLOAD_KEY}: {v}\n---\n\u{6b63}\u{6587}\n")
-    };
+fn parses_auto_upload_front_matter_values() {
+    let has_2 = |v: &str| format!("---\ntitle: 笔记\n{AUTO_UPLOAD_KEY}: {v}\n---\n正文\n");
     for value_2 in ["true", "TRUE", "Yes", "on", "\"true\"", "'true'"] {
         assert!(
             prerequisite_enabled_2(&has_2(value_2)),
-            "\u{300c}{value_2}\u{300d}\u{8be5}\u{7b97}\u{5f00}\u{7740}"
+            "「{value_2}」该算开着"
         );
     }
-    for value_2 in ["false", "no", "off", "1", "\u{662f}", "", "maybe"] {
+    for value_2 in ["false", "no", "off", "1", "是", "", "maybe"] {
         assert!(
             !prerequisite_enabled_2(&has_2(value_2)),
-            "\u{300c}{value_2}\u{300d}\u{4e0d}\u{8be5}\u{7b97}\u{5f00}\u{7740}"
+            "「{value_2}」不该算开着"
         );
     }
 }
 
 #[test]
-fn before_check_edit_boundary_and_table_question_that_edit_one_only() {
+fn auto_upload_key_must_be_in_front_matter() {
     assert!(!prerequisite_enabled_2(&format!(
         "\n---\n{AUTO_UPLOAD_KEY}: true\n---\n"
     )));
     assert!(!prerequisite_enabled_2(&format!(
-        "\u{6b63}\u{6587}\n---\n{AUTO_UPLOAD_KEY}: true\n---\n"
+        "正文\n---\n{AUTO_UPLOAD_KEY}: true\n---\n"
     )));
 
     assert!(!prerequisite_enabled_2(&format!(
@@ -467,7 +445,7 @@ fn before_check_edit_boundary_and_table_question_that_edit_one_only() {
 }
 
 #[test]
-fn automatic_upload_must_required_same_is_start_three_to_click() {
+fn automatic_upload_requires_completed_focus_edit() {
     let image = crate::image::ImageSource::Clipboard {
         bytes: vec![0x89, 0x50, 0x4e, 0x47],
         extension_2: "png".to_string(),
@@ -499,13 +477,13 @@ fn automatic_upload_must_required_same_is_start_three_to_click() {
         crate::image::ImageSource::NetworkAddress("https://example.com/a.png".to_string());
     assert!(
         !crate::commands::image_upload::auto_upload_applies(&settings_2, &network_image, true),
-        "\u{7f51}\u{7edc}\u{56fe}\u{7247}\u{6c38}\u{8fdc}\u{4e0d}\u{8d70}\u{81ea}\u{52a8}\u{4e0a}\u{4f20}"
+        "网络图片永远不走自动上传"
     );
 }
 
 #[test]
-fn automatic_upload_pair_local_image_window_real_emit_one_word() {
-    let (record_address, receive_3) = start_service_none_start(
+fn automatic_upload_uses_local_clipboard_image() {
+    let (record_address, receive_3) = start_upload_server(
         "HTTP/1.1 200 OK",
         r#"{"data":{"url":"http://127.0.0.1/assets/auto.png"}}"#,
     );
@@ -517,7 +495,7 @@ fn automatic_upload_pair_local_image_window_real_emit_one_word() {
         bytes: vec![0x89, 0x50, 0x4e, 0x47],
         extension_2: "png".to_string(),
     };
-    let before_check = format!("---\n{AUTO_UPLOAD_KEY}: true\n---\n\u{6b63}\u{6587}\n");
+    let before_check = format!("---\n{AUTO_UPLOAD_KEY}: true\n---\n正文\n");
     assert!(prerequisite_enabled_2(&before_check));
     assert!(crate::commands::image_upload::auto_upload_applies(
         &settings_2,
@@ -537,38 +515,35 @@ fn automatic_upload_pair_local_image_window_real_emit_one_word() {
 
     let source_is = receive_3
         .recv_timeout(Duration::from_secs(10))
-        .expect("\u{672c}\u{5730}\u{56fe}\u{5e8a}\u{6ca1}\u{6536}\u{5230}\u{8bf7}\u{6c42}");
+        .expect("本地图床没收到请求");
     let header =
         String::from_utf8_lossy(&source_is[..find_double_replace_line(&source_is).unwrap()])
             .to_string();
     let question =
         String::from_utf8_lossy(&source_is[find_double_replace_line(&source_is).unwrap() + 4..])
             .to_string();
-    assert!(
-        header.starts_with("POST /upload"),
-        "\u{8bf7}\u{6c42}\u{8def}\u{5f84}\u{4e0d}\u{5bf9}\u{ff1a}{header}"
-    );
+    assert!(header.starts_with("POST /upload"), "请求路径不对：{header}");
     assert!(
         header.contains("multipart/form-data"),
-        "\u{81ea}\u{52a8}\u{4e0a}\u{4f20}\u{5e94}\u{53d1} multipart\u{ff1a}{header}"
+        "自动上传应发 multipart：{header}"
     );
     assert!(
         question.contains("name=\"file\""),
-        "\u{6587}\u{4ef6}\u{5b57}\u{6bb5}\u{4e0d}\u{5bf9}\u{ff1a}{question}"
+        "文件字段不对：{question}"
     );
     assert!(
         question.contains("filename=\"image.png\""),
-        "\u{6587}\u{4ef6}\u{540d}\u{4e0d}\u{5bf9}\u{ff1a}{question}"
+        "文件名不对：{question}"
     );
 }
 
 #[test]
-fn multiple_not_check_question_character_boundary_schedule_not_is_pair() {
-    let edit_boundary = "----NotaBoundary\u{6d4b}\u{8bd5}";
+fn multipart_body_includes_boundary_and_file() {
+    let edit_boundary = "----NotaBoundary测试";
     let question = multiple_not_check_question_file(
         edit_boundary,
         "file",
-        "\u{56fe}.png",
+        "图.png",
         "image/png",
         &[0x89, 0x50, 0x4e, 0x47],
     );
@@ -576,26 +551,20 @@ fn multiple_not_check_question_character_boundary_schedule_not_is_pair() {
 
     assert!(
         text_2.starts_with(&format!("--{edit_boundary}\r\n")),
-        "\u{5f00}\u{5934}\u{4e0d}\u{5bf9}\u{ff1a}{text_2}"
+        "开头不对：{text_2}"
     );
     assert!(
         text_2.ends_with(&format!("--{edit_boundary}--\r\n")),
-        "\u{7ed3}\u{5c3e}\u{4e0d}\u{5bf9}\u{ff1a}{text_2}"
+        "结尾不对：{text_2}"
     );
-    assert!(
-        !text_2.contains("\n\n"),
-        "\u{4e0d}\u{8bb8}\u{51fa}\u{73b0}\u{5149}\u{79c3}\u{79c3}\u{7684} LF \u{6362}\u{884c}"
-    );
+    assert!(!text_2.contains("\n\n"), "不许出现光秃秃的 LF 换行");
     assert!(text_2.contains("Content-Disposition: form-data; name=\"file\""));
     assert!(text_2.contains("Content-Type: image/png"));
 
-    assert!(
-        text_2.contains("filename=\"\u{56fe}.png\""),
-        "\u{5b9e}\u{9645}\u{662f}\u{ff1a}{text_2}"
-    );
+    assert!(text_2.contains("filename=\"图.png\""), "实际是：{text_2}");
     assert!(
         text_2.contains("filename*=UTF-8''%E5%9B%BE.png"),
-        "\u{975e} ASCII \u{6587}\u{4ef6}\u{540d}\u{8981}\u{7ed9} RFC 5987 \u{90a3}\u{4e00}\u{4efd}\u{ff1a}{text_2}"
+        "非 ASCII 文件名要给 RFC 5987 那一份：{text_2}"
     );
 
     assert!(question.windows(4).any(|w| w == [0x89, 0x50, 0x4e, 0x47]));
@@ -603,12 +572,12 @@ fn multiple_not_check_question_character_boundary_schedule_not_is_pair() {
     assert_eq!(
         text_2.matches(&format!("--{edit_boundary}")).count(),
         2,
-        "\u{5b9e}\u{9645}\u{662f}\u{ff1a}{text_2}"
+        "实际是：{text_2}"
     );
 }
 
 #[test]
-fn filename_inner_broken_character_service_out_not_that_one_line() {
+fn filename_is_sanitized_in_multipart_body() {
     let question = multiple_not_check_question_file(
         "B",
         "f",
@@ -617,49 +586,36 @@ fn filename_inner_broken_character_service_out_not_that_one_line() {
         b"x",
     );
     let text_2 = String::from_utf8_lossy(&question).to_string();
-    assert!(
-        !text_2.contains("a\"b"),
-        "\u{5f15}\u{53f7}\u{8981}\u{6362}\u{6389}\u{ff1a}{text_2}"
-    );
+    assert!(!text_2.contains("a\"b"), "引号要换掉：{text_2}");
     assert!(
         !text_2.contains("\r\nContent-Type: text/plain"),
-        "\u{6362}\u{884c}\u{8981}\u{6362}\u{6389}\u{ff1a}{text_2}"
+        "换行要换掉：{text_2}"
     );
 
     let header_line_data = text_2
         .lines()
         .filter(|l| l.starts_with("Content-Type:"))
         .count();
-    assert_eq!(
-        header_line_data, 1,
-        "\u{4f53}\u{91cc}\u{5192}\u{5145}\u{51fa}\u{4e86}\u{4e00}\u{884c}\u{5934}\u{ff1a}{text_2}"
-    );
+    assert_eq!(header_line_data, 1, "体里冒充出了一行头：{text_2}");
 }
 
 #[test]
-fn content_kind_line_by_extension_extract() {
+fn detects_content_type_from_extension() {
     assert_eq!(content_kind_line("a.png"), "image/png");
     assert_eq!(content_kind_line("a.JPG"), "image/jpeg");
     assert_eq!(content_kind_line("a.jpeg"), "image/jpeg");
     assert_eq!(content_kind_line("a.webp"), "image/webp");
     assert_eq!(content_kind_line("a.svg"), "image/svg+xml");
     assert_eq!(content_kind_line("a.avif"), "image/avif");
-    assert_eq!(
-        content_kind_line("a.\u{4e0d}\u{8ba4}\u{5f97}"),
-        "application/octet-stream"
-    );
-    assert_eq!(
-        content_kind_line("\u{6ca1}\u{6709}\u{540e}\u{7f00}"),
-        "application/octet-stream"
-    );
+    assert_eq!(content_kind_line("a.不认得"), "application/octet-stream");
+    assert_eq!(content_kind_line("没有后缀"), "application/octet-stream");
 }
 
-fn start_service_none_start(
+fn start_upload_server(
     status_line: &'static str,
     return_render: &'static str,
 ) -> (String, Receiver<Vec<u8>>) {
-    let check_listen =
-        TcpListener::bind("127.0.0.1:0").expect("\u{7ed1}\u{56de}\u{73af}\u{7aef}\u{53e3}");
+    let check_listen = TcpListener::bind("127.0.0.1:0").expect("绑回环端口");
     let address_2 = format!("http://{}", check_listen.local_addr().unwrap());
     let (emit_2, receive_3) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -667,7 +623,7 @@ fn start_service_none_start(
             return;
         };
         let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-        let request_data = read_one_request_request(&mut stream);
+        let request_data = read_http_request(&mut stream);
         let _ = emit_2.send(request_data);
         let return_2 = format!(
             "{status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{return_render}",
@@ -679,7 +635,7 @@ fn start_service_none_start(
     (address_2, receive_3)
 }
 
-fn read_one_request_request(stream: &mut std::net::TcpStream) -> Vec<u8> {
+fn read_http_request(stream: &mut std::net::TcpStream) -> Vec<u8> {
     let mut full_not = Vec::new();
     let mut buf = [0u8; 8192];
     loop {
@@ -725,51 +681,47 @@ fn header_inner(request_data: &str, name: &str) -> Option<String> {
 }
 
 #[test]
-fn post_real_emit_one_word_can_that_return_address() {
-    let (record_address, receive_3) = start_service_none_start(
+fn local_file_post_returns_server_url() {
+    let (record_address, receive_3) = start_upload_server(
         "HTTP/1.1 200 OK",
-        "{\"success\":true,\"data\":{\"url\":\"https://cdn.example.com/\u{56fe}.png\"}}",
+        "{\"success\":true,\"data\":{\"url\":\"https://cdn.example.com/图.png\"}}",
     );
 
     let s = UploadSettings {
-        headers: "# \u{7528}\u{6237}\u{81ea}\u{5df1}\u{7684}\u{5934}\u{ff08}\u{7528}\u{4f8b}\u{91cc}\u{662f}\u{7f16}\u{7684}\u{ff09}\nAuthorization: Bearer fake-token-0123456789"
+        headers: "# 用户自己的头（用例里是编的）\nAuthorization: Bearer fake-token-0123456789"
             .to_string(),
         ..configured(&record_address)
     };
 
     let mut image_piece: Vec<u8> = vec![0x89, 0x50];
-    image_piece.extend_from_slice("\u{5047}\u{5b57}\u{8282}".as_bytes());
+    image_piece.extend_from_slice("假字节".as_bytes());
 
     let url = upload_once(
         &s,
         UploadPayload::LocalFile {
             bytes: image_piece.clone(),
-            filename_2: "\u{56fe}.png".to_string(),
+            filename_2: "图.png".to_string(),
         },
     )
     .unwrap();
-    assert_eq!(url, "https://cdn.example.com/\u{56fe}.png");
+    assert_eq!(url, "https://cdn.example.com/图.png");
 
     let source_is = receive_3
         .recv_timeout(Duration::from_secs(10))
-        .expect("\u{670d}\u{52a1}\u{5668}\u{6ca1}\u{6536}\u{5230}\u{8bf7}\u{6c42}");
-    let header_boundary_data =
-        find_double_replace_line(&source_is).expect("\u{8bf7}\u{6c42}\u{6ca1}\u{6709}\u{5934}");
+        .expect("服务器没收到请求");
+    let header_boundary_data = find_double_replace_line(&source_is).expect("请求没有头");
     let header = String::from_utf8_lossy(&source_is[..header_boundary_data]).to_string();
     let question = &source_is[header_boundary_data + 4..];
 
-    assert!(
-        header.starts_with("POST "),
-        "\u{65b9}\u{6cd5}\u{4e0d}\u{5bf9}\u{ff1a}{header}"
-    );
+    assert!(header.starts_with("POST "), "方法不对：{header}");
     assert_eq!(
         header_inner(&header, "authorization").as_deref(),
         Some("Bearer fake-token-0123456789"),
-        "\u{7528}\u{6237}\u{5199}\u{7684}\u{8bf7}\u{6c42}\u{5934}\u{8981}\u{771f}\u{7684}\u{53d1}\u{51fa}\u{53bb}\u{ff08}token \u{5c31}\u{5728}\u{8fd9}\u{513f}\u{ff09}"
+        "用户写的请求头要真的发出去（token 就在这儿）"
     );
     assert!(
         header_inner(&header, "user-agent").is_some_and(|v| v.starts_with("Nota/")),
-        "\u{8981}\u{81ea}\u{62a5}\u{5bb6}\u{95e8}\u{ff1a}{header}"
+        "要自报家门：{header}"
     );
 
     assert_eq!(
@@ -787,11 +739,10 @@ fn post_real_emit_one_word_can_that_return_address() {
         1
     );
 
-    let content_kind_line =
-        header_inner(&header, "content-type").expect("\u{6ca1}\u{6709} content-type");
+    let content_kind_line = header_inner(&header, "content-type").expect("没有 content-type");
     assert!(
         content_kind_line.starts_with("multipart/form-data; boundary="),
-        "\u{5b9e}\u{9645}\u{662f}\u{ff1a}{content_kind_line}"
+        "实际是：{content_kind_line}"
     );
     let edit_boundary = content_kind_line
         .split("boundary=")
@@ -802,7 +753,7 @@ fn post_real_emit_one_word_can_that_return_address() {
     let mut expected_2 = Vec::new();
     expected_2.extend_from_slice(format!("--{edit_boundary}\r\n").as_bytes());
     expected_2.extend_from_slice(b"Content-Disposition: form-data; name=\"file\"; filename=\"");
-    expected_2.extend_from_slice("\u{56fe}.png".as_bytes());
+    expected_2.extend_from_slice("图.png".as_bytes());
     expected_2.extend_from_slice(b"\"");
 
     expected_2.extend_from_slice(b"; filename*=UTF-8''%E5%9B%BE.png");
@@ -810,16 +761,17 @@ fn post_real_emit_one_word_can_that_return_address() {
     expected_2.extend_from_slice(&image_piece);
     expected_2.extend_from_slice(format!("\r\n--{edit_boundary}--\r\n").as_bytes());
     assert_eq!(
-        question, expected_2.as_slice(),
-        "\u{771f}\u{7684}\u{53d1}\u{51fa}\u{53bb}\u{7684}\u{4f53}\u{4e0d}\u{662f}\u{90a3}\u{4e00}\u{6761}\u{ff08}\u{5b9e}\u{9645}\u{6536}\u{5230}\u{ff1a}{}\u{ff09}",
+        question,
+        expected_2.as_slice(),
+        "真的发出去的体不是那一条（实际收到：{}）",
         String::from_utf8_lossy(question)
     );
 }
 
 #[test]
-fn put_emit_is_land_character_boundary_two_cut_use_call_content_kind_line_has_thread() {
+fn put_uses_configured_content_type() {
     let (record_address, receive_3) =
-        start_service_none_start("HTTP/1.1 200 OK", "https://cdn.example.com/x.png");
+        start_upload_server("HTTP/1.1 200 OK", "https://cdn.example.com/x.png");
     let s = UploadSettings {
         method: UploadMethod::Put,
 
@@ -841,26 +793,19 @@ fn put_emit_is_land_character_boundary_two_cut_use_call_content_kind_line_has_th
     let header_boundary_data = find_double_replace_line(&source_is).unwrap();
     let header = String::from_utf8_lossy(&source_is[..header_boundary_data]).to_string();
     let question = &source_is[header_boundary_data + 4..];
-    assert!(
-        header.starts_with("PUT "),
-        "\u{65b9}\u{6cd5}\u{4e0d}\u{5bf9}\u{ff1a}{header}"
-    );
+    assert!(header.starts_with("PUT "), "方法不对：{header}");
     assert_eq!(
         header_inner(&header, "content-type").as_deref(),
         Some("application/octet-stream"),
-        "\u{7528}\u{6237}\u{81ea}\u{586b}\u{7684} content-type \u{8981}\u{4f18}\u{5148}\u{ff08}\u{6ca1}\u{586b}\u{624d}\u{6309}\u{540e}\u{7f00}\u{731c}\u{ff09}"
+        "用户自填的 content-type 要优先（没填才按后缀猜）"
     );
-    assert_eq!(
-        question,
-        &[1, 2, 3, 4],
-        "PUT \u{53d1}\u{7684}\u{662f}\u{88f8}\u{5b57}\u{8282}\u{ff0c}\u{4e0d}\u{662f} multipart"
-    );
+    assert_eq!(question, &[1, 2, 3, 4], "PUT 发的是裸字节，不是 multipart");
 }
 
 #[test]
-fn put_each_field_content_kind_line_old_by_extension_extract() {
+fn put_defaults_content_type_from_extension() {
     let (record_address, receive_3) =
-        start_service_none_start("HTTP/1.1 200 OK", "https://cdn.example.com/x.png");
+        start_upload_server("HTTP/1.1 200 OK", "https://cdn.example.com/x.png");
     let s = UploadSettings {
         method: UploadMethod::Put,
         url_path: String::new(),
@@ -885,10 +830,10 @@ fn put_each_field_content_kind_line_old_by_extension_extract() {
 }
 
 #[test]
-fn network_image_piece_emit_is_original_address_two_not_is_character_boundary() {
-    let (record_address, receive_3) = start_service_none_start(
+fn remote_image_put_forwards_original_url() {
+    let (record_address, receive_3) = start_upload_server(
         "HTTP/1.1 200 OK",
-        "{\"data\":{\"url\":\"https://cdn.example.com/\u{53d6}\u{56de}\u{6765}\u{7684}.png\"}}",
+        "{\"data\":{\"url\":\"https://cdn.example.com/取回来的.png\"}}",
     );
     let s = UploadSettings {
         remote_field: "source_url".to_string(),
@@ -897,42 +842,39 @@ fn network_image_piece_emit_is_original_address_two_not_is_character_boundary() 
     let url = upload_once(
         &s,
         UploadPayload::NetworkAddress {
-            original_address: "https://\u{522b}\u{4eba}.example/a.png".to_string(),
+            original_address: "https://别人.example/a.png".to_string(),
         },
     )
     .unwrap();
-    assert_eq!(
-        url,
-        "https://cdn.example.com/\u{53d6}\u{56de}\u{6765}\u{7684}.png"
-    );
+    assert_eq!(url, "https://cdn.example.com/取回来的.png");
 
     let source_is = receive_3.recv_timeout(Duration::from_secs(10)).unwrap();
     let header_boundary_data = find_double_replace_line(&source_is).unwrap();
     let question = String::from_utf8_lossy(&source_is[header_boundary_data + 4..]).to_string();
     assert!(
         question.contains("name=\"source_url\""),
-        "\u{5b57}\u{6bb5}\u{540d}\u{8981}\u{6309}\u{8bbe}\u{7f6e}\u{91cc}\u{7684}\u{6765}\u{ff1a}{question}"
+        "字段名要按设置里的来：{question}"
     );
     assert!(
-        question.contains("https://\u{522b}\u{4eba}.example/a.png"),
-        "\u{539f}\u{5730}\u{5740}\u{8981}\u{539f}\u{6837}\u{53d1}\u{8fc7}\u{53bb}\u{ff1a}{question}"
+        question.contains("https://别人.example/a.png"),
+        "原地址要原样发过去：{question}"
     );
     assert!(
         !question.contains("filename="),
-        "\u{7f51}\u{7edc}\u{56fe}\u{7247}\u{90a3}\u{6761}\u{8def}\u{4e0a}**\u{6ca1}\u{6709}\u{6587}\u{4ef6}\u{90e8}\u{4ef6}**\u{ff08}Nota \u{4e0d}\u{4e0b}\u{8f7d}\u{5b83}\u{ff09}\u{ff1a}{question}"
+        "网络图片那条路上**没有文件部件**（Nota 不下载它）：{question}"
     );
 
     let header = String::from_utf8_lossy(&source_is[..header_boundary_data]).to_string();
     assert_eq!(
         header.matches("POST ").count(),
         1,
-        "\u{53ea}\u{53d1}\u{4e86}\u{4e00}\u{4e2a}\u{8bf7}\u{6c42}\u{ff1a}{header}"
+        "只发了一个请求：{header}"
     );
 }
 
 #[test]
-fn service_none_start_sentence_absolute_is_handle_status_and_return_render_pending_upper() {
-    let (record_address, _receive) = start_service_none_start(
+fn upload_failure_includes_status_and_body() {
+    let (record_address, _receive) = start_upload_server(
         "HTTP/1.1 401 Unauthorized",
         r#"{"message":"token invalid"}"#,
     );
@@ -945,14 +887,14 @@ fn service_none_start_sentence_absolute_is_handle_status_and_return_render_pendi
     )
     .unwrap_err()
     .to_string();
-    assert!(
-        render.contains("401"),
-        "\u{8981}\u{5e26}\u{72b6}\u{6001}\u{7801}\u{ff1a}{render}"
-    );
+    assert!(render.contains("401"), "要带状态码：{render}");
     assert!(
         render.contains("token invalid"),
-        "\u{8981}\u{5e26}\u{670d}\u{52a1}\u{5668}\u{90a3}\u{53e5}\u{8bdd}\u{ff1a}{render}"
+        "要带服务器那句话：{render}"
     );
 
-    assert!(!render.contains("Authorization"), "\u{9519}\u{8bef}\u{8bdd}\u{91cc}\u{4e0d}\u{8be5}\u{56de}\u{663e}\u{8bf7}\u{6c42}\u{5934}\u{ff1a}{render}");
+    assert!(
+        !render.contains("Authorization"),
+        "错误话里不该回显请求头：{render}"
+    );
 }

@@ -34,7 +34,7 @@ pub(crate) struct Printer {
 
 #[derive(Debug)]
 pub(crate) struct PrinterList {
-    pub service_none_available: bool,
+    pub available: bool,
     pub print_record: Vec<Printer>,
     pub text_question: Option<String>,
 }
@@ -58,7 +58,7 @@ fn escape_boundary_character_path() -> Option<PathBuf> {
 pub(crate) fn list_printers() -> PrinterList {
     let Some(socket) = escape_boundary_character_path() else {
         return PrinterList {
-            service_none_available: false,
+            available: false,
             print_record: Vec::new(),
             text_question: None,
         };
@@ -71,13 +71,13 @@ pub(crate) fn list_printers() -> PrinterList {
                 }
             }
             PrinterList {
-                service_none_available: true,
+                available: true,
                 print_record: out,
                 text_question: None,
             }
         }
         Err(e) => PrinterList {
-            service_none_available: true,
+            available: true,
             print_record: Vec::new(),
             text_question: Some(e.to_string()),
         },
@@ -98,7 +98,7 @@ pub(crate) fn submit(
         NotaError::other("Could not find the CUPS Unix socket (/run/cups/cups.sock)")
     })?;
     let uri = print_record_uri(name);
-    let mut request_data = start_is_request_request(PRINT_JOB, 2);
+    let mut request_data = build_ipp_header(PRINT_JOB, 2);
     add_character_service_stream(&mut request_data, IPP_URI, "printer-uri", &uri);
     add_character_service_stream(
         &mut request_data,
@@ -134,7 +134,7 @@ pub(crate) fn submit(
         .strip_prefix("ipp://localhost")
         .filter(|p| p.starts_with('/'))
         .unwrap_or("/");
-    let item_should = emit_request_request(
+    let item_should = send_ipp_request(
         &socket,
         path_3,
         &request_data,
@@ -142,15 +142,17 @@ pub(crate) fn submit(
         Duration::from_secs(90),
     )
     .map_err(|e| NotaError::other(format!("CUPS request failed: {e}")))?;
-    let document_2 = parse_item_should(&item_should)
+    let document_2 = parse_ipp_response(&item_should)
         .map_err(|e| NotaError::other(format!("CUPS returned an invalid response: {e}")))?;
     confirm_success_work(document_2.status_2)?;
 
-    if let Some(id) = find_base_one(&document_2.data_line, "job-id").and_then(read_validate_data) {
+    if let Some(id) =
+        find_ipp_attribute(&document_2.data_line, "job-id").and_then(read_validate_data)
+    {
         return Ok(format!("{name}-{id}"));
     }
     if let Some(uri) =
-        find_base_one(&document_2.data_line, "job-uri").and_then(read_character_service_stream)
+        find_ipp_attribute(&document_2.data_line, "job-uri").and_then(read_character_service_stream)
     {
         return Ok(uri.rsplit('/').next().unwrap_or(&uri).to_string());
     }
@@ -158,7 +160,7 @@ pub(crate) fn submit(
 }
 
 fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
-    let mut request_data = start_is_request_request(CUPS_GET_PRINTERS, 1);
+    let mut request_data = build_ipp_header(CUPS_GET_PRINTERS, 1);
     for display_name in [
         "printer-name",
         "printer-info",
@@ -174,10 +176,9 @@ fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
         );
     }
     request_data.push(IPP_END);
-    let item_should =
-        emit_request_request(socket, "/", &request_data, None, Duration::from_secs(15))
-            .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
-    let document_2 = parse_item_should(&item_should)
+    let item_should = send_ipp_request(socket, "/", &request_data, None, Duration::from_secs(15))
+        .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
+    let document_2 = parse_ipp_response(&item_should)
         .map_err(|e| NotaError::other(format!("CUPS returned an invalid response: {e}")))?;
     confirm_success_work(document_2.status_2)?;
 
@@ -194,7 +195,7 @@ fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
         let accepting = group
             .get("printer-is-accepting-jobs")
             .and_then(|v| v.first())
-            .and_then(|v| read_not_two(v));
+            .and_then(|v| read_boolean(v));
         let status_2 = match state {
             Some(3) => "idle",
             Some(4) => "processing",
@@ -219,7 +220,7 @@ fn check_search_print_record(socket: &Path) -> Result<Vec<Printer>> {
 }
 
 fn check_search_default(socket: &Path) -> Result<Option<String>> {
-    let mut request_data = start_is_request_request(CUPS_GET_DEFAULT, 3);
+    let mut request_data = build_ipp_header(CUPS_GET_DEFAULT, 3);
     for display_name in ["printer-name", "printer-uri-supported"] {
         add_character_service_stream(
             &mut request_data,
@@ -229,10 +230,9 @@ fn check_search_default(socket: &Path) -> Result<Option<String>> {
         );
     }
     request_data.push(IPP_END);
-    let item_should =
-        emit_request_request(socket, "/", &request_data, None, Duration::from_secs(15))
-            .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
-    let document_2 = parse_item_should(&item_should)
+    let item_should = send_ipp_request(socket, "/", &request_data, None, Duration::from_secs(15))
+        .map_err(|e| NotaError::other(format!("Could not connect to CUPS: {e}")))?;
+    let document_2 = parse_ipp_response(&item_should)
         .map_err(|e| NotaError::other(format!("CUPS returned an invalid response: {e}")))?;
     if document_2.status_2 == IPP_STATUS_CLIENT_NOT_FOUND {
         return Ok(None);
@@ -243,7 +243,7 @@ fn check_search_default(socket: &Path) -> Result<Option<String>> {
         .and_then(|group| group_character_service_stream(group, "printer-name")))
 }
 
-fn start_is_request_request(operation: u16, request_id: u32) -> Vec<u8> {
+fn build_ipp_header(operation: u16, request_id: u32) -> Vec<u8> {
     let mut out = vec![
         1,
         1,
@@ -335,8 +335,8 @@ fn print_record_uri(name: &str) -> String {
 fn encoding_path_segment(value_2: &str) -> String {
     let mut out = String::new();
     for b in value_2.as_bytes() {
-        let source_sample = b.is_ascii_alphanumeric() || matches!(*b, b'-' | b'.' | b'_' | b'~');
-        if source_sample {
+        let url_safe = b.is_ascii_alphanumeric() || matches!(*b, b'-' | b'.' | b'_' | b'~');
+        if url_safe {
             out.push(*b as char);
         } else {
             out.push_str(&format!("%{b:02X}"));
@@ -345,7 +345,7 @@ fn encoding_path_segment(value_2: &str) -> String {
     out
 }
 
-fn emit_request_request(
+fn send_ipp_request(
     socket: &Path,
     path: &str,
     ipp: &[u8],
@@ -500,7 +500,7 @@ struct IppDocument {
     data_line: Vec<IppAttribute>,
 }
 
-fn parse_item_should(data_value: &[u8]) -> std::result::Result<IppDocument, String> {
+fn parse_ipp_response(data_value: &[u8]) -> std::result::Result<IppDocument, String> {
     if data_value.len() < 8 {
         return Err("The IPP header is shorter than 8 bytes".into());
     }
@@ -587,7 +587,7 @@ fn group_character_service_stream(
         .and_then(|v| read_character_service_stream(v))
 }
 
-fn find_base_one<'a>(data_line: &'a [IppAttribute], name: &str) -> Option<&'a [u8]> {
+fn find_ipp_attribute<'a>(data_line: &'a [IppAttribute], name: &str) -> Option<&'a [u8]> {
     data_line
         .iter()
         .find(|a| a.name == name)
@@ -603,7 +603,7 @@ fn read_validate_data(value_2: &[u8]) -> Option<u32> {
         .then(|| u32::from_be_bytes([value_2[0], value_2[1], value_2[2], value_2[3]]))
 }
 
-fn read_not_two(value_2: &[u8]) -> Option<bool> {
+fn read_boolean(value_2: &[u8]) -> Option<bool> {
     (value_2.len() == 1).then(|| value_2[0] != 0)
 }
 
@@ -640,7 +640,7 @@ mod tests {
     const IPP_JOB_ATTRIBUTES: u8 = 0x02;
 
     #[test]
-    fn page_reverse_position_person_single_page_and_get_check() {
+    fn parses_single_page_and_range() {
         assert_eq!(
             parse_page_reverse_position("1-3, 5").unwrap(),
             vec![(1, 3), (5, 5)]
@@ -651,15 +651,15 @@ mod tests {
     }
 
     #[test]
-    fn print_record_name_enter_uri_return_encoding() {
+    fn encodes_printer_uri() {
         assert_eq!(
-            print_record_uri("\u{529e}\u{516c}\u{5ba4} MFP"),
+            print_record_uri("办公室 MFP"),
             "ipp://localhost/printers/%E5%8A%9E%E5%85%AC%E5%AE%A4%20MFP"
         );
     }
 
     #[test]
-    fn item_should_parse_person_out_print_record_group_and_status() {
+    fn parses_printer_attributes() {
         let mut data_value = vec![1, 1, 0, 0, 0, 0, 0, 1, IPP_PRINTER_ATTRIBUTES];
         add_character_service_stream(&mut data_value, IPP_NAME, "printer-name", "L3150");
         add_character_service_stream(&mut data_value, IPP_TEXT, "printer-info", "Epson L3150");
@@ -676,7 +676,7 @@ mod tests {
             &3u32.to_be_bytes(),
         );
         data_value.push(IPP_END);
-        let document_2 = parse_item_should(&data_value).unwrap();
+        let document_2 = parse_ipp_response(&data_value).unwrap();
         assert_eq!(document_2.status_2, 0);
         let group = by_group(&document_2.data_line, IPP_PRINTER_ATTRIBUTES);
         assert_eq!(group.len(), 1);
@@ -693,37 +693,37 @@ mod tests {
     }
 
     #[test]
-    fn http_chunked_page_can_boundary() {
+    fn decodes_chunked_response() {
         let source_is = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n".to_vec();
         assert_eq!(http_body(source_is).unwrap(), b"abcde");
     }
 
     #[test]
-    fn missing_cups_socket_is_reverse_return_service_none_not_available() {
+    fn reports_cups_unavailable_without_socket() {
         let result_3 = list_printers();
         if !Path::new("/run/cups/cups.sock").exists()
             && !Path::new("/var/run/cups/cups.sock").exists()
         {
-            assert!(!result_3.service_none_available);
+            assert!(!result_3.available);
         }
     }
 
     #[test]
-    fn not_two_and_validate_data_only_person_validate_missing_width() {
-        assert_eq!(read_not_two(&[1]), Some(true));
-        assert_eq!(read_not_two(&[1, 0]), None);
+    fn parses_boolean_and_integer_attributes() {
+        assert_eq!(read_boolean(&[1]), Some(true));
+        assert_eq!(read_boolean(&[1, 0]), None);
         assert_eq!(read_validate_data(&[0, 0, 0, 7]), Some(7));
         assert_eq!(read_validate_data(&[7]), None);
     }
 
     #[test]
-    fn ipp_job_data_line_group_inner_can_read_out_job_id() {
+    fn extracts_job_id_from_response() {
         let mut data_value = vec![1, 1, 0, 0, 0, 0, 0, 2, IPP_JOB_ATTRIBUTES];
         add_validate_data(&mut data_value, "job-id", 42);
         data_value.push(IPP_END);
-        let document_2 = parse_item_should(&data_value).unwrap();
+        let document_2 = parse_ipp_response(&data_value).unwrap();
         assert_eq!(
-            find_base_one(&document_2.data_line, "job-id").and_then(read_validate_data),
+            find_ipp_attribute(&document_2.data_line, "job-id").and_then(read_validate_data),
             Some(42)
         );
     }

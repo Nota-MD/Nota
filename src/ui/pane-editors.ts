@@ -46,7 +46,7 @@ import type { VimInputConfig, VimInputHooks } from "@/editor/plugin-vim-types";
 import type { MarkdownSyntaxStyle } from "@/editor/markdown-syntax-style";
 
 
-export interface MainWindowCellCommonCommon {
+export interface MainWindowContext {
 
   root: HTMLElement;
 
@@ -68,7 +68,7 @@ export interface MainWindowCellCommonCommon {
   readOnly?: boolean;
 }
 
-export interface WysiwygParameter extends MainWindowCellCommonCommon {
+export interface WysiwygParameter extends MainWindowContext {
 
   onCommandState: (s: CommandState | null) => void;
   physics: boolean;
@@ -87,7 +87,7 @@ export interface WysiwygParameter extends MainWindowCellCommonCommon {
   };
 }
 
-export interface sourceOptions extends Omit<MainWindowCellCommonCommon, "onChange"> {
+export interface sourceOptions extends Omit<MainWindowContext, "onChange"> {
 
   plainText: boolean;
 

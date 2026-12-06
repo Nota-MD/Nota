@@ -30,7 +30,7 @@ import { t } from "@/i18n";
 import { isMenuItem, type MenuEntry, type MenuSpec } from "@/ui/commands";
 
 
-export const recognizeRecognizeOfMenu = "plugins";
+export const pluginMenuGroupId = "plugins";
 
 
 export const pluginItemPrefix = "__plugin:";
@@ -57,7 +57,7 @@ export function pluginMenuBar(items: PluginMenuItem[]): MenuSpec | null {
   const withoutPlace: MenuEntry[] = [];
 
   for (const it of items) {
-    if (it.menu === recognizeRecognizeOfMenu) {
+    if (it.menu === pluginMenuGroupId) {
       recognizeObtain.push({
         id: pluginItemId(it.plugin, it.command),
         label: it.label,

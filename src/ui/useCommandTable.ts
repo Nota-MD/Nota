@@ -262,7 +262,7 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
   const cutPasteBoard = {
     cutSplit: cutPasteBoardCutSplit,
     copy: cutPasteBoardCopy,
-    pastePaste: cutPasteBoardPastePaste,
+    pasteFromClipboard: cutPasteBoardPastePaste,
     copyAsMarkdown: cutPasteBoardCopyAsMarkdown,
     copyAsPlainText: cutPasteBoardCopyAsPlainText,
     copyAsHTML: cutPasteBoardCopyAsHTML,
@@ -353,14 +353,14 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
 
       "edit.cut": () => void cutPasteBoard.cutSplit(),
       "edit.copy": () => void cutPasteBoard.copy(),
-      "edit.paste": () => void cutPasteBoard.pastePaste(),
+      "edit.paste": () => void cutPasteBoard.pasteFromClipboard(),
 
 
 
 
 
 
-      "edit.pastePlain": () => void cutPasteBoard.pastePaste(),
+      "edit.pastePlain": () => void cutPasteBoard.pasteFromClipboard(),
 
 
 

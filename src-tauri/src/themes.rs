@@ -345,7 +345,7 @@ mod tests {
             "../../etc/passwd",
             "a/b",
             "a\\b",
-            "\u{7d20}\u{7eb8}",
+            "素纸",
             ".hidden",
         ] {
             assert!(check_id(bad).is_err(), "invalid id was accepted: {bad}");

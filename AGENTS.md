@@ -245,6 +245,7 @@ summary cannot replace the submitter's verification in a real window.
 | [`docs/12-plugin-runtime.md`](docs/12-plugin-runtime.md) | Plugin runtime and sandbox |
 | [`docs/13-lua-api.md`](docs/13-lua-api.md) | Lua API reference |
 | [`docs/14-distribution-profiles.md`](docs/14-distribution-profiles.md) | Distribution Profile schema, official identity, bootstrap and build workflow |
+| [`docs/15-identifier-migration.md`](docs/15-identifier-migration.md) | Semantic identifier migration, readable test data and audit gates |
 
 ## 8. Source registry
 

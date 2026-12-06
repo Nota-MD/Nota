@@ -92,7 +92,7 @@ const textExtension = [
 
 
 
-function isTextTextItem(path: string): boolean {
+function isTextFile(path: string): boolean {
   const name3 = path.split("/").pop() ?? "";
   if (!name3.includes(".")) return true;
   return textExtension.includes(name3.split(".").pop()?.toLowerCase() ?? "");
@@ -187,7 +187,7 @@ export function useFileDrop(w: DragReleaseWiring): void {
 
 
 
-          if (!atEditorAreaInsideHasFocusPoint()) {
+          if (!isFocusInsideEditor()) {
             toast(t("Click into the text first, then drop the picture — otherwise there is no place to put it"), "info");
           }
           await dropOneImage({ kind: "path", path: firstImage }, "");
@@ -207,7 +207,7 @@ export function useFileDrop(w: DragReleaseWiring): void {
           }
           await openFolder(firstFolder);
         } else if (select === "open-in-file-manager") {
-          await handoffGiveTextItemManageManageDevice(firstFolder, t, toast);
+          await revealInFileManager(firstFolder, t, toast);
         }
 
       }
@@ -228,10 +228,10 @@ export function useFileDrop(w: DragReleaseWiring): void {
         const select = oneDocument.markdown ? (files?.drop_markdown ?? "open-in-app") : (files?.drop_importable ?? "import-file");
         if (select === "ignore") continue;
         if (select === "open-in-file-manager") {
-          await handoffGiveTextItemManageManageDevice(oneDocument.path, t, toast);
+          await revealInFileManager(oneDocument.path, t, toast);
           continue;
         }
-        if (!oneDocument.markdown && !isTextTextItem(oneDocument.path)) {
+        if (!oneDocument.markdown && !isTextFile(oneDocument.path)) {
 
 
 
@@ -271,7 +271,7 @@ export function useFileDrop(w: DragReleaseWiring): void {
 }
 
 
-function atEditorAreaInsideHasFocusPoint(): boolean {
+function isFocusInsideEditor(): boolean {
   const el = document.activeElement as HTMLElement | null;
   return !!el?.closest?.(".editor-pane");
 }
@@ -285,7 +285,7 @@ function atEditorAreaInsideHasFocusPoint(): boolean {
 
 
 
-async function handoffGiveTextItemManageManageDevice(
+async function revealInFileManager(
   path: string,
   t: typeof FlipTranslate,
   toast: (message: string, level?: Toast["level"]) => void,

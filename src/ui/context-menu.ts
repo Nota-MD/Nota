@@ -255,7 +255,7 @@ export type line3 =
 
 export const combineWriteAddWordDictionary = "spell.add";
 export const combineWriteIgnoreOmit = "spell.ignore";
-export const combineWriteReplaceReplacePrefix = "spell.replace:";
+export const spellReplaceCommandPrefix = "spell.replace:";
 
 
 
@@ -288,7 +288,7 @@ export function combineWriteLine(lineSearch: CombineWriteLineSearch): line3[] {
   const rows: line3[] = lineSearch.createProposalPlural.map((createProposal, i) => ({
     kind: "spell",
     key: `spell-${i}`,
-    id: `${combineWriteReplaceReplacePrefix}${i}`,
+    id: `${spellReplaceCommandPrefix}${i}`,
     label: createProposal,
   }));
   if (rows.length > 0) rows.push({ kind: "sep", key: "spell-sep-1" });

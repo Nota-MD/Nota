@@ -33,14 +33,17 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> NotaResult<Ta
     }
 
     if manifest.has(Capability::UiPanel) {
-        let main_side = surface_half_table(lua, &manifest.meta.id).map_err(mlua_to_nota)?;
-        t.set("register_panel", main_side).map_err(mlua_to_nota)?;
+        let install_url_scheme_handler =
+            panel_registration_table(lua, &manifest.meta.id).map_err(mlua_to_nota)?;
+        t.set("register_panel", install_url_scheme_handler)
+            .map_err(mlua_to_nota)?;
 
         let refresh_new =
             refresh_new_table(lua, &manifest.meta.id, ctx.app.clone()).map_err(mlua_to_nota)?;
         t.set("refresh", refresh_new).map_err(mlua_to_nota)?;
 
-        let stream = is_is_table(lua, &manifest.meta.id, ctx.app.clone()).map_err(mlua_to_nota)?;
+        let stream = create_stream_text_function(lua, &manifest.meta.id, ctx.app.clone())
+            .map_err(mlua_to_nota)?;
         t.set("stream", stream).map_err(mlua_to_nota)?;
         let show =
             show_panel_table(lua, &manifest.meta.id, ctx.app.clone()).map_err(mlua_to_nota)?;
@@ -58,8 +61,10 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> NotaResult<Ta
     }
 
     if manifest.has(Capability::UiMenu) {
-        let main_side = extract_single_table(lua, &manifest.meta.id).map_err(mlua_to_nota)?;
-        t.set("register_menu", main_side).map_err(mlua_to_nota)?;
+        let install_url_scheme_handler =
+            extract_single_table(lua, &manifest.meta.id).map_err(mlua_to_nota)?;
+        t.set("register_menu", install_url_scheme_handler)
+            .map_err(mlua_to_nota)?;
     }
 
     if manifest.has(Capability::UiOpenUrl) {
@@ -79,7 +84,7 @@ pub(crate) fn show_panel_table(
 
     lua.create_function(move |lua, id: String| {
         use tauri::Emitter;
-        if !has_surface_half(lua, &id) {
+        if !has_panel(lua, &id) {
             return Err(mlua::Error::RuntimeError(format!(
                 "Extension {plugin_id} does not declare panel `{id}`"
             )));
@@ -113,7 +118,7 @@ fn open_web_only_table(lua: &Lua, app: tauri::AppHandle) -> mlua::Result<mlua::F
     })
 }
 
-pub(crate) fn surface_half_table(lua: &Lua, plugin_id: &str) -> mlua::Result<mlua::Function> {
+pub(crate) fn panel_registration_table(lua: &Lua, plugin_id: &str) -> mlua::Result<mlua::Function> {
     lua.set_named_registry_value(REG_PANELS, lua.create_table()?)?;
     let plugin_id = plugin_id.to_owned();
 
@@ -192,7 +197,7 @@ pub(crate) fn refresh_new_table(
     })
 }
 
-pub(crate) fn is_is_table(
+pub(crate) fn create_stream_text_function(
     lua: &Lua,
     plugin_id: &str,
     app: tauri::AppHandle,
@@ -201,7 +206,7 @@ pub(crate) fn is_is_table(
 
     lua.create_function(move |_, text: Option<String>| {
         use tauri::Emitter;
-        let text_2 = get_position_handle(&text.unwrap_or_default(), IS_IS_UPPER_THREAD);
+        let text_2 = get_position_handle(&text.unwrap_or_default(), MAX_STREAM_CHARS);
         app.emit(
             crate::plugin::EVENT_PANEL_STREAM,
             serde_json::json!({ "plugin": plugin_id, "text": text_2 }),
@@ -211,7 +216,7 @@ pub(crate) fn is_is_table(
     })
 }
 
-const IS_IS_UPPER_THREAD: usize = 8000;
+const MAX_STREAM_CHARS: usize = 8000;
 
 fn get_position_handle(s: &str, n: usize) -> String {
     let character_data = s.chars().count();
@@ -221,7 +226,7 @@ fn get_position_handle(s: &str, n: usize) -> String {
     s.chars().skip(character_data - n).collect()
 }
 
-pub(crate) fn has_surface_half(lua: &Lua, id: &str) -> bool {
+pub(crate) fn has_panel(lua: &Lua, id: &str) -> bool {
     let Ok(list) = lua.named_registry_value::<Table>(REG_PANELS) else {
         return false;
     };
@@ -230,7 +235,7 @@ pub(crate) fn has_surface_half(lua: &Lua, id: &str) -> bool {
     })
 }
 
-pub(crate) fn surface_half_content(
+pub(crate) fn render_panel_content(
     lua: &Lua,
     plugin_id: &str,
     panel_id: &str,
@@ -260,11 +265,7 @@ pub(crate) fn surface_half_content(
             message: format!("Could not render panel `{panel_id}`: {e}"),
         })?;
 
-        return Ok(broadcast_success_json(
-            &value_2,
-            0,
-            SURFACE_HALF_NODE_UPPER_THREAD,
-        ));
+        return Ok(broadcast_success_json(&value_2, 0, MAX_PANEL_NODES));
     }
 
     Err(NotaError::other(format!(
@@ -272,22 +273,18 @@ pub(crate) fn surface_half_content(
     )))
 }
 
-const SURFACE_HALF_TEXT_UPPER_THREAD: usize = 20000;
+const MAX_PANEL_TEXT_CHARS: usize = 20000;
 
-const SURFACE_HALF_NODE_UPPER_THREAD: usize = 200;
+const MAX_PANEL_NODES: usize = 200;
 
-const NETWORK_METADATA_SPEED_UPPER_THREAD: usize = 800;
+const MAX_METADATA_BYTES: usize = 800;
 
-const SURFACE_HALF_LAYER_DATA_UPPER_THREAD: usize = 6;
+const MAX_PANEL_DEPTH: usize = 6;
 
-fn broadcast_success_json(
-    v: &mlua::Value,
-    layer: usize,
-    data_group_upper_thread: usize,
-) -> serde_json::Value {
+fn broadcast_success_json(v: &mlua::Value, layer: usize, max_depth: usize) -> serde_json::Value {
     use serde_json::Value as J;
 
-    if layer > SURFACE_HALF_LAYER_DATA_UPPER_THREAD {
+    if layer > MAX_PANEL_DEPTH {
         return J::Null;
     }
 
@@ -302,14 +299,10 @@ fn broadcast_success_json(
         mlua::Value::Table(t) => {
             let len = t.raw_len();
             if len > 0 {
-                let mut arr = Vec::with_capacity(len.min(data_group_upper_thread));
-                for i in 1..=len.min(data_group_upper_thread) {
+                let mut arr = Vec::with_capacity(len.min(max_depth));
+                for i in 1..=len.min(max_depth) {
                     if let Ok(x) = t.raw_get::<mlua::Value>(i) {
-                        arr.push(broadcast_success_json(
-                            &x,
-                            layer + 1,
-                            data_group_upper_thread,
-                        ));
+                        arr.push(broadcast_success_json(&x, layer + 1, max_depth));
                     }
                 }
                 J::Array(arr)
@@ -323,16 +316,16 @@ fn broadcast_success_json(
                         let key = ks.to_string_lossy();
                         let child_limit = if is_network && matches!(key.as_ref(), "nodes" | "edges")
                         {
-                            NETWORK_METADATA_SPEED_UPPER_THREAD
+                            MAX_METADATA_BYTES
                         } else {
-                            SURFACE_HALF_NODE_UPPER_THREAD
+                            MAX_PANEL_NODES
                         };
                         map.insert(
                             truncate_2(&key),
                             broadcast_success_json(&val, layer + 1, child_limit),
                         );
                     }
-                    if map.len() >= SURFACE_HALF_NODE_UPPER_THREAD {
+                    if map.len() >= MAX_PANEL_NODES {
                         break;
                     }
                 }
@@ -345,10 +338,10 @@ fn broadcast_success_json(
 }
 
 fn truncate_2(s: &str) -> String {
-    if s.chars().count() <= SURFACE_HALF_TEXT_UPPER_THREAD {
+    if s.chars().count() <= MAX_PANEL_TEXT_CHARS {
         return s.to_owned();
     }
-    let mut out: String = s.chars().take(SURFACE_HALF_TEXT_UPPER_THREAD).collect();
+    let mut out: String = s.chars().take(MAX_PANEL_TEXT_CHARS).collect();
     out.push('\u{2026}');
     out
 }
@@ -411,7 +404,7 @@ fn append_add_declaration(
             continue;
         };
 
-        if into_passed_middle_name(record_has.get::<String>(key), value) {
+        if duplicates_existing_value(record_has.get::<String>(key), value) {
             return Err(mlua::Error::RuntimeError(format!(
                 "{package_error_prefix} `{value}`"
             )));
@@ -420,7 +413,7 @@ fn append_add_declaration(
     list.set(list.raw_len() + 1, item_target.clone())
 }
 
-fn into_passed_middle_name(read_result: mlua::Result<String>, value: &str) -> bool {
+fn duplicates_existing_value(read_result: mlua::Result<String>, value: &str) -> bool {
     matches!(read_result, Ok(existing) if existing == value)
 }
 

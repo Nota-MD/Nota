@@ -116,7 +116,7 @@ pub(crate) fn spawn_retrying(command: &mut Command) -> std::io::Result<Child> {
     loop {
         match command.spawn() {
             Ok(child) => return Ok(child),
-            Err(e) if file_validate_passive_write(&e) && base_record_word < WAIT.len() => {
+            Err(e) if is_retryable_busy_error(&e) && base_record_word < WAIT.len() => {
                 std::thread::sleep(WAIT[base_record_word]);
                 base_record_word += 1;
             }
@@ -126,12 +126,12 @@ pub(crate) fn spawn_retrying(command: &mut Command) -> std::io::Result<Child> {
 }
 
 #[cfg(unix)]
-fn file_validate_passive_write(e: &std::io::Error) -> bool {
+fn is_retryable_busy_error(e: &std::io::Error) -> bool {
     e.raw_os_error() == Some(26)
 }
 
 #[cfg(not(unix))]
-fn file_validate_passive_write(_: &std::io::Error) -> bool {
+fn is_retryable_busy_error(_: &std::io::Error) -> bool {
     false
 }
 
@@ -215,7 +215,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn split_name_zero_by_empty_percent_part_word() {
+    fn split_command_output_by_whitespace() {
         assert_eq!(
             split_command("npx @slidev/cli").unwrap(),
             ("npx".to_string(), vec!["@slidev/cli".to_string()])
@@ -230,10 +230,7 @@ mod tests {
         {
             let args = kill_args(4321);
             assert_eq!(args, vec!["-TERM".to_string(), "-4321".to_string()]);
-            assert!(
-                args[1].starts_with('-'),
-                "\u{7ec4}\u{53f7}\u{5fc5}\u{987b}\u{5e26}\u{8d1f}\u{53f7}"
-            );
+            assert!(args[1].starts_with('-'), "组号必须带负号");
             assert_eq!(kill_program(), "kill");
         }
         #[cfg(windows)]
@@ -243,29 +240,25 @@ mod tests {
     }
 
     #[test]
-    fn replace_static_edit_two_has_thread_and_default_value() {
+    fn command_or_default_uses_fallback() {
         assert_eq!(
-            command_or_default(
-                "NOTA_\u{7edd}\u{5bf9}\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}\u{53d8}\u{91cf}",
-                "\u{9ed8}\u{8ba4}\u{547d}\u{4ee4}"
-            ),
-            "\u{9ed8}\u{8ba4}\u{547d}\u{4ee4}"
+            command_or_default("NOTA_绝对没有这个变量", "默认命令"),
+            "默认命令"
         );
     }
 
     #[test]
     #[cfg(unix)]
-    fn file_validate_passive_other_person_write_is_wait_one_lower_at_start() {
+    fn run_reports_busy_executable() {
         use std::io::Write as _;
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("nota-proc-test-busy-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let call_current = dir.join("\u{5047}\u{547d}\u{4ee4}");
+        let call_current = dir.join("假命令");
         let by_main = {
             let mut f = std::fs::File::create(&call_current).unwrap();
-            f.write_all("#!/bin/sh\necho \u{8d77}\u{6765}\u{4e86}\n".as_bytes())
-                .unwrap();
+            f.write_all("#!/bin/sh\necho 起来了\n".as_bytes()).unwrap();
             std::fs::set_permissions(&call_current, std::fs::Permissions::from_mode(0o755))
                 .unwrap();
             f
@@ -283,16 +276,16 @@ mod tests {
         match ran {
             Ran::Done { ok, stdout, .. } => {
                 assert!(ok);
-                assert!(stdout.contains("\u{8d77}\u{6765}\u{4e86}"), "{stdout}");
+                assert!(stdout.contains("起来了"), "{stdout}");
             }
-            other => panic!("\u{8be5}\u{7b49}\u{4e00}\u{4e0b}\u{4e4b}\u{540e}\u{8d77}\u{6765}\u{ff0c}\u{5374}\u{662f} {other:?}"),
+            other => panic!("该等一下之后起来，却是 {other:?}"),
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     #[cfg(unix)]
-    fn run_to_program_character_record_data_out() {
+    fn run_captures_stdout() {
         let out = run_capture(
             "printf",
             &["%s".to_string(), "1.2.3".to_string()],
@@ -303,14 +296,14 @@ mod tests {
                 assert!(ok);
                 assert_eq!(stdout, "1.2.3");
             }
-            other => panic!("\u{5e94}\u{8be5}\u{662f}\u{8dd1}\u{5b8c}\u{4e86}\u{ff1a}{other:?}"),
+            other => panic!("应该是跑完了：{other:?}"),
         }
     }
 
     #[test]
-    fn find_not_to_program_is_single_read_one_when() {
+    fn missing_program_is_reported() {
         let out = run_capture(
-            "nota-\u{7edd}\u{5bf9}\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}\u{547d}\u{4ee4}",
+            "nota-绝对没有这个命令",
             &[],
             RunOpts::timeout(Duration::from_secs(5)),
         );
@@ -319,53 +312,46 @@ mod tests {
 
     #[test]
     #[cfg(unix)]
-    fn attach_main_name_zero_return_overflow_is_two_not_is_one_only_wait() {
+    fn run_reports_timeout() {
         let out = run_capture(
             "sleep",
             &["30".to_string()],
             RunOpts::timeout(Duration::from_millis(300)),
         );
-        assert!(
-            matches!(out, Ran::Timeout),
-            "\u{5e94}\u{8be5}\u{662f}\u{8d85}\u{65f6}\u{ff1a}{out:?}"
-        );
+        assert!(matches!(out, Ran::Timeout), "应该是超时：{out:?}");
     }
 
     #[test]
     #[cfg(unix)]
-    fn table_ready_data_into_position_enter_get() {
+    fn run_writes_stdin() {
         let out = run_capture(
             "cat",
             &[],
-            RunOpts::timeout(Duration::from_secs(10))
-                .stdin("# \u{6807}\u{9898}\n\u{6b63}\u{6587} \u{1f389}\n"),
+            RunOpts::timeout(Duration::from_secs(10)).stdin("# 标题\n正文 🎉\n"),
         );
         match out {
             Ran::Done { ok, stdout, .. } => {
                 assert!(ok);
-                assert_eq!(stdout, "# \u{6807}\u{9898}\n\u{6b63}\u{6587} \u{1f389}\n");
+                assert_eq!(stdout, "# 标题\n正文 🎉\n");
             }
-            other => panic!("\u{5e94}\u{8be5}\u{662f}\u{8dd1}\u{5b8c}\u{4e86}\u{ff1a}{other:?}"),
+            other => panic!("应该是跑完了：{other:?}"),
         }
     }
 
     #[test]
     #[cfg(unix)]
-    fn derive_out_invalid_zero_is_handle_data_out_stream_lower_incoming() {
+    fn non_zero_exit_reports_stderr() {
         let out = run_capture(
             "sh",
-            &[
-                "-c".to_string(),
-                "echo \u{574f}\u{6d88}\u{606f} >&2; exit 3".to_string(),
-            ],
+            &["-c".to_string(), "echo 坏消息 >&2; exit 3".to_string()],
             RunOpts::timeout(Duration::from_secs(10)),
         );
         match out {
             Ran::Done { ok, stderr, .. } => {
                 assert!(!ok);
-                assert!(stderr.contains("\u{574f}\u{6d88}\u{606f}"), "{stderr}");
+                assert!(stderr.contains("坏消息"), "{stderr}");
             }
-            other => panic!("\u{5e94}\u{8be5}\u{662f}\u{8dd1}\u{5b8c}\u{4e86}\u{4f46}\u{5931}\u{8d25}\u{ff1a}{other:?}"),
+            other => panic!("应该是跑完了但失败：{other:?}"),
         }
     }
 }

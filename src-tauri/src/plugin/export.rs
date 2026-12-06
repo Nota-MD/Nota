@@ -122,20 +122,21 @@ mod tests {
     use super::*;
 
     fn create_directory(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "nota-\u{5bfc}\u{51fa}-{name}-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("nota-导出-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("lua")).unwrap();
         std::fs::write(
             dir.join("plugin.toml"),
-            "[plugin]\nid = \"t.e\"\nname = \"\u{5bfc}\u{51fa}\u{6d4b}\u{8bd5}\"\nversion = \"0.1.0\"\n\
+            "[plugin]\nid = \"t.e\"\nname = \"导出测试\"\nversion = \"0.1.0\"\n\
              api = \"v2.3\"\nentry = \"main.lua\"\ndescription = \"\"\n",
         )
         .unwrap();
         std::fs::write(dir.join("main.lua"), "return {}\n").unwrap();
-        std::fs::write(dir.join("lua/\u{5de5}\u{5177}.lua"), "-- \u{4e2d}\u{6587}\u{540d}\u{5b57}\u{ff0c}\u{987a}\u{5e26}\u{9489}\u{4f4f} utf-8 \u{90a3}\u{4e00}\u{4f4d}\n").unwrap();
+        std::fs::write(
+            dir.join("lua/工具.lua"),
+            "-- 中文名字，顺带钉住 utf-8 那一位\n",
+        )
+        .unwrap();
         dir
     }
 
@@ -161,8 +162,8 @@ mod tests {
     }
 
     #[test]
-    fn export_package_can_passive_character_record_read_return_incoming() {
-        let dir = create_directory("\u{8bfb}\u{56de}\u{6765}");
+    fn package_round_trips_through_zip() {
+        let dir = create_directory("读回来");
         let bytes = create_package(&dir, false);
 
         let read_return = package::Package::from_zip(&bytes).unwrap();
@@ -180,16 +181,16 @@ mod tests {
     }
 
     #[test]
-    fn middle_text_path_source_sample_enter_out() {
-        let dir = create_directory("\u{4e2d}\u{6587}");
+    fn package_preserves_non_ascii_paths() {
+        let dir = create_directory("中文");
         let bytes = create_package(&dir, false);
         let read_return = package::Package::from_zip(&bytes).unwrap();
         assert!(
             read_return
                 .files_2
                 .iter()
-                .any(|f| f.path_3 == "lua/\u{5de5}\u{5177}.lua"),
-            "\u{8bfb}\u{56de}\u{6765}\u{7684}\u{8def}\u{5f84}\u{662f}\u{ff1a}{:?}",
+                .any(|f| f.path_3 == "lua/工具.lua"),
+            "读回来的路径是：{:?}",
             read_return
                 .files_2
                 .iter()
@@ -201,24 +202,21 @@ mod tests {
     }
 
     #[test]
-    fn receive_directory_item_passed_service_number_link_boundary() {
-        let dir = create_directory("\u{94fe}\u{63a5}");
-        let target_2 = dir.join("\u{771f}\u{5b9e}.lua");
+    fn package_rejects_symlinked_files() {
+        let dir = create_directory("链接");
+        let target_2 = dir.join("真实.lua");
         std::fs::write(&target_2, "return 1\n").unwrap();
         #[cfg(unix)]
-        std::os::unix::fs::symlink(&target_2, dir.join("\u{94fe}\u{63a5}.lua")).unwrap();
+        std::os::unix::fs::symlink(&target_2, dir.join("链接.lua")).unwrap();
 
         let package = package::Package::from_directory(&dir).unwrap();
-        assert!(!package
-            .files_2
-            .iter()
-            .any(|f| f.path_3 == "\u{94fe}\u{63a5}.lua"));
+        assert!(!package.files_2.iter().any(|f| f.path_3 == "链接.lua"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn default_package_name_use_id_two_not_is_middle_text_name() {
+    fn default_package_name_uses_id_and_version() {
         assert_eq!(
             default_package_name("nota.ai", "0.1.0"),
             "nota.ai-0.1.0.nota-plugin"
@@ -231,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn default_package_name_handle_pending_write_just_id_normalize_one() {
+    fn default_package_name_sanitizes_id() {
         assert_eq!(
             default_package_name("nota/../../etc/passwd", "1"),
             "nota_.._.._etc_passwd-1.nota-plugin"

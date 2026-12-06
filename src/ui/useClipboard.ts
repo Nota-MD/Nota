@@ -70,7 +70,7 @@ export interface CutPasteBoardOutputMouth {
 
   cutSplit: () => Promise<void>;
 
-  pastePaste: () => Promise<void>;
+  pasteFromClipboard: () => Promise<void>;
 
   copyAsMarkdown: () => Promise<void>;
 
@@ -167,7 +167,7 @@ export function useClipboard(w: CutPasteBoardWiring): CutPasteBoardOutputMouth {
     run("insertText", { text: "" });
   }, [copy, run]);
 
-  const pastePaste = useCallback(async () => {
+  const pasteFromClipboard = useCallback(async () => {
 
 
 
@@ -312,5 +312,5 @@ export function useClipboard(w: CutPasteBoardWiring): CutPasteBoardOutputMouth {
     [t, toast],
   );
 
-  return { copy, cutSplit, pastePaste, copyAsMarkdown, copyAsPlainText, copyAsHTML, copyImageSlice };
+  return { copy, cutSplit, pasteFromClipboard, copyAsMarkdown, copyAsPlainText, copyAsHTML, copyImageSlice };
 }

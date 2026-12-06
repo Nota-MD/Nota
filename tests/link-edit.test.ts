@@ -426,6 +426,16 @@ testCase("one Left at the rendered link tail enters the editable source", () => 
   );
 });
 
+testCase("opening a document does not reveal a link at the initial caret", () => {
+  const create = readFileSync("src/editor/create.ts", "utf8");
+  assertValue(
+    /setSelection\(TextSelection\.atStart\(view\.state\.doc\)\)[\s\S]*?setMeta\(linkSourceRevealKey,\s*"settle"\)/.test(
+      create,
+    ),
+    "the synthetic initial selection must not trigger link source reveal",
+  );
+});
+
 /* ── 汇总 ─────────────────────────────────────────────────────────────── */
 
 console.log("\n" + "─".repeat(64));

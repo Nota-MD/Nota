@@ -72,7 +72,7 @@ import { $prose } from "@milkdown/kit/utils";
 
 import { guessCodeLanguage, looksLikeCode } from "./lang-guess";
 import { automaticImageName, imageAddressOfPastedText } from "./image-kind";
-import { clearManagePastePasteHTML } from "./paste-clean";
+import { sanitizePastedHtml } from "./paste-clean";
 import {
   NormalizeLink,
   linkifiedPastedTextTransaction,
@@ -87,7 +87,7 @@ import {
 } from "./table-input";
 
 
-export const pastePasteKey = new PluginKey("notaPaste");
+export const pastePluginKey = new PluginKey("notaPaste");
 
 function dispatchPaste(view: EditorView, transaction = view.state.tr): void {
   view.dispatch(transaction.setMeta("paste", true).scrollIntoView());
@@ -337,7 +337,7 @@ function pasteBecomeImage(view: EditorView, address: string): boolean {
 
 
 
-export function pastePastePlaceManage(autoLinks = true) {
+export function pastePlacementPlugin(autoLinks = true) {
   return $prose((ctx) => {
 
 
@@ -353,12 +353,12 @@ export function pastePastePlaceManage(autoLinks = true) {
       ...prev,
       transformPastedHTML: (html: string, view: EditorView) => {
         const first2 = prev.transformPastedHTML ? prev.transformPastedHTML(html, view) : html;
-        return clearManagePastePasteHTML(first2).html;
+        return sanitizePastedHtml(first2).html;
       },
     }));
 
     return new Plugin({
-      key: pastePasteKey,
+      key: pastePluginKey,
       props: {
         handlePaste: (view, event) => {
           const numberEvidence = event.clipboardData;

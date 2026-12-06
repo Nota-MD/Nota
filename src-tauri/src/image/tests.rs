@@ -19,7 +19,7 @@ fn default_rule() -> InsertionRule {
 }
 
 fn document_directory() -> PathBuf {
-    PathBuf::from("/home/u/\u{6587}\u{6863}")
+    PathBuf::from("/home/u/文档")
 }
 
 fn filename_2(p: &Path) -> String {
@@ -27,7 +27,7 @@ fn filename_2(p: &Path) -> String {
 }
 
 #[test]
-fn network_address_only_person_http_and_https() {
+fn network_addresses_accept_only_http_and_https() {
     assert!(is_network_address("https://a/b.png"));
     assert!(is_network_address("HTTP://A/B.PNG"));
     assert!(is_network_address("  http://a/b  "));
@@ -39,26 +39,23 @@ fn network_address_only_person_http_and_https() {
 }
 
 #[test]
-fn convert_one_not_touch_middle_text_single_return_receive_is_empty() {
-    assert_eq!(
-        encode_markdown_address("\u{56fe} \u{7247}.png", false),
-        "\u{56fe}%20\u{7247}.png"
-    );
+fn encode_markdown_address_escapes_special_characters() {
+    assert_eq!(encode_markdown_address("图 片.png", false), "图%20片.png");
     assert_eq!(encode_markdown_address("a\"b.png", false), "a%22b.png");
     assert_eq!(encode_markdown_address("a<b>c.png", false), "a%3Cb%3Ec.png");
     assert_eq!(
-        encode_markdown_address("\u{5e26}`\u{53cd}\u{5f15}\u{53f7}`.png", false),
-        "\u{5e26}%60\u{53cd}\u{5f15}\u{53f7}%60.png"
+        encode_markdown_address("带`反引号`.png", false),
+        "带%60反引号%60.png"
     );
 
     assert_eq!(
-        encode_markdown_address("\u{7b14}\u{8bb0}-\u{2460}\u{1f34e}.png", false),
-        "\u{7b14}\u{8bb0}-\u{2460}\u{1f34e}.png"
+        encode_markdown_address("笔记-①🍎.png", false),
+        "笔记-①🍎.png"
     );
 }
 
 #[test]
-fn one_static_encoding_passed_address_not_return_at_passive_convert_one_edit() {
+fn preserves_existing_percent_escapes() {
     assert_eq!(encode_markdown_address("a%20b.png", false), "a%20b.png");
     assert_eq!(encode_markdown_address("a%2Fb.png", false), "a%2Fb.png");
 
@@ -72,22 +69,16 @@ fn one_static_encoding_passed_address_not_return_at_passive_convert_one_edit() {
 }
 
 #[test]
-fn network_address_inner_text_number_static_number_is_define_boundary_service_not_can_convert() {
+fn preserves_remote_query_and_fragment() {
     let u = "https://a/b.png?v=2#p3";
     assert_eq!(encode_markdown_address(u, true), u);
 
-    assert_eq!(
-        encode_markdown_address("\u{56fe}?\u{7247}.png", false),
-        "\u{56fe}%3F\u{7247}.png"
-    );
-    assert_eq!(
-        encode_markdown_address("\u{56fe}#1.png", false),
-        "\u{56fe}%231.png"
-    );
+    assert_eq!(encode_markdown_address("图?片.png", false), "图%3F片.png");
+    assert_eq!(encode_markdown_address("图#1.png", false), "图%231.png");
 }
 
 #[test]
-fn item_pair_path_return_web_upper_derive() {
+fn computes_relative_path_for_file_in_same_directory() {
     assert_eq!(
         relative_path(Path::new("/a/b"), Path::new("/a/b/c.png")).unwrap(),
         "c.png"
@@ -114,37 +105,37 @@ fn item_pair_path_return_web_upper_derive() {
 }
 
 #[test]
-fn item_pair_path_compute_not_old_give_empty() {
+fn rejects_relative_path_for_mismatched_roots() {
     assert!(relative_path(Path::new("a/b"), Path::new("/a/b/c.png")).is_none());
     assert!(relative_path(Path::new("/a/b"), Path::new("c.png")).is_none());
 }
 
 #[test]
-fn need_read_path_by_document_directory_define() {
+fn resolves_local_file_relative_to_document_directory() {
     let directory_2 = document_directory();
 
     assert_eq!(
-        resolve_local_file(Path::new("/tmp/\u{56fe}.png"), Some(&directory_2)),
-        PathBuf::from("/tmp/\u{56fe}.png")
+        resolve_local_file(Path::new("/tmp/图.png"), Some(&directory_2)),
+        PathBuf::from("/tmp/图.png")
     );
 
     assert_eq!(
-        resolve_local_file(Path::new("\u{56fe}.png"), Some(&directory_2)),
-        PathBuf::from("/home/u/\u{6587}\u{6863}/\u{56fe}.png")
+        resolve_local_file(Path::new("图.png"), Some(&directory_2)),
+        PathBuf::from("/home/u/文档/图.png")
     );
     assert_eq!(
-        resolve_local_file(Path::new("img/\u{56fe}.png"), Some(&directory_2)),
-        PathBuf::from("/home/u/\u{6587}\u{6863}/img/\u{56fe}.png")
+        resolve_local_file(Path::new("img/图.png"), Some(&directory_2)),
+        PathBuf::from("/home/u/文档/img/图.png")
     );
 
     assert_eq!(
-        resolve_local_file(Path::new("\u{56fe}.png"), None),
-        PathBuf::from("\u{56fe}.png")
+        resolve_local_file(Path::new("图.png"), None),
+        PathBuf::from("图.png")
     );
 }
 
 #[test]
-fn point_point_write_just_only_add_at_each_point_start_header_before_surface() {
+fn prefix_relative_path_adds_dot_slash() {
     assert_eq!(prefix_relative_path("assets/a.png"), "./assets/a.png");
     assert_eq!(prefix_relative_path("a.png"), "./a.png");
 
@@ -153,32 +144,30 @@ fn point_point_write_just_only_add_at_each_point_start_header_before_surface() {
 }
 
 #[test]
-fn none_action_character_target() {
+fn maps_image_actions_to_target_directories() {
     let directory_2 = Some(document_directory());
     let d = directory_2.as_deref();
     assert_eq!(
-        target_directory(A::None, d, Some("\u{7b14}\u{8bb0}"), "").unwrap(),
+        target_directory(A::None, d, Some("笔记"), "").unwrap(),
         None
     );
     assert_eq!(
-        target_directory(A::CopyToCurrentDir, d, Some("\u{7b14}\u{8bb0}"), "").unwrap(),
-        Some(PathBuf::from("/home/u/\u{6587}\u{6863}"))
+        target_directory(A::CopyToCurrentDir, d, Some("笔记"), "").unwrap(),
+        Some(PathBuf::from("/home/u/文档"))
     );
     assert_eq!(
-        target_directory(A::CopyToAssets, d, Some("\u{7b14}\u{8bb0}"), "").unwrap(),
-        Some(PathBuf::from("/home/u/\u{6587}\u{6863}/assets"))
+        target_directory(A::CopyToAssets, d, Some("笔记"), "").unwrap(),
+        Some(PathBuf::from("/home/u/文档/assets"))
     );
 
     assert_eq!(
-        target_directory(A::CopyToDocAssets, d, Some("\u{7b14}\u{8bb0}"), "").unwrap(),
-        Some(PathBuf::from(
-            "/home/u/\u{6587}\u{6863}/\u{7b14}\u{8bb0}.assets"
-        ))
+        target_directory(A::CopyToDocAssets, d, Some("笔记"), "").unwrap(),
+        Some(PathBuf::from("/home/u/文档/笔记.assets"))
     );
 }
 
 #[test]
-fn each_store_parse_document_left_not_service_only_action() {
+fn actions_requiring_a_document_directory_reject_unsaved_documents() {
     for a in [A::CopyToCurrentDir, A::CopyToAssets, A::CopyToDocAssets] {
         let e = target_directory(a, None, None, "").unwrap_err();
         assert!(
@@ -188,10 +177,10 @@ fn each_store_parse_document_left_not_service_only_action() {
     }
 
     assert_eq!(
-        target_directory(A::CopyToCustom, None, None, "/tmp/\u{56fe}").unwrap(),
-        Some(PathBuf::from("/tmp/\u{56fe}"))
+        target_directory(A::CopyToCustom, None, None, "/tmp/图").unwrap(),
+        Some(PathBuf::from("/tmp/图"))
     );
-    let e = target_directory(A::CopyToCustom, None, None, "../\u{56fe}").unwrap_err();
+    let e = target_directory(A::CopyToCustom, None, None, "../图").unwrap_err();
     assert!(
         e.to_string().contains("needs the document directory"),
         "unexpected error: {e}"
@@ -199,11 +188,11 @@ fn each_store_parse_document_left_not_service_only_action() {
 }
 
 #[test]
-fn only_define_path_empty_old_package_error_not_extract() {
+fn custom_image_path_requires_a_nonempty_value() {
     let e = target_directory(
         A::CopyToCustom,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
         "",
     )
     .unwrap_err();
@@ -214,50 +203,44 @@ fn only_define_path_empty_old_package_error_not_extract() {
 }
 
 #[test]
-fn only_define_path_item_pair_is_by_document_directory_compute() {
+fn resolves_custom_image_paths_against_the_document_directory() {
     assert_eq!(
         target_directory(
             A::CopyToCustom,
             Some(&document_directory()),
-            Some("\u{7b14}\u{8bb0}"),
-            "../\u{56fe}"
+            Some("笔记"),
+            "../图"
         )
         .unwrap(),
-        Some(PathBuf::from("/home/u/\u{6587}\u{6863}/../\u{56fe}"))
+        Some(PathBuf::from("/home/u/文档/../图"))
     );
     assert_eq!(
         target_directory(
             A::CopyToCustom,
             Some(&document_directory()),
-            Some("\u{7b14}\u{8bb0}"),
-            "/data/\u{56fe}"
+            Some("笔记"),
+            "/data/图"
         )
         .unwrap(),
-        Some(PathBuf::from("/data/\u{56fe}"))
+        Some(PathBuf::from("/data/图"))
     );
 }
 
 #[test]
-fn same_content_not_middle_service_write() {
-    let directory_2 = std::env::temp_dir().join("nota-image-\u{5b9a}\u{540d}");
+fn reuses_existing_file_for_same_content() {
+    let directory_2 = std::env::temp_dir().join("nota-image-定名");
     let _ = std::fs::remove_dir_all(&directory_2);
     std::fs::create_dir_all(&directory_2).unwrap();
 
-    let (base_one, need_write) =
-        define_name(&directory_2, "a.png", Some("\u{5185}\u{5bb9}".as_bytes()));
+    let (base_one, need_write) = define_name(&directory_2, "a.png", Some("内容".as_bytes()));
     assert!(need_write);
-    std::fs::write(&base_one, "\u{5185}\u{5bb9}".as_bytes()).unwrap();
+    std::fs::write(&base_one, "内容".as_bytes()).unwrap();
 
-    let (base_two, need_write) =
-        define_name(&directory_2, "a.png", Some("\u{5185}\u{5bb9}".as_bytes()));
+    let (base_two, need_write) = define_name(&directory_2, "a.png", Some("内容".as_bytes()));
     assert_eq!(base_two, base_one);
-    assert!(
-        !need_write,
-        "\u{540c}\u{5185}\u{5bb9}\u{4e0d}\u{8be5}\u{518d}\u{5199}\u{4e00}\u{904d}"
-    );
+    assert!(!need_write, "同内容不该再写一遍");
 
-    let (base_three, need_write) =
-        define_name(&directory_2, "a.png", Some("\u{522b}\u{7684}".as_bytes()));
+    let (base_three, need_write) = define_name(&directory_2, "a.png", Some("别的".as_bytes()));
     assert_eq!(filename_2(&base_three), "a-1.png");
     assert!(need_write);
 
@@ -265,8 +248,8 @@ fn same_content_not_middle_service_write() {
 }
 
 #[test]
-fn name_inner_path_and_unexpected_character_service_return_passive_question_drop() {
-    let directory_2 = std::env::temp_dir().join("nota-image-\u{540d}\u{5b57}");
+fn sanitizes_untrusted_image_names() {
+    let directory_2 = std::env::temp_dir().join("nota-image-名字");
 
     let (p, _) = define_name(&directory_2, "../../etc/passwd", None);
     assert_eq!(filename_2(&p), "passwd");
@@ -278,11 +261,11 @@ fn name_inner_path_and_unexpected_character_service_return_passive_question_drop
 }
 
 #[test]
-fn from_address_extract_name_get_suffix_segment_active_summary() {
+fn extracts_filename_from_url() {
     assert_eq!(
         extract_name_from_address("https://a/b/c.png"),
         "c.png",
-        "\u{6b63}\u{5e38}\u{5730}\u{5740}\u{53d6}\u{672b}\u{6bb5}"
+        "正常地址取末段"
     );
 
     assert_eq!(extract_name_from_address("https://a/c.png?x=1"), "c.png");
@@ -290,26 +273,24 @@ fn from_address_extract_name_get_suffix_segment_active_summary() {
     let name = extract_name_from_address("https://a/img/12345");
     assert!(
         name.starts_with("image-") && name.ends_with(".png"),
-        "\u{5b9e}\u{9645}\u{662f}\u{ff1a}{name}"
+        "实际是：{name}"
     );
 }
 
 #[test]
-fn default_settings_lower_deep_all_not_dynamic() {
+fn default_rule_keeps_local_images_in_place() {
     let r = default_rule();
     let p = compute_record_render(
-        &ImageSource::LocalFile(PathBuf::from(
-            "/home/u/\u{56fe}\u{7247}/\u{622a}\u{5c4f}.png",
-        )),
+        &ImageSource::LocalFile(PathBuf::from("/home/u/图片/截屏.png")),
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert_eq!(
         p,
         PlacementPlan::KeepInPlace {
-            address_2: "/home/u/\u{56fe}\u{7247}/\u{622a}\u{5c4f}.png".to_string()
+            address_2: "/home/u/图片/截屏.png".to_string()
         }
     );
 
@@ -317,7 +298,7 @@ fn default_settings_lower_deep_all_not_dynamic() {
         &ImageSource::LocalFile(PathBuf::from("./img/a.png")),
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert_eq!(
@@ -329,89 +310,85 @@ fn default_settings_lower_deep_all_not_dynamic() {
 }
 
 #[test]
-fn has_thread_item_pair_path_only_overflow_one_method_item_dynamic() {
+fn prefer_relative_emits_relative_paths() {
     let mut r = default_rule();
     r.prefer_relative = true;
 
     let p = compute_record_render(
-        &ImageSource::LocalFile(PathBuf::from("/home/u/\u{6587}\u{6863}/\u{56fe}/a.png")),
+        &ImageSource::LocalFile(PathBuf::from("/home/u/文档/图/a.png")),
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert_eq!(
         p,
         PlacementPlan::KeepInPlace {
-            address_2: "\u{56fe}/a.png".to_string()
+            address_2: "图/a.png".to_string()
         }
     );
 
     let p = compute_record_render(
-        &ImageSource::LocalFile(PathBuf::from("../\u{56fe}/a.png")),
+        &ImageSource::LocalFile(PathBuf::from("../图/a.png")),
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert_eq!(
         p,
         PlacementPlan::KeepInPlace {
-            address_2: "../\u{56fe}/a.png".to_string()
+            address_2: "../图/a.png".to_string()
         }
     );
 
     r.add_dot_slash = true;
     let p = compute_record_render(
-        &ImageSource::LocalFile(PathBuf::from("/home/u/\u{6587}\u{6863}/\u{56fe}/a.png")),
+        &ImageSource::LocalFile(PathBuf::from("/home/u/文档/图/a.png")),
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert_eq!(
         p,
         PlacementPlan::KeepInPlace {
-            address_2: "./\u{56fe}/a.png".to_string()
+            address_2: "./图/a.png".to_string()
         }
     );
 }
 
 #[test]
-fn service_only_to_assets_record_render() {
+fn copy_to_assets_places_image_in_assets_directory() {
     let mut r = default_rule();
     r.action = A::CopyToAssets;
     let p = compute_record_render(
-        &ImageSource::LocalFile(PathBuf::from(
-            "/home/u/\u{56fe}\u{7247}/\u{622a}\u{5c4f}.png",
-        )),
+        &ImageSource::LocalFile(PathBuf::from("/home/u/图片/截屏.png")),
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert_eq!(
         p,
         PlacementPlan::Copy {
-            from: PathBuf::from("/home/u/\u{56fe}\u{7247}/\u{622a}\u{5c4f}.png"),
-            to: PathBuf::from("/home/u/\u{6587}\u{6863}/assets"),
+            from: PathBuf::from("/home/u/图片/截屏.png"),
+            to: PathBuf::from("/home/u/文档/assets"),
         }
     );
 }
 
 #[test]
-fn enabled_close_drop_old_not_dynamic_receive() {
+fn source_rules_control_local_and_remote_placement() {
     let mut r = default_rule();
     r.action = A::CopyToAssets;
 
     r.apply_to_local = false;
     let p = compute_record_render(
-        &ImageSource::LocalFile(PathBuf::from(
-            "/home/u/\u{56fe}\u{7247}/\u{622a}\u{5c4f}.png",
-        )),
+        &ImageSource::LocalFile(PathBuf::from("/home/u/图片/截屏.png")),
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert!(matches!(p, PlacementPlan::KeepInPlace { .. }));
@@ -421,7 +398,7 @@ fn enabled_close_drop_old_not_dynamic_receive() {
         &ImageSource::NetworkAddress("https://a/b.png".to_string()),
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert_eq!(
@@ -436,20 +413,20 @@ fn enabled_close_drop_old_not_dynamic_receive() {
         &ImageSource::NetworkAddress("https://a/b.png".to_string()),
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert_eq!(
         p,
         PlacementPlan::Download {
             address_2: "https://a/b.png".to_string(),
-            to: PathBuf::from("/home/u/\u{6587}\u{6863}/assets"),
+            to: PathBuf::from("/home/u/文档/assets"),
         }
     );
 }
 
 #[test]
-fn clipboard_must_required_land_parse() {
+fn clipboard_image_is_written_to_disk() {
     let r = default_rule();
     let p = compute_record_render(
         &ImageSource::Clipboard {
@@ -458,25 +435,25 @@ fn clipboard_must_required_land_parse() {
         },
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
 
     match p {
         PlacementPlan::WriteToDisk { to, name_2, .. } => {
-            assert_eq!(to, PathBuf::from("/home/u/\u{6587}\u{6863}/assets"));
+            assert_eq!(to, PathBuf::from("/home/u/文档/assets"));
             assert!(
                 name_2.starts_with("image-") && name_2.ends_with(".png"),
                 "{name_2}"
             );
             assert_eq!(name_2.len(), "image-".len() + 8 + ".png".len());
         }
-        other => panic!("\u{5e94}\u{8be5}\u{662f}\u{5199}\u{76d8}\u{ff1a}{other:?}"),
+        other => panic!("应该是写盘：{other:?}"),
     }
 }
 
 #[test]
-fn clipboard_extension_person_not_out_old_derive_return_png() {
+fn unknown_clipboard_extension_defaults_to_png() {
     let r = default_rule();
     let p = compute_record_render(
         &ImageSource::Clipboard {
@@ -485,28 +462,28 @@ fn clipboard_extension_person_not_out_old_derive_return_png() {
         },
         &r,
         Some(&document_directory()),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     match p {
         PlacementPlan::WriteToDisk { name_2, .. } => assert!(name_2.ends_with(".png"), "{name_2}"),
-        other => panic!("\u{5e94}\u{8be5}\u{662f}\u{5199}\u{76d8}\u{ff1a}{other:?}"),
+        other => panic!("应该是写盘：{other:?}"),
     }
 }
 
 fn create_document(name: &str) -> (PathBuf, PathBuf) {
-    let root_2 = std::env::temp_dir().join(format!("nota-image-\u{843d}\u{5730}-{name}"));
+    let root_2 = std::env::temp_dir().join(format!("nota-image-落地-{name}"));
     let _ = std::fs::remove_dir_all(&root_2);
     std::fs::create_dir_all(&root_2).unwrap();
-    let document_2 = root_2.join("\u{7b14}\u{8bb0}.md");
-    std::fs::write(&document_2, "# \u{7b14}\u{8bb0}\n").unwrap();
+    let document_2 = root_2.join("笔记.md");
+    std::fs::write(&document_2, "# 笔记\n").unwrap();
     (document_2, root_2)
 }
 
 #[test]
-fn service_only_only_after_write_is_item_pair_path() {
-    let (_, root_2) = create_document("\u{590d}\u{5236}");
-    let source_image = root_2.join("\u{622a}\u{5c4f}.png");
+fn copy_to_assets_reports_the_copied_file() {
+    let (_, root_2) = create_document("复制");
+    let source_image = root_2.join("截屏.png");
     std::fs::write(&source_image, b"PNG-1").unwrap();
 
     let mut r = default_rule();
@@ -515,18 +492,18 @@ fn service_only_only_after_write_is_item_pair_path() {
         &ImageSource::LocalFile(source_image.clone()),
         &r,
         Some(&root_2),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
 
-    assert_eq!(result_3.src, "assets/\u{622a}\u{5c4f}.png");
+    assert_eq!(result_3.src, "assets/截屏.png");
     assert_eq!(result_3.operation_2, PlacementOperation::Copy);
     assert_eq!(
         filename_2(Path::new(result_3.saved_to.as_deref().unwrap())),
-        "\u{622a}\u{5c4f}.png"
+        "截屏.png"
     );
     assert_eq!(
-        std::fs::read(root_2.join("assets/\u{622a}\u{5c4f}.png")).unwrap(),
+        std::fs::read(root_2.join("assets/截屏.png")).unwrap(),
         b"PNG-1"
     );
 
@@ -536,20 +513,20 @@ fn service_only_only_after_write_is_item_pair_path() {
         &ImageSource::LocalFile(source_image),
         &r,
         Some(&root_2),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert_eq!(at_word.operation_2, PlacementOperation::AlreadyExists);
-    assert_eq!(at_word.src, "assets/\u{622a}\u{5c4f}.png");
+    assert_eq!(at_word.src, "assets/截屏.png");
 
     let _ = std::fs::remove_dir_all(&root_2);
 }
 
 #[test]
-fn add_point_point_write_just_and_convert_one_at_service_only_that_one_only_page_generate_small() {
-    let (_, root_2) = create_document("\u{659c}\u{6760}");
+fn copy_to_assets_can_add_dot_slash_and_escape_url() {
+    let (_, root_2) = create_document("斜杠");
 
-    let source_image = root_2.join("\u{6211}\u{7684} \u{56fe}.png");
+    let source_image = root_2.join("我的 图.png");
     std::fs::write(&source_image, b"PNG").unwrap();
 
     let mut r = default_rule();
@@ -560,24 +537,23 @@ fn add_point_point_write_just_and_convert_one_at_service_only_that_one_only_page
         &ImageSource::LocalFile(source_image),
         &r,
         Some(&root_2),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
-    assert_eq!(result_3.src, "./assets/\u{6211}\u{7684}%20\u{56fe}.png");
+    assert_eq!(result_3.src, "./assets/我的%20图.png");
 
     let _ = std::fs::remove_dir_all(&root_2);
 }
 
 #[test]
-fn download_walk_is_main_enter_incoming_that_get_network() {
-    let (_, root_2) = create_document("\u{4e0b}\u{8f7d}");
+fn downloads_remote_image_into_assets() {
+    let (_, root_2) = create_document("下载");
     let mut r = default_rule();
     r.action = A::CopyToAssets;
     r.apply_to_remote = true;
 
     let image = ImageSource::NetworkAddress("https://cdn.example.com/img/a.png?x=1".to_string());
-    let record_render =
-        compute_record_render(&image, &r, Some(&root_2), Some("\u{7b14}\u{8bb0}")).unwrap();
+    let record_render = compute_record_render(&image, &r, Some(&root_2), Some("笔记")).unwrap();
     let ok = |url: &str| -> Result<Vec<u8>> {
         assert_eq!(url, "https://cdn.example.com/img/a.png?x=1");
         Ok(b"PNG-DOWNLOADED".to_vec())
@@ -591,37 +567,31 @@ fn download_walk_is_main_enter_incoming_that_get_network() {
         b"PNG-DOWNLOADED"
     );
 
-    let broken = |_: &str| -> Result<Vec<u8>> {
-        Err(NotaError::other(
-            "\u{670d}\u{52a1}\u{5668}\u{56de}\u{4e86} 404",
-        ))
-    };
+    let broken = |_: &str| -> Result<Vec<u8>> { Err(NotaError::other("服务器回了 404")) };
     let error = land_base(&record_render, Some(&root_2), &r, &broken).unwrap_err();
-    assert!(
-        error.to_string().contains("404"),
-        "\u{5b9e}\u{9645}\u{662f}\u{ff1a}{error}"
-    );
+    assert!(error.to_string().contains("404"), "实际是：{error}");
 
     let _ = std::fs::remove_dir_all(&root_2);
 }
 
 #[test]
-fn clipboard_land_parse_and_same_content_service_use() {
-    let (_, root_2) = create_document("\u{526a}\u{8d34}\u{677f}");
+fn repeated_clipboard_image_reuses_existing_file() {
+    let (_, root_2) = create_document("剪贴板");
     let r = default_rule();
     let image = ImageSource::Clipboard {
         bytes: b"PNG-CLIP".to_vec(),
         extension_2: "png".to_string(),
     };
-    let record_render =
-        compute_record_render(&image, &r, Some(&root_2), Some("\u{7b14}\u{8bb0}")).unwrap();
-    let not_link_web = |_: &str| -> Result<Vec<u8>> {
-        unreachable!("\u{526a}\u{8d34}\u{677f}\u{4e0d}\u{8be5}\u{8054}\u{7f51}")
-    };
-    let one = land_base(&record_render, Some(&root_2), &r, &not_link_web).unwrap();
-    let two = land_base(&record_render, Some(&root_2), &r, &not_link_web).unwrap();
+    let record_render = compute_record_render(&image, &r, Some(&root_2), Some("笔记")).unwrap();
+    let no_network = |_: &str| -> Result<Vec<u8>> { unreachable!("剪贴板不该联网") };
+    let one = land_base(&record_render, Some(&root_2), &r, &no_network).unwrap();
+    let two = land_base(&record_render, Some(&root_2), &r, &no_network).unwrap();
     assert_eq!(one.operation_2, PlacementOperation::WriteToDisk);
-    assert_eq!(two.operation_2, PlacementOperation::AlreadyExists, "\u{540c}\u{4e00}\u{5f20}\u{56fe}\u{8fde}\u{7c98}\u{4e24}\u{6b21}\u{4e0d}\u{8be5}\u{5806}\u{51fa}\u{4e24}\u{4efd}\u{6587}\u{4ef6}");
+    assert_eq!(
+        two.operation_2,
+        PlacementOperation::AlreadyExists,
+        "同一张图连粘两次不该堆出两份文件"
+    );
     assert_eq!(one.src, two.src);
     assert!(one.src.starts_with("assets/image-"));
 
@@ -631,20 +601,20 @@ fn clipboard_land_parse_and_same_content_service_use() {
 }
 
 #[test]
-fn not_land_parse_is_one_character_boundary_all_not_write() {
-    let (_, root_2) = create_document("\u{4e0d}\u{52a8}");
+fn missing_local_file_keeps_original_source() {
+    let (_, root_2) = create_document("不动");
     let r = default_rule();
     let before: Vec<_> = std::fs::read_dir(&root_2).unwrap().collect();
     let result_3 = place(
-        &ImageSource::LocalFile(root_2.join("\u{4e0d}\u{5b58}\u{5728}\u{7684}\u{56fe}.png")),
+        &ImageSource::LocalFile(root_2.join("不存在的图.png")),
         &r,
         Some(&root_2),
-        Some("\u{7b14}\u{8bb0}"),
+        Some("笔记"),
     )
     .unwrap();
     assert_eq!(result_3.operation_2, PlacementOperation::KeepInPlace);
     let after: Vec<_> = std::fs::read_dir(&root_2).unwrap().collect();
-    assert_eq!(before.len(), after.len(), "\u{300c}\u{65e0}\u{7279}\u{6b8a}\u{64cd}\u{4f5c}\u{300d}\u{4e0d}\u{8be5}\u{52a8}\u{78c1}\u{76d8}");
+    assert_eq!(before.len(), after.len(), "「无特殊操作」不该动磁盘");
 
     assert!(result_3.saved_to.is_none());
 

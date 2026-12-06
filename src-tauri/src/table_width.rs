@@ -258,10 +258,8 @@ mod tests {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         );
-        let directory_2 = std::env::temp_dir().join(format!(
-            "nota-\u{8868}\u{683c}\u{5bbd}\u{5ea6}-{position_one}-{name}"
-        ));
-        std::fs::create_dir_all(&directory_2).expect("\u{5efa}\u{4e34}\u{65f6}\u{76ee}\u{5f55}");
+        let directory_2 = std::env::temp_dir().join(format!("nota-表格宽度-{position_one}-{name}"));
+        std::fs::create_dir_all(&directory_2).expect("建临时目录");
         directory_2
     }
 
@@ -270,72 +268,64 @@ mod tests {
     }
 
     #[test]
-    fn read_not_to_file_when_empty() {
-        let directory_2 = temp_directory("\u{8bfb}\u{4e0d}\u{5230}");
-        let side_carrier = directory_2.join("\u{5bbd}\u{5ea6}.toml");
+    fn reading_missing_file_returns_empty() {
+        let directory_2 = temp_directory("读不到");
+        let side_carrier = directory_2.join("宽度.toml");
 
+        assert!(read_file_2(&side_carrier).is_empty(), "文件不在就该是空的");
+        assert!(from_text("").is_empty(), "空文本也是空的");
         assert!(
-            read_file_2(&side_carrier).is_empty(),
-            "\u{6587}\u{4ef6}\u{4e0d}\u{5728}\u{5c31}\u{8be5}\u{662f}\u{7a7a}\u{7684}"
+            from_text(FILE_HEADER).is_empty(),
+            "只有注释的文件同样是空的"
         );
-        assert!(
-            from_text("").is_empty(),
-            "\u{7a7a}\u{6587}\u{672c}\u{4e5f}\u{662f}\u{7a7a}\u{7684}"
-        );
-        assert!(from_text(FILE_HEADER).is_empty(), "\u{53ea}\u{6709}\u{6ce8}\u{91ca}\u{7684}\u{6587}\u{4ef6}\u{540c}\u{6837}\u{662f}\u{7a7a}\u{7684}");
-        assert!(get_file(
-            &side_carrier,
-            &directory_2.join("\u{6ca1}\u{8bb0}\u{8fc7}.md")
-        )
-        .is_empty());
+        assert!(get_file(&side_carrier, &directory_2.join("没记过.md")).is_empty());
 
         receive_probe(&directory_2);
     }
 
     #[test]
-    fn write_complete_can_read_return_incoming_middle_text_path_and_middle_text_fingerprint() {
-        let directory_2 = temp_directory("\u{5f80}\u{8fd4}");
-        let side_carrier = directory_2.join("\u{4fa7}\u{8f66}.toml");
-        let document_2 = directory_2.join("\u{7b2c}\u{4e00}\u{7ae0} \u{7eea}\u{8bba}.md");
+    fn width_records_round_trip() {
+        let directory_2 = temp_directory("往返");
+        let side_carrier = directory_2.join("侧车.toml");
+        let document_2 = directory_2.join("第一章 绪论.md");
         let record_path_list = vec![
             TableWidthRecord {
                 document_2: document_2.clone(),
-                fingerprint_2:
-                    "\u{8868}\u{5934}:\u{59d3}\u{540d}|\u{5e74}\u{9f84}|\u{5907}\u{6ce8}"
-                        .to_string(),
+                fingerprint_2: "表头:姓名|年龄|备注".to_string(),
                 width_2: vec![160, 240, 96],
             },
             TableWidthRecord {
                 document_2: document_2.clone(),
-                fingerprint_2: "\u{7b2c}\u{4e8c}\u{5f20}\u{8868}".to_string(),
+                fingerprint_2: "第二张表".to_string(),
                 width_2: vec![80],
             },
         ];
 
-        write_file_2(&side_carrier, &record_path_list).expect("\u{5199}\u{76d8}");
+        write_file_2(&side_carrier, &record_path_list).expect("写盘");
 
-        let text_2 = std::fs::read_to_string(&side_carrier).expect("\u{8bfb}\u{76d8}");
+        let text_2 = std::fs::read_to_string(&side_carrier).expect("读盘");
         assert!(
-            text_2.contains("\u{7b2c}\u{4e00}\u{7ae0} \u{7eea}\u{8bba}.md"),
-            "\u{8def}\u{5f84}\u{8981}\u{5728}\u{6587}\u{4ef6}\u{91cc}\u{ff1a}{text_2}"
+            text_2.contains("第一章 绪论.md"),
+            "路径要在文件里：{text_2}"
         );
         assert!(
-            text_2.contains("\u{8868}\u{5934}:\u{59d3}\u{540d}|\u{5e74}\u{9f84}|\u{5907}\u{6ce8}"),
-            "\u{4e2d}\u{6587}\u{6307}\u{7eb9}\u{8981}\u{5728}\u{6587}\u{4ef6}\u{91cc}\u{ff1a}{text_2}"
+            text_2.contains("表头:姓名|年龄|备注"),
+            "中文指纹要在文件里：{text_2}"
         );
-        assert!(
-            text_2.starts_with('#'),
-            "\u{6587}\u{4ef6}\u{5934}\u{8981}\u{5728}\u{6700}\u{524d}\u{9762}\u{ff1a}{text_2}"
-        );
+        assert!(text_2.starts_with('#'), "文件头要在最前面：{text_2}");
 
         let return_2 = read_file_2(&side_carrier);
         assert_eq!(return_2.len(), 2);
         assert!(
             return_2.contains(&record_path_list[0]),
-            "\u{5f80}\u{8fd4}\u{8981}\u{4e00}\u{6a21}\u{4e00}\u{6837}\u{ff1a}{return_2:?}"
+            "往返要一模一样：{return_2:?}"
         );
         assert!(return_2.contains(&record_path_list[1]));
-        assert_eq!(get_file(&side_carrier, &document_2).len(), 2, "\u{540c}\u{4e00}\u{4efd}\u{6587}\u{6863}\u{7684}\u{4e24}\u{6761}\u{90fd}\u{53d6}\u{5f97}\u{5230}");
+        assert_eq!(
+            get_file(&side_carrier, &document_2).len(),
+            2,
+            "同一份文档的两条都取得到"
+        );
 
         assert_eq!(
             to_text(&record_path_list).unwrap(),
@@ -346,46 +336,46 @@ mod tests {
     }
 
     #[test]
-    fn same_document_same_fingerprint_is_service_change_not_is_stack_add() {
-        let directory_2 = temp_directory("\u{8986}\u{76d6}");
-        let side_carrier = directory_2.join("\u{4fa7}\u{8f66}.toml");
-        let document_2 = directory_2.join("\u{7b14}\u{8bb0}.md");
+    fn same_document_and_fingerprint_replaces_record() {
+        let directory_2 = temp_directory("覆盖");
+        let side_carrier = directory_2.join("侧车.toml");
+        let document_2 = directory_2.join("笔记.md");
 
-        record_file(&side_carrier, &document_2, "\u{8868}\u{4e00}", &[100, 200]).unwrap();
-        record_file(&side_carrier, &document_2, "\u{8868}\u{4e00}", &[300]).unwrap();
+        record_file(&side_carrier, &document_2, "表一", &[100, 200]).unwrap();
+        record_file(&side_carrier, &document_2, "表一", &[300]).unwrap();
 
         let get_return = get_file(&side_carrier, &document_2);
-        assert_eq!(get_return.len(), 1, "\u{540c}\u{6587}\u{6863}\u{540c}\u{6307}\u{7eb9}\u{53ea}\u{80fd}\u{6709}\u{4e00}\u{6761}\u{ff1a}{get_return:?}");
         assert_eq!(
-            get_return[0].width_2,
-            vec![300],
-            "\u{7559}\u{4e0b}\u{7684}\u{662f}\u{540e}\u{8bb0}\u{7684}\u{90a3}\u{4e00}\u{4efd}"
+            get_return.len(),
+            1,
+            "同文档同指纹只能有一条：{get_return:?}"
         );
+        assert_eq!(get_return[0].width_2, vec![300], "留下的是后记的那一份");
 
-        record_file(&side_carrier, &document_2, "\u{8868}\u{4e8c}", &[7]).unwrap();
+        record_file(&side_carrier, &document_2, "表二", &[7]).unwrap();
         assert_eq!(get_file(&side_carrier, &document_2).len(), 2);
 
         receive_probe(&directory_2);
     }
 
     #[test]
-    fn forget_drop_only_after_get_not_to() {
-        let directory_2 = temp_directory("\u{5fd8}");
-        let side_carrier = directory_2.join("\u{4fa7}\u{8f66}.toml");
-        let value_4 = directory_2.join("\u{7532}.md");
-        let value_2 = directory_2.join("\u{4e59}.md");
-        record_file(&side_carrier, &value_4, "\u{8868}\u{4e00}", &[10]).unwrap();
-        record_file(&side_carrier, &value_2, "\u{8868}\u{4e00}", &[20]).unwrap();
+    fn forget_removes_only_selected_document() {
+        let directory_2 = temp_directory("忘");
+        let side_carrier = directory_2.join("侧车.toml");
+        let value_4 = directory_2.join("甲.md");
+        let value_2 = directory_2.join("乙.md");
+        record_file(&side_carrier, &value_4, "表一", &[10]).unwrap();
+        record_file(&side_carrier, &value_2, "表一", &[20]).unwrap();
 
         forget_file(&side_carrier, &value_4).unwrap();
         assert!(
             get_file(&side_carrier, &value_4).is_empty(),
-            "\u{5fd8}\u{6389}\u{7684}\u{90a3}\u{4efd}\u{53d6}\u{4e0d}\u{5230}"
+            "忘掉的那份取不到"
         );
         assert_eq!(
             get_file(&side_carrier, &value_2).len(),
             1,
-            "\u{522b}\u{7684}\u{6587}\u{6863}\u{4e00}\u{6761}\u{90fd}\u{4e0d}\u{8bb8}\u{52a8}\u{ff1a}{:?}",
+            "别的文档一条都不许动：{:?}",
             read_file_2(&side_carrier)
         );
 
@@ -395,15 +385,15 @@ mod tests {
     }
 
     #[test]
-    fn change_name_only_after_list_width_root_half_passed_get() {
-        let directory_2 = temp_directory("\u{6539}\u{8def}\u{5f84}");
-        let side_carrier = directory_2.join("\u{4fa7}\u{8f66}.toml");
-        let old = directory_2.join("\u{8001}\u{540d}\u{5b57}.md");
-        let new = directory_2.join("\u{65b0}\u{540d}\u{5b57}.md");
-        let other = directory_2.join("\u{522b}\u{7684}.md");
-        record_file(&side_carrier, &old, "\u{8868}\u{4e00}", &[160, 240]).unwrap();
-        record_file(&side_carrier, &old, "\u{8868}\u{4e8c}", &[80]).unwrap();
-        record_file(&side_carrier, &other, "\u{8868}\u{4e00}", &[10]).unwrap();
+    fn renames_document_in_width_sidecar() {
+        let directory_2 = temp_directory("改路径");
+        let side_carrier = directory_2.join("侧车.toml");
+        let old = directory_2.join("老名字.md");
+        let new = directory_2.join("新名字.md");
+        let other = directory_2.join("别的.md");
+        record_file(&side_carrier, &old, "表一", &[160, 240]).unwrap();
+        record_file(&side_carrier, &old, "表二", &[80]).unwrap();
+        record_file(&side_carrier, &other, "表一", &[10]).unwrap();
 
         replace_path_file(&side_carrier, &old, &new).unwrap();
 
@@ -413,123 +403,124 @@ mod tests {
                 .map(|r| (r.fingerprint_2.clone(), r.width_2.clone()))
                 .collect::<Vec<_>>(),
             vec![
-                ("\u{8868}\u{4e00}".to_string(), vec![160, 240]),
-                ("\u{8868}\u{4e8c}".to_string(), vec![80])
+                ("表一".to_string(), vec![160, 240]),
+                ("表二".to_string(), vec![80])
             ],
-            "\u{4e24}\u{5f20}\u{8868}\u{7684}\u{5217}\u{5bbd}\u{90fd}\u{8981}\u{5728}\u{ff0c}\u{4e14}\u{5bbd}\u{5ea6}\u{539f}\u{6837}"
+            "两张表的列宽都要在，且宽度原样"
         );
-        assert!(
-            get_file(&side_carrier, &old).is_empty(),
-            "\u{8001}\u{8def}\u{5f84}\u{90a3}\u{4efd}\u{8981}\u{6e05}\u{6389}"
-        );
+        assert!(get_file(&side_carrier, &old).is_empty(), "老路径那份要清掉");
         assert_eq!(
             get_file(&side_carrier, &other).len(),
             1,
-            "\u{522b}\u{7684}\u{6587}\u{6863}\u{4e00}\u{6761}\u{90fd}\u{4e0d}\u{8bb8}\u{52a8}"
+            "别的文档一条都不许动"
         );
 
         receive_probe(&directory_2);
     }
 
     #[test]
-    fn each_has_record_path_file_change_name_not_write_parse() {
-        let directory_2 = temp_directory("\u{6539}\u{8def}\u{5f84}\u{6ca1}\u{8bb0}\u{5f55}");
-        let side_carrier = directory_2.join("\u{4fa7}\u{8f66}.toml");
+    fn removes_missing_document_records() {
+        let directory_2 = temp_directory("改路径没记录");
+        let side_carrier = directory_2.join("侧车.toml");
 
         replace_path_file(
             &side_carrier,
-            &directory_2.join("\u{7532}.md"),
-            &directory_2.join("\u{4e59}.md"),
+            &directory_2.join("甲.md"),
+            &directory_2.join("乙.md"),
         )
         .unwrap();
 
-        assert!(!side_carrier.exists(), "\u{6ca1}\u{6709}\u{5b83}\u{7684}\u{8bb0}\u{5f55}\u{5c31}\u{4e0d}\u{8be5}\u{9020}\u{51fa}\u{6587}\u{4ef6}\u{6765}");
+        assert!(!side_carrier.exists(), "没有它的记录就不该造出文件来");
         receive_probe(&directory_2);
     }
 
     #[test]
-    fn broken_drop_toml_when_empty_use() {
-        let directory_2 = temp_directory("\u{574f}\u{6587}\u{4ef6}");
-        let side_carrier = directory_2.join("\u{4fa7}\u{8f66}.toml");
-        std::fs::write(&side_carrier, "\u{8fd9}\u{4e0d}\u{662f} TOML {{{ [").unwrap();
+    fn malformed_sidecar_is_ignored() {
+        let directory_2 = temp_directory("坏文件");
+        let side_carrier = directory_2.join("侧车.toml");
+        std::fs::write(&side_carrier, "这不是 TOML {{{ [").unwrap();
 
+        assert!(read_file_2(&side_carrier).is_empty(), "坏文件当空的");
+        assert!(from_text("这不是 TOML {{{ [").is_empty());
         assert!(
-            read_file_2(&side_carrier).is_empty(),
-            "\u{574f}\u{6587}\u{4ef6}\u{5f53}\u{7a7a}\u{7684}"
-        );
-        assert!(from_text("\u{8fd9}\u{4e0d}\u{662f} TOML {{{ [").is_empty());
-        assert!(
-            from_text("[widths]\n\"a\" = \"\u{4e0d}\u{662f}\u{6570}\u{7ec4}\"").is_empty(),
-            "\u{7c7b}\u{578b}\u{4e0d}\u{5bf9}\u{ff08}\u{8be5}\u{662f}\u{6570}\u{7ec4}\u{7684}\u{5730}\u{65b9}\u{7ed9}\u{4e86}\u{5b57}\u{7b26}\u{4e32}\u{ff09}\u{4e5f}\u{662f}\u{7a7a}\u{7684}"
+            from_text("[widths]\n\"a\" = \"不是数组\"").is_empty(),
+            "类型不对（该是数组的地方给了字符串）也是空的"
         );
 
-        let document_2 = directory_2.join("\u{7b14}\u{8bb0}.md");
-        record_file(&side_carrier, &document_2, "\u{8868}\u{4e00}", &[42]).unwrap();
+        let document_2 = directory_2.join("笔记.md");
+        record_file(&side_carrier, &document_2, "表一", &[42]).unwrap();
         assert_eq!(get_file(&side_carrier, &document_2)[0].width_2, vec![42]);
 
         receive_probe(&directory_2);
     }
 
     #[test]
-    fn empty_width_wait_and_delete_drop_item_record_path() {
-        let directory_2 = temp_directory("\u{7a7a}\u{5bbd}\u{5ea6}");
-        let side_carrier = directory_2.join("\u{4fa7}\u{8f66}.toml");
-        let document_2 = directory_2.join("\u{7b14}\u{8bb0}.md");
-        record_file(&side_carrier, &document_2, "\u{8868}\u{4e00}", &[10, 20]).unwrap();
-        record_file(&side_carrier, &document_2, "\u{8868}\u{4e8c}", &[30]).unwrap();
+    fn empty_width_removes_record() {
+        let directory_2 = temp_directory("空宽度");
+        let side_carrier = directory_2.join("侧车.toml");
+        let document_2 = directory_2.join("笔记.md");
+        record_file(&side_carrier, &document_2, "表一", &[10, 20]).unwrap();
+        record_file(&side_carrier, &document_2, "表二", &[30]).unwrap();
 
-        record_file(&side_carrier, &document_2, "\u{8868}\u{4e00}", &[]).unwrap();
+        record_file(&side_carrier, &document_2, "表一", &[]).unwrap();
         let generate = get_file(&side_carrier, &document_2);
-        assert_eq!(generate.len(), 1, "\u{5220}\u{6389}\u{7684}\u{90a3}\u{6761}\u{4e0d}\u{8be5}\u{8fd8}\u{5728}\u{ff1a}{generate:?}");
-        assert_eq!(generate[0].fingerprint_2, "\u{8868}\u{4e8c}");
+        assert_eq!(generate.len(), 1, "删掉的那条不该还在：{generate:?}");
+        assert_eq!(generate[0].fingerprint_2, "表二");
 
-        record_file(&side_carrier, &document_2, "\u{8868}\u{4e8c}", &[]).unwrap();
+        record_file(&side_carrier, &document_2, "表二", &[]).unwrap();
         assert!(get_file(&side_carrier, &document_2).is_empty());
         assert!(read_file_2(&side_carrier).is_empty());
 
-        let text_2 = std::fs::read_to_string(&side_carrier).expect("\u{8bfb}\u{76d8}");
-        assert!(!text_2.contains("\u{7b14}\u{8bb0}.md"), "\u{7a7a}\u{58f3}\u{7684}\u{90a3}\u{4e00}\u{8282}\u{8981}\u{4e00}\u{8d77}\u{6d88}\u{5931}\u{ff1a}{text_2}");
-        assert!(!text_2.contains("\u{8868}\u{4e8c}"), "\u{7a7a}\u{6570}\u{7ec4}\u{4e0d}\u{8be5}\u{88ab}\u{5199}\u{51fa}\u{6765}\u{ff1a}{text_2}");
+        let text_2 = std::fs::read_to_string(&side_carrier).expect("读盘");
+        assert!(
+            !text_2.contains("笔记.md"),
+            "空壳的那一节要一起消失：{text_2}"
+        );
+        assert!(!text_2.contains("表二"), "空数组不该被写出来：{text_2}");
 
         receive_probe(&directory_2);
     }
 
     #[test]
-    fn one_part_document_multiple_item_record_path_not_call_item_stream() {
-        let directory_2 = temp_directory("\u{4e0d}\u{4e32}");
-        let side_carrier = directory_2.join("\u{4fa7}\u{8f66}.toml");
-        let add_directory = directory_2.join("\u{7532}");
-        let one_directory = directory_2.join("\u{4e59}");
+    fn records_are_isolated_per_document() {
+        let directory_2 = temp_directory("不串");
+        let side_carrier = directory_2.join("侧车.toml");
+        let add_directory = directory_2.join("甲");
+        let one_directory = directory_2.join("乙");
         std::fs::create_dir_all(&add_directory).unwrap();
         std::fs::create_dir_all(&one_directory).unwrap();
-        let value_4 = add_directory.join("\u{7b14}\u{8bb0}.md");
-        let value_2 = one_directory.join("\u{7b14}\u{8bb0}.md");
+        let value_4 = add_directory.join("笔记.md");
+        let value_2 = one_directory.join("笔记.md");
 
-        record_file(&side_carrier, &value_4, "\u{8868}\u{4e00}", &[1, 2]).unwrap();
-        record_file(&side_carrier, &value_4, "\u{8868}\u{4e8c}", &[3]).unwrap();
-        record_file(&side_carrier, &value_2, "\u{8868}\u{4e00}", &[9]).unwrap();
+        record_file(&side_carrier, &value_4, "表一", &[1, 2]).unwrap();
+        record_file(&side_carrier, &value_4, "表二", &[3]).unwrap();
+        record_file(&side_carrier, &value_2, "表一", &[9]).unwrap();
 
         assert_eq!(get_file(&side_carrier, &value_4).len(), 2);
-        assert_eq!(get_file(&side_carrier, &value_2).len(), 1, "\u{540c}\u{540d}\u{7684}\u{90a3}\u{4e00}\u{4efd}\u{4e0d}\u{80fd}\u{88ab}\u{6df7}\u{8fdb}\u{6765}");
+        assert_eq!(
+            get_file(&side_carrier, &value_2).len(),
+            1,
+            "同名的那一份不能被混进来"
+        );
         assert_eq!(get_file(&side_carrier, &value_2)[0].width_2, vec![9]);
 
         receive_probe(&directory_2);
     }
 
     #[test]
-    fn width_by_u32_source_sample_web_reverse() {
-        let directory_2 = temp_directory("\u{539f}\u{6837}");
-        let side_carrier = directory_2.join("\u{4fa7}\u{8f66}.toml");
-        let document_2 = directory_2.join("\u{7b14}\u{8bb0}.md");
+    fn preserves_u32_widths() {
+        let directory_2 = temp_directory("原样");
+        let side_carrier = directory_2.join("侧车.toml");
+        let document_2 = directory_2.join("笔记.md");
         let width_2 = vec![0, u32::MAX, 3, 3, 1];
 
-        record_file(&side_carrier, &document_2, "\u{8868}\u{4e00}", &width_2).unwrap();
+        record_file(&side_carrier, &document_2, "表一", &width_2).unwrap();
 
         assert_eq!(get_file(&side_carrier, &document_2)[0].width_2, width_2);
         assert_eq!(
             read_file_2(&side_carrier)[0].width_2,
             width_2,
-            "\u{4ece}\u{76d8}\u{4e0a}\u{8bfb}\u{56de}\u{6765}\u{4e5f}\u{8981}\u{4e00}\u{6837}"
+            "从盘上读回来也要一样"
         );
 
         receive_probe(&directory_2);

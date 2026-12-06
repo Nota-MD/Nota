@@ -50,7 +50,7 @@ import type { Toast } from "@/ui/Toasts";
 
 
 
-const dropDiskDelayDelay = 400;
+const autosaveDelayMs = 400;
 
 
 
@@ -59,7 +59,7 @@ const dropDiskDelayDelay = 400;
 
 
 
-const rollActionDropDiskDelayDelay = 500;
+const scrollAutosaveDelayMs = 500;
 
 export interface MeetingSpeechWiring {
 
@@ -283,7 +283,7 @@ export function useSession(w: MeetingSpeechWiring): MeetingSpeechOutputMouth {
       void api.session.setOpen(columnTable, beforePlatform).catch((e) => {
         console.warn("[nota] Could not save the session:", e);
       });
-    }, dropDiskDelayDelay);
+    }, autosaveDelayMs);
     return () => window.clearTimeout(countTime);
   }, [pathKey, beforePlatform]);
 
@@ -309,7 +309,7 @@ export function useSession(w: MeetingSpeechWiring): MeetingSpeechOutputMouth {
           console.warn("[nota] Could not save the scroll position:", e);
         });
       }
-    }, rollActionDropDiskDelayDelay);
+    }, scrollAutosaveDelayMs);
   }, []);
 
   const rollActionPosition = useCallback(

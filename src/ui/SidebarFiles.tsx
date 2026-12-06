@@ -62,12 +62,12 @@ export function FileList(props: {
   const loadDir = useRef(props.loadDir);
   loadDir.current = props.loadDir;
   const pleaseRequestPassRemoveWant = useRef(new Set<string>());
-  const searchSearchBox = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (props.searching) {
-      searchSearchBox.current?.focus();
-      searchSearchBox.current?.select();
+      searchInput.current?.focus();
+      searchInput.current?.select();
     } else {
       setQuery("");
     }
@@ -191,7 +191,7 @@ export function FileList(props: {
         <div className="file-list-search">
           <Icon name="nota-edit-find-symbolic" size={15} />
           <input
-            ref={searchSearchBox}
+            ref={searchInput}
             value={query}
             placeholder={t("Search files…")}
             aria-label={t("Search files")}

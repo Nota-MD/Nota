@@ -33,7 +33,7 @@ impl ImageSource {
         matches!(self, ImageSource::NetworkAddress(_))
     }
 
-    pub fn must_required_land_parse(&self) -> bool {
+    pub fn requires_placement(&self) -> bool {
         matches!(self, ImageSource::Clipboard { .. })
     }
 

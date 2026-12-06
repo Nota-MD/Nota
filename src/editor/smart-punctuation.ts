@@ -240,7 +240,7 @@ export function scanPunctuation(text4: string, settings: punctuationSettings): P
 
 
 
-const ruleRuleOption = { inCodeMark: false } as const;
+const inputRuleOptions = { inCodeMark: false } as const;
 
 
 
@@ -272,18 +272,18 @@ const ruleRuleOption = { inCodeMark: false } as const;
 
 
 
-export function onlyHasHorizontalLineBoneFrame(prefixText: string): boolean {
+export function isTableDelimiterOnly(prefixText: string): boolean {
   return /^[\s|:-]*$/.test(prefixText);
 }
 
 
 function isHorizontalLineBoneFrameLine(state: EditorState, start6: number): boolean {
   const start = state.doc.resolve(start6);
-  return onlyHasHorizontalLineBoneFrame(start.parent.textBetween(0, start.parentOffset, "", ""));
+  return isTableDelimiterOnly(start.parent.textBetween(0, start.parentOffset, "", ""));
 }
 
 
-function dashRuleRule(settings: punctuationSettings) {
+function dashInputRules(settings: punctuationSettings) {
   const oneItem = (itemNumber: 2 | 3) =>
     $inputRule(() =>
       new InputRule(
@@ -292,15 +292,15 @@ function dashRuleRule(settings: punctuationSettings) {
 
         (state, _m, start6, end3) =>
           isHorizontalLineBoneFrameLine(state, start6) ? null : replaceRemove(state, start6, end3, dash(settings.windCell, itemNumber)),
-        ruleRuleOption,
+        inputRuleOptions,
       ),
     );
   return [oneItem(3), oneItem(2)];
 }
 
-function saveOmitNumberRuleRule() {
+function ellipsisInputRule() {
   return $inputRule(() =>
-    new InputRule(/\.{3}$/, (state, _m, start6, end3) => replaceRemove(state, start6, end3, "…"), ruleRuleOption),
+    new InputRule(/\.{3}$/, (state, _m, start6, end3) => replaceRemove(state, start6, end3, "…"), inputRuleOptions),
   );
 }
 
@@ -343,8 +343,8 @@ export function punctuationInput(settings: punctuationSettings) {
   }
 
   if (settings.dash) {
-    output2.push(...dashRuleRule(settings));
-    if (settings.saveOmitNumber) output2.push(saveOmitNumberRuleRule());
+    output2.push(...dashInputRules(settings));
+    if (settings.saveOmitNumber) output2.push(ellipsisInputRule());
   }
   return output2;
 }
@@ -374,7 +374,7 @@ function referenceNumberRule(settings: punctuationSettings, isDouble: boolean) {
           ? "’"
           : curveReferenceNumber(prefixText.slice(-1), isDouble, characterShape);
       return replace === character ? null : replaceRemove(state, start6, end3, replace);
-    }, ruleRuleOption),
+    }, inputRuleOptions),
   );
 }
 

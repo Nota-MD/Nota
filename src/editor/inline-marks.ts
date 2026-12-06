@@ -632,7 +632,7 @@ export const commandNameTable: Record<string, string> = {
 
 
 
-export function inlineMarkInputRuleRule(flag: InlineExtensionFlags) {
+export function inlineMarkInputRules(flag: InlineExtensionFlags) {
   return markTable
     .filter((value) => value.settingKey === null || flag[value.settingKey])
     .map((value) =>
@@ -835,7 +835,7 @@ export const gFMOption = { singleTilde: false };
 
 
 
-export function closeSingleWaveWaveNumberRemoveRemoveLine(ctx: Ctx): void {
+export function enableGfmStrikethrough(ctx: Ctx): void {
 
 
   ctx.update(remarkGFMPlugin.options.key, (prev) => ({ ...(prev ?? {}), ...gFMOption }));
@@ -850,7 +850,7 @@ export function closeSingleWaveWaveNumberRemoveRemoveLine(ctx: Ctx): void {
 const belowMarkLanguageMethod = new RegExp(markTable[2]!.correctRule.source);
 
 
-function pasteEdgeHasWaveWaveNumberFixedBoundarySymbol(parent: unknown, node: MarkdownNode, getPrevious: boolean): boolean {
+function neighborIsStrikethroughMark(parent: unknown, node: MarkdownNode, getPrevious: boolean): boolean {
   const children = (parent as HasChild | undefined)?.children;
   if (!Array.isArray(children)) return false;
   const i = children.indexOf(node);
@@ -860,7 +860,7 @@ function pasteEdgeHasWaveWaveNumberFixedBoundarySymbol(parent: unknown, node: Ma
 }
 
 
-function parentIsWaveWaveNumberMark(parent: unknown): boolean {
+function parentIsStrikethroughMark(parent: unknown): boolean {
   return (parent as MarkdownNode | undefined)?.type === markTable[2]!.mdast;
 }
 
@@ -919,16 +919,16 @@ function parentIsWaveWaveNumberMark(parent: unknown): boolean {
 
 
 
-export function notConvertMeaningIsolatedStandaloneWaveWaveNumber(source?: textHandler): textHandler {
+export function preserveIsolatedStrikethroughTildes(source?: textHandler): textHandler {
   return (node, parent, state, info) => {
     if (!source) return node.value ?? "";
     const output2 = source(node, parent, state, info);
     if (!output2.includes("\\~")) return output2;
     const withoutConvertMeaning = output2.replace(/\\~/g, "~");
     if (withoutConvertMeaning.includes("~~") || belowMarkLanguageMethod.test(withoutConvertMeaning)) return output2;
-    const twoHeadOtherHasFixedBoundarySymbol = parentIsWaveWaveNumberMark(parent);
-    if (withoutConvertMeaning.startsWith("~") && (twoHeadOtherHasFixedBoundarySymbol || pasteEdgeHasWaveWaveNumberFixedBoundarySymbol(parent, node, true))) return output2;
-    if (withoutConvertMeaning.endsWith("~") && (twoHeadOtherHasFixedBoundarySymbol || pasteEdgeHasWaveWaveNumberFixedBoundarySymbol(parent, node, false))) return output2;
+    const parentOrAdjacentIsStrikethroughMark = parentIsStrikethroughMark(parent);
+    if (withoutConvertMeaning.startsWith("~") && (parentOrAdjacentIsStrikethroughMark || neighborIsStrikethroughMark(parent, node, true))) return output2;
+    if (withoutConvertMeaning.endsWith("~") && (parentOrAdjacentIsStrikethroughMark || neighborIsStrikethroughMark(parent, node, false))) return output2;
     return withoutConvertMeaning;
   };
 }

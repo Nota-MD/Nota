@@ -67,11 +67,11 @@ function createState2(): EditorState {
   const doc = schema.nodes.doc.create(null, table);
   // 表格从位置 0 开始；tableStart 是 1。光标放进第二行第二格。
   const map = TableMap.get(table);
-  const ordinalTwoLineOrdinalTwoCell = 1 + map.map[map.width + 1];
+  const secondRowSecondCell = 1 + map.map[map.width + 1];
   return EditorState.create({
     schema,
     doc,
-    selection: TextSelection.near(doc.resolve(ordinalTwoLineOrdinalTwoCell + 2)),
+    selection: TextSelection.near(doc.resolve(secondRowSecondCell + 2)),
   });
 }
 

@@ -49,7 +49,7 @@ verification is missing.
 | P1 | BUG-31 | Native crash | Unlocated | Reproduce the old glibc `malloc` abort under stress with isolated profiles and native logging | A controlled reproduction exists, or the item is downgraded with a clear evidence boundary |
 | P1 | 125 | Diff rendering | Complete | Passed visual review | Narrow panels, full editor review and light/dark themes passed |
 | P1 | 128 | Code and source appearance | Complete | Passed the current visual acceptance pass | Source/code/Diff metrics, caret alignment, themes, narrow windows and zoom behavior passed |
-| P1 | 134 | Source English and identifier migration | Complete | Keep both zero baselines enforced by `npm run audit:language` and `npm run audit:pinyin` | Chinese production-source baseline and pinyin identifier baseline both remain at zero |
+| P1 | 134 | Source English and identifier migration | Complete | Keep all zero baselines enforced by `npm run audit:all` | Character, TypeScript identifier, pinyin, semantic candidate and Rust test-unicode baselines all remain at zero |
 | P1 | 135 | Documentation English migration | In progress | Translate `docs/01` through `docs/13`, `THIRD-PARTY.md` and reference archives in focused batches | Maintainer documentation is concise English except explicit translations and test content |
 | P1 | 136 | Settings/update ownership | Implemented; manual retest pending | Verify separate Settings with dirty documents, closing the editor first, and update restart on Linux and Windows | Settings never starts without a live editor; update asks to save in that editor; restart opens the editor only |
 | P1 | BUG-56 | Editing behavior | Needs clarification | Reconfirm the exact user-visible behavior before changing code | The reported sequence is reproduced or the item is closed as invalid |
@@ -113,6 +113,8 @@ The source-language audit currently records:
 0 Chinese-containing production-source lines
 0 non-functional emoji in production source
 0 pinyin-transliteration identifiers
+0 semantic identifier candidates
+0 escaped Chinese strings in Rust test regions
 ```
 
 User-facing Chinese copy remains supported through localization resources.

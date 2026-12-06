@@ -34,7 +34,7 @@ pub trait Host: Send + Sync {
 
     fn write_2(&self, id: Option<u64>, body_2: &str) -> Result<(u64, u64), String>;
 
-    fn request_request_open(&self, path_3: &str) -> Result<(), String>;
+    fn request_open_document(&self, path_3: &str) -> Result<(), String>;
 }
 
 pub struct AppHost {
@@ -134,7 +134,7 @@ impl Host for AppHost {
         Ok((document_number, half_current))
     }
 
-    fn request_request_open(&self, path_3: &str) -> Result<(), String> {
+    fn request_open_document(&self, path_3: &str) -> Result<(), String> {
         let target_2 = PathBuf::from(path_3);
         if !target_2.exists() {
             return Err(format!("Path does not exist: {path_3}"));

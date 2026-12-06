@@ -536,17 +536,17 @@ await testCase("⚠️ 两态：编辑时**正文那格空着**、渲染结果�
   // 用户原话是「行内直接渲染，而不是搞一个框框；输入时仍然正常文本，下方有一个
   // 悬浮框用来实时预览」。所以编辑态与非编辑态**画的地方不一样**：两边都画的话，
   // 行内公式夹在文字里会凭空长出一截——那正是被否掉的那一版。
-  const editEditMiddle = create(block("E=mc^2"), blockPosition, false, true).perspective.view!.dom;
-  const render = find(editEditMiddle, "nota-math-render");
-  const preview = find(editEditMiddle, "nota-math-preview");
+  const editingView = create(block("E=mc^2"), blockPosition, false, true).perspective.view!.dom;
+  const render = find(editingView, "nota-math-render");
+  const preview = find(editingView, "nota-math-preview");
   assertion(render && preview, "两格都在树上（可编辑实例）");
   equal(render.dataset.state, "", "编辑态下正文那格是空的（正文显示的是源码）");
   assertion(preview.dataset.state !== "", "编辑态下渲染结果在悬浮预览里");
 
-  const noneEditEdit = create(block("E=mc^2"), blockPosition, false, false).perspective.view!.dom;
-  equal(find(noneEditEdit, "nota-math-preview")?.dataset.state, "", "不编辑时悬浮预览是空的");
+  const renderedView = create(block("E=mc^2"), blockPosition, false, false).perspective.view!.dom;
+  equal(find(renderedView, "nota-math-preview")?.dataset.state, "", "不编辑时悬浮预览是空的");
   assertion(
-    find(noneEditEdit, "nota-math-render")?.dataset.state !== "",
+    find(renderedView, "nota-math-render")?.dataset.state !== "",
     "不编辑时公式画在**正文**里（行内直接渲染）",
   );
 });

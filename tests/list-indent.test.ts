@@ -291,10 +291,10 @@ const roundtrip = (source3: string): string => serialize(parse(source3));
 /** 把那棵树画成缩进文本，用来**逐字**钉结构（比一串下标好读、也好改）。 */
 function treeShape(node: PMNode, dark2 = 0): string {
   const head2 = `${"  ".repeat(dark2)}${node.type.name}`;
-  const selfSelf = node.isText ? `${head2}(${JSON.stringify(node.text)})` : head2;
+  const rendered = node.isText ? `${head2}(${JSON.stringify(node.text)})` : head2;
   const children: string[] = [];
   for (let i = 0; i < node.childCount; i++) children.push(treeShape(node.child(i), dark2 + 1));
-  return [selfSelf, ...children].join("\n");
+  return [rendered, ...children].join("\n");
 }
 
 /** 顶层那一颗列表节点（本文件每个形状都只有一颗顶层块）。 */

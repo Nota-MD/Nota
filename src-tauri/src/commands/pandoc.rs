@@ -148,29 +148,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn document_directory_only_person_store_passed_parse_document() {
+    fn resolves_document_directory() {
         assert_eq!(
-            document_directory(Some("/home/u/\u{6587}\u{6863}/\u{7b14}\u{8bb0}.md")),
-            Some(PathBuf::from("/home/u/\u{6587}\u{6863}"))
+            document_directory(Some("/home/u/文档/笔记.md")),
+            Some(PathBuf::from("/home/u/文档"))
         );
 
         assert_eq!(document_directory(None), None);
 
-        assert_eq!(document_directory(Some("\u{7b14}\u{8bb0}.md")), None);
+        assert_eq!(document_directory(Some("笔记.md")), None);
     }
 
     #[test]
-    fn summary_only_get_base_one_line_cut_not_return_platform_length() {
-        let e = NotaError::other("\u{7b2c}\u{4e00}\u{884c}\u{662f}\u{91cd}\u{70b9}\n\u{7b2c}\u{4e8c}\u{884c}\u{662f}\u{7ec6}\u{8282}");
-        assert_eq!(
-            message_2(&e),
-            "\u{7b2c}\u{4e00}\u{884c}\u{662f}\u{91cd}\u{70b9}"
-        );
+    fn error_summary_uses_first_line() {
+        let e = NotaError::other("第一行是重点\n第二行是细节");
+        assert_eq!(message_2(&e), "第一行是重点");
 
-        let length = NotaError::other(format!(
-            "{}\n\u{540e}\u{9762}\u{8fd8}\u{6709}",
-            "\u{554a}".repeat(300)
-        ));
+        let length = NotaError::other(format!("{}\n后面还有", "啊".repeat(300)));
         let s = message_2(&length);
         assert_eq!(s.chars().count(), 120);
         assert!(!s.contains('\n'));
@@ -182,16 +176,14 @@ mod tests {
     }
 
     #[test]
-    fn summary_item_passed_only_has_boundary_argument_that_one_line() {
-        let e = NotaError::other("pandoc \u{6ca1}\u{80fd}\u{751f}\u{6210}PDF\u{ff1a}\npdflatex not found. Please select \u{2026}");
-        assert_eq!(message_2(&e), "pdflatex not found. Please select \u{2026}");
+    fn error_summary_uses_last_meaningful_line() {
+        let e = NotaError::other("pandoc 没能生成PDF：\npdflatex not found. Please select …");
+        assert_eq!(message_2(&e), "pdflatex not found. Please select …");
 
         let e = NotaError::other("something failed:\nthe real reason");
         assert_eq!(message_2(&e), "the real reason");
 
-        let e = NotaError::other(
-            "\u{53ea}\u{6709}\u{7ed3}\u{8bba}\u{ff1a}\n\u{8fd8}\u{662f}\u{7ed3}\u{8bba}\u{ff1a}",
-        );
-        assert_eq!(message_2(&e), "\u{53ea}\u{6709}\u{7ed3}\u{8bba}\u{ff1a}");
+        let e = NotaError::other("只有结论：\n还是结论：");
+        assert_eq!(message_2(&e), "只有结论：");
     }
 }

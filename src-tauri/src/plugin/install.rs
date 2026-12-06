@@ -19,12 +19,13 @@ impl PluginHost {
             )
         })?;
 
-        let use_call_directory = crate::paths::user_plugins_dir()?;
-        if !use_call_directory.is_dir() {
-            crate::paths::ensure_dir(&use_call_directory)?;
+        let dictionaries_directory = crate::paths::user_plugins_dir()?;
+        if !dictionaries_directory.is_dir() {
+            crate::paths::ensure_dir(&dictionaries_directory)?;
         }
 
-        let temp_2 = use_call_directory.join(format!(".partial-install-{}", std::process::id()));
+        let temp_2 =
+            dictionaries_directory.join(format!(".partial-install-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&temp_2);
         crate::paths::ensure_dir(&temp_2)?;
         let temp_manifest = temp_2.join(MANIFEST_FILE);
@@ -55,7 +56,7 @@ impl PluginHost {
         let manifest_2 = Manifest::load(&temp_2.join(MANIFEST_FILE))?;
         let id = manifest_2.meta.id.clone();
 
-        if let Some(expand) = self.spell_to_passive_expand(&id) {
+        if let Some(expand) = self.expand_prompt(&id) {
             return Err(NotaError::other(format!(
                 "Extension `{id}` conflicts with installed extension `{expand}` on the same event channel; choose another extension ID."
             )));
@@ -65,8 +66,8 @@ impl PluginHost {
         let boundary = package.validate_before(&store)?;
 
         handle_package_write_enter(package, temp_2)?;
-        let use_call_directory = crate::paths::user_plugins_dir()?;
-        let target_3 = use_call_directory.join(crate::paths::safe_filename(&id));
+        let dictionaries_directory = crate::paths::user_plugins_dir()?;
+        let target_3 = dictionaries_directory.join(crate::paths::safe_filename(&id));
         half_enter_target(temp_2, &target_3)?;
         Ok((id, target_3, boundary))
     }
@@ -79,11 +80,11 @@ impl PluginHost {
         boundary: Signature,
     ) -> Result<()> {
         let sig = package.before_name.as_ref();
-        self.installed.record_incoming_path(
+        self.installed.record_install_source(
             id,
             InstallSource {
                 boundary,
-                key_id: sig.map(|s| installed::work_need_fingerprint(&s.public_key)),
+                key_id: sig.map(|s| installed::fingerprint(&s.public_key)),
                 public_key: sig.map(|s| s.work_need_base64()),
             },
         )?;
@@ -111,7 +112,7 @@ impl PluginHost {
             .position_only(id)
             .ok_or_else(|| NotaError::other(format!("Extension not found: {id}")))?;
         let dir = self.plugins[i].manifest.dir.clone();
-        if !at_use_call_directory_inner(&dir) {
+        if !is_inside_user_plugin_directory(&dir) {
             self.plugins[i].unload();
             self.receive_probe(id);
             self.installed.mark_removed(id)?;
@@ -124,7 +125,7 @@ impl PluginHost {
         std::fs::remove_dir_all(&dir)
             .map_err(|e| NotaError::other(format!("Could not delete `{}`: {e}", dir.display())))?;
         self.plugins.remove(i);
-        self.installed.forget_drop(id)?;
+        self.installed.forget_plugin(id)?;
         Ok(())
     }
 
@@ -150,7 +151,7 @@ impl PluginHost {
             }
         };
         package::TrustStore::load().insert(&key_id, &name_2, &work_need)?;
-        self.installed.record_incoming_path(
+        self.installed.record_install_source(
             id,
             InstallSource {
                 boundary: Signature::Verified,
@@ -170,10 +171,11 @@ impl PluginHost {
     }
 }
 
-pub(super) fn at_use_call_directory_inner(dir: &Path) -> bool {
+pub(super) fn is_inside_user_plugin_directory(dir: &Path) -> bool {
     crate::paths::user_plugins_dir()
-        .map(|use_call_directory| {
-            !use_call_directory.as_os_str().is_empty() && dir.starts_with(&use_call_directory)
+        .map(|dictionaries_directory| {
+            !dictionaries_directory.as_os_str().is_empty()
+                && dir.starts_with(&dictionaries_directory)
         })
         .unwrap_or(false)
 }
@@ -241,45 +243,39 @@ mod tests {
     }
 
     #[test]
-    fn half_enter_target_return_replace_drop_old() {
-        let root_2 = check_directory("\u{642c}\u{6210}\u{529f}");
+    fn replace_directory_atomically() {
+        let root_2 = check_directory("搬成功");
         let target_3 = root_2.join("a.b");
         std::fs::create_dir_all(&target_3).unwrap();
-        std::fs::write(target_3.join("plugin.toml"), "\u{65e7}\u{7684}").unwrap();
+        std::fs::write(target_3.join("plugin.toml"), "旧的").unwrap();
 
-        let temp_2 = root_2.join(".\u{88c5}\u{5230}\u{4e00}\u{534a}");
+        let temp_2 = root_2.join(".装到一半");
         std::fs::create_dir_all(&temp_2).unwrap();
-        std::fs::write(temp_2.join("plugin.toml"), "\u{65b0}\u{7684}").unwrap();
+        std::fs::write(temp_2.join("plugin.toml"), "新的").unwrap();
 
         half_enter_target(&temp_2, &target_3).unwrap();
 
         assert_eq!(
             std::fs::read_to_string(target_3.join("plugin.toml")).unwrap(),
-            "\u{65b0}\u{7684}"
+            "新的"
         );
-        assert!(
-            !temp_2.exists(),
-            "\u{4e34}\u{65f6}\u{76ee}\u{5f55}\u{8be5}\u{88ab}\u{642c}\u{8d70}\u{4e86}"
-        );
+        assert!(!temp_2.exists(), "临时目录该被搬走了");
         let click_2: Vec<_> = std::fs::read_dir(&root_2)
             .unwrap()
             .flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .filter(|n| n.starts_with('.'))
             .collect();
-        assert!(
-            click_2.is_empty(),
-            "\u{7559}\u{4e0b}\u{4e86}\u{70b9}\u{5f00}\u{5934}\u{7684}\u{6e23}\u{ff1a}{click_2:?}"
-        );
+        assert!(click_2.is_empty(), "留下了点开头的渣：{click_2:?}");
 
         let _ = std::fs::remove_dir_all(&root_2);
     }
 
     #[test]
-    fn half_enter_target_pair_full_new_by_install_page_success_inner() {
-        let root_2 = check_directory("\u{642c}\u{5168}\u{65b0}");
+    fn install_directory_with_new_plugin() {
+        let root_2 = check_directory("搬全新");
         let target_3 = root_2.join("a.b");
-        let temp_2 = root_2.join(".\u{88c5}\u{5230}\u{4e00}\u{534a}");
+        let temp_2 = root_2.join(".装到一半");
         std::fs::create_dir_all(&temp_2).unwrap();
         std::fs::write(temp_2.join("main.lua"), "return {}").unwrap();
 
@@ -290,13 +286,13 @@ mod tests {
     }
 
     #[test]
-    fn half_not_dynamic_is_after_handle_old_source_sample_stream_lower() {
-        let root_2 = check_directory("\u{642c}\u{5931}\u{8d25}");
+    fn failed_install_preserves_existing_plugin() {
+        let root_2 = check_directory("搬失败");
         let target_3 = root_2.join("a.b");
         std::fs::create_dir_all(&target_3).unwrap();
-        std::fs::write(target_3.join("plugin.toml"), "\u{65e7}\u{7684}").unwrap();
+        std::fs::write(target_3.join("plugin.toml"), "旧的").unwrap();
 
-        let temp_2 = root_2.join(".\u{88c5}\u{5230}\u{4e00}\u{534a}");
+        let temp_2 = root_2.join(".装到一半");
 
         let err = half_enter_target(&temp_2, &target_3).unwrap_err();
         assert!(
@@ -305,16 +301,16 @@ mod tests {
         );
         assert_eq!(
             std::fs::read_to_string(target_3.join("plugin.toml")).unwrap(),
-            "\u{65e7}\u{7684}",
-            "\u{56de}\u{6eda}\u{6ca1}\u{505a}\u{ff1a}\u{539f}\u{6765}\u{90a3}\u{4e2a}\u{62d3}\u{5c55}\u{88ab}\u{5f04}\u{6ca1}\u{4e86}"
+            "旧的",
+            "回滚没做：原来那个拓展被弄没了"
         );
 
         let _ = std::fs::remove_dir_all(&root_2);
     }
 
     #[test]
-    fn write_package_return_not_out_middle_check_directory() {
-        let root_2 = check_directory("\u{5199}\u{5305}");
+    fn writes_package_with_nested_case_sensitive_paths() {
+        let root_2 = check_directory("写包");
         let package = package::Package {
             files_2: vec![
                 package::PackageFile {
@@ -322,7 +318,7 @@ mod tests {
                     content_2: b"[plugin]".to_vec(),
                 },
                 package::PackageFile {
-                    path_3: "lua/\u{5de5}\u{5177}/\u{5927}\u{5c0f}\u{5199}.lua".to_owned(),
+                    path_3: "lua/工具/大小写.lua".to_owned(),
                     content_2: b"return {}".to_vec(),
                 },
             ],
@@ -330,9 +326,7 @@ mod tests {
         };
 
         handle_package_write_enter(&package, &root_2).unwrap();
-        assert!(root_2
-            .join("lua/\u{5de5}\u{5177}/\u{5927}\u{5c0f}\u{5199}.lua")
-            .is_file());
+        assert!(root_2.join("lua/工具/大小写.lua").is_file());
 
         let _ = std::fs::remove_dir_all(&root_2);
     }

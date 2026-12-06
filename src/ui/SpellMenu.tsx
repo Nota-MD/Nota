@@ -79,7 +79,7 @@ export function SpellMenu({
 
   const [query, setQuery] = useState("");
 
-  const searchSearchBox = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
 
   const letPosition = useRef(false);
 
@@ -90,7 +90,7 @@ export function SpellMenu({
 
 
     const steal = () => {
-      if (!letPosition.current) searchSearchBox.current?.focus();
+      if (!letPosition.current) searchInput.current?.focus();
     };
     steal();
 
@@ -199,7 +199,7 @@ export function SpellMenu({
 
 
           ref={(n) => {
-            searchSearchBox.current = n;
+            searchInput.current = n;
             if (n && !letPosition.current) n.focus();
           }}
           type="search"

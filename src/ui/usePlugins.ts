@@ -46,7 +46,7 @@ import {
 } from "@/bridge/ipc";
 import { t, useLanguage } from "@/i18n";
 import { MENUS, type MenuSpec } from "@/ui/commands";
-import { recognizeRecognizeOfMenu, withPluginDock, pluginItemId } from "@/ui/pluginMenus";
+import { pluginMenuGroupId, withPluginDock, pluginItemId } from "@/ui/pluginMenus";
 import { askParameter } from "@/ui/plugin-prompt";
 import { keyNameDescription } from "@/ui/pluginText";
 import type { Toast } from "@/ui/Toasts";
@@ -214,11 +214,11 @@ export function usePlugins({
 
 
 
-  const activeActive = useRef(true);
+  const isMounted = useRef(true);
   useEffect(() => {
-    activeActive.current = true;
+    isMounted.current = true;
     return () => {
-      activeActive.current = false;
+      isMounted.current = false;
     };
   }, []);
 
@@ -238,7 +238,7 @@ export function usePlugins({
       api.plugin.menus(),
       api.plugin.trustList(),
     ]);
-    if (!activeActive.current) return;
+    if (!isMounted.current) return;
     setPlugins(plugins);
     setPanels(panels);
     setMenuItems(menus);
@@ -346,17 +346,17 @@ export function usePlugins({
       return;
     }
     let unsubscribe: (() => void) | null = null;
-    let returnActiveActive = true;
+    let shouldUpdate = true;
 
     const pullPreview = async () => {
       try {
         const now = await api.plugin.review();
-        if (returnActiveActive) {
+        if (shouldUpdate) {
           setReview(now);
           if (now) setDockOpen(false);
         }
       } catch (e) {
-        if (returnActiveActive) toast(t("Could not read the in-editor preview status: {0}", String(e)), "error");
+        if (shouldUpdate) toast(t("Could not read the in-editor preview status: {0}", String(e)), "error");
       }
     };
 
@@ -364,12 +364,12 @@ export function usePlugins({
     void on<Record<string, never>>(events.pluginReview, () => {
       void pullPreview();
     }).then((u) => {
-      if (returnActiveActive) unsubscribe = u;
+      if (shouldUpdate) unsubscribe = u;
       else u();
     });
 
     return () => {
-      returnActiveActive = false;
+      shouldUpdate = false;
       unsubscribe?.();
     };
   }, [extensionsEnabled, setDockOpen, toast]);
@@ -507,7 +507,7 @@ export function usePlugins({
     const out: Record<string, () => void> = {};
     if (!extensionsEnabled) return out;
     for (const it of menuItems) {
-      if (it.menu !== recognizeRecognizeOfMenu) continue;
+      if (it.menu !== pluginMenuGroupId) continue;
       out[pluginItemId(it.plugin, it.command)] = () => {
         void (async () => {
           const ask = await askParameter({ prompt: it.prompt, askPrompt });
@@ -596,7 +596,7 @@ export function usePlugins({
     setBusy("check for updates");
     try {
       const updates = await api.plugin.updates();
-      if (activeActive.current) setPluginUpdate(updates);
+      if (isMounted.current) setPluginUpdate(updates);
       const failures = updates.filter((update) => update.error);
       if (failures.length > 0) {
         toast(failures.map((update) => `${update.name}: ${update.error}`).join("\n"), "error");
@@ -604,7 +604,7 @@ export function usePlugins({
     } catch (e) {
       toast(t("Could not check extension updates: {0}", String(e)), "error");
     } finally {
-      if (activeActive.current) setBusy(null);
+      if (isMounted.current) setBusy(null);
     }
   }, [toast]);
 
@@ -615,7 +615,7 @@ export function usePlugins({
         const result = await api.plugin.update(id);
         await heavyPull();
         const updates = await api.plugin.updates().catch(() => null);
-        if (updates && activeActive.current) setPluginUpdate(updates);
+        if (updates && isMounted.current) setPluginUpdate(updates);
         toast(
           t("Updated {0} from {1} to {2}", result.id, result.fromVersion, result.toVersion),
           "info",
@@ -628,7 +628,7 @@ export function usePlugins({
       } catch (e) {
         toast(t("Could not update extension {0}: {1}", id, String(e)), "error");
       } finally {
-        if (activeActive.current) setBusy(null);
+        if (isMounted.current) setBusy(null);
       }
     },
     [heavyPull, trustPlugin, toast],
@@ -649,14 +649,14 @@ export function usePlugins({
       }
       await heavyPull();
       const updates = await api.plugin.updates().catch(() => null);
-      if (updates && activeActive.current) setPluginUpdate(updates);
+      if (updates && isMounted.current) setPluginUpdate(updates);
       if (failures.length > 0) {
         toast(failures.join("\n"), "error");
       } else {
         toast(t("Updated {0} extensions.", pending.length), "info");
       }
     } finally {
-      if (activeActive.current) setBusy(null);
+      if (isMounted.current) setBusy(null);
     }
   }, [pluginUpdate, heavyPull, toast]);
 

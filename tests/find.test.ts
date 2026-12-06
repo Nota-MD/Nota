@@ -71,7 +71,7 @@ import {
   findMatchesInText,
   defaultFindOptions,
   computeMatch,
-  replaceReplaceCurrent,
+  replaceCurrentMatch,
   setQuery,
   findKey,
   findPlugin,
@@ -526,7 +526,7 @@ testCase("替换当前：换掉的是**停着的那一处**，换完跳到下一
   //  `aa X aa X aa`：三处命中是 1-3 / 6-8 / 11-13。
   const view = createFakeView2(createState(combine2(paragraphGroup("aa X aa X aa")), 1));
   setQuery(view, "aa", option());
-  equal(replaceReplaceCurrent(view, "zz"), true, "换没换");
+  equal(replaceCurrentMatch(view, "zz"), true, "换没换");
   equal(view.state.doc.textContent, "zz X aa X aa", "文本");
   equal(`${view.state.selection.from}-${view.state.selection.to}`, "6-8", "下一个的选区");
   for (const m of readPlugin(view.state).matches) {
@@ -537,13 +537,13 @@ testCase("替换当前：换掉的是**停着的那一处**，换完跳到下一
 testCase("替换当前：没停在任何命中上时给 `false`（调用方拿它决定要不要提示）", () => {
   const view = createFakeView2(createState(combine2(paragraphGroup("aa")), 1));
   setQuery(view, "zzz", option());
-  equal(replaceReplaceCurrent(view, "x"), false, "换没换");
+  equal(replaceCurrentMatch(view, "x"), false, "换没换");
 });
 
 testCase("替换当前：替换串**长度不一样**也不吃掉后面的字", () => {
   const view = createFakeView2(createState(combine2(paragraphGroup("aa b aa")), 1));
   setQuery(view, "aa", option());
-  replaceReplaceCurrent(view, "长很多的一串");
+  replaceCurrentMatch(view, "长很多的一串");
   equal(view.state.doc.textContent, "长很多的一串 b aa", "文本");
 });
 

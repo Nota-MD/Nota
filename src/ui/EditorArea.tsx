@@ -103,7 +103,7 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
   });
 
   const { recordActivity, saveDoc, closeDoc } = documentApi;
-  const { findOpen, replaceReplaceLine, matchSituationSituation, reportMatch, closeFind, replaceReplaceCurrent, replaceAll } = findBar;
+  const { findOpen, replaceReplaceLine, matchSituationSituation, reportMatch, closeFind, replaceCurrentMatch, replaceAll } = findBar;
   const {
     activeJumpPreview,
     panelPreview,
@@ -168,7 +168,7 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
           status={matchSituationSituation}
           onQuery={(q, o) => editor.current?.setFind(q, o)}
           onStep={(d) => editor.current?.findStep(d)}
-          onReplace={replaceReplaceCurrent}
+          onReplace={replaceCurrentMatch}
           onReplaceAll={replaceAll}
           onClose={closeFind}
           showReplaceReplace={replaceReplaceLine}

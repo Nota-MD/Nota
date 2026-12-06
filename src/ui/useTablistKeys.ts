@@ -29,7 +29,7 @@ import { useEffect, type RefObject } from "react";
 
 
 
-export function pageKeyBelowValueItem(totalNumber: number, current: number, key: string): number {
+export function pageNavigationTarget(totalNumber: number, current: number, key: string): number {
   if (totalNumber <= 0) return -1;
   switch (key) {
     case "Home":
@@ -72,7 +72,7 @@ export function useTablistKeys(ref: RefObject<HTMLElement | null>): void {
 
       if (current < 0) return;
 
-      const belowMark = pageKeyBelowValueItem(pageKey.length, current, e.key);
+      const belowMark = pageNavigationTarget(pageKey.length, current, e.key);
       const target = belowMark >= 0 ? pageKey[belowMark] : undefined;
       if (!target || belowMark === current) return;
       e.preventDefault();

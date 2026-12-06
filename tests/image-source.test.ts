@@ -7,7 +7,7 @@
 
 import { api } from "../src/bridge/ipc";
 import {
-  localLocalImageSliceAbsoluteCorrectPath,
+  resolveLocalImageSourcePath,
   readLocalImagePreview,
   resolveLocalImagePreviewPaths,
 } from "../src/editor/video-view";
@@ -37,40 +37,40 @@ function equal(actual: unknown, expected: unknown, description: string): void {
 console.log("\n【图片本地路径】");
 
 await testCase("Unix 绝对路径原样交给宿主读成 data URL", () => {
-  equal(localLocalImageSliceAbsoluteCorrectPath("/home/lqy/下载/monoton_n.svg", null), "/home/lqy/下载/monoton_n.svg", "绝对路径");
+  equal(resolveLocalImageSourcePath("/home/lqy/下载/monoton_n.svg", null), "/home/lqy/下载/monoton_n.svg", "绝对路径");
 });
 
 await testCase("相对路径按当前文档目录解析", () => {
   equal(
-    localLocalImageSliceAbsoluteCorrectPath("./assets/a.png", "/home/lqy/稿子/甲.md"),
+    resolveLocalImageSourcePath("./assets/a.png", "/home/lqy/稿子/甲.md"),
     "/home/lqy/稿子/assets/a.png",
     "当前目录",
   );
   equal(
-    localLocalImageSliceAbsoluteCorrectPath("../img/a.png", "/home/lqy/稿子/甲.md"),
+    resolveLocalImageSourcePath("../img/a.png", "/home/lqy/稿子/甲.md"),
     "/home/lqy/img/a.png",
     "上级目录",
   );
 });
 
 await testCase("Windows 盘符与反斜杠相对路径", () => {
-  equal(localLocalImageSliceAbsoluteCorrectPath("C:\\图\\a.png", null), "C:\\图\\a.png", "盘符绝对路径");
+  equal(resolveLocalImageSourcePath("C:\\图\\a.png", null), "C:\\图\\a.png", "盘符绝对路径");
   equal(
-    localLocalImageSliceAbsoluteCorrectPath("assets\\a.png", "C:\\稿子\\甲.md"),
+    resolveLocalImageSourcePath("assets\\a.png", "C:\\稿子\\甲.md"),
     "C:\\稿子\\assets\\a.png",
     "Windows 相对路径",
   );
 });
 
 await testCase("file:// 地址去掉协议并解码", () => {
-  equal(localLocalImageSliceAbsoluteCorrectPath("file:///home/lqy/a%20b.png", null), "/home/lqy/a b.png", "file URL");
+  equal(resolveLocalImageSourcePath("file:///home/lqy/a%20b.png", null), "/home/lqy/a b.png", "file URL");
   equal(
-    localLocalImageSliceAbsoluteCorrectPath("file:///C:/Users/Nota/a.png", null),
+    resolveLocalImageSourcePath("file:///C:/Users/Nota/a.png", null),
     "C:/Users/Nota/a.png",
     "Windows file URL",
   );
   equal(
-    localLocalImageSliceAbsoluteCorrectPath("file://server/share/a.png", null),
+    resolveLocalImageSourcePath("file://server/share/a.png", null),
     "//server/share/a.png",
     "UNC file URL",
   );
@@ -84,13 +84,13 @@ await testCase("网络 / data / blob / asset 地址不碰", () => {
     "blob:http://localhost/x",
     "asset://localhost/a.png",
   ]) {
-    equal(localLocalImageSliceAbsoluteCorrectPath(address, "/home/lqy/甲.md"), null, address);
+    equal(resolveLocalImageSourcePath(address, "/home/lqy/甲.md"), null, address);
   }
 });
 
 await testCase("没存过盘的文档无法猜相对路径", () => {
-  equal(localLocalImageSliceAbsoluteCorrectPath("./a.png", null), null, "没有文档路径");
-  equal(localLocalImageSliceAbsoluteCorrectPath("", "/home/lqy/a.md"), null, "空地址");
+  equal(resolveLocalImageSourcePath("./a.png", null), null, "没有文档路径");
+  equal(resolveLocalImageSourcePath("", "/home/lqy/a.md"), null, "空地址");
 });
 
 await testCase("URL-escaped relative paths keep a decoded fallback", () => {

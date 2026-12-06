@@ -43,7 +43,7 @@ jobs:
         env:
           LANGUAGE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
-          npm run audit:language
+          npm run audit:all
           if [ -n "$LANGUAGE_BASE_SHA" ]; then
             node tools/source-language-audit.mjs --check-diff "$LANGUAGE_BASE_SHA"
           fi

@@ -190,7 +190,7 @@ fn install_ui_css(root: &Path, css: &str, ui_root: &Path) -> Result<String> {
     let mut package = ThemeFiles {
         files: collect_css_dependencies(root, css)?,
     };
-    super::normalize_main_css(&id, &mut package)?;
+    super::normalize_theme_css(&id, &mut package)?;
     super::validate_theme(super::ThemeKind::Ui, &id, &mut package)?;
     install(ui_root, &id, &package)?;
     Ok(id)

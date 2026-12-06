@@ -147,8 +147,8 @@ mod tests {
     #[test]
     fn first_non_flag_argument_is_the_open_file() {
         assert_eq!(
-            first_open_file(args_3(&["/usr/bin/nota", "/tmp/\u{7b14}\u{8bb0}.md"])),
-            Some(PathBuf::from("/tmp/\u{7b14}\u{8bb0}.md"))
+            first_open_file(args_3(&["/usr/bin/nota", "/tmp/笔记.md"])),
+            Some(PathBuf::from("/tmp/笔记.md"))
         );
     }
 
@@ -164,13 +164,8 @@ mod tests {
     #[test]
     fn nonexistent_paths_are_not_read_during_argument_parsing() {
         assert_eq!(
-            first_open_file(args_3(&[
-                "nota",
-                "/\u{7edd}\u{5bf9}\u{4e0d}\u{5b58}\u{5728}/\u{7684}/\u{6587}\u{4ef6}.md"
-            ])),
-            Some(PathBuf::from(
-                "/\u{7edd}\u{5bf9}\u{4e0d}\u{5b58}\u{5728}/\u{7684}/\u{6587}\u{4ef6}.md"
-            ))
+            first_open_file(args_3(&["nota", "/绝对不存在/的/文件.md"])),
+            Some(PathBuf::from("/绝对不存在/的/文件.md"))
         );
         assert_eq!(first_open_file(args_3(&["nota", ""])), None);
     }
@@ -179,7 +174,7 @@ mod tests {
     fn link_decodes_percent_encoded_path() {
         assert_eq!(
             path_from_nota_link("nota://open?path=%2Fhome%2Fu%2F%E7%AC%94%E8%AE%B0.md"),
-            Some(PathBuf::from("/home/u/\u{7b14}\u{8bb0}.md"))
+            Some(PathBuf::from("/home/u/笔记.md"))
         );
     }
 
@@ -276,14 +271,10 @@ mod tests {
         assert!(wants_new_window(args_3(&[
             "/usr/bin/nota",
             "--new-window",
-            "/tmp/\u{7b14}\u{8bb0}.md"
+            "/tmp/笔记.md"
         ])));
         assert!(
-            wants_new_window(args_3(&[
-                "/usr/bin/nota",
-                "/tmp/\u{7b14}\u{8bb0}.md",
-                "--new-window"
-            ])),
+            wants_new_window(args_3(&["/usr/bin/nota", "/tmp/笔记.md", "--new-window"])),
             "the flag can follow a path"
         );
     }
@@ -297,10 +288,7 @@ mod tests {
     #[test]
     fn ordinary_startup_does_not_open_a_new_window() {
         assert!(!wants_new_window(args_3(&["nota"])));
-        assert!(!wants_new_window(args_3(&[
-            "nota",
-            "/tmp/\u{7b14}\u{8bb0}.md"
-        ])));
+        assert!(!wants_new_window(args_3(&["nota", "/tmp/笔记.md"])));
         assert!(
             !wants_new_window(args_3(&["nota", "--new-windowish", "/tmp/a.md"])),
             "a partial flag is not a match"
@@ -310,12 +298,8 @@ mod tests {
     #[test]
     fn new_window_flag_does_not_hide_the_open_file() {
         assert_eq!(
-            first_open_file(args_3(&[
-                "/usr/bin/nota",
-                "--new-window",
-                "/tmp/\u{7b14}\u{8bb0}.md"
-            ])),
-            Some(PathBuf::from("/tmp/\u{7b14}\u{8bb0}.md"))
+            first_open_file(args_3(&["/usr/bin/nota", "--new-window", "/tmp/笔记.md"])),
+            Some(PathBuf::from("/tmp/笔记.md"))
         );
     }
 

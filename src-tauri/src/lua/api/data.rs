@@ -6,7 +6,7 @@ use super::mlua_to_nota;
 use crate::error::{NotaError, Result as NotaResult};
 use crate::paths;
 
-const UPPER_THREAD_CHARACTER_BOUNDARY: u64 = 1024 * 1024;
+const MAX_DATA_FILE_BYTES: u64 = 1024 * 1024;
 
 pub fn build(lua: &Lua, plugin_id: &str) -> NotaResult<Table> {
     install_2(lua, &paths::plugin_data_dir(plugin_id)?)
@@ -91,9 +91,9 @@ fn name_and_method(name: &str) -> mlua::Result<()> {
 }
 
 fn large_small_and_method(name: &str, bytes: u64) -> mlua::Result<()> {
-    if bytes > UPPER_THREAD_CHARACTER_BOUNDARY {
+    if bytes > MAX_DATA_FILE_BYTES {
         return Err(mlua::Error::RuntimeError(format!(
-            "Could not write `{name}`: {bytes} bytes exceeds the {UPPER_THREAD_CHARACTER_BOUNDARY} byte limit"
+            "Could not write `{name}`: {bytes} bytes exceeds the {MAX_DATA_FILE_BYTES} byte limit"
         )));
     }
     Ok(())
@@ -110,9 +110,9 @@ fn read_file_2(path_3: &Path) -> NotaResult<Option<String>> {
             })
         }
     };
-    if metadata_2.len() > UPPER_THREAD_CHARACTER_BOUNDARY {
+    if metadata_2.len() > MAX_DATA_FILE_BYTES {
         return Err(NotaError::other(format!(
-            "Data file {} is {} bytes, above the {UPPER_THREAD_CHARACTER_BOUNDARY} byte read limit",
+            "Data file {} is {} bytes, above the {MAX_DATA_FILE_BYTES} byte read limit",
             path_3.display(),
             metadata_2.len()
         )));
@@ -178,12 +178,12 @@ mod tests {
     fn temp_directory(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("nota-data-test-{name}"));
         let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).expect("\u{5efa}\u{4e34}\u{65f6}\u{76ee}\u{5f55}");
+        std::fs::create_dir_all(&d).expect("建临时目录");
         d
     }
 
     #[test]
-    fn name_inner_path_part_service_and_point_point_out_not_get() {
+    fn rejects_unsafe_data_names() {
         for broken in [
             "",
             ".",
@@ -192,10 +192,9 @@ mod tests {
             "a/b",
             "a\\b",
             "/etc/passwd",
-            "\u{4e2d}\u{6587}.txt",
+            "中文.txt",
         ] {
-            let e =
-                name_and_method(broken).expect_err(&format!("`{broken}` \u{8be5}\u{88ab}\u{62d2}"));
+            let e = name_and_method(broken).expect_err(&format!("`{broken}` 该被拒"));
             assert!(
                 e.to_string().contains("Invalid data file name")
                     || e.to_string().contains("cannot be empty"),
@@ -204,134 +203,114 @@ mod tests {
         }
 
         for ok_2 in ["history.txt", "day-2026-09-27", "a_b.c", "x"] {
-            name_and_method(ok_2).expect("\u{8fd9}\u{4e9b}\u{8be5}\u{653e}\u{884c}");
+            name_and_method(ok_2).expect("这些该放行");
         }
     }
 
     #[test]
-    fn write_can_read_return_incoming_delete_old_each_has() {
-        let d = temp_directory("\u{6765}\u{56de}");
+    fn file_round_trip_and_delete() {
+        let d = temp_directory("来回");
         let p = d.join("history.txt");
-        assert_eq!(read_file_2(&p).expect("\u{8bfb}\u{4e0d}\u{5b58}\u{5728}\u{7684}\u{6587}\u{4ef6}\u{4e0d}\u{8be5}\u{62a5}\u{9519}"), None, "\u{8fd8}\u{6ca1}\u{6709}");
-
-        write_file_2(&p, "\u{7b2c}\u{4e00}\u{5929}\n\u{7b2c}\u{4e8c}\u{5929}\n").expect("\u{5199}");
         assert_eq!(
-            read_file_2(&p)
-                .expect("\u{8bfb}")
-                .expect("\u{8be5}\u{6709}\u{5185}\u{5bb9}"),
-            "\u{7b2c}\u{4e00}\u{5929}\n\u{7b2c}\u{4e8c}\u{5929}\n"
+            read_file_2(&p).expect("读不存在的文件不该报错"),
+            None,
+            "还没有"
         );
 
-        write_file_2(&p, "\u{53ea}\u{6709}\u{8fd9}\u{4e00}\u{6761}\n")
-            .expect("\u{518d}\u{5199}\u{4e00}\u{6b21}");
+        write_file_2(&p, "第一天\n第二天\n").expect("写");
         assert_eq!(
-            read_file_2(&p)
-                .expect("\u{8bfb}")
-                .expect("\u{8be5}\u{6709}\u{5185}\u{5bb9}"),
-            "\u{53ea}\u{6709}\u{8fd9}\u{4e00}\u{6761}\n"
+            read_file_2(&p).expect("读").expect("该有内容"),
+            "第一天\n第二天\n"
+        );
+
+        write_file_2(&p, "只有这一条\n").expect("再写一次");
+        assert_eq!(
+            read_file_2(&p).expect("读").expect("该有内容"),
+            "只有这一条\n"
         );
 
         let arguments_stream: Vec<_> = std::fs::read_dir(&d)
-            .expect("\u{5217}\u{76ee}\u{5f55}")
+            .expect("列目录")
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().to_string())
             .filter(|n| n.ends_with(".tmp"))
             .collect();
         assert!(
             arguments_stream.is_empty(),
-            "\u{4e0d}\u{8be5}\u{7559}\u{4e0b}\u{4e34}\u{65f6}\u{6587}\u{4ef6}\u{ff1a}{arguments_stream:?}"
+            "不该留下临时文件：{arguments_stream:?}"
         );
 
-        std::fs::remove_file(&p).expect("\u{5220}");
-        assert_eq!(
-            read_file_2(&p).expect("\u{8bfb}"),
-            None,
-            "\u{5220}\u{4e86}\u{5c31}\u{8be5}\u{662f} None"
-        );
+        std::fs::remove_file(&p).expect("删");
+        assert_eq!(read_file_2(&p).expect("读"), None, "删了就该是 None");
     }
 
     #[test]
     fn platform_large_old_not_write() {
-        let d = temp_directory("\u{592a}\u{5927}");
+        let d = temp_directory("太大");
         let lua = Lua::new();
-        let t = install_2(&lua, &d).expect("\u{88c5}\u{8868}");
-        let write: mlua::Function = t.get("write").expect("\u{6709} write");
-        let large = "\u{5b57}".repeat(UPPER_THREAD_CHARACTER_BOUNDARY as usize);
+        let t = install_2(&lua, &d).expect("装表");
+        let write: mlua::Function = t.get("write").expect("有 write");
+        let large = "字".repeat(MAX_DATA_FILE_BYTES as usize);
         let e = write
             .call::<bool>(("big.txt", large))
-            .expect_err("\u{8be5}\u{88ab}\u{4e0a}\u{9650}\u{6321}\u{4f4f}");
+            .expect_err("该被上限挡住");
         assert!(
             e.to_string().contains("byte limit"),
             "expected a size-limit error: {e}"
         );
-        assert!(
-            !d.join("big.txt").exists(),
-            "\u{88ab}\u{6321}\u{4f4f}\u{4e86}\u{5c31}\u{4e0d}\u{8be5}\u{6709}\u{6587}\u{4ef6}"
-        );
+        assert!(!d.join("big.txt").exists(), "被挡住了就不该有文件");
     }
 
     #[test]
-    fn at_lua_inner_walk_one_edit_read_write_delete() {
-        let d = temp_directory("\u{5728}lua\u{91cc}");
+    fn lua_data_api_round_trip() {
+        let d = temp_directory("在lua里");
         let lua = Lua::new();
-        let t = install_2(&lua, &d).expect("\u{88c5}\u{8868}");
+        let t = install_2(&lua, &d).expect("装表");
 
-        let dir: String = t.get("dir").expect("\u{6709} dir");
-        assert_eq!(
-            Path::new(&dir),
-            &d,
-            "dir \u{8be5}\u{662f}\u{90a3}\u{5ea7}\u{76ee}\u{5f55}\u{672c}\u{8eab}"
-        );
+        let dir: String = t.get("dir").expect("有 dir");
+        assert_eq!(Path::new(&dir), &d, "dir 该是那座目录本身");
 
-        let read: mlua::Function = t.get("read").expect("\u{6709} read");
-        let write: mlua::Function = t.get("write").expect("\u{6709} write");
-        let remove: mlua::Function = t.get("remove").expect("\u{6709} remove");
+        let read: mlua::Function = t.get("read").expect("有 read");
+        let write: mlua::Function = t.get("write").expect("有 write");
+        let remove: mlua::Function = t.get("remove").expect("有 remove");
 
-        let v: mlua::Value = read
-            .call("history.txt")
-            .expect("\u{8bfb}\u{4e0d}\u{5230}\u{4e0d}\u{8be5}\u{62a5}\u{9519}");
-        assert!(
-            matches!(v, mlua::Value::Nil),
-            "\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}\u{6587}\u{4ef6}\u{8be5}\u{7ed9} nil"
-        );
+        let v: mlua::Value = read.call("history.txt").expect("读不到不该报错");
+        assert!(matches!(v, mlua::Value::Nil), "没有这个文件该给 nil");
 
         assert!(write
             .call::<bool>(("history.txt", "2026-09-27|1200"))
-            .expect("\u{5199}"));
-        let v: mlua::Value = read.call("history.txt").expect("\u{8bfb}");
+            .expect("写"));
+        let v: mlua::Value = read.call("history.txt").expect("读");
         let mlua::Value::String(s) = v else {
-            panic!("\u{8be5}\u{8bfb}\u{5230}\u{4e00}\u{4e32}\u{6587}\u{672c}");
+            panic!("该读到一串文本");
         };
         assert_eq!(s.to_string_lossy(), "2026-09-27|1200");
 
-        assert!(remove.call::<bool>("history.txt").expect("\u{5220}"));
-        let v: mlua::Value = read.call("history.txt").expect("\u{518d}\u{8bfb}");
-        assert!(
-            matches!(v, mlua::Value::Nil),
-            "\u{5220}\u{4e86}\u{5c31}\u{8be5}\u{662f} nil"
-        );
+        assert!(remove.call::<bool>("history.txt").expect("删"));
+        let v: mlua::Value = read.call("history.txt").expect("再读");
+        assert!(matches!(v, mlua::Value::Nil), "删了就该是 nil");
 
         assert!(remove
             .call::<bool>("history.txt")
-            .expect("\u{518d}\u{5220}\u{4e00}\u{6b21}\u{4e0d}\u{8be5}\u{62a5}\u{9519}"));
+            .expect("再删一次不该报错"));
     }
 
     #[test]
-    fn broken_name_enter_not_file_system_same() {
-        let d = temp_directory("\u{574f}\u{540d}\u{5b57}");
+    fn invalid_names_do_not_touch_filesystem() {
+        let d = temp_directory("坏名字");
         let lua = Lua::new();
-        let t = install_2(&lua, &d).expect("\u{88c5}\u{8868}");
-        let write: mlua::Function = t.get("write").expect("\u{6709} write");
-        let e = write.call::<bool>(("../escape.txt", "x")).expect_err(
-            "\u{5e26}\u{5206}\u{9694}\u{7b26}\u{7684}\u{540d}\u{5b57}\u{8be5}\u{88ab}\u{62d2}",
-        );
+        let t = install_2(&lua, &d).expect("装表");
+        let write: mlua::Function = t.get("write").expect("有 write");
+        let e = write
+            .call::<bool>(("../escape.txt", "x"))
+            .expect_err("带分隔符的名字该被拒");
         assert!(
             e.to_string().contains("Invalid data file name"),
             "unexpected error: {e}"
         );
         assert!(!d
             .parent()
-            .expect("\u{4e34}\u{65f6}\u{76ee}\u{5f55}\u{6709}\u{4e0a}\u{4e00}\u{7ea7}")
+            .expect("临时目录有上一级")
             .join("escape.txt")
             .exists());
     }

@@ -15,7 +15,7 @@
 
 import { remarkStringifyOptionsCtx } from "@milkdown/kit/core";
 
-import { ReplaceNbspAfterInlineAtom } from "./atom-space";
+import { replaceNbspAfterInlineAtom } from "./atom-space";
 
 
 type StringConvertOption = ReturnType<typeof remarkStringifyOptionsCtx._typeInfo>;
@@ -64,7 +64,7 @@ function literalTextWithoutEscapes(): textHandler {
       node as TextNodeLike,
       parentNode,
     );
-    return ReplaceNbspAfterInlineAtom(value, previous);
+    return replaceNbspAfterInlineAtom(value, previous);
   };
 }
 

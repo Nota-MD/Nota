@@ -142,15 +142,15 @@ export function useExternalChanges(w: wiring): ExternalPartChangeActionOutputMou
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
-    let returnActiveActive = true;
+    let shouldUpdate = true;
 
     void on<FileChangedPayload>(events.fileChanged, ({ id, path, hash }) => {
 
 
       setChangeAction((oldValue) => {
-        const thatOneItem = oldValue.find((c) => c.id === id);
+        const matchingChange = oldValue.find((c) => c.id === id);
 
-        if (thatOneItem?.hash === hash) return oldValue;
+        if (matchingChange?.hash === hash) return oldValue;
         const document = docsRef.current.find((d) => d.id === id);
         const newValueItem: ExternalPartChangeAction = {
           id,
@@ -161,15 +161,15 @@ export function useExternalChanges(w: wiring): ExternalPartChangeActionOutputMou
 
           title: document?.title ?? path.split("/").pop() ?? path,
         };
-        return thatOneItem ? oldValue.map((c) => (c.id === id ? newValueItem : c)) : [...oldValue, newValueItem];
+        return matchingChange ? oldValue.map((c) => (c.id === id ? newValueItem : c)) : [...oldValue, newValueItem];
       });
     }).then((u) => {
-      if (returnActiveActive) unsubscribe = u;
+      if (shouldUpdate) unsubscribe = u;
       else u();
     });
 
     return () => {
-      returnActiveActive = false;
+      shouldUpdate = false;
       unsubscribe?.();
     };
   }, []);

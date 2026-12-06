@@ -52,12 +52,12 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import remarkMath from "remark-math";
-import { markDollarDollarNumberPlugin, notConvertMeaningDollarDollar, inlineMathHandler, inlineMathSpec } from "../src/editor/math-delim";
+import { annotateDollarDelimiterPlugin, notConvertMeaningDollarDollar, inlineMathHandler, inlineMathSpec } from "../src/editor/math-delim";
 import {
-  findUpstreamDollarDollar,
-  receiveStrictDollarDollar,
-  receiveStrictDollarDollarPlugin,
-  receiveNarrowDollarDollarCommonStyle,
+  findUpstreamMathConstruct,
+  strictDollarDelimiterPlugin,
+  installStrictDollarDelimiterPlugin,
+  tokenizeSingleDollarMath,
   isProse,
   isNumberCharacter,
   isWhitespace,
@@ -192,15 +192,15 @@ const stringConvert = {
 const placeManageMachine = unified()
   .use(remarkParse)
   .use(remarkMath)
-  .use(markDollarDollarNumberPlugin)
-  .use(receiveStrictDollarDollarPlugin)
+  .use(annotateDollarDelimiterPlugin)
+  .use(installStrictDollarDelimiterPlugin)
   .use(remarkStringify, stringConvert);
 
 /** ⚠️ **对照**：同一个处理机，只少了我们这一条（下面第四组靠它证明"量的是我们这层"）。 */
 const correctAccordingPlaceManageMachine = unified()
   .use(remarkParse)
   .use(remarkMath)
-  .use(markDollarDollarNumberPlugin)
+  .use(annotateDollarDelimiterPlugin)
   .use(remarkStringify, stringConvert);
 
 const parse = ParserState.create(schema, placeManageMachine);
@@ -311,7 +311,7 @@ testCase("真处理机的表里找得到那条 `mathText`，而且它带着 `tok
   const machine = unified().use(remarkParse).use(remarkMath);
   machine.freeze();
   const table2 = machine.data("micromarkExtensions") as unknown[];
-  const upstream = findUpstreamDollarDollar(table2);
+  const upstream = findUpstreamMathConstruct(table2);
   if (!upstream) throw new Error("没找到——`remark-math` 那条构造改名了？");
   equal(upstream.name, "mathText", "名字");
   equal(typeof upstream.tokenize, "function", "tokenize");
@@ -319,13 +319,13 @@ testCase("真处理机的表里找得到那条 `mathText`，而且它带着 `tok
 });
 
 testCase("表是空的、或里面没有那条 ⇒ `undefined`（调用方什么都不做）", () => {
-  equal(findUpstreamDollarDollar([]), undefined, "空表");
-  equal(findUpstreamDollarDollar([{ text: { 36: { name: "别的", tokenize: () => undefined } } }]), undefined, "名字不对");
-  equal(findUpstreamDollarDollar([{}, null, 3]), undefined, "杂物里也没有");
+  equal(findUpstreamMathConstruct([]), undefined, "空表");
+  equal(findUpstreamMathConstruct([{ text: { 36: { name: "别的", tokenize: () => undefined } } }]), undefined, "名字不对");
+  equal(findUpstreamMathConstruct([{}, null, 3]), undefined, "杂物里也没有");
 });
 
 testCase("挂上之后：表里多了一条，而且它**把上游按名字停掉**了", () => {
-  const machine = unified().use(remarkParse).use(remarkMath).use(receiveStrictDollarDollarPlugin);
+  const machine = unified().use(remarkParse).use(remarkMath).use(installStrictDollarDelimiterPlugin);
   machine.freeze();
   const table2 = machine.data("micromarkExtensions") as unknown[];
   const mostAfter = table2[table2.length - 1] as {
@@ -340,9 +340,9 @@ testCase("挂上之后：表里多了一条，而且它**把上游按名字停�
 testCase("⚠️ `收窄美元公式` 是**包**上游那条，不是抄一份：`previous` / `resolve` 原样带过来", () => {
   const machine = unified().use(remarkParse).use(remarkMath);
   machine.freeze();
-  const upstream = findUpstreamDollarDollar(machine.data("micromarkExtensions") as unknown[]);
+  const upstream = findUpstreamMathConstruct(machine.data("micromarkExtensions") as unknown[]);
   if (!upstream) throw new Error("没找到上游那条");
-  const packagePassOf = receiveNarrowDollarDollarCommonStyle(upstream);
+  const packagePassOf = tokenizeSingleDollarMath(upstream);
   equal(packagePassOf.previous, upstream.previous, "previous 是同一个函数");
   equal(packagePassOf.resolve, upstream.resolve, "resolve 是同一个函数");
   equal(packagePassOf.name, undefined, "名字必须去掉");
@@ -445,7 +445,7 @@ testCase("⚠️ 已知差别：`$ \\LaTeX $` 存盘之后里外两颗空格没�
 
 group("六、挂法（读 `assemble.ts` 量登记顺序）");
 
-testCase("`assemble.ts` 里：`.use(math)` → `.use(markDollarDollarNumber)` → `.use(receiveStrictDollarDollar)`", () => {
+testCase("`assemble.ts` 里：`.use(math)` → `.use(dollarDelimiterAnnotationPlugin)` → `.use(strictDollarDelimiterPlugin)`", () => {
   // ⚠️ 用 `process.cwd()` 而不是 `import.meta.url`：这份测试**先被 esbuild 打成
   // 一个 `.mjs` 再跑**，那一步之后 `import.meta.url` 指的是 `/tmp` 里那个文件
   // （`lang-icons.test.ts` 的文件头记着同一件事）。跑法里写明了 `cd <仓库>`。
@@ -454,8 +454,8 @@ testCase("`assemble.ts` 里：`.use(math)` → `.use(markDollarDollarNumber)` �
   //    在哪一行前面"只有真挂着那条链的文件答得了。
   const source3 = readFileSync(resolve(process.cwd(), "src/editor/assemble.ts"), "utf8");
   const numberLearn = source3.indexOf(".use(math)");
-  const mark2 = source3.indexOf(".use(markDollarDollarNumber)");
-  const receive = source3.indexOf(".use(receiveStrictDollarDollar)");
+  const mark2 = source3.indexOf(".use(dollarDelimiterAnnotationPlugin)");
+  const receive = source3.indexOf(".use(strictDollarDelimiterPlugin)");
   if (numberLearn < 0 || mark2 < 0 || receive < 0) {
     throw new Error(`三条里缺了一条：math=${numberLearn} mark=${mark2} receive=${receive}`);
   }
@@ -465,7 +465,7 @@ testCase("`assemble.ts` 里：`.use(math)` → `.use(markDollarDollarNumber)` �
 });
 
 testCase("`收严美元` 是 `$remark` 的产物（挂错了就是「静默空操作」）", () => {
-  const item3 = receiveStrictDollarDollar as unknown as { plugin?: unknown; id?: unknown };
+  const item3 = strictDollarDelimiterPlugin as unknown as { plugin?: unknown; id?: unknown };
   if (typeof item3?.plugin !== "function") throw new Error("没有 `.plugin`：不是 `$remark` 造出来的");
   if (!item3.id) throw new Error("没有 `.id`：挂载点不明确");
 });

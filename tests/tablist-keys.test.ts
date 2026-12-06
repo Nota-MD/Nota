@@ -60,19 +60,19 @@ function equal(actual: unknown, expected: unknown, description: string): void {
 
 /* ── 被测 ─────────────────────────────────────────────────────────────── */
 
-import { pageKeyBelowValueItem } from "../src/ui/useTablistKeys";
+import { pageNavigationTarget } from "../src/ui/useTablistKeys";
 
 /* ── 一、边界 ─────────────────────────────────────────────────────────── */
 
 group("一、边界");
 
 testCase("没有页签 → -1", () => {
-  equal(pageKeyBelowValueItem(0, 0, "ArrowRight"), -1, "空 tablist");
+  equal(pageNavigationTarget(0, 0, "ArrowRight"), -1, "空 tablist");
 });
 
 testCase("不认的键 → -1（调用方据此早退，不拦）", () => {
-  equal(pageKeyBelowValueItem(3, 1, "ArrowDown"), -1, "方向键只有左右");
-  equal(pageKeyBelowValueItem(3, 1, "Escape"), -1, "别的键更不该接");
+  equal(pageNavigationTarget(3, 1, "ArrowDown"), -1, "方向键只有左右");
+  equal(pageNavigationTarget(3, 1, "Escape"), -1, "别的键更不该接");
 });
 
 /* ── 二、Home / End ───────────────────────────────────────────────────── */
@@ -80,8 +80,8 @@ testCase("不认的键 → -1（调用方据此早退，不拦）", () => {
 group("二、Home / End 跳头尾");
 
 testCase("Home 回第一颗、End 到最后一颗（不管现在在哪）", () => {
-  equal(pageKeyBelowValueItem(5, 3, "Home"), 0, "Home");
-  equal(pageKeyBelowValueItem(5, 0, "End"), 4, "End");
+  equal(pageNavigationTarget(5, 3, "Home"), 0, "Home");
+  equal(pageNavigationTarget(5, 0, "End"), 4, "End");
 });
 
 /* ── 三、左右与绕圈 ───────────────────────────────────────────────────── */
@@ -89,18 +89,18 @@ testCase("Home 回第一颗、End 到最后一颗（不管现在在哪）", () =
 group("三、左右与绕圈");
 
 testCase("右/左各走一步", () => {
-  equal(pageKeyBelowValueItem(5, 1, "ArrowRight"), 2, "向右");
-  equal(pageKeyBelowValueItem(5, 3, "ArrowLeft"), 2, "向左");
+  equal(pageNavigationTarget(5, 1, "ArrowRight"), 2, "向右");
+  equal(pageNavigationTarget(5, 3, "ArrowLeft"), 2, "向左");
 });
 
 testCase("两端绕圈：最后一颗再往右回第一颗，第一颗往左到最后一颗", () => {
-  equal(pageKeyBelowValueItem(5, 4, "ArrowRight"), 0, "尾部绕回头部");
-  equal(pageKeyBelowValueItem(5, 0, "ArrowLeft"), 4, "头部绕到尾部");
+  equal(pageNavigationTarget(5, 4, "ArrowRight"), 0, "尾部绕回头部");
+  equal(pageNavigationTarget(5, 0, "ArrowLeft"), 4, "头部绕到尾部");
 });
 
 testCase("只有一颗：怎么按都还在原地（下标 0）", () => {
-  equal(pageKeyBelowValueItem(1, 0, "ArrowRight"), 0, "右");
-  equal(pageKeyBelowValueItem(1, 0, "ArrowLeft"), 0, "左");
+  equal(pageNavigationTarget(1, 0, "ArrowRight"), 0, "右");
+  equal(pageNavigationTarget(1, 0, "ArrowLeft"), 0, "左");
 });
 
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */

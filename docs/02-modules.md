@@ -6711,7 +6711,9 @@ above **Enable WebView default shortcuts**. Extensions Management only lists
 installed extensions and must not duplicate these language-pack controls. The
 in-place editor explicitly restores native `user-select: text` on its input and
 source selector; the surrounding hold-detection layer otherwise disables UI
-text selection.
+text selection. Input and textarea placeholders are valid long-press targets
+while their value is empty; entered form values are never treated as
+translatable interface text.
 
 ---
 

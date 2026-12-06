@@ -122,5 +122,28 @@ testCase("language-pack editor restores native text selection", () => {
   );
 });
 
+testCase("input placeholders are valid language-edit targets", () => {
+  setLanguage("zh-CN");
+  setDevTranslations(null);
+  t("Search settings…");
+  equal(
+    findTranslationSources("搜索设置…").includes("Search settings…"),
+    true,
+    "placeholder reverse lookup",
+  );
+  const layer = readFileSync("src/ui/LanguageDevLayer.tsx", "utf8");
+  equal(
+    layer.includes("translatableElementText(candidate)"),
+    true,
+    "placeholder extraction",
+  );
+  const ignored = layer.slice(
+    layer.indexOf("const ignoredSelector"),
+    layer.indexOf("].join"),
+  );
+  equal(ignored.includes('"input"'), false, "input fields are not ignored");
+  equal(ignored.includes('"textarea"'), false, "textareas are not ignored");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exitCode = 1;

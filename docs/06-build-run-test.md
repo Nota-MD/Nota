@@ -7061,6 +7061,9 @@ shortcuts**. The focused frontend test also pins that order and confirms they
 remain absent from Extension Management. It also pins native text selection in
 the in-place input and source selector; without the explicit CSS override the
 outer hold-detection layer's `user-select: none` prevents dragging a range.
+Search-box and textarea placeholders are also valid edit targets while the
+field is empty; tests pin their reverse lookup and verify that entered values
+are not treated as interface text.
 
 For Windows folder-tree path handling run:
 

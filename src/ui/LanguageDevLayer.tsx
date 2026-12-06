@@ -21,8 +21,6 @@ import { useLanguageDev } from "@/ui/useLanguageDev";
 const HOLD_MS = 700;
 const CANCEL_DISTANCE = 6;
 const ignoredSelector = [
-  "input",
-  "textarea",
   "select",
   "[contenteditable='true']",
   "[contenteditable='plaintext-only']",
@@ -31,6 +29,16 @@ const ignoredSelector = [
   ".editor-mount",
   ".nota-language-dev-ui",
 ].join(",");
+
+function translatableElementText(element: Element): string {
+  if (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement
+  ) {
+    return element.value ? "" : element.placeholder.trim();
+  }
+  return (element as HTMLElement).innerText?.trim() ?? "";
+}
 
 interface HoldState {
   left: number;
@@ -147,7 +155,7 @@ export function LanguageDevLayer({
         if (candidate.matches(ignoredSelector) || candidate.closest(ignoredSelector)) {
           return;
         }
-        const text = (candidate as HTMLElement).innerText?.trim() ?? "";
+        const text = translatableElementText(candidate);
         if (text && text.length <= 400) {
           const sources = findTranslationSources(text);
           if (sources.length > 0) {

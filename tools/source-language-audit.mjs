@@ -253,9 +253,28 @@ if (diffBase) {
     },
   );
   let file = "";
+  let newLine = 0;
   const added = [];
   const removedSequences = new Map();
+  const rustRanges = new Map();
   const sequence = (line) => line.match(/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/gu)?.join("") ?? "";
+  const isRustTestLine = (name, lineNumber) => {
+    if (!name.endsWith(".rs") || lineNumber < 1) return false;
+    if (!rustRanges.has(name)) {
+      const source = fs.existsSync(name) ? fs.readFileSync(name, "utf8") : "";
+      const ranges = rustTestRanges(source);
+      const lines = new Set();
+      let offset = 0;
+      for (const [index, line] of source.split(/\r?\n/).entries()) {
+        if (ranges.some(([start, end]) => offset >= start && offset <= end)) {
+          lines.add(index + 1);
+        }
+        offset += line.length + 1;
+      }
+      rustRanges.set(name, lines);
+    }
+    return rustRanges.get(name).has(lineNumber);
+  };
   const isSubsequence = (candidate, previous) => {
     let index = 0;
     for (const character of previous) {
@@ -269,14 +288,25 @@ if (diffBase) {
       file = line.slice(6);
       continue;
     }
+    if (line.startsWith("@@")) {
+      const match = /\+(\d+)(?:,\d+)?/.exec(line);
+      newLine = match ? Number.parseInt(match[1], 10) : 0;
+      continue;
+    }
     if (line.startsWith("-") && !line.startsWith("---")) {
       const sequences = removedSequences.get(file) ?? [];
       sequences.push(sequence(line.slice(1)));
       removedSequences.set(file, sequences);
       continue;
     }
-    if (!line.startsWith("+") || line.startsWith("+++")) continue;
+    if (!line.startsWith("+") || line.startsWith("+++")) {
+      if (!line.startsWith("\\")) newLine += 1;
+      continue;
+    }
+    const addedLine = newLine;
+    newLine += 1;
     if (excluded(file)) continue;
+    if (isRustTestLine(file, addedLine)) continue;
     if (!han.test(line.slice(1))) continue;
     const current = sequence(line.slice(1));
     const sequences = removedSequences.get(file) ?? [];

@@ -37,6 +37,12 @@ unchanged.
 `npm run audit:all` runs the source-character, TypeScript identifier, pinyin,
 semantic candidate and Rust test-unicode checks.
 
+`tools/source-language-audit.mjs` applies the same `#[cfg(test)]` / `#[test]`
+range masking in full scans and `--check-diff`. Chinese input, expected output
+and filenames inside Rust test ranges are test data, not production source, so a
+new language-pack test must not be rejected merely because its assertions use
+real translated strings.
+
 The semantic audit reports declaration candidates with file, line, scope and a
 reason. It is deliberately conservative around ordinary English words. Every
 candidate must be reviewed against its declaration and call sites; the tool

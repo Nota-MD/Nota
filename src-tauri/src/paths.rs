@@ -381,6 +381,7 @@ pub fn local_path(path: impl AsRef<Path>) -> PathBuf {
     }
 }
 
+#[cfg(any(windows, test))]
 fn clean_windows_path_text(value: &str) -> String {
     let normalized = value.replace('/', "\\");
     if let Some(rest) = normalized.strip_prefix(r"\\?\UNC\") {

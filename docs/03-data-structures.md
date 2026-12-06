@@ -167,7 +167,8 @@ omit it and you get "settings say strict, names computed as lenient" — no erro
 the range of files plugins can touch and the directories where git can run are both determined by it. So setting the workspace goes through the **normalized
 absolute path** (`canonicalize()` in `nota_workspace_open`), not the string the user clicked in. On Windows the
 canonical result is then passed through `paths::local_path()`: the verbatim `\\?\` prefix and mixed separators are
-removed before the path is stored or combined with a tree child.
+removed before the path is stored or combined with a tree child. The conversion helper is platform-gated so ordinary
+non-Windows builds do not carry dead code.
 
 ---
 

@@ -41,6 +41,39 @@ export function DebugPane({
 
   return (
     <>
+      <SettingsGroup title={t("Language pack development")}>
+        <SettingRow
+          label={t("Language pack development mode")}
+          description={t(
+            "Creates a writable dev language pack from the current interface language. If dev already exists, its contents are loaded unchanged. Hold interface text for 0.7 seconds to edit it.",
+          )}
+        >
+          <Toggle
+            checked={settings.general.language_dev_mode}
+            onChange={(language_dev_mode) =>
+              onChange({
+                general: { ...settings.general, language_dev_mode },
+              })
+            }
+          />
+        </SettingRow>
+        <SettingRow label={t("Language pack file")}>
+          <div className="stg-inline">
+            <ActionButton
+              disabled={!settings.general.language_dev_mode}
+              onClick={onImportLanguagePack}
+            >
+              {t("Import…")}
+            </ActionButton>
+            <ActionButton
+              disabled={!settings.general.language_dev_mode}
+              onClick={onExportLanguagePack}
+            >
+              {t("Export…")}
+            </ActionButton>
+          </div>
+        </SettingRow>
+      </SettingsGroup>
       <SettingsGroup title={t("Developer Mode")}>
         <SettingRow
           label={t("Developer mode is enabled")}
@@ -161,39 +194,6 @@ export function DebugPane({
           >
             {t("Disable")}
           </ActionButton>
-        </SettingRow>
-      </SettingsGroup>
-      <SettingsGroup title={t("Language pack development")}>
-        <SettingRow
-          label={t("Language pack development mode")}
-          description={t(
-            "Creates a writable dev language pack from the current interface language. If dev already exists, its contents are loaded unchanged. Hold interface text for 0.7 seconds to edit it.",
-          )}
-        >
-          <Toggle
-            checked={settings.general.language_dev_mode}
-            onChange={(language_dev_mode) =>
-              onChange({
-                general: { ...settings.general, language_dev_mode },
-              })
-            }
-          />
-        </SettingRow>
-        <SettingRow label={t("Language pack file")}>
-          <div className="stg-inline">
-            <ActionButton
-              disabled={!settings.general.language_dev_mode}
-              onClick={onImportLanguagePack}
-            >
-              {t("Import…")}
-            </ActionButton>
-            <ActionButton
-              disabled={!settings.general.language_dev_mode}
-              onClick={onExportLanguagePack}
-            >
-              {t("Export…")}
-            </ActionButton>
-          </div>
         </SettingRow>
       </SettingsGroup>
       {bridgeOpen ? (

@@ -2607,6 +2607,15 @@ chrome is explicitly removed: no appearance, border radius, background or
 shadow. Without that reset, the first source reveal can show a temporary
 inline-code-like rounded gray rectangle until the control is focused.
 
+Auto-inserted multi-character Markdown closing runs are stepped through one
+document position at a time without rewriting source. This prevents an extra
+closing star from being appended and keeps the caret inside surrounding text.
+
+The menu's HTML comment command inserts a block HTML node with a one-shot
+`sourceCaret`. The NodeView opens its CodeMirror source editor and places the
+caret after `<!-- `, so typing starts inside an empty comment instead of after
+the atom.
+
 Boundaries are processed in source character order: pressing Left from the right side of the link first expands the source and stops before the last `)`,
 and continuing Left passes one by one through the URL, `](`, the label, and `[`, and after crossing the beginning it restores the display state. Single-clicking a link uses
 pointer coordinates to locate the source character. When auto-pairing inserts `)` in advance, the complete target address is committed by debounce;

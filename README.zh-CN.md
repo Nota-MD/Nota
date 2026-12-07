@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="版本" src="https://img.shields.io/badge/release-v0.20.5--unstable-e95420?style=flat-square">
+    <img alt="版本" src="https://img.shields.io/badge/release-v0.20.6--unstable-e95420?style=flat-square">
   </a>
   <a href="LICENSE">
     <img alt="许可证" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
@@ -46,7 +46,7 @@ macOS 安装包目前未签名，也未经过公证。首次启动若被 Gatekee
 
 ### Arch Linux（AUR）
 
-Arch Linux 用户可以安装预编译的 [AUR `nota-md-bin`](https://aur.archlinux.org/packages/nota-md-bin)，或使用 [AUR `nota-md`](https://aur.archlinux.org/packages/nota-md) 从源码构建。二者只需安装一个。
+Arch Linux 用户可以安装预编译的 [AUR nota-md-bin](https://aur.archlinux.org/packages/nota-md-bin)，或使用 [AUR nota-md](https://aur.archlinux.org/packages/nota-md) 从源码构建。二者只需安装一个。
 
 ## Nota 是什么
 

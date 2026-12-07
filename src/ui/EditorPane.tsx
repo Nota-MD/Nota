@@ -14,6 +14,7 @@ import {
   type FocusScope,
   type MarkdownSettings,
   type PluginReviewDiff,
+  type SourceOverflow,
   type ViewMode,
 } from "@/bridge/ipc";
 import { documentTypographyVars } from "@/styles/doc-typography";
@@ -114,6 +115,8 @@ interface Props {
 
   defaultIndent: number;
 
+  sourceOverflow: SourceOverflow;
+
 
   markdown?: MarkdownSettings;
 
@@ -189,6 +192,7 @@ export function EditorPane({
   autoPair,
   keyboardExperience,
   defaultIndent,
+  sourceOverflow,
   markdown,
   focusMode,
   focusScope,
@@ -360,6 +364,13 @@ export function EditorPane({
     handleRef.current?.setReview(review ?? null, previewMode);
   }, [review, previewMode]);
 
+  useEffect(() => {
+    const handle = handleRef.current;
+    if (handle && "setSourceOverflow" in handle) {
+      handle.setSourceOverflow(sourceOverflow);
+    }
+  }, [sourceOverflow, mode, ready]);
+
 
   useEffect(() => {
     previewHandleRef.current?.setMarkdown(review ? review.text : latestRef.current);
@@ -515,6 +526,7 @@ export function EditorPane({
             documentPath: doc.path,
             strict,
             plainText,
+            sourceOverflow,
             WritingMode: writingModeRef.current,
             preview: reviewDataRef.current,
             onReviewEscape: () => backOutputRef.current?.(),

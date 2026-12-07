@@ -89,6 +89,8 @@ export type LineEnding = "lf" | "crlf";
 
 export type FocusScope = "paragraph" | "sentence";
 
+export type SourceOverflow = "wrap" | "horizontal";
+
 export interface EditorSettings {
 
   default_indent: number;
@@ -110,6 +112,8 @@ export interface EditorSettings {
   smooth_caret: boolean;
 
   focus_scope: FocusScope;
+
+  source_overflow: SourceOverflow;
 
   emoji_autocomplete: boolean;
   line_ending: LineEnding;

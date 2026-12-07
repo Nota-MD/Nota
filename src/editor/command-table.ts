@@ -414,10 +414,12 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
       const view = ctx.get(editorViewCtx);
       const { from, to } = view.state.selection;
       const text = view.state.doc.textBetween(from, to, "\n");
-      const html = view.state.schema.nodes.html;
+      const html =
+        view.state.schema.nodes.notaHtmlBlock ?? view.state.schema.nodes.html;
       if (!html) return;
+      const value = `<!-- ${text} -->`;
       const tr = view.state.tr.replaceSelectionWith(
-        html.create({ value: `<!-- ${text} -->` }),
+        html.create({ value, sourceCaret: 5 + text.length }),
       );
       view.dispatch(tr);
       view.focus();

@@ -78,6 +78,17 @@ testCase("five version clicks toggle developer mode", () => {
 testCase("download replacement rules live on the General page", () => {
   const general = read("src", "ui", "settings", "panes", "GeneralPane.tsx");
   assertValue(general.includes("settings.download.replacements"), "download replacement input is missing");
+  assertValue(
+    general.includes('layout="columns"') &&
+      general.includes('className="stg-download-rules"'),
+    "download rules do not use the requested left-label/right-editor layout",
+  );
+  const controls = read("src", "styles", "settings-controls.css");
+  assertValue(
+    controls.includes(".stg-download-rules .stg-textarea") &&
+      controls.includes("resize: none"),
+    "download rules textarea is still user-resizable",
+  );
 });
 
 testCase("Developer mode owns diagnostics, config access and disabling the mode", () => {

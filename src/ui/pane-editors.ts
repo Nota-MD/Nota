@@ -33,7 +33,7 @@
 
 
 
-import type { PluginReviewDiff } from "@/bridge/ipc";
+import type { PluginReviewDiff, SourceOverflow } from "@/bridge/ipc";
 import type { SelectionSnapshot } from "@/editor/caret-snapshot";
 import type { CommandState } from "@/editor/command-state";
 import { createEditor, type EditorHandle } from "@/editor/create";
@@ -90,6 +90,8 @@ export interface WysiwygParameter extends MainWindowContext {
 export interface sourceOptions extends Omit<MainWindowContext, "onChange"> {
 
   plainText: boolean;
+
+  sourceOverflow: SourceOverflow;
 
 
 
@@ -194,6 +196,7 @@ export async function createSourceEditingDevice(parameter: sourceOptions): Promi
     initial,
     strict,
     plainText,
+    sourceOverflow,
     WritingMode,
     preview,
     onReviewEscape,
@@ -207,6 +210,7 @@ export async function createSourceEditingDevice(parameter: sourceOptions): Promi
     initialMarkdown: initial,
     strict,
     plainText,
+    sourceOverflow,
 
 
 

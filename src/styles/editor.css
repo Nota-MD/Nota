@@ -319,6 +319,12 @@
   font-synthesis: weight style !important;
 }
 
+.editor-pane-source .editor-mount .cm-content.cm-lineWrapping {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
 /* Source mode is code and must not inherit a document theme's serif face. */
 .editor-pane-source .editor-mount .cm-editor,
 .editor-pane-source .editor-mount .cm-scroller,
@@ -335,6 +341,10 @@
   overflow-y: auto !important;
   overflow-x: hidden !important;
   background: var(--doc-bg);
+}
+
+.editor-pane-source .editor-mount .cm-editor.nota-source-horizontal .cm-scroller {
+  overflow-x: auto !important;
 }
 
 .editor-pane.nota-typewriter .editor-mount:not(.editor-preview) .ProseMirror {

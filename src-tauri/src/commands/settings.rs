@@ -109,6 +109,21 @@ pub fn nota_app_language(state: State<'_, AppState>) -> AppLang {
         label: pack.label.clone(),
         external: true,
     }));
+    let dev_pack = if language_dev_enabled {
+        languages_root
+            .as_ref()
+            .ok()
+            .and_then(|root| crate::language_dev::load_dev_pack(root).ok().flatten())
+    } else {
+        None
+    };
+    if let Some(pack) = &dev_pack {
+        available.push(LanguageEntry {
+            tag: crate::language_dev::DEV_ID.to_owned(),
+            label: format!("dev-{}", pack.base.replace('-', "_")),
+            external: true,
+        });
+    }
     let entries = if crate::lang::SUPPORTED_LANGUAGES.contains(&state.app_language.as_str()) {
         Default::default()
     } else {
@@ -120,11 +135,8 @@ pub fn nota_app_language(state: State<'_, AppState>) -> AppLang {
             })
             .unwrap_or_default()
     };
-    let display = if language_dev_enabled {
-        languages_root
-            .as_ref()
-            .ok()
-            .and_then(|root| crate::language_dev::load_dev_pack(root).ok().flatten())
+    let display = if setting == crate::language_dev::DEV_ID {
+        dev_pack
             .map(|pack| format!("dev-{}", pack.base))
             .unwrap_or_else(|| state.app_language.clone())
     } else {

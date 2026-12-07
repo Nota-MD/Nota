@@ -7067,6 +7067,16 @@ pins translation-input focus/click isolation and local Ctrl/Cmd+Z behavior.
 `keyboard-experience` additionally pins that form controls are excluded before
 the `.editor-pane` check, keeping undo/redo local in search and settings fields.
 
+Issue-focused browser checks include:
+
+```sh
+NOTA_E2E_ONLY='inserting an empty HTML comment' npm run test:e2e
+```
+
+Auto-paired strong closing behavior is pinned by
+`tests/inline-editing-rewrite.test.ts`; download regex/capture behavior is
+pinned by `settings::download` Rust tests.
+
 ```sh
 podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev \
   cargo test --lib language_packs --locked

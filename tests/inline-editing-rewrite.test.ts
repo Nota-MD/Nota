@@ -333,6 +333,11 @@ testCase("反引号保持字面输入，不自动创建行内代码配对", () =
 testCase("重复闭符按 Typedown 的窄条件跨过", () => {
   equal(shouldStepOverInlinePair("*x*", 2, "*"), true, "paired closing star");
   equal(shouldStepOverInlinePair("**", 1, "*"), false, "second opener star");
+  equal(
+    shouldStepOverInlinePair("**ABC**", 5, "*"),
+    true,
+    "first star of an auto-inserted strong closing group",
+  );
   equal(shouldStepOverInlinePair("$x$", 2, "$"), true, "paired dollar");
   equal(shouldStepOverInlinePair("`x`", 2, "`"), false, "paired backtick");
 });
@@ -426,6 +431,26 @@ testCase("自动补出的闭星号被敲到时只跨过，不重复增加源码"
   assertion(after, "stepped source did not serialize");
   equal(after.source, "*x*", "closing star duplicated the source");
   equal(state.selection.from, 4, "caret did not step to the outside of the mark");
+});
+
+testCase("自动补出的强闭星号逐颗跨过并保持中间光标", () => {
+  let state = literal("**ABC**", 6);
+  for (const caret of [7, 8]) {
+    const tr = inputInlineDelimiter(
+      state,
+      syntax,
+      state.selection.from,
+      state.selection.to,
+      "*",
+      undefined,
+      false,
+      true,
+    );
+    assertion(tr, "strong closing star produced no transaction");
+    state = state.apply(tr);
+    equal(sourceOf(state), "**ABC**", "strong closing star changed source");
+    equal(state.selection.from, caret, "strong closing star caret");
+  }
 });
 
 testCase("输入反斜杠不会把两侧美元原子化，公式输入规则仍能解析", () => {

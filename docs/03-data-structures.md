@@ -333,9 +333,16 @@ and wrote this explanation.
 ### 5.1c Advanced download rules and debug mode (2026-10-18, 0.8)
 
 `[download].replacements` is a **multiline string**, shown in the normal "Settings → General → Downloads".
-One `原前缀 => 替换前缀` per line; blank lines and `#` comments are skipped. The downloader first validates the original URL,
+One `matcher => replacement` per line; blank lines and `#` comments are skipped.
+Plain text is a literal-prefix rule. `/pattern/flags` is a regular-expression
+rule with capture replacement such as `$1`; supported flags are `g` (replace
+all), `i`, `m`, `s`, `U`, and `x`. The downloader first validates the original URL,
 then applies the rules, and finally still requires the result to use HTTPS or local loopback. Application updates and plugin updates share
 the single path `src-tauri/src/remote.rs`, so the rules apply to both `latest.json` and installer packages.
+Rules should use complete HTTPS prefixes. A GitHub proxy normally needs one rule for
+`https://api.github.com/` (the release index) and one for `https://github.com/`
+(release downloads); a bare hostname can also match part of `api.github.com` and
+produce an invalid proxy host such as `api.gh-proxy.com`.
 
 `general.debug_mode` is still a persisted field, but **there is no longer a regular switch**: in "About", click the
 version number five times in succession to toggle it. Only after it is enabled does "Advanced Settings" appear in the left column of settings, and the backend `log::设置调试模式`
@@ -754,6 +761,13 @@ default 2); `line_ending` controls the LF / CRLF used when a **new file** is fir
 their own line-ending style. `align_indent`, `show_block_source`, `copy_markdown_source`,
 `copy_line_when_empty`, `typewriter_keep_caret_centered` and `unicode_punctuation`
 have no consumers and have been removed from the settings structure and UI; unknown keys in old settings files are ignored by Serde.
+
+`source_overflow: SourceOverflow` controls source-mode long-line overflow and defaults to `wrap`.
+Its values are `wrap` and `horizontal`. `wrap` installs CodeMirror's native line-wrapping extension;
+`horizontal` removes that extension and enables the horizontal scroller. The source editor keeps a
+dedicated `Compartment`, so changing this field reconfigures the live editor without rebuilding the
+document, losing the cursor, or clearing undo history. Older settings files without the field
+backfill the `wrap` default through `serde(default)`.
 
 It is **not** a revival of the old `smart_symbols`: quotes continue to be handled by smart punctuation, and the same switch also authorizes
 pairing of Markdown delimiters such as `*` `_` `~` `$`; backticks always write only the single character the user pressed,

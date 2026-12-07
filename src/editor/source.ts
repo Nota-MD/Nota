@@ -65,6 +65,8 @@ import {
 
 import { tags } from "@lezer/highlight";
 
+import type { SourceOverflow } from "@/bridge/ipc";
+
 
 
 
@@ -140,6 +142,8 @@ export interface SourceHandle {
 
   setWritingModes: (mode2: WritingMode) => void;
 
+  setSourceOverflow: (overflow: SourceOverflow) => void;
+
 
 
 
@@ -210,6 +214,8 @@ export interface CreateSourceOptions {
   onSelection?: (snapshot: SelectionSnapshot) => void;
 
   writingModes?: WritingMode;
+
+  sourceOverflow?: SourceOverflow;
 
 
 
@@ -420,6 +426,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
     onFindStatus,
     plainText = false,
     writingModes = defaultWritingModes,
+    sourceOverflow = "wrap",
     review = null,
     onReviewEscape,
   } = options;
@@ -462,17 +469,20 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
 
 
   const readOnlyCompartment = new Compartment();
+  const sourceOverflowCompartment = new Compartment();
   const readOnlyExtensions = (lock: boolean): Extension[] => [
     EditorState.readOnly.of(lock),
     EditorView.editable.of(!lock),
   ];
+  const sourceOverflowExtensions = (overflow: SourceOverflow): Extension =>
+    overflow === "wrap" ? EditorView.lineWrapping : [];
 
   const extensions: Extension[] = [
     history(),
     drawSelection(),
     highlightActiveLine(),
     sharedCodeMirrorCaret(),
-    EditorView.lineWrapping,
+    sourceOverflowCompartment.of(sourceOverflowExtensions(sourceOverflow)),
 
 
 
@@ -559,6 +569,8 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
     focusSentenceModeClass,
     writingModes.focus && writingModes.focusScope === "sentence",
   );
+  view.dom.classList.toggle("nota-source-horizontal", sourceOverflow === "horizontal");
+  view.dom.classList.toggle("nota-source-wrap", sourceOverflow === "wrap");
 
   return {
     getMarkdown: () => view.state.doc.toString(),
@@ -609,6 +621,13 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
       if (mode2.typewriter) {
         scheduleTypewriterCenter(view);
       }
+    },
+    setSourceOverflow: (overflow: SourceOverflow) => {
+      view.dispatch({
+        effects: sourceOverflowCompartment.reconfigure(sourceOverflowExtensions(overflow)),
+      });
+      view.dom.classList.toggle("nota-source-horizontal", overflow === "horizontal");
+      view.dom.classList.toggle("nota-source-wrap", overflow === "wrap");
     },
     runCommand: (name: EditorCommand, payload?: CommandPayload) =>
       applyCommand(view, name, strict, payload),

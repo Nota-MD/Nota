@@ -914,6 +914,7 @@ export function ContextMenu(wiring: contextMenuWiring) {
     const pointDistinguishPlace = (e: MouseEvent) => {
       const el = e.target as Element | null;
       if (el?.closest?.("[data-context-menu]")) return;
+      if (el?.closest?.(".nota-language-dev-ui")) return;
       setOpen(null);
     };
     const close4 = () => setOpen(null);

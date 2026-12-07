@@ -357,11 +357,16 @@ and show a note in the UI for this plugin saying "This plugin does not support y
 so when the application language is `en` it **cannot appear** (for details and that counterintuitive corollary, see `docs/11` §2.4).
 ⚠️ **Changing the language requires a restart**: the application language is computed once in `lib.rs`, and the plugin's copy table is read at `on_load`.
 This also applies to an installed external language pack selected from the Settings dropdown. The frontend can refresh pack contents for the language already active, but selecting a different pack remains a restart boundary because the plugin half cannot switch in place.
-Version `0.20.5-unstable` completes the in-place language-editor pass:
-nested-modal focus handling keeps its input active, local undo/redo works
-inside the field, `dev-<base>` and `# Cloned from <base>` preserve pack
-identity, and main-window close now syncs the active editor before checking for
-unsaved changes.
+Version `0.20.6-unstable` completes the language-editor and source-layout pass:
+the translation value is a multiline field that wraps instead of truncating,
+nested-modal focus handling keeps its input active, and local undo/redo works
+inside the field. `dev-<base>` and `# Cloned from <base>` preserve pack identity,
+and the `dev` setting resolves to the pack's recorded base locale before
+language negotiation, so plugins still receive a normal locale.
+Shared update downloads now report the rewritten address on network failure,
+making proxy-rule and DNS errors distinguishable. Download replacement rules
+support ordered prefix and `/regex/flags` matching. Source mode defaults to
+CodeMirror's downward wrapping and can switch live to horizontal scrolling.
 
 ⚠️ **Two fallbacks, do not merge them again (separated on 2026-09-26).** `lang.rs` contains two constants with similar names
 but completely different uses: **`插件兜底` = `en`** (which language the plugin uses when the application language is not in the plugin's `langs`

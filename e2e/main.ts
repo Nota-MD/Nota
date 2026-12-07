@@ -1041,6 +1041,26 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "inserting an empty HTML comment focuses its editable body",
+    async run() {
+      await mount("");
+      assert(editor!.runCommand("comment"), "comment command was rejected");
+      const content = await waitFor<HTMLElement>(".nota-html-source .cm-content");
+      await nextFrames();
+      assert(
+        content.closest(".nota-html-block")?.contains(document.activeElement),
+        "the inserted comment did not enter source editing",
+      );
+      await typeText("note");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "<!-- note -->",
+        "typing did not begin inside the HTML comment",
+      );
+    },
+  },
+  {
     name: "HTML source editor keeps its code beside the line-number gutter",
     async run() {
       const previousLineNumbers =
@@ -4892,6 +4912,60 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "source mode wraps long lines and can switch to horizontal scrolling",
+    async run() {
+      editor?.destroy();
+      editor = null;
+      editorHost.replaceChildren();
+      const pane = document.createElement("div");
+      pane.className = "editor-pane editor-pane-source";
+      pane.style.width = "520px";
+      const root = document.createElement("div");
+      root.className = "editor-mount";
+      pane.append(root);
+      editorHost.append(pane);
+      const source = createSourceEditor({
+        root,
+        initialMarkdown: `## ${"很长的一行源码".repeat(180)}`,
+        sourceOverflow: "wrap",
+      });
+      try {
+        source.focusAtStart();
+        await nextFrames(4);
+        const content = await waitFor<HTMLElement>(".cm-content");
+        const line = await waitFor<HTMLElement>(".cm-line");
+        const scroller = await waitFor<HTMLElement>(".cm-scroller");
+        assert(
+          content.classList.contains("cm-lineWrapping"),
+          `source wrapping is disabled: class=${content.className}`,
+        );
+        const wrappedHeight = line.getBoundingClientRect().height;
+        assert(
+          wrappedHeight > parseFloat(getComputedStyle(line).lineHeight) * 2,
+          `long source line did not wrap: height=${wrappedHeight}`,
+        );
+        assert(
+          scroller.scrollWidth <= scroller.clientWidth + 1,
+          `wrapped source still overflows horizontally: ${scroller.scrollWidth} > ${scroller.clientWidth}`,
+        );
+
+        source.setSourceOverflow("horizontal");
+        await nextFrames(4);
+        assert(
+          !content.classList.contains("cm-lineWrapping"),
+          "horizontal source mode still has CodeMirror line wrapping",
+        );
+        assert(
+          scroller.scrollWidth > scroller.clientWidth + 1,
+          `horizontal source mode has no sideways overflow: ${scroller.scrollWidth} <= ${scroller.clientWidth}`,
+        );
+      } finally {
+        source.destroy();
+        editorHost.replaceChildren();
+      }
+    },
+  },
+  {
     name: "Typora shell and GitHub document themes expose their intended palettes",
     async run() {
       const html = document.documentElement;
@@ -6121,6 +6195,7 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
   let frontMatterRoot: ReturnType<typeof createRoot> | null = null;
   let frontMatterHost: HTMLElement | null = null;
   let frontMatterBody = "";
+  let webkitSource: ReturnType<typeof createSourceEditor> | null = null;
   Object.assign(window, {
     __notaWebkitProbe: {
       async mount(markdown = "", options: Parameters<typeof mount>[1] = {}) {
@@ -6147,6 +6222,48 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
       setMarkdown: (markdown: string) => editor?.setMarkdown(markdown),
       focus: () => editor?.focus(),
       destroy: () => editor?.destroy(),
+      mountSource(markdown: string) {
+        webkitSource?.destroy();
+        webkitSource = null;
+        editor?.destroy();
+        editor = null;
+        editorHost.replaceChildren();
+        const pane = document.createElement("div");
+        pane.className = "editor-pane editor-pane-source";
+        pane.style.width = "520px";
+        const root = document.createElement("div");
+        root.className = "editor-mount";
+        pane.append(root);
+        editorHost.append(pane);
+        webkitSource = createSourceEditor({
+          root,
+          initialMarkdown: markdown,
+          sourceOverflow: "wrap",
+        });
+        webkitSource.focusAtStart();
+        return true;
+      },
+      sourceState() {
+        const content = document.querySelector<HTMLElement>(".cm-content");
+        const line = document.querySelector<HTMLElement>(".cm-line");
+        const scroller = document.querySelector<HTMLElement>(".cm-scroller");
+        return {
+          lineWrapping: content?.classList.contains("cm-lineWrapping") ?? false,
+          lineHeight: line ? Number.parseFloat(getComputedStyle(line).lineHeight) : 0,
+          lineBoxHeight: line?.getBoundingClientRect().height ?? 0,
+          scrollWidth: scroller?.scrollWidth ?? 0,
+          clientWidth: scroller?.clientWidth ?? 0,
+        };
+      },
+      setSourceOverflow(overflow: "wrap" | "horizontal") {
+        webkitSource?.setSourceOverflow(overflow);
+        return true;
+      },
+      destroySource() {
+        webkitSource?.destroy();
+        webkitSource = null;
+        editorHost.replaceChildren();
+      },
       resetImagePreviewReads: () => {
         imagePreviewReads.length = 0;
       },

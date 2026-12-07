@@ -1,13 +1,14 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 
 import { api, type Settings } from "@/bridge/ipc";
 import {
@@ -50,6 +51,8 @@ interface HoldState {
 
 interface EditorState {
   element: Element;
+  restoreFocus: HTMLElement | null;
+  autoFocus: boolean;
   sources: string[];
   source: string;
   value: string;
@@ -86,7 +89,8 @@ export function LanguageDevLayer({
   const baseLanguage = useLanguageDev(settings, reportError);
   const t = useT();
   const [hold, setHold] = useState<HoldState | null>(null);
-  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [editors, setEditors] = useState<EditorState[]>([]);
+  const editor = editors.at(-1) ?? null;
   const timer = useRef<number | null>(null);
   const start = useRef({ x: 0, y: 0 });
   const target = useRef<{
@@ -96,16 +100,18 @@ export function LanguageDevLayer({
   } | null>(null);
   const suppressClick = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   const enabled = Boolean(
-    settings?.general.debug_mode && settings.general.language_dev_mode,
+    settings?.general.debug_mode &&
+      settings.general.language_dev_mode &&
+      settings.general.language === "dev",
   );
 
   useEffect(() => {
     if (!enabled) {
       setHold(null);
-      setEditor(null);
+      setEditors([]);
       target.current = null;
     }
   }, [enabled]);
@@ -127,20 +133,28 @@ export function LanguageDevLayer({
     ) => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
-      const width = Math.min(Math.max(rect.width, 180), 380);
+      const width = Math.min(
+        Math.max(rect.width, 360),
+        Math.min(760, Math.max(160, window.innerWidth - 16)),
+      );
       const left = Math.min(
         Math.max(8, rect.left),
         Math.max(8, window.innerWidth - width - 8),
       );
       const below = rect.bottom + 8;
-      const estimated = 150;
+      const estimated = 320;
       const top =
         below + estimated <= window.innerHeight
           ? below
           : Math.max(8, rect.top - estimated - 8);
       const value = translationForSource(source);
-      setEditor({
+      const nextEditor: EditorState = {
         element,
+        restoreFocus:
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null,
+        autoFocus: !element.closest(".menu-popup, .menu-sub, .menubar"),
         sources,
         source,
         value,
@@ -152,11 +166,14 @@ export function LanguageDevLayer({
         font: {
           fontFamily: style.fontFamily,
           fontSize: style.fontSize,
+          fontStyle: style.fontStyle,
           fontWeight: style.fontWeight,
           lineHeight: style.lineHeight,
           letterSpacing: style.letterSpacing,
         },
-      });
+      };
+      const nested = Boolean(panel.current?.contains(element));
+      setEditors((current) => (nested ? [...current, nextEditor] : [nextEditor]));
       setHold(null);
       suppressClick.current = true;
     };
@@ -241,8 +258,13 @@ export function LanguageDevLayer({
     const onBlur = () => cancelHold();
     const onClick = (event: MouseEvent) => {
       if (!suppressClick.current) return;
-      const targetNode = event.target instanceof Node ? event.target : null;
-      if (targetNode && panel.current?.contains(targetNode)) return;
+      const targetNode =
+        event.target instanceof Element
+          ? event.target
+          : event.target instanceof Node
+            ? event.target.parentElement
+            : null;
+      if (targetNode?.closest(".nota-language-dev-ui")) return;
       suppressClick.current = false;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -268,21 +290,44 @@ export function LanguageDevLayer({
   }, [editor, enabled]);
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor?.autoFocus) return;
     window.setTimeout(() => {
       input.current?.focus();
       input.current?.select();
     }, 0);
-  }, [editor?.source]);
+  }, [editor?.source, editor?.autoFocus]);
 
-  const close = () => {
-    setEditor(null);
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    field.style.height = "0px";
+    field.style.height = `${Math.min(240, Math.max(52, field.scrollHeight))}px`;
+  }, [editor?.value, editor?.width]);
+
+  const updateTopEditor = useCallback(
+    (updater: (current: EditorState) => EditorState) => {
+      setEditors((current) => {
+        const top = current.at(-1);
+        if (!top) return current;
+        return [...current.slice(0, -1), updater(top)];
+      });
+    },
+    [],
+  );
+
+  const finishTopEditor = useCallback(() => {
+    const closing = editor;
+    setEditors((current) => current.slice(0, -1));
+    if (editors.length === 1 && closing?.restoreFocus?.isConnected) {
+      window.setTimeout(() => closing.restoreFocus?.focus(), 0);
+    }
     suppressClick.current = false;
-  };
+  }, [editor, editors.length]);
+
+  const close = finishTopEditor;
 
   const stepHistory = useCallback((redo: boolean) => {
-    setEditor((current) => {
-      if (!current) return current;
+    updateTopEditor((current) => {
       const nextIndex = Math.max(
         0,
         Math.min(
@@ -302,7 +347,7 @@ export function LanguageDevLayer({
         historyIndex: nextIndex,
       };
     });
-  }, []);
+  }, [updateTopEditor]);
 
   const apply = useCallback(async () => {
     if (!editor) return;
@@ -314,20 +359,27 @@ export function LanguageDevLayer({
     }
     try {
       const result = await api.languageDev.set(editor.source, editor.value);
-      setDevTranslations(result.entries);
-      close();
+      flushSync(() => {
+        setDevTranslations(result.entries);
+        finishTopEditor();
+      });
     } catch (error) {
       reportError(
         t("Could not save the translation: {0}", String(error)),
       );
     }
-  }, [editor, reportError, t]);
+  }, [editor, finishTopEditor, reportError, t]);
 
   useEffect(() => {
     if (!editor) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
-      if (target instanceof Node && panel.current?.contains(target)) return;
+      if (
+        target instanceof Element &&
+        target.closest(".nota-language-dev-ui")
+      ) {
+        return;
+      }
       suppressClick.current = true;
       void apply();
     };
@@ -335,7 +387,7 @@ export function LanguageDevLayer({
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [apply, editor]);
 
-  const onEditorKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const onEditorKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (
       !event.altKey &&
       (event.ctrlKey || event.metaKey) &&
@@ -358,7 +410,7 @@ export function LanguageDevLayer({
     }
   };
 
-  const onEditorBeforeInput = (event: FormEvent<HTMLInputElement>) => {
+  const onEditorBeforeInput = (event: FormEvent<HTMLTextAreaElement>) => {
     const inputType = (event.nativeEvent as InputEvent).inputType;
     if (inputType !== "historyUndo" && inputType !== "historyRedo") return;
     event.preventDefault();
@@ -377,88 +429,95 @@ export function LanguageDevLayer({
           <span style={{ animationDuration: `${HOLD_MS}ms` }} />
         </div>
       )}
-      {editor && (
-        <div
-          ref={panel}
-          className="nota-language-dev-panel nota-language-dev-ui"
-          style={{ left: editor.left, top: editor.top, width: editor.width }}
-          role="dialog"
-          data-modal-layer="true"
-          aria-label={t("Edit translation")}
-        >
-          <div className="nota-language-dev-meta">
-            <span>{t("Source")}</span>
-            <div className="nota-language-dev-pair">
-              <span aria-hidden="true">“</span>
-              <code data-language-source={editor.source}>{editor.source}</code>
-              <span aria-hidden="true">”/“</span>
-              <code>
-                {translationForSourceIn(baseLanguage, editor.source)}
-              </code>
-              <span aria-hidden="true">”</span>
+      {editors.map((item, index) => {
+        const active = index === editors.length - 1;
+        return (
+          <div
+            key={`${index}:${item.source}`}
+            ref={active ? panel : undefined}
+            className="nota-language-dev-panel nota-language-dev-ui"
+            data-active={active}
+            data-modal-layer="true"
+            style={{ left: item.left, top: item.top, width: item.width }}
+            role="dialog"
+            aria-label={t("Edit translation")}
+          >
+            <div className="nota-language-dev-meta">
+              <span>{t("Source")}</span>
+              <div className="nota-language-dev-pair">
+                <span aria-hidden="true">“</span>
+                <code data-language-source={item.source}>{item.source}</code>
+                <span aria-hidden="true">”/“</span>
+                <code>{translationForSourceIn(baseLanguage, item.source)}</code>
+                <span aria-hidden="true">”</span>
+              </div>
+            </div>
+            <textarea
+              ref={active ? input : undefined}
+              className="nota-language-dev-input"
+              style={item.font}
+              value={item.value}
+              rows={2}
+              disabled={!active}
+              spellCheck={false}
+              aria-label={t("Translation")}
+              onPointerDown={() => {
+                if (active) input.current?.focus({ preventScroll: true });
+              }}
+              onBeforeInput={active ? onEditorBeforeInput : undefined}
+              onChange={(event) =>
+                active
+                  ? updateTopEditor((current) =>
+                      withHistory(current, event.target.value),
+                    )
+                  : undefined
+              }
+              onKeyDown={active ? onEditorKeyDown : undefined}
+            />
+            {item.sources.length > 1 && (
+              <select
+                className="nota-language-dev-source"
+                value={item.source}
+                disabled={!active}
+                aria-label={t("Choose the source string")}
+                onChange={(event) => {
+                  const source = event.target.value;
+                  updateTopEditor((current) => {
+                    const value = translationForSource(source);
+                    return {
+                      ...current,
+                      source,
+                      value,
+                      history: [value],
+                      historyIndex: 0,
+                    };
+                  });
+                }}
+              >
+                {item.sources.map((source) => (
+                  <option key={source} value={source}>
+                    {source}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className="nota-language-dev-actions">
+              <span>{t("Enter to apply · Esc to cancel")}</span>
+              <button type="button" disabled={!active} onClick={close}>
+                {t("Cancel")}
+              </button>
+              <button
+                type="button"
+                className="is-primary"
+                disabled={!active}
+                onClick={() => void apply()}
+              >
+                {t("Apply")}
+              </button>
             </div>
           </div>
-          <input
-            ref={input}
-            className="nota-language-dev-input"
-            style={editor.font}
-            value={editor.value}
-            spellCheck={false}
-            aria-label={t("Translation")}
-            onPointerDown={() => {
-              input.current?.focus({ preventScroll: true });
-            }}
-            onBeforeInput={onEditorBeforeInput}
-            onChange={(event) =>
-              setEditor((current) =>
-                current ? withHistory(current, event.target.value) : current,
-              )
-            }
-            onKeyDown={onEditorKeyDown}
-          />
-          {editor.sources.length > 1 && (
-            <select
-              className="nota-language-dev-source"
-              value={editor.source}
-              aria-label={t("Choose the source string")}
-              onChange={(event) => {
-                const source = event.target.value;
-                setEditor((current) =>
-                  current
-                    ? {
-                        ...current,
-                        source,
-                        ...(() => {
-                          const value = translationForSource(source);
-                          return {
-                            value,
-                            history: [value],
-                            historyIndex: 0,
-                          };
-                        })(),
-                      }
-                    : current,
-                );
-              }}
-            >
-              {editor.sources.map((source) => (
-                <option key={source} value={source}>
-                  {source}
-                </option>
-              ))}
-            </select>
-          )}
-          <div className="nota-language-dev-actions">
-            <span>{t("Enter to apply · Esc to cancel")}</span>
-            <button type="button" onClick={close}>
-              {t("Cancel")}
-            </button>
-            <button type="button" className="is-primary" onClick={() => void apply()}>
-              {t("Apply")}
-            </button>
-          </div>
-        </div>
-      )}
+        );
+      })}
     </>,
     document.body,
   );

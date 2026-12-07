@@ -57,6 +57,12 @@ frontend synchronizes the active editor before filtering dirty documents, so
 keystrokes still inside the normal mirror debounce window are not lost or
 silently treated as clean.
 
+**2026-12-07 issue fixes:** menu-inserted HTML comments now open their source
+editor with the caret inside `<!--  -->`; auto-paired closing runs no longer
+append an extra `*` or leave the caret before surrounding text. Download
+replacement rules support `/regex/flags => replacement` with captures and `g`,
+while literal-prefix rules remain compatible.
+
 **2026-12-06 component shape-token audit:** extension surfaces no longer keep
 their own hardcoded tab, badge, card or dock radii. AI conversation tabs and
 all host-rendered extension panels now consume `--radius-*`; `--radius-pill`

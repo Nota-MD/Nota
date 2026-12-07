@@ -154,27 +154,35 @@ testCase("language-pack editor restores native text selection", () => {
   equal(
     layer.includes('<span aria-hidden="true">“</span>') &&
       layer.includes(
-        "<code data-language-source={editor.source}>{editor.source}</code>",
+        "<code data-language-source={item.source}>{item.source}</code>",
       ) &&
       layer.includes(
         '<span aria-hidden="true">”/“</span>',
       ) &&
       layer.includes(
-        "translationForSourceIn(baseLanguage, editor.source)",
+        "translationForSourceIn(baseLanguage, item.source)",
       ) &&
       layer.includes('<span aria-hidden="true">”</span>'),
     true,
     "English source and base-pack original are quoted as a pair",
   );
+  const pairStart = css.indexOf(".nota-language-dev-pair");
   const pair = css.slice(
-    css.indexOf(".nota-language-dev-pair"),
-    css.indexOf(".nota-language-dev-input"),
+    pairStart,
+    css.indexOf(".nota-language-dev-input", pairStart),
   );
   equal(
     pair.includes(".nota-language-dev-pair > span") &&
       pair.includes("flex: none;"),
     true,
     "quotes cannot be collapsed by long translations",
+  );
+  equal(
+    pair.includes("flex-wrap: wrap") &&
+      pair.includes("white-space: pre-wrap") &&
+      !pair.includes("white-space: nowrap"),
+    true,
+    "long source and base-language text are truncated instead of wrapped",
   );
   const hook = readFileSync("src/ui/useLanguageDev.ts", "utf8");
   equal(
@@ -197,6 +205,11 @@ testCase("input placeholders are valid language-edit targets", () => {
     "placeholder reverse lookup",
   );
   const layer = readFileSync("src/ui/LanguageDevLayer.tsx", "utf8");
+  const css = readFileSync("src/styles/language-dev.css", "utf8");
+  const input = css.slice(
+    css.indexOf(".nota-language-dev-input"),
+    css.indexOf(".nota-language-dev-source"),
+  );
   equal(
     layer.includes("translatableElementText(candidate)"),
     true,
@@ -230,7 +243,7 @@ testCase("input placeholders are valid language-edit targets", () => {
   );
   equal(
     layer.includes("input.current?.focus({ preventScroll: true })") &&
-      layer.includes("panel.current?.contains(targetNode)") &&
+      layer.includes('targetNode?.closest(".nota-language-dev-ui")') &&
       layer.includes('data-modal-layer="true"'),
     true,
     "the modal focus trap can steal the translation input",
@@ -242,6 +255,20 @@ testCase("input placeholders are valid language-edit targets", () => {
       layer.includes("current.historyIndex + (redo ? 1 : -1)"),
     true,
     "edit-window undo does not use its local history",
+  );
+  equal(
+    layer.includes("<textarea") &&
+      layer.includes("field.scrollHeight") &&
+      layer.includes("Math.min(240, Math.max(52, field.scrollHeight))"),
+    true,
+    "long translation strings do not wrap and grow vertically",
+  );
+  equal(
+    input.includes("overflow-wrap: anywhere") &&
+      input.includes("white-space: pre-wrap") &&
+      input.includes("max-height: 240px"),
+    true,
+    "translation textarea can wrap and scroll long values",
   );
 });
 
@@ -309,6 +336,76 @@ testCase("standalone About mounts the language editor", () => {
     entry.includes('import "./styles/language-dev.css";'),
     true,
     "About window omits language editor styles",
+  );
+});
+
+testCase("language editor preserves focus and supports nested cards", () => {
+  const layer = readFileSync("src/ui/LanguageDevLayer.tsx", "utf8");
+  const css = readFileSync("src/styles/language-dev.css", "utf8");
+  const generalPane = readFileSync(
+    "src/ui/settings/panes/GeneralPane.tsx",
+    "utf8",
+  );
+  equal(
+    layer.includes(
+      'autoFocus: !element.closest(".menu-popup, .menu-sub, .menubar")',
+    ),
+    true,
+    "menu language editing steals focus before the user clicks",
+  );
+  equal(
+    layer.includes("nested ? [...current, nextEditor] : [nextEditor]") &&
+      layer.includes('data-active={active}'),
+    true,
+    "editing text inside a language card replaces the original card",
+  );
+  equal(
+    layer.includes("flushSync(() =>") &&
+      layer.includes("setDevTranslations(result.entries)"),
+    true,
+    "accepted translations are not flushed before the editor closes",
+  );
+  equal(
+    css.includes("max-height: calc(100vh - 16px)") &&
+      css.includes("overflow-y: auto"),
+    true,
+    "language card cannot scroll within the viewport",
+  );
+  equal(
+    layer.includes("Math.min(760, Math.max(160, window.innerWidth - 16))"),
+    true,
+    "language editor still collapses to a narrow fixed width",
+  );
+  equal(
+    generalPane.includes(": t(language.label)") &&
+      generalPane.includes('language.tag === "dev"'),
+    true,
+    "language menu names are not localized or expose dev-*",
+  );
+  const menuBar = readFileSync("src/ui/MenuBar.tsx", "utf8");
+  const contextMenu = readFileSync("src/ui/ContextMenu.tsx", "utf8");
+  equal(
+    menuBar.includes('closest?.(".nota-language-dev-ui")') &&
+      contextMenu.includes('closest?.(".nota-language-dev-ui")'),
+    true,
+    "focus entering the language card dismisses its source menu",
+  );
+});
+
+testCase("developer language is opt-in through the language selector", () => {
+  const debugPane = readFileSync("src/ui/settings/panes/DebugPane.tsx", "utf8");
+  const layer = readFileSync("src/ui/LanguageDevLayer.tsx", "utf8");
+  const hook = readFileSync("src/ui/useLanguageDev.ts", "utf8");
+  equal(
+    debugPane.includes('language: language_dev_mode\n                      ? "dev"'),
+    true,
+    "enabling language development does not select the dev pack",
+  );
+  equal(
+    layer.includes('settings.general.language === "dev"') &&
+      hook.includes('settings.general.language === "dev"'),
+    true,
+    "dev overlay still activates without the dev language selection",
   );
 });
 

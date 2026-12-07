@@ -630,6 +630,9 @@ The UI can perceive it (the frontend follows `nota_app_lang`), but **the plugin 
 The frontend i18n store can also register a host-provided table without
 switching locale; the language-pack developer editor uses this to display the
 base external pack recorded by `dev` while leaving plugin negotiation unchanged.
+Update-download proxy fields are host settings, not plugin settings; their
+regex/literal syntax and translated help belong in `zh-settings.ts`, never in
+a plugin's own language table.
 This is the current state, not the design goal (see the debt section in `docs/07`).
 
 ### 2.5 ⭐ `[[settings]]`: Ask the host to draw a settings cell (decided 2026-10-04)

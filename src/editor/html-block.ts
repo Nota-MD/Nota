@@ -250,6 +250,7 @@ export function blockHTMLParse() {
 
 interface BlockAttribute {
   value: string;
+  sourceCaret?: number;
 }
 
 
@@ -271,7 +272,10 @@ export const blockHTMLSpec = $nodeSchema(blockHtmlNodeName, () => ({
   group: "block",
   atom: true,
   defining: true,
-  attrs: { value: { default: "", validate: "string" } },
+  attrs: {
+    value: { default: "", validate: "string" },
+    sourceCaret: { default: -1 },
+  },
 
 
 

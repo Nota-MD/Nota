@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/bridge/ipc";
 import type { DevBridgeStatus } from "@/bridge/types";
-import { useT } from "@/i18n";
+import { useLanguage, useT } from "@/i18n";
 import {
   DeveloperBridgeDialog,
   DeveloperBridgeStatusRow,
@@ -26,6 +26,7 @@ export function DebugPane({
   onExportLanguagePack,
 }: PaneProps) {
   const t = useT();
+  const activeBaseLanguage = useLanguage();
   const [bridgeStatus, setBridgeStatus] = useState<DevBridgeStatus | null>(null);
   const [bridgeOpen, setBridgeOpen] = useState(false);
 
@@ -121,7 +122,15 @@ export function DebugPane({
               checked={settings.general.language_dev_mode}
               onChange={(language_dev_mode) =>
                 onChange({
-                  general: { ...settings.general, language_dev_mode },
+                  general: {
+                    ...settings.general,
+                    language_dev_mode,
+                    language: language_dev_mode
+                      ? "dev"
+                      : settings.general.language === "dev"
+                        ? activeBaseLanguage
+                        : settings.general.language,
+                  },
                 })
               }
             />

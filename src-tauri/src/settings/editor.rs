@@ -27,6 +27,19 @@ impl Default for FocusScope {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourceOverflow {
+    Wrap,
+    Horizontal,
+}
+
+impl Default for SourceOverflow {
+    fn default() -> Self {
+        Self::Wrap
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Editor {
@@ -43,6 +56,8 @@ pub struct Editor {
     pub smooth_caret: bool,
 
     pub focus_scope: FocusScope,
+
+    pub source_overflow: SourceOverflow,
 
     pub emoji_autocomplete: bool,
 
@@ -64,6 +79,7 @@ impl Default for Editor {
             keyboard_experience: false,
             smooth_caret: true,
             focus_scope: FocusScope::Paragraph,
+            source_overflow: SourceOverflow::Wrap,
             emoji_autocomplete: true,
             line_ending: LineEnding::default(),
             spellcheck: true,
@@ -153,6 +169,24 @@ mod tests {
         assert_eq!(
             toml::from_str::<Editor>(&text).unwrap().focus_scope,
             FocusScope::Sentence
+        );
+    }
+
+    #[test]
+    fn source_mode_defaults_to_wrapping_and_roundtrips_horizontal_overflow() {
+        assert_eq!(SourceOverflow::default(), SourceOverflow::Wrap);
+        let horizontal = Editor {
+            source_overflow: SourceOverflow::Horizontal,
+            ..Default::default()
+        };
+        let text = toml::to_string_pretty(&horizontal).unwrap();
+        assert!(
+            text.contains(r#"source_overflow = "horizontal""#),
+            "unexpected TOML:\n{text}"
+        );
+        assert_eq!(
+            toml::from_str::<Editor>(&text).unwrap().source_overflow,
+            SourceOverflow::Horizontal
         );
     }
 

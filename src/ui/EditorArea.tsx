@@ -254,6 +254,7 @@ export function EditorArea({ wiring }: { wiring: EditorAreaWiring }) {
           autoPair={settings?.editor?.auto_pair ?? false}
           keyboardExperience={settings?.editor?.keyboard_experience ?? false}
           defaultIndent={settings?.editor?.default_indent ?? 2}
+          sourceOverflow={settings?.editor?.source_overflow ?? "wrap"}
           vimInput={plugin.editorInput}
           onVimCommand={(command) => {
             if (command === "save") void saveDoc(activeDoc.id);

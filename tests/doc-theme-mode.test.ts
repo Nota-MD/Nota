@@ -144,5 +144,35 @@ testCase("front matter is an inline themed CodeMirror block, not a sticky banner
   assertValue(base.includes("color-scheme: dark;"), "深色外壳没有声明 color-scheme");
 });
 
+testCase("source mode leaves wrapping and horizontal overflow to CodeMirror", () => {
+  const css = readFileSync("src/styles/editor.css", "utf8");
+  const source = readFileSync("src/editor/source.ts", "utf8");
+  const content =
+    /\.editor-pane-source \.editor-mount \.cm-content\s*\{([\s\S]*?)\n\}/.exec(
+      css,
+    )?.[1] ?? "";
+  assertValue(
+    !content.includes("white-space: pre-wrap") &&
+      !content.includes("overflow-wrap: anywhere"),
+    "forced CSS wrapping bypasses CodeMirror's line-wrapping extension",
+  );
+  assertValue(
+    css.includes(".editor-pane-source .editor-mount .cm-content.cm-lineWrapping") &&
+      /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 0;[^}]*width:\s*0;[^}]*min-width:\s*0;/s.test(
+        css,
+      ),
+    "source content keeps flex-shrink disabled and cannot wrap to the viewport",
+  );
+  assertValue(
+    source.includes('overflow === "wrap" ? EditorView.lineWrapping : []'),
+    "source wrapping is not controlled by a CodeMirror compartment",
+  );
+  assertValue(
+    css.includes(".cm-editor.nota-source-horizontal .cm-scroller") &&
+      css.includes("overflow-x: auto !important"),
+    "horizontal source mode has no scrollbar surface",
+  );
+});
+
 if (failure > 0) process.exit(1);
 console.log(`\n${passed} passed, 0 failed`);

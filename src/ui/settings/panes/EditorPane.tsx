@@ -21,7 +21,7 @@
 
 
 
-import type { LineEnding } from "@/bridge/ipc";
+import type { LineEnding, SourceOverflow } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import {
   NumberInput,
@@ -49,6 +49,11 @@ export function EditorPane({ settings, onChange }: PaneProps) {
   const LINE_ENDINGS: Array<{ value: LineEnding; label: string }> = [
     { value: "lf", label: t("LF (\\n)") },
     { value: "crlf", label: t("CRLF (\\r\\n)") },
+  ];
+
+  const SOURCE_OVERFLOW: Array<{ value: SourceOverflow; label: string }> = [
+    { value: "wrap", label: t("Wrap long lines downward") },
+    { value: "horizontal", label: t("Allow horizontal scrolling") },
   ];
 
   return (
@@ -177,6 +182,20 @@ export function EditorPane({ settings, onChange }: PaneProps) {
             value={e.line_ending}
             options={LINE_ENDINGS}
             onChange={(line_ending) => write({ line_ending })}
+          />
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup title={t("Source mode")}>
+        <SettingRow
+          description={t(
+            "Wrap long source lines at the editor width, or keep each line on one row and scroll sideways.",
+          )}
+        >
+          <Radio
+            value={e.source_overflow ?? "wrap"}
+            options={SOURCE_OVERFLOW}
+            onChange={(source_overflow) => write({ source_overflow })}
           />
         </SettingRow>
       </SettingsGroup>

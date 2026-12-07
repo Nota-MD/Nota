@@ -134,6 +134,7 @@ export function MenuBar(props: Props) {
 
 
       if (t?.closest?.(".menu-sub")) return;
+      if (t?.closest?.(".nota-language-dev-ui")) return;
       closeBar2();
     };
     document.addEventListener("mousedown", onDown);

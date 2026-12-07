@@ -209,22 +209,38 @@ testCase("Settings supports full-window, embedded and standalone presentation", 
   );
 });
 
-testCase("source mode forces a monospace font", () => {
+testCase("source mode keeps monospace and configurable line overflow", () => {
   const css = read("src", "styles", "editor.css");
   const source = read("src", "editor", "source.ts");
+  const pane = read("src", "ui", "settings", "panes", "EditorPane.tsx");
+  const types = read("src", "bridge", "types-settings.ts");
   assertValue(
     /\.editor-pane-source \.editor-mount \.cm-scroller[\s\S]*?font-family:\s*var\(--font-mono\),\s*var\(--font-cjk-ui\)\s*!important/s.test(
       css,
     ),
     "source mode can still lose its monospace or CJK fallback",
   );
-  assertValue(source.includes("EditorView.lineWrapping"), "source mode still produces a horizontal scroller");
   assertValue(
-    /\.editor-pane-source \.editor-mount \.cm-scroller\s*\{[^}]*overflow-x:\s*hidden\s*!important/s.test(
+    source.includes("sourceOverflowCompartment") &&
+      source.includes('overflow === "wrap" ? EditorView.lineWrapping : []'),
+    "source wrapping is not a live CodeMirror compartment",
+  );
+  assertValue(
+    /\.editor-pane-source \.editor-mount \.cm-scroller\s*\{[^}]*overflow-x:\s*hidden\s*!important/s.test(css) &&
+      /\.cm-editor\.nota-source-horizontal \.cm-scroller\s*\{[^}]*overflow-x:\s*auto\s*!important/s.test(
       css,
     ),
-    "source mode does not hide the horizontal scrollbar",
+    "source mode cannot switch between wrapped and horizontal overflow",
   );
+  assertValue(
+    /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 0;[^}]*width:\s*0;/s.test(
+      css,
+    ),
+    "the wrapping class is overridden by the source content's flex-shrink rule",
+  );
+  assertValue(types.includes('export type SourceOverflow = "wrap" | "horizontal"'), "frontend lacks source overflow settings");
+  assertValue(pane.includes('t("Wrap long lines downward")'), "Editor settings lack downward wrapping");
+  assertValue(pane.includes('t("Allow horizontal scrolling")'), "Editor settings lack horizontal scrolling");
   assertValue(
     /\.editor-pane-source \.editor-mount \.cm-content\s*\{[^}]*font-synthesis:\s*weight style\s*!important/s.test(
       css,

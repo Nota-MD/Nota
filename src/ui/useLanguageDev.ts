@@ -18,7 +18,9 @@ export function useLanguageDev(
 ): string {
   const [baseLanguage, setBaseLanguage] = useState("en");
   const enabled = Boolean(
-    settings?.general.debug_mode && settings.general.language_dev_mode,
+    settings?.general.debug_mode &&
+      settings.general.language_dev_mode &&
+      settings.general.language === "dev",
   );
 
   useEffect(() => {

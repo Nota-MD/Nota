@@ -200,9 +200,12 @@ export function GeneralPane({
               { value: "auto", label: t("Automatic (follow the system)") },
               ...(languageTable?.available ?? []).map((language) => ({
                 value: language.tag,
-                label: language.external
+                label:
+                  language.tag === "dev"
+                    ? language.label
+                    : language.external
                   ? t("{0} (language pack)", language.label)
-                  : language.label,
+                  : t(language.label),
               })),
               ...(selectedLanguageIsMissing
                 ? [
@@ -329,18 +332,23 @@ export function GeneralPane({
       <SettingsGroup title={t("Downloads")}>
         <SettingRow
           label={t("Download replacement rules")}
+          layout="columns"
           description={t(
-            "One rule per line, using original prefix => replacement prefix. Example: github.com/ => gh-proxy.net/github.com/. Rules apply to application and extension update downloads; the rewritten address must still use HTTPS.",
+            "One rule per line: prefix => replacement. Use /pattern/flags => replacement for regex; g replaces all. Resulting URLs must use HTTPS.",
           )}
         >
-          <TextArea
-            value={settings.download.replacements}
-            rows={5}
-            mono
-            spellCheck={false}
-            placeholder={"github.com/ => gh-proxy.net/github.com/"}
-            onChange={(replacements) => writeBelowLoad({ replacements })}
-          />
+          <div className="stg-download-rules">
+            <TextArea
+              value={settings.download.replacements}
+              rows={5}
+              mono
+              spellCheck={false}
+              placeholder={
+                "https://api.github.com/ => https://gh-proxy.com/https://api.github.com/\nhttps://github.com/ => https://gh-proxy.com/https://github.com/"
+              }
+              onChange={(replacements) => writeBelowLoad({ replacements })}
+            />
+          </div>
         </SettingRow>
       </SettingsGroup>
 

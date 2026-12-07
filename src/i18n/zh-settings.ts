@@ -279,8 +279,8 @@ export const settingsTable: Record<string, string> = {
   "Check for updates now": "立即检查更新",
   "Checks the fixed official release manifest and shows the package selected for this installation.":
     "检查固定的官方发布清单，并显示为当前安装类型选择的安装包。",
-  "One rule per line, using original prefix => replacement prefix. Example: github.com/ => gh-proxy.net/github.com/. Rules apply to application and extension update downloads; the rewritten address must still use HTTPS.":
-    "每行一条规则，格式为“原前缀 => 替换前缀”，例如 github.com/ => gh-proxy.net/github.com/。规则用于应用与拓展更新下载；替换后的地址仍必须使用 HTTPS。",
+  "One rule per line: prefix => replacement. Use /pattern/flags => replacement for regex; g replaces all. Resulting URLs must use HTTPS.":
+    "每行一条规则：前缀 => 替换文本。正则使用 /表达式/flags => 替换文本，g 表示全部替换；结果必须为 HTTPS。",
   "Extension Management": "拓展管理",
   "Extension Settings": "插件设置",
   "Download replacement rules": "下载替换规则",
@@ -365,6 +365,11 @@ export const settingsTable: Record<string, string> = {
   "Auto-correct misspelled English words": "自动更正英文错拼",
   "Show line numbers": "显示行号",
   "Word wrap": "自动换行",
+  "Source mode": "源码模式",
+  "Wrap long lines downward": "向下自动换行",
+  "Allow horizontal scrolling": "允许横向滑动",
+  "Wrap long source lines at the editor width, or keep each line on one row and scroll sideways.":
+    "长行按编辑区宽度向下自动换行，或保持单行并横向滑动。",
   "Show language picker": "显示语言选择框",
   "Use Shift+Tab to indent selected code": "用 Shift+Tab 调整所选代码的缩进",
   "Indent width": "缩进宽度",

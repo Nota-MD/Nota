@@ -85,6 +85,17 @@ export function shouldStepOverInlinePair(
 ): boolean {
   if (source[caret] !== character) return false;
   if (character === "$") return true;
+  if (source.slice(caret, caret + 2) === character + character) return true;
+  let runStart = caret;
+  while (runStart > 0 && source[runStart - 1] === character) runStart -= 1;
+  const earlier = source.lastIndexOf(character, runStart - 1);
+  if (
+    character !== "`" &&
+    earlier >= 0 &&
+    runStart > earlier + 1
+  ) {
+    return true;
+  }
   const leading = source[caret - 2];
   return (
     "*_`~".includes(character) &&
@@ -525,12 +536,13 @@ export function inputInlineDelimiter(
         syntaxType,
       ) !== null;
     if (shouldStepOverInlinePair(snapshot.source, sourceFrom, text)) {
-      return rewriteInlineBlock(state, syntaxType, {
-        from: sourceFrom,
-        to: sourceFrom,
-        insert: "",
-        caret: sourceFrom + 1,
-      }, escapeType);
+      const next = Math.min(
+        state.doc.content.size,
+        state.selection.from + 1,
+      );
+      return state.tr
+        .setSelection(TextSelection.create(state.doc, next))
+        .scrollIntoView();
     }
     if (
       shouldStartInlinePair(

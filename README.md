@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="Release" src="https://img.shields.io/badge/release-v0.20.5--unstable-e95420?style=flat-square">
+    <img alt="Release" src="https://img.shields.io/badge/release-v0.20.6--unstable-e95420?style=flat-square">
   </a>
   <a href="LICENSE">
     <img alt="License" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
@@ -46,7 +46,7 @@ The macOS packages are currently unsigned and not notarized. If Gatekeeper block
 
 ### Arch Linux (AUR)
 
-Arch Linux users can install the prebuilt package from [AUR `nota-md-bin`](https://aur.archlinux.org/packages/nota-md-bin), or build from source with [AUR `nota-md`](https://aur.archlinux.org/packages/nota-md). Install only one of them.
+Arch Linux users can install the prebuilt package from [AUR nota-md-bin](https://aur.archlinux.org/packages/nota-md-bin), or build from source with [AUR nota-md](https://aur.archlinux.org/packages/nota-md). Install only one of them.
 
 ## What Nota is
 

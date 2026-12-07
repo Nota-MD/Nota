@@ -327,6 +327,22 @@
   font-size: 0.86em;
 }
 
+.stg-download-rules {
+  width: 100%;
+  min-width: 0;
+}
+
+.stg-row:has(.stg-download-rules) .stg-row-text,
+.stg-row:has(.stg-download-rules) .stg-row-control {
+  align-items: flex-start;
+}
+
+.stg-download-rules .stg-textarea {
+  width: 100%;
+  max-width: none;
+  resize: none;
+}
+
 
 .stg-number {
   position: relative;

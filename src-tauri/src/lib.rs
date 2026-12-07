@@ -326,8 +326,10 @@ pub fn run() {
                     .lock()
                     .map(|s| s.general.language.clone())
                     .unwrap_or_else(|_| crate::lang::AUTO.to_owned());
-                let external = crate::paths::languages_dir()
-                    .map(|root| crate::language_packs::discover(&root))
+                let languages_root = crate::paths::languages_dir();
+                let external = languages_root
+                    .as_ref()
+                    .map(|root| crate::language_packs::discover(root))
                     .unwrap_or_default();
                 for problem in &external.problems {
                     crate::debug_log!("[nota] language pack ignored: {problem}");
@@ -337,8 +339,22 @@ pub fn run() {
                     .map(|language| (*language).to_owned())
                     .collect::<Vec<_>>();
                 candidates.extend(external.packs.into_iter().map(|pack| pack.id));
+                let requested_language = if set_define == crate::language_dev::DEV_ID {
+                    languages_root
+                        .as_ref()
+                        .ok()
+                        .and_then(|root| {
+                            crate::language_dev::load_dev_pack(root)
+                                .ok()
+                                .flatten()
+                        })
+                        .map(|pack| pack.base)
+                        .unwrap_or(set_define)
+                } else {
+                    set_define
+                };
                 crate::lang::effective_language_from_candidates(
-                    &set_define,
+                    &requested_language,
                     crate::lang::system_language(),
                     &candidates,
                 )

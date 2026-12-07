@@ -44,6 +44,7 @@ export {
 
 interface BlockAttribute {
   value: string;
+  sourceCaret?: number;
 }
 
 interface PendingReadImageSlice {
@@ -284,6 +285,12 @@ export function blockHTMLView(documentPath: string | null = null) {
               sourceEditing = editor;
               source2.replaceChildren(editor.view.dom);
               editor.setText((current.attrs as BlockAttribute).value);
+              const requestedCaret = Number(
+                (current.attrs as BlockAttribute).sourceCaret ?? -1,
+              );
+              if (Number.isFinite(requestedCaret) && requestedCaret >= 0) {
+                editor.setSelection(requestedCaret, requestedCaret);
+              }
               if (sourceMode) editor.clusterFocus();
             })
             .catch((error: unknown) => {
@@ -422,6 +429,11 @@ export function blockHTMLView(documentPath: string | null = null) {
 
         root.append(show, source2, splitReplace);
         writeAttribute(current);
+        if (Number((current.attrs as BlockAttribute).sourceCaret ?? -1) >= 0) {
+          requestAnimationFrame(() => {
+            if (root.isConnected) setSourceMode(true);
+          });
+        }
         if (viewportManaged) {
           show.dataset.state = "deferred";
           stopViewportObserver = observeNearViewport(root, view, (isNear) => {

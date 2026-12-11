@@ -421,12 +421,27 @@ testCase("developer language is opt-in through the language selector", () => {
 
 testCase("dev translation updates rerender subscribed interface text", () => {
   const store = readFileSync("src/i18n/index.ts", "utf8");
+  const hook = readFileSync("src/ui/useLanguageDev.ts", "utf8");
   equal(
     store.includes("let revision = 0") &&
       store.includes("revision += 1") &&
       store.includes("useSyncExternalStore(subscribeRead, () => revision"),
     true,
     "language notifications retain the same snapshot and can be skipped by React",
+  );
+  equal(
+    store.includes(
+      "if (entries === null && devTranslations === null) return;",
+    ),
+    true,
+    "clearing an already inactive dev overlay must not notify React",
+  );
+  equal(
+    hook.includes("reportErrorRef.current = reportError") &&
+      hook.includes("reportErrorRef.current(") &&
+      hook.includes("}, [enabled]);"),
+    true,
+    "an unstable reportError callback must not retrigger the dev overlay effect",
   );
 });
 

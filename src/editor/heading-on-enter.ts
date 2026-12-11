@@ -139,17 +139,31 @@ export function computePendingDecorations(
 export function createDecorationCollection(
   doc: PMNode,
   item: readonly PendingDecoration[],
-  _cursor = -1,
+  cursor = -1,
 ): DecorationSet {
   const decos = item.flatMap((item) => {
+    const caretInside =
+      cursor >= item.blockStart2 + 1 && cursor <= item.blockEnd - 1;
+    const editing = cursor < 0 || caretInside;
     const decoration: Decoration[] = [
       Decoration.inline(item.prefixStart, item.prefixEnd, {
         class: pendingHeadingPrefixClassName,
       }),
-      Decoration.inline(item.start, item.end, {
-        class: pendingHeadingClassName,
-      }),
     ];
+    if (editing) {
+      decoration.push(
+        Decoration.inline(item.start, item.end, {
+          class: pendingHeadingClassName,
+        }),
+      );
+    } else {
+      decoration.push(
+        Decoration.node(item.blockStart2, item.blockEnd, {
+          class: "nota-heading-rendered-block",
+          "data-heading-level": String(item.layerNumber),
+        }),
+      );
+    }
     return decoration;
   });
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty;

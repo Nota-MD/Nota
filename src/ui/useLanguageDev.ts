@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api, on } from "@/bridge/ipc";
 import type { Settings } from "@/bridge/ipc";
@@ -17,6 +17,8 @@ export function useLanguageDev(
   reportError: (message: string) => void,
 ): string {
   const [baseLanguage, setBaseLanguage] = useState("en");
+  const reportErrorRef = useRef(reportError);
+  reportErrorRef.current = reportError;
   const enabled = Boolean(
     settings?.general.debug_mode &&
       settings.general.language_dev_mode &&
@@ -65,7 +67,7 @@ export function useLanguageDev(
       .catch((error) => {
         pendingEnsure = null;
         if (alive) {
-          reportError(
+          reportErrorRef.current(
             t("Could not open the dev language pack: {0}", String(error)),
           );
         }
@@ -74,7 +76,7 @@ export function useLanguageDev(
     return () => {
       alive = false;
     };
-  }, [enabled, reportError]);
+  }, [enabled]);
 
   useEffect(() => {
     if (!enabled) return undefined;

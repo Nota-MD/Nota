@@ -1415,7 +1415,8 @@ what's missing is only the subscription side on the frontend. **The conclusion m
 
 The shell language changes immediately. The i18n store publishes a revision
 snapshot, so updating dev translations under the same locale still rerenders
-every `useT` subscriber. `dev` is a normal language choice; its pack base is
+every `useT` subscriber. Clearing an already inactive overlay is a no-op and
+must not notify subscribers. `dev` is a normal language choice; its pack base is
 fallback metadata only and missing bases resolve to English. Plugin Lua locale
 tables remain extension-owned and may require reload when their language is
 changed.

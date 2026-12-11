@@ -92,6 +92,7 @@ export function currentInterfaceMessages(): TranslationTable {
 
 /** Enable or disable the in-memory dev overlay. */
 export function setDevTranslations(entries: TranslationTable | null): void {
+  if (entries === null && devTranslations === null) return;
   devTranslations = entries === null ? null : { ...entries };
   notify();
 }

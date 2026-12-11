@@ -1602,11 +1602,11 @@ In the evening report on 2026-09-29 the user explicitly asked for "**when typing
 | Moment | Appearance of the two tiers (exactly the same) |
 |---|---|
 | While typing (cursor still in this paragraph) | The hash prefix carries `.nota-heading-prefix` and displays as `--fg-faint`; the text after the hash marks carries `.nota-heading-pending` and is only bolded, with font size and line height unchanged |
-| After typing, move the cursor away (still no Enter) | The paragraph keeps exactly the same editing appearance: `.nota-heading-prefix` stays visible and the body keeps `.nota-heading-pending`. Clicking anywhere, including text typed before the prefix was inserted, must not switch it back to source syntax |
+| After typing, move the cursor away (still no Enter) | The paragraph receives `.nota-heading-rendered-block`, uses the theme heading typography, and hides the prefix. Clicking anywhere inside restores `.nota-heading-prefix` plus `.nota-heading-pending` without changing Markdown bytes |
 | Press Enter | **Becomes a real heading block**, and only then does the font size jump (afterward laid out by `h1`~`h6`) |
 | Already a heading block | No longer enters decoration—**that is exactly how this version determines "whether writing is finished"** |
 
-⚠️ **The only "writing is finished" signal is Enter.** Clicking away, switching windows and moving the caret do not change a pending heading's appearance. This also covers the regression case where text was typed first and `# ` was inserted before it: clicking that text must keep the same pending editing state.
+The temporary rendering state is tied to caret containment, while the permanent Markdown block is created only by Enter. The containment check must include the full paragraph range so clicking text that existed before `# ` was inserted still restores the editing state; only a caret truly outside the paragraph renders it.
 
 ⚠️ **On the strict tier side, not a single pixel changes**: `atxPrefix(text, true)` does not recognize `#你好`, so under the strict tier
 it neither enters decoration nor becomes a block (Enter goes through `baseKeymap`'s ordinary line break).

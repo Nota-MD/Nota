@@ -15,6 +15,12 @@ are wired; Typora is no longer bundled. Rust formatting was normalized so
 `cargo fmt --check` passes. The next RC will remove the fullscreen
 forced-Nota-menu fallback; this RC retains it for testing.
 
+**2026-12-11 React update-loop hotfix:** `useLanguageDev` no longer depends on
+the per-render `reportError` callback identity, and clearing an already inactive
+dev translation overlay no longer emits a language-store notification. This
+prevents React error #185 when developer mode is enabled while the active
+language is not `dev`.
+
 **2026-12-06 Windows folder-tree open fix:** issue #10 reproduced a valid file
 being rejected as `\\?\D:\markdown/markdown语法教程.md` with Win32 os error 123.
 The workspace root now drops the verbatim prefix before being stored, document

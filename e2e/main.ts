@@ -1,10 +1,11 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { EditorView } from "@codemirror/view";
-import { createElement, createRef } from "react";
+import { createElement, createRef, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
 import type { Document as NotaDocument } from "@/bridge/ipc";
+import type { Settings } from "@/bridge/types";
 import { createEditor, type EditorHandle } from "@/editor/create";
 import { createSourceEditor } from "@/editor/source";
 import { applyDocTheme } from "@/styles/doc-theme";
@@ -13,6 +14,9 @@ import { PanelMarkdown } from "@/ui/panel-markdown";
 import { TableToolbar } from "@/ui/TableToolbar";
 import { TabBar } from "@/ui/TabBar";
 import { ZoomHud } from "@/ui/ZoomHud";
+import { ErrorBoundary } from "@/ui/ErrorBoundary";
+import { LanguageDevLayer } from "@/ui/LanguageDevLayer";
+import { useT } from "@/i18n";
 import {
   FrontMatterBanner,
   type FrontMatterBannerHandle,
@@ -311,6 +315,47 @@ function readableWhitespace(value: string): string {
 }
 
 const tests: Array<{ name: string; run: () => Promise<void> }> = [
+  {
+    name: "inactive developer language does not create nested React updates",
+    async run() {
+      const host = document.createElement("div");
+      document.body.append(host);
+      const root = createRoot(host);
+
+      function Probe() {
+        useT();
+        const [tick, setTick] = useState(0);
+        useEffect(() => {
+          if (tick >= 60) return undefined;
+          const frame = requestAnimationFrame(() => setTick((value) => value + 1));
+          return () => cancelAnimationFrame(frame);
+        }, [tick]);
+        const settings = {
+          general: {
+            debug_mode: true,
+            language_dev_mode: true,
+            language: "auto",
+          },
+        } as unknown as Settings;
+        return createElement(LanguageDevLayer, {
+          settings,
+          reportError: () => undefined,
+        });
+      }
+
+      flushSync(() => {
+        root.render(
+          createElement(ErrorBoundary, null, createElement(Probe)),
+        );
+      });
+      await sleep(300);
+      root.unmount();
+      host.remove();
+      if (document.querySelector(".crash")) {
+        throw new Error("developer language layer triggered the React error boundary");
+      }
+    },
+  },
   {
     name: "zoom HUD appears in the top right with both directions and reset",
     async run() {
@@ -4889,10 +4934,24 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         const lineBox = line.getBoundingClientRect();
         const placeholderBox = placeholder.getBoundingClientRect();
         assert(lineBox.height >= placeholderBox.height, `empty source line collapsed: ${lineBox.height}px`);
+        const activeLine = await waitFor<HTMLElement>(
+          ".cm-line.cm-activeLine",
+        );
+        const activeStyle = getComputedStyle(activeLine);
+        assert(
+          activeStyle.backgroundColor === "rgba(0, 0, 0, 0)" ||
+            activeStyle.backgroundColor === "transparent",
+          `empty source mode paints the active line: ${activeStyle.backgroundColor}`,
+        );
         assertEqual(
-          document.querySelector(".cm-activeLine"),
-          null,
-          "empty source mode still tags an active line",
+          activeStyle.borderBottomWidth,
+          "0px",
+          "empty source active line has a border",
+        );
+        assertEqual(
+          activeStyle.boxShadow,
+          "none",
+          "empty source active line has a shadow",
         );
         const placeholderStyle = getComputedStyle(placeholder);
         assertEqual(placeholderStyle.borderBottomWidth, "0px", "source placeholder has a border");
@@ -4900,10 +4959,14 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         source.setMarkdown("# Nota\n\nThis is a test.");
         source.focusAtStart();
         await nextFrames(3);
-        assertEqual(
-          document.querySelector(".cm-activeLine"),
-          null,
-          "non-empty source mode still paints an active-line strip",
+        const nonEmptyActive = await waitFor<HTMLElement>(
+          ".cm-line.cm-activeLine",
+        );
+        const nonEmptyStyle = getComputedStyle(nonEmptyActive);
+        assert(
+          nonEmptyStyle.backgroundColor === "rgba(0, 0, 0, 0)" ||
+            nonEmptyStyle.backgroundColor === "transparent",
+          `non-empty source mode paints the active line: ${nonEmptyStyle.backgroundColor}`,
         );
       } finally {
         source.destroy();
@@ -6071,6 +6134,32 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       assert(
         document.querySelector(".nota-heading-rendered-block") === null,
         "pending heading switched to its rendered block while the caret was inside",
+      );
+    },
+  },
+  {
+    name: "pending heading renders after the caret leaves the paragraph",
+    async run() {
+      await mount("下载代理\n\n正文");
+      editor!.restoreSelection({ anchor: 1, head: 1 });
+      await typeText("# ");
+      editor!.restoreSelection({ anchor: 3, head: 3 });
+      await nextFrames(2);
+      assert(
+        document.querySelector(".nota-heading-pending") !== null &&
+          document.querySelector(".nota-heading-rendered-block") === null,
+        "pending heading was not in its editing state while focused",
+      );
+
+      editor!.restoreSelection({ anchor: 9, head: 9 });
+      await nextFrames(2);
+      assert(
+        document.querySelector(".nota-heading-rendered-block") !== null,
+        "pending heading did not render after the caret left",
+      );
+      assert(
+        document.querySelector(".nota-heading-pending") === null,
+        "pending heading retained inline editing styling after the caret left",
       );
     },
   },

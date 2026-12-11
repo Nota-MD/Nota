@@ -98,12 +98,12 @@ testCase("编辑器聚焦后才宣告 ready", () => {
   assertValue(ready > editable, "markEditorReady 必须排在聚焦和可编辑面确认之后");
 });
 
-testCase("legacy sessions without a windows snapshot can still start", () => {
+testCase("startup does not restore settings or about windows", () => {
   const startup = readFileSync(join(process.cwd(), "src/ui/useStartup.ts"), "utf8");
   assertValue(
-    startup.includes("session?.windows?.settings") &&
-      startup.includes("session?.windows?.about"),
-    "startup assumes every session response contains a windows snapshot",
+    !startup.includes("session?.windows?.settings") &&
+      !startup.includes("session?.windows?.about"),
+    "startup reopens utility windows and creates duplicate windows",
   );
 });
 

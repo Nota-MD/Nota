@@ -21,7 +21,7 @@
 
 
 
-import type { LineEnding, SourceOverflow } from "@/bridge/ipc";
+import type { CaretBlinkStyle, LineEnding, SourceOverflow } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import {
   NumberInput,
@@ -54,6 +54,11 @@ export function EditorPane({ settings, onChange }: PaneProps) {
   const SOURCE_OVERFLOW: Array<{ value: SourceOverflow; label: string }> = [
     { value: "wrap", label: t("Wrap long lines downward") },
     { value: "horizontal", label: t("Allow horizontal scrolling") },
+  ];
+
+  const CARET_BLINK: Array<{ value: CaretBlinkStyle; label: string }> = [
+    { value: "step", label: t("Step (Windows/Linux)") },
+    { value: "fade", label: t("Fade (macOS)") },
   ];
 
   return (
@@ -149,6 +154,18 @@ export function EditorPane({ settings, onChange }: PaneProps) {
                 appearance: { ...settings.appearance, smooth_caret },
               })
             }
+          />
+        </SettingRow>
+        <SettingRow
+          label={t("Caret blinking")}
+          description={t(
+            "Step switches the caret between visible and hidden. Fade uses the smooth macOS-style breathing transition.",
+          )}
+        >
+          <Radio
+            value={e.caret_blink_style ?? "step"}
+            options={CARET_BLINK}
+            onChange={(caret_blink_style) => write({ caret_blink_style })}
           />
         </SettingRow>
       </SettingsGroup>

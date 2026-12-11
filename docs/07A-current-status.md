@@ -1,6 +1,6 @@
 # Current status and execution queue
 
-Last synchronized: 2026-12-07
+Last synchronized: 2026-12-11
 
 This file is the current execution view. Permanent identifiers, evidence and
 historical decisions remain in [`07-feature-status.md`](07-feature-status.md).
@@ -11,14 +11,14 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.20.6-unstable` |
-| Supported release platforms | Linux and Windows; macOS unsigned preview packages |
+| Source version | `0.20.7-unstable-rc1` |
+| Supported release platforms | Linux, Windows and unsigned macOS preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
-| Interface themes | Only Adwaita is bundled. Other official themes use `Nota-themes` |
+| Interface themes | Adwaita, macOS and Windows 11 are bundled. Typora is external; other official themes use `Nota-themes` |
 | Document themes | Adwaita light and dark are bundled |
 | Interface languages | Built-in Chinese (Simplified) and English; validated external `.nota-language` packs are installed under `data_dir()/languages` |
-| Printing | Native Linux and Windows print paths; light document theme required |
+| Printing | Native Linux, Windows Edge preview and macOS WebKit print paths; light document theme required |
 | Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
 | Open GitHub issues | `#10` remains open pending reporter retest; `#11` and `#12` are fixed in this release |

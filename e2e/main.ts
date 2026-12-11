@@ -4945,6 +4945,10 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           `long source line did not wrap: height=${wrappedHeight}`,
         );
         assert(
+          content.getBoundingClientRect().width > scroller.clientWidth * 0.8,
+          `source content collapsed to a narrow column: ${content.getBoundingClientRect().width} vs ${scroller.clientWidth}`,
+        );
+        assert(
           scroller.scrollWidth <= scroller.clientWidth + 1,
           `wrapped source still overflows horizontally: ${scroller.scrollWidth} > ${scroller.clientWidth}`,
         );
@@ -6251,6 +6255,7 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
           lineWrapping: content?.classList.contains("cm-lineWrapping") ?? false,
           lineHeight: line ? Number.parseFloat(getComputedStyle(line).lineHeight) : 0,
           lineBoxHeight: line?.getBoundingClientRect().height ?? 0,
+          contentWidth: content?.getBoundingClientRect().width ?? 0,
           scrollWidth: scroller?.scrollWidth ?? 0,
           clientWidth: scroller?.clientWidth ?? 0,
         };

@@ -20,6 +20,7 @@ pub struct LanguagePack {
     pub id: String,
     #[serde(default)]
     pub label: String,
+    #[serde(default, alias = "base-from", alias = "base_from")]
     pub base: String,
     pub entries: BTreeMap<String, String>,
 }
@@ -51,12 +52,15 @@ pub fn load_dev_pack(root: &Path) -> Result<Option<LanguagePack>> {
         path: path.clone(),
         source,
     })?;
-    let pack: LanguagePack = toml::from_str(&text).map_err(|error| {
+    let mut pack: LanguagePack = toml::from_str(&text).map_err(|error| {
         NotaError::Config(format!(
             "Could not parse language pack {}: {error}",
             path.display()
         ))
     })?;
+    if pack.base.trim().is_empty() {
+        pack.base = crate::lang::APP_FALLBACK.to_owned();
+    }
     validate_dev_pack(&pack)?;
     Ok(Some(pack))
 }
@@ -339,6 +343,20 @@ mod tests {
         .unwrap();
         let error = load_dev_pack(&root).unwrap_err();
         assert!(error.to_string().contains("must be"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn missing_base_from_falls_back_to_english() {
+        let root = temp_root("missing-base");
+        std::fs::create_dir_all(root.join(DEV_ID)).unwrap();
+        std::fs::write(
+            dev_pack_path(&root),
+            "schema = 1\nid = \"dev\"\n[entries]\n\"File\" = \"Datei\"\n",
+        )
+        .unwrap();
+        let pack = load_dev_pack(&root).unwrap().unwrap();
+        assert_eq!(pack.base, "en");
         let _ = std::fs::remove_dir_all(&root);
     }
 

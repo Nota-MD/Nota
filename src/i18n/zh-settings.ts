@@ -49,8 +49,10 @@ export const settingsTable: Record<string, string> = {
   "Zoom": "缩放",
   "Automatic (Recommended)": "自动（推荐）",
   "Font size": "字体大小",
-  "Use the scroll wheel while holding Ctrl": "按住 Ctrl 时用滚轮",
-  "What the wheel changes": "滚轮改什么",
+  "Enable Ctrl+wheel": "启用 Ctrl+滚轮",
+  "Ctrl+wheel behavior": "Ctrl+滚轮作用",
+  "Native macOS spacing, controls and menu behavior": "macOS 原生间距、控件与菜单行为",
+  "Fluent controls and Windows desktop spacing": "Fluent 控件与 Windows 桌面间距",
   "Whole interface zoom": "整体缩放",
   "Menu bar rendering": "菜单栏样式",
   "Use Nota's built-in menu on every platform, or the native system menu. On macOS, the system menu appears at the top of the screen.": "使用 Nota 跨平台一致的自绘菜单，或交给系统原生菜单。macOS 中系统菜单位于屏幕顶部。",
@@ -107,8 +109,6 @@ export const settingsTable: Record<string, string> = {
   "(Unrecognized: {0} — falling back to following the style)": "（认不出「{0}」，按跟随风格处理）",
   "Go back to the accent that the current style ships with.": "回到当前风格自带的强调色。",
   "GNOME native — flat, depth from shadows": "GNOME 原生，扁平、层级靠阴影",
-  "Writing-first desktop chrome — compact controls and a quiet canvas":
-    "写作优先的桌面外壳：紧凑控件与安静的画布",
   // ⚠️ 这里原来还有「Yaru Blue」那两条译文。2026-10-07 用户说「只需要 Yaru，
   // 不需要 Yaru Blue 了」，那一档连 id 一起从内置清单里删了——译文留着就是
   // 废键（`tools/i18n-check.sh` ③ 会 FAIL），所以同批删掉。
@@ -241,18 +241,15 @@ export const settingsTable: Record<string, string> = {
   "Interface language": "界面语言",
   "Language": "语言",
   "Automatic (follow the system)": "自动（跟系统走）",
-  "In use right now: {0} (this cell stores the setting, which may be “Automatic”)": "当前实际使用：{0}（此设置项保存的值可能为“自动”）",
-  "Reading available languages…": "正在读可选语言…",
   "Language pack sources": "语言包来源",
   "Choose a Nota language pack": "选择 Nota 语言包",
   "Open language pack folder…": "打开语言包文件夹…",
   "Language pack": "语言包",
   "Language pack error": "语言包错误",
   "Language pack problems": "语言包问题",
-  "{0} (language pack)": "{0}（语言包）",
   "{0} (language pack not found — using English)": "{0}（找不到语言包，暂用英文）",
-  "Imported “{0}”. Select it above; restart Nota to use it.":
-    "已导入“{0}”。请在上方选择它，然后重启 Nota 以生效。",
+  "Imported “{0}”. Select it above to use it now.":
+    "已导入“{0}”。在上方选择后即可使用。",
   "Developer Mode": "开发者模式",
   "Developer mode is enabled": "开发者模式已启用",
   "Enabled": "已开启",
@@ -370,6 +367,11 @@ export const settingsTable: Record<string, string> = {
   "Allow horizontal scrolling": "允许横向滑动",
   "Wrap long source lines at the editor width, or keep each line on one row and scroll sideways.":
     "长行按编辑区宽度向下自动换行，或保持单行并横向滑动。",
+  "Caret blinking": "光标闪烁",
+  "Step (Windows/Linux)": "阶跃式（Windows/Linux）",
+  "Fade (macOS)": "淡入淡出（macOS）",
+  "Step switches the caret between visible and hidden. Fade uses the smooth macOS-style breathing transition.":
+    "阶跃式在显示与隐藏之间直接切换；淡入淡出使用 macOS 风格的平滑呼吸过渡。",
   "Show language picker": "显示语言选择框",
   "Use Shift+Tab to indent selected code": "用 Shift+Tab 调整所选代码的缩进",
   "Indent width": "缩进宽度",

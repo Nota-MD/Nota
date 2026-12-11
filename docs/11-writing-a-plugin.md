@@ -1407,3 +1407,12 @@ item 16 is about "**declaration-type** events going through the wrong channel" â
 item 38 is its downstream, already closed. Item 17 is about "**data-type** events having no consumer" â€”
 the conclusion is different: the `plugin:<id>:<name>` channel **is the right answer** for **occurrence-type** data;
 what's missing is only the subscription side on the frontend. **The conclusion must not be generalized to "the event mechanism should not be used."**
+
+## Frontend language switching
+
+The shell language changes immediately. The i18n store publishes a revision
+snapshot, so updating dev translations under the same locale still rerenders
+every `useT` subscriber. `dev` is a normal language choice; its pack base is
+fallback metadata only and missing bases resolve to English. Plugin Lua locale
+tables remain extension-owned and may require reload when their language is
+changed.

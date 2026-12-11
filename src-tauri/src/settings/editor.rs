@@ -40,6 +40,23 @@ impl Default for SourceOverflow {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CaretBlinkStyle {
+    Step,
+    Fade,
+}
+
+impl Default for CaretBlinkStyle {
+    fn default() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::Fade
+        } else {
+            Self::Step
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Editor {
@@ -54,6 +71,8 @@ pub struct Editor {
     pub keyboard_experience: bool,
 
     pub smooth_caret: bool,
+
+    pub caret_blink_style: CaretBlinkStyle,
 
     pub focus_scope: FocusScope,
 
@@ -78,6 +97,7 @@ impl Default for Editor {
             auto_pair: false,
             keyboard_experience: false,
             smooth_caret: true,
+            caret_blink_style: CaretBlinkStyle::default(),
             focus_scope: FocusScope::Paragraph,
             source_overflow: SourceOverflow::Wrap,
             emoji_autocomplete: true,
@@ -152,6 +172,20 @@ mod tests {
             "unexpected TOML:\n{text}"
         );
         assert!(!toml::from_str::<Editor>(&text).unwrap().smooth_caret);
+    }
+
+    #[test]
+    fn caret_blink_style_roundtrips() {
+        let fade = Editor {
+            caret_blink_style: CaretBlinkStyle::Fade,
+            ..Default::default()
+        };
+        let text = toml::to_string_pretty(&fade).unwrap();
+        assert!(text.contains(r#"caret_blink_style = "fade""#));
+        assert_eq!(
+            toml::from_str::<Editor>(&text).unwrap().caret_blink_style,
+            CaretBlinkStyle::Fade
+        );
     }
 
     #[test]

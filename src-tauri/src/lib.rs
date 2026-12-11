@@ -36,6 +36,7 @@ pub mod pdf_print;
 pub mod pdf_render;
 pub mod plugin;
 pub mod print_job;
+pub mod print_preview;
 pub mod proc;
 pub mod remote;
 pub mod session;
@@ -575,6 +576,7 @@ pub fn run() {
             commands::window::nota_window_open_devtools,
             commands::window::nota_window_open_debug_log,
             commands::window::nota_window_show_main,
+            commands::window::nota_window_set_titlebar_color,
             commands::window::nota_quit,
             commands::window::nota_window_open_new,
             commands::window_registry::nota_window_registry_snapshot,
@@ -612,6 +614,7 @@ pub fn run() {
             commands::settings::nota_settings_open_dir,
             commands::settings::nota_settings_problem,
             commands::settings::nota_app_language,
+            commands::settings::nota_app_language_for,
             commands::language_dev::nota_language_dev_ensure,
             commands::language_dev::nota_language_dev_load,
             commands::language_dev::nota_language_dev_set,

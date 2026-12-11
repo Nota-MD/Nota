@@ -127,6 +127,26 @@ export function GeneralPane({
     }
   };
 
+  const switchLanguage = async (next: string) => {
+    setLanguageBusy(true);
+    setLanguageError(null);
+    try {
+      await onChange({
+        general: {
+          ...settings.general,
+          language: next,
+        },
+      });
+      const resolved = await api.appLangFor(next);
+      applyLanguage(resolved.effective, resolved.entries);
+      setLanguageTable(resolved);
+    } catch (error) {
+      setLanguageError(String(error));
+    } finally {
+      setLanguageBusy(false);
+    }
+  };
+
   const importLanguagePack = async () => {
     const path = await open({
       title: t("Choose a Nota language pack"),
@@ -152,7 +172,7 @@ export function GeneralPane({
       setLanguageTable(refreshed);
       setLanguageNotice(
         t(
-          "Imported “{0}”. Select it above; restart Nota to use it.",
+          "Imported “{0}”. Select it above to use it now.",
           imported.label,
         ),
       );
@@ -182,30 +202,16 @@ export function GeneralPane({
   return (
     <>
       <SettingsGroup title={t("Interface language")}>
-        <SettingRow
-          label={t("Language")}
-          description={
-            languageTable
-              ? t(
-                  "In use right now: {0} (this cell stores the setting, which may be “Automatic”)",
-                  languageTable.display ?? languageTable.effective,
-                )
-              : t("Reading available languages…")
-          }
-        >
+        <SettingRow label={t("Language")}>
           <Select
             value={settings.general.language}
-            onChange={(language) => write({ language })}
+            disabled={languageBusy}
+            onChange={(language) => void switchLanguage(language)}
             options={[
               { value: "auto", label: t("Automatic (follow the system)") },
               ...(languageTable?.available ?? []).map((language) => ({
                 value: language.tag,
-                label:
-                  language.tag === "dev"
-                    ? language.label
-                    : language.external
-                  ? t("{0} (language pack)", language.label)
-                  : t(language.label),
+                label: t(language.label),
               })),
               ...(selectedLanguageIsMissing
                 ? [

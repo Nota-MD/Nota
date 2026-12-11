@@ -177,7 +177,7 @@ export interface WindowSnapshot {
 
 
 
-export type BuiltinUiStyle = "adwaita" | "typora";
+export type BuiltinUiStyle = "adwaita" | "macos" | "windows";
 
 
 
@@ -991,4 +991,4 @@ export interface PrintPreview {
 
 
 
-export type PrintBackend = "pdf" | "browser";
+export type PrintBackend = "pdf" | "browser" | "native-preview";

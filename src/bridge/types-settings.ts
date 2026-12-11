@@ -91,6 +91,8 @@ export type FocusScope = "paragraph" | "sentence";
 
 export type SourceOverflow = "wrap" | "horizontal";
 
+export type CaretBlinkStyle = "step" | "fade";
+
 export interface EditorSettings {
 
   default_indent: number;
@@ -110,6 +112,8 @@ export interface EditorSettings {
   keyboard_experience: boolean;
 
   smooth_caret: boolean;
+
+  caret_blink_style: CaretBlinkStyle;
 
   focus_scope: FocusScope;
 

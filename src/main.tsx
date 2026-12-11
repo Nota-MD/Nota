@@ -166,7 +166,9 @@ import "@milkdown/kit/prose/tables/style/tables.css";
 installErrorHooks();
 document.documentElement.dataset.platform = /Windows/i.test(navigator.userAgent)
   ? "windows"
-  : "";
+  : /Macintosh|Mac OS X/i.test(navigator.userAgent)
+    ? "macos"
+    : "";
 replaceInlineStyle("nota-katex-runtime-style", katexCss);
 
 // Keep the licence next to the bundled Adwaita font assets without listing font

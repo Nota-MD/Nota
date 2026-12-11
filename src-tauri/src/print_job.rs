@@ -194,17 +194,33 @@ pub fn system_print(
     layout_2: LayoutRequest,
 ) -> Result<()> {
     let (width, height) = resolve_paper_size(&layout_2.paper);
-    crate::pdf_print::print_html_dialog_with(
-        app,
-        html,
-        base_dir,
-        crate::pdf_print::PdfLayout {
-            width_number_mi: width,
-            height_number_mi: height,
-            horizontal_item: layout_2.landscape,
-            edit_sentence_number_mi: layout_2.margin_mm,
-        },
-    )
+    let layout = crate::pdf_print::PdfLayout {
+        width_number_mi: width,
+        height_number_mi: height,
+        horizontal_item: layout_2.landscape,
+        edit_sentence_number_mi: layout_2.margin_mm,
+    };
+    #[cfg(target_os = "windows")]
+    {
+        let _ = app;
+        return crate::print_preview::open(html, base_dir, layout);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        return crate::pdf_print::print_html_dialog_with(
+            app,
+            html,
+            base_dir,
+            layout,
+        );
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = (app, html, base_dir, layout);
+        Err(NotaError::other(
+            "System printing is unavailable on this platform",
+        ))
+    }
 }
 
 #[cfg(target_os = "linux")]

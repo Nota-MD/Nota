@@ -314,7 +314,7 @@ export function useExport(w: exportWiring): exportApi {
 
 
         const backend = await api.print.backend();
-        if (backend === "pdf") {
+        if (backend === "pdf" || backend === "native-preview") {
           await api.print.system({
             html,
             baseDir: doc.path ? parentDirectory(doc.path) : null,
@@ -362,13 +362,22 @@ export function useExport(w: exportWiring): exportApi {
               title: doc.title,
             })
           : null;
-        if (
-          pdf &&
-          (await api.print.supported()) &&
-          (await api.print.backend()) === "browser"
-        ) {
-          await openBrowserSystemPrint(html!);
-          return;
+        if (pdf && (await api.print.supported())) {
+          const backend = await api.print.backend();
+          if (backend === "native-preview") {
+            await api.print.system({
+              html: html!,
+              baseDir: doc.path ? parentDirectory(doc.path) : null,
+              paper: "a4",
+              landscape: false,
+              marginMm: 12,
+            });
+            return;
+          }
+          if (backend === "browser") {
+            await openBrowserSystemPrint(html!);
+            return;
+          }
         }
         const picked = await saveDialog({
           title: t("Export {0}", format.name),

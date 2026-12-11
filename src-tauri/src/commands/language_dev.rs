@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use tauri::State;
+use tauri::{Emitter, State};
 
 use crate::error::{NotaError, Result};
 use crate::language_dev::{self, DevLanguagePack, LanguagePack};
@@ -24,12 +24,20 @@ pub fn nota_language_dev_load(state: State<'_, AppState>) -> Result<Option<Langu
 
 #[tauri::command]
 pub fn nota_language_dev_set(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     key: String,
     value: String,
 ) -> Result<LanguagePack> {
     require_enabled(&state)?;
-    language_dev::set_dev_entry(&crate::paths::languages_dir()?, &key, &value)
+    let pack = language_dev::set_dev_entry(&crate::paths::languages_dir()?, &key, &value)?;
+    app.emit("nota:language-dev-changed", &pack)
+        .map_err(|error| {
+            NotaError::other(format!(
+                "Could not broadcast the language-pack change: {error}"
+            ))
+        })?;
+    Ok(pack)
 }
 
 #[tauri::command]

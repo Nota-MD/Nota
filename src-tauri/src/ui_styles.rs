@@ -7,7 +7,7 @@ use crate::themes::{check_id, check_size, css_scope_root, resolve_user_css, scan
 
 const MAX_CSS_BYTES: u64 = 2 * 1024 * 1024;
 
-pub const BUILTIN_IDS: &[&str] = &["adwaita", "typora"];
+pub const BUILTIN_IDS: &[&str] = &["adwaita", "macos", "windows"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct UiStyleInfo {
@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn builtin_ids_are_explicitly_pinned() {
-        assert_eq!(BUILTIN_IDS, &["adwaita", "typora"]);
+        assert_eq!(BUILTIN_IDS, &["adwaita", "macos", "windows"]);
     }
 
     #[test]

@@ -769,6 +769,19 @@ dedicated `Compartment`, so changing this field reconfigures the live editor wit
 document, losing the cursor, or clearing undo history. Older settings files without the field
 backfill the `wrap` default through `serde(default)`.
 
+`caret_blink_style: CaretBlinkStyle` defaults to `fade` on macOS and `step`
+elsewhere. `fade` animates the shared caret overlay's opacity. Windows keeps its
+native caret in `step` mode and switches to the shared overlay in `fade` mode.
+
+Official builds select interface defaults by compile target: macOS uses the
+bundled `macos` style and native menu, Windows uses the bundled Windows 11
+style, and Linux uses Adwaita. Organization profiles with an explicit
+non-Adwaita style keep that value.
+
+`LanguagePack.base` accepts the aliases `base-from` and `base_from`. A dev pack
+with no base, or whose base pack is missing, falls back to English. `dev` is a
+normal language choice in the selector and is not rewritten to `dev-<base>`.
+
 It is **not** a revival of the old `smart_symbols`: quotes continue to be handled by smart punctuation, and the same switch also authorizes
 pairing of Markdown delimiters such as `*` `_` `~` `$`; backticks always write only the single character the user pressed,
 to avoid ordinary body text being auto-completed into inline code. When off, these symbols always write only the character the user pressed. Changing this cell

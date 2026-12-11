@@ -100,13 +100,18 @@ testCase("app language command matches the frontend bridge", () => {
   );
 });
 
-testCase("the menu bar defaults to Nota rendering and can use the native menu", () => {
+testCase("the menu bar uses the platform distribution default and can switch renderers", () => {
   const rust = read("src-tauri", "src", "settings", "appearance.rs");
   const types = read("src", "bridge", "types-settings.ts");
   const pane = read("src", "ui", "settings", "panes", "AppearancePane.tsx");
   const hooks = read("src", "ui", "useMenus.ts");
   assertValue(rust.includes("MenuBarRenderer"), "Rust lacks the menu renderer enum");
-  assertValue(rust.includes("menu_renderer: MenuBarRenderer::Nota"), "the default is not Nota rendering");
+  assertValue(
+    rust.includes('crate::distribution_profile::ID == "official"') &&
+      rust.includes('cfg!(target_os = "macos")') &&
+      rust.includes("MenuBarRenderer::System"),
+    "the menu default does not follow the target distribution",
+  );
   assertValue(types.includes('export type MenuBarRenderer = "nota" | "system"'), "frontend renderer type is wrong");
   assertValue(pane.includes('label={t("Menu bar rendering")}'), "Appearance lacks the menu rendering option");
   assertValue(pane.includes("<Select") && pane.includes('{ value: "system", label: t("System native") }'), "menu rendering must use a select");
@@ -233,7 +238,7 @@ testCase("source mode keeps monospace and configurable line overflow", () => {
     "source mode cannot switch between wrapped and horizontal overflow",
   );
   assertValue(
-    /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 0;[^}]*width:\s*0;/s.test(
+    /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 auto;[^}]*width:\s*100%;/s.test(
       css,
     ),
     "the wrapping class is overridden by the source content's flex-shrink rule",

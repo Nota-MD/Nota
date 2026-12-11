@@ -80,13 +80,17 @@ pub async fn nota_print_save_pdf(pdf: String, target: String) -> Result<String> 
 
 #[tauri::command]
 pub fn nota_print_supported() -> bool {
-    cfg!(target_os = "linux") || cfg!(target_os = "windows")
+    cfg!(target_os = "linux")
+        || cfg!(target_os = "windows")
+        || cfg!(target_os = "macos")
 }
 
 #[tauri::command]
 pub fn nota_print_backend() -> &'static str {
     if cfg!(target_os = "linux") {
         "pdf"
+    } else if cfg!(target_os = "windows") {
+        "native-preview"
     } else {
         "browser"
     }

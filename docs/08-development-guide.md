@@ -947,3 +947,13 @@ that does not mean "the plugin is fine", it means **logging is off**. This is th
 | `docs/13-lua-api.md` | If the `nota.*` used by the new plugin does not match the docs, it is a **doc error**; fix it in the same batch (`plugins/*/main.lua → 11,13`) |
 | `AGENTS.md` §2 | Add a row to the "Plugins and Tools" table |
 | `docs/07` | If the new plugin turns some feature from an empty shell into something usable |
+
+## Platform interface defaults
+
+Official builds choose `macos` on macOS, `windows` on Windows, and `adwaita` on
+Linux. Adwaita, macOS and Windows 11 are bundled; Typora is not imported into
+`theme.css` and must be installed externally.
+
+Editor motion exposes smooth movement and caret blinking separately. `step`
+uses native-style blinking; `fade` animates overlay opacity for macOS-style
+breathing, including an explicit Windows fallback to the shared overlay.

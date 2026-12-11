@@ -43,6 +43,12 @@ The profile controls:
 - localized static HTML onboarding pages.
 - optional first-party frontend hardening for closed distribution builds.
 
+Official builds also apply target-specific interface defaults. macOS uses the
+bundled `macos` interface style and native menu bar, Windows uses the bundled
+Windows 11 style, and Linux keeps Adwaita. These values apply to new profiles
+only and do not overwrite existing user settings. Typora is not bundled in any
+profile and remains an externally installed theme.
+
 ## Frontend hardening
 
 Hardening is opt-in per profile:

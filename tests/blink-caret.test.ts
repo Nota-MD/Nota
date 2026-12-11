@@ -452,17 +452,43 @@ testCase("caret movement follows the smooth-caret setting", () => {
   );
 });
 
-testCase("Windows uses the native caret instead of the shared overlay", () => {
+testCase("Windows uses the native caret in step mode and the overlay in fade mode", () => {
   assertValue(
     css.includes('html[data-platform="windows"] .nota-blink-caret') &&
       css.includes('html[data-platform="windows"] .editor-mount .ProseMirror') &&
-      css.includes('html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-cursor'),
-    "Windows still relies on the positioning overlay",
+      css.includes('html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-cursor') &&
+      css.includes(
+        'html[data-platform="windows"][data-caret-blink="fade"] .nota-blink-caret',
+      ) &&
+      css.includes(
+        'html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-cursor',
+      ),
+    "Windows cannot switch between native step blinking and the fade overlay",
   );
   const main = readFileSync(`${process.cwd()}/src/main.tsx`, "utf8");
   assertValue(
     main.includes('document.documentElement.dataset.platform = /Windows/i.test(navigator.userAgent)'),
     "Windows platform marker is missing",
+  );
+});
+
+testCase("caret blinking style is configurable and fades only in macOS mode", () => {
+  const pane = readFileSync(`${process.cwd()}/src/ui/settings/panes/EditorPane.tsx`, "utf8");
+  const settings = readFileSync(`${process.cwd()}/src/styles/applyTheme.ts`, "utf8");
+  assertValue(
+    pane.includes('t("Step (Windows/Linux)")') &&
+      pane.includes('t("Fade (macOS)")') &&
+      pane.includes("caret_blink_style"),
+    "Editor Preferences lacks the caret blinking choices",
+  );
+  assertValue(
+    settings.includes('root.dataset.caretBlink = settings.editor.caret_blink_style ?? "step"'),
+    "the selected caret blinking style is not published",
+  );
+  assertValue(
+    css.includes("--caret-opacity-motion-duration: 160ms") &&
+      css.includes(".nota-blink-caret.nota-blink-caret-on.nota-blink-caret-dim"),
+    "fade mode does not animate the caret opacity",
   );
 });
 

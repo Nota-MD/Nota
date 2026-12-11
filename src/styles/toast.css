@@ -217,4 +217,5 @@
 .btn-danger:disabled {
   border-color: var(--btn-border);
   background: var(--btn-bg);
+  color: var(--fg-faint);
 }

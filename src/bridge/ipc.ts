@@ -303,6 +303,8 @@ export const api = {
 
 
   appLang: () => invoke<AppLang>("nota_app_lang"),
+  appLangFor: (setting: string) =>
+    invoke<AppLang>("nota_app_lang_for", { setting }),
 
   languageDev: languageDevApi,
   languagePacks: languagePacksApi,
@@ -935,6 +937,8 @@ export const api = {
   window: {
 
     showMain: () => invoke<void>("nota_window_show_main"),
+    setTitlebarColor: (color: string) =>
+      invoke<void>("nota_window_set_titlebar_color", { color }),
 
     openDevtools: () => invoke<void>("nota_window_open_devtools"),
 

@@ -35,6 +35,19 @@ pub use updates::Updates;
 
 pub const DEFAULT_UI_STYLE: &str = "adwaita";
 
+fn default_ui_style() -> &'static str {
+    if crate::distribution_profile::ID != "official" {
+        return crate::distribution_profile::DEFAULT_UI_STYLE;
+    }
+    if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else {
+        crate::distribution_profile::DEFAULT_UI_STYLE
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum UiMode {
@@ -99,7 +112,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            ui_style: crate::distribution_profile::DEFAULT_UI_STYLE.to_owned(),
+            ui_style: default_ui_style().to_owned(),
             ui_mode: match crate::distribution_profile::DEFAULT_UI_MODE {
                 "light" => UiMode::Light,
                 "dark" => UiMode::Dark,

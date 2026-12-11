@@ -6,6 +6,11 @@
 > the known pitfalls of each step, how to view the UI without a monitor, and what each of the 599 entries in `cargo test` pins down.
 >
 > ⚠️ **Test counts are recorded only in this document (Rust currently 690 / frontend currently 1769)**; everywhere else write "see `docs/06`".
+
+Cloud test artifacts use the `<next-patch>-unstable-rcN` version pattern. The
+preview workflow builds Windows x64 (`setup.exe` and portable ZIP) and macOS
+Intel (unsigned DMG). A Linux host can verify Rust/frontend output but cannot
+produce a DMG; use a macOS host or the `macos-15-intel` runner.
 >
 > ⚠️⚠️ **2026-10-09: The plugin source and its tooling moved to a separate repository** (`Nota-plugins`, at the same level as the main repository).
 > ⇒ Any command in this document that writes **`tools/pack-plugin.py` / `tools/stats-state-test.lua` /

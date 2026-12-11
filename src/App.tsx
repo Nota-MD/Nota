@@ -13,7 +13,7 @@ import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { useFileKind } from "@/ui/useFileKindMode";
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 import { findMenuAccel, resolvePick } from "@/ui/commands";
-import { localizedDocumentTitle, useT } from "@/i18n";
+import { applyLanguage, localizedDocumentTitle, useT } from "@/i18n";
 import { DeferredFilePickerDialog, DeferredPluginDock } from "@/ui/DeferredUi";
 import { Sidebar, type SidebarTab } from "@/ui/Sidebar";
 import { optionKey, readMouthPath } from "@/ui/tree-options";
@@ -62,6 +62,7 @@ import { useSession } from "@/ui/useSession";
 import { useReviewView } from "@/ui/useReviewView";
 import { useSelectableUiText } from "@/ui/useSelectableUiText";
 import { useImeCursorBridge } from "@/ui/useImeCursorBridge";
+import { useNativeTitlebarColor } from "@/ui/useNativeTitlebarColor";
 import { LanguageDevLayer } from "@/ui/LanguageDevLayer";
 import { useLanguagePackFiles } from "@/ui/useLanguagePackFiles";
 import { ElementInspector } from "@/ui/element-inspector";
@@ -105,6 +106,26 @@ export default function App() {
   const settingsWindow = useSettingsWindow({ settings, toast });
 
   const t = useT();
+
+  useNativeTitlebarColor(
+    settingsWindow.open || settingsOnly ? "ui" : "document",
+    `${settingsWindow.open}|${settings?.ui_style ?? ""}|${settings?.document_theme ?? ""}|${settings?.ui_mode ?? ""}|${settings?.appearance.dark_theme_separate ?? false}|${settings?.appearance.dark_document_theme ?? ""}`,
+  );
+
+  useEffect(() => {
+    const setting = settings?.general.language;
+    if (!setting) return undefined;
+    let alive = true;
+    void api
+      .appLangFor(setting)
+      .then((resolved) => {
+        if (alive) applyLanguage(resolved.effective, resolved.entries);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [settings?.general.language]);
 
   //
 

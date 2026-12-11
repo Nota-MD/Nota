@@ -11,7 +11,8 @@ import { paneWriter, type PaneProps } from "./props";
 
 const STYLE_ORDER: BuiltinUiStyle[] = [
   "adwaita",
-  "typora",
+  "macos",
+  "windows",
 ];
 
 
@@ -100,7 +101,8 @@ export function AppearancePane({
 
   const STYLES: Record<BuiltinUiStyle, { label: string; hint: string }> = {
     adwaita: { label: "Adwaita", hint: t("GNOME native — flat, depth from shadows") },
-    typora: { label: "Typora", hint: t("Writing-first desktop chrome — compact controls and a quiet canvas") },
+    macos: { label: "macOS", hint: t("Native macOS spacing, controls and menu behavior") },
+    windows: { label: "Windows 11", hint: t("Fluent controls and Windows desktop spacing") },
   };
 
   const write = paneWriter(settings, onChange, "appearance");
@@ -277,14 +279,14 @@ export function AppearancePane({
           />
         </SettingRow>
 
-        <SettingRow label={t("Use the scroll wheel while holding Ctrl")}>
+        <SettingRow label={t("Enable Ctrl+wheel")}>
           <Toggle
             checked={a.ctrl_wheel_zoom}
             onChange={(ctrl_wheel_zoom) => write({ ctrl_wheel_zoom })}
           />
         </SettingRow>
 
-        <SettingRow label={t("What the wheel changes")}>
+        <SettingRow label={t("Ctrl+wheel behavior")}>
           <Radio
             value={a.ctrl_wheel_target}
             options={[

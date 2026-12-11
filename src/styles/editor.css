@@ -320,8 +320,9 @@
 }
 
 .editor-pane-source .editor-mount .cm-content.cm-lineWrapping {
-  flex: 1 1 0;
-  width: 0;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
 }
 
@@ -535,6 +536,11 @@
 :root {
   --caret-motion-duration: 190ms;
   --caret-size-motion-duration: 120ms;
+  --caret-opacity-motion-duration: 0ms;
+}
+
+html[data-caret-blink="fade"] {
+  --caret-opacity-motion-duration: 160ms;
 }
 
 .nota-blink-caret {
@@ -545,6 +551,7 @@
   background: var(--accent);
   pointer-events: none;
   user-select: none;
+  transition: opacity var(--caret-opacity-motion-duration) ease-in-out;
   will-change: opacity;
   transform: translateZ(0);
 }
@@ -553,8 +560,13 @@ html[data-platform="windows"] .nota-blink-caret {
   display: none !important;
 }
 
+html[data-platform="windows"][data-caret-blink="fade"] .nota-blink-caret {
+  display: block !important;
+}
+
 html[data-smooth-caret="on"] .nota-blink-caret {
   transition:
+    opacity var(--caret-opacity-motion-duration) ease-in-out,
     left var(--caret-motion-duration) var(--ease-out),
     top var(--caret-motion-duration) var(--ease-out),
     height var(--caret-size-motion-duration) var(--ease-out);
@@ -592,6 +604,17 @@ html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-cursor {
 html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-content,
 html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-line {
   caret-color: var(--accent) !important;
+}
+
+html[data-platform="windows"][data-caret-blink="fade"] .editor-mount .ProseMirror,
+html[data-platform="windows"][data-caret-blink="fade"] .editor-mount .ProseMirror *,
+html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-content,
+html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-line {
+  caret-color: transparent !important;
+}
+
+html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-cursor {
+  visibility: hidden !important;
 }
 
 .cm-editor.nota-shared-caret.nota-shared-caret-scrolling .cm-content {
@@ -772,6 +795,18 @@ html[data-focus-dim="stronger"] {
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 
+.editor-mount .ProseMirror.nota-focus-mode > *,
+.editor-mount
+  .ProseMirror.nota-focus-mode
+  .nota-focus-container
+  > * {
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.cm-editor.nota-focus .cm-line {
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
 .cm-editor.nota-focus .cm-line:not(.cm-activeLine) {
   opacity: var(--focus-dim) !important;
   transition: opacity var(--duration-fast) var(--ease-out);
@@ -810,6 +845,7 @@ html[data-focus-scope="sentence"]
 
 .nota-focus-on {
   opacity: 1 !important;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .cm-editor.nota-focus .cm-line.cm-activeLine {

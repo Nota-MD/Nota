@@ -875,3 +875,13 @@ Folder-tree and flat-list rows now build child paths with the shared filesystem
 joiner instead of string interpolation. Windows canonical roots are normalized
 back from the Win32 verbatim `\\?\` form before storage, so opening a Markdown
 file from an opened folder resolves the same path as opening it directly.
+
+## Native platform behavior
+
+Automated coverage now includes nonzero source wrapping width on Windows,
+immediate language and dev-translation rerendering, utility-window startup
+regressions, opaque-node clipboard serialization, step/fade caret blinking,
+focus opacity transitions, macOS titlebar color parsing, Windows Edge print
+preview and the macOS Intel preview workflow. Real-window acceptance is still
+required for the actual NSWindow tint, Edge preview surface, macOS print panel
+and Hackintosh display behavior.

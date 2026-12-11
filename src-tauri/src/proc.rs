@@ -10,6 +10,14 @@ pub(crate) fn background_command(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
+/// Build a command that intentionally owns a visible GUI window.
+///
+/// This bypasses `CREATE_NO_WINDOW` because hiding the process would also hide
+/// the browser or system application the user is expected to interact with.
+pub(crate) fn visible_command(program: impl AsRef<OsStr>) -> Command {
+    Command::new(program)
+}
+
 /** Create a visible console process for explicit diagnostic surfaces. */
 pub fn console_command(program: impl AsRef<OsStr>) -> Command {
     Command::new(program)

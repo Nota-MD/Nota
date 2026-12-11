@@ -368,6 +368,12 @@ making proxy-rule and DNS errors distinguishable. Download replacement rules
 support ordered prefix and `/regex/flags` matching. Source mode defaults to
 CodeMirror's downward wrapping and can switch live to horizontal scrolling.
 
+Platform distributions now specialize at compile time. Official macOS builds
+default to the native macOS interface style and system menu; official Windows
+builds default to the Windows 11 interface style; Linux keeps Adwaita. Typora is
+not bundled. macOS uses a native titlebar color per window type and native print
+UI; Windows opens Edge's native print-preview window.
+
 ⚠️ **Two fallbacks, do not merge them again (separated on 2026-09-26).** `lang.rs` contains two constants with similar names
 but completely different uses: **`插件兜底` = `en`** (which language the plugin uses when the application language is not in the plugin's `langs`
 —this is **a requirement on plugin authors**) and **`应用兜底` = `en`** (the application's **own** fallback:

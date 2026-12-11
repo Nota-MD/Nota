@@ -20,7 +20,7 @@
 
 import { editorViewCtx, serializerCtx } from "@milkdown/kit/core";
 import { replaceAll as replaceAllContent } from "@milkdown/kit/utils";
-import { TextSelection } from "@milkdown/kit/prose/state";
+import { NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 
 
 
@@ -473,6 +473,11 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
         const sel = view.state.selection;
+        if (sel instanceof NodeSelection) {
+          const { dom } = view.serializeForClipboard(sel.content());
+          const markdown = ctx.get(serializerCtx)(sel.node).trimEnd();
+          return { text: markdown, html: dom.innerHTML };
+        }
         if (sel.empty) return null;
         const { dom, text } = view.serializeForClipboard(sel.content());
         return { text, html: dom.innerHTML };

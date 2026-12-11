@@ -4310,3 +4310,14 @@ the inline copy protects delayed preview surfaces. Editor CSS may normalize the
 outer `.katex` font, but it must not override `line-height` or display rules on
 KaTeX descendants. Those rules implement the vertical lists used by constructs
 such as `\LaTeX` and fractions.
+
+## Clipboard and caret platform behavior
+
+Node selections serialize the selected ProseMirror node through the Markdown
+serializer before writing the clipboard. Ctrl+C therefore has a deterministic
+payload for formulas, diagrams, HTML blocks, rules and other opaque boxes whose
+DOM selection has no plain text.
+
+`editor.caret_blink_style` publishes `step` or `fade` independently from smooth
+caret movement. Focus opacity transitions are declared on both dim and bright
+states, so entering and leaving focus mode fades in either direction.

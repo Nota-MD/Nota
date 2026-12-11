@@ -158,7 +158,7 @@ testCase("source mode leaves wrapping and horizontal overflow to CodeMirror", ()
   );
   assertValue(
     css.includes(".editor-pane-source .editor-mount .cm-content.cm-lineWrapping") &&
-      /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 0;[^}]*width:\s*0;[^}]*min-width:\s*0;/s.test(
+      /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 auto;[^}]*width:\s*100%;[^}]*max-width:\s*100%;[^}]*min-width:\s*0;/s.test(
         css,
       ),
     "source content keeps flex-shrink disabled and cannot wrap to the viewport",

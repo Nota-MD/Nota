@@ -128,6 +128,10 @@ async function main() {
       sourceState.scrollWidth <= sourceState.clientWidth + 1,
       JSON.stringify(sourceState),
     );
+    assert.ok(
+      sourceState.contentWidth > sourceState.clientWidth * 0.8,
+      JSON.stringify(sourceState),
+    );
     await execute(
       "window.__notaWebkitProbe.setSourceOverflow('horizontal');",
     );

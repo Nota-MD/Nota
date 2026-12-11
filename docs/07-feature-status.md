@@ -2,6 +2,14 @@
 
 > Last synced: 2026-12-06
 
+**2026-12-11 native platform regression batch:** source-mode wrapping now uses
+a nonzero WebView2-safe content width; language selection and dev translations
+rerender immediately; settings/about windows are not restored at startup;
+opaque node selections copy Markdown; step/fade caret blinking and two-way focus
+fades are configurable; macOS titlebar/print/icon handling and Windows Edge print
+preview are wired; Typora is no longer bundled. The next RC will remove the
+fullscreen forced-Nota-menu fallback; this RC retains it for testing.
+
 **2026-12-06 Windows folder-tree open fix:** issue #10 reproduced a valid file
 being rejected as `\\?\D:\markdown/markdown语法教程.md` with Win32 os error 123.
 The workspace root now drops the verbatim prefix before being stored, document

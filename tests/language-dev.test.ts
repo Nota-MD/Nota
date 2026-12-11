@@ -188,10 +188,11 @@ testCase("language-pack editor restores native text selection", () => {
   equal(
     hook.includes("api.languagePacks") &&
       hook.includes("registerLanguageTranslations") &&
-      hook.includes("return result.pack.base") &&
-      hook.includes("return baseLanguage"),
+      hook.includes("api.languagePacks.list") &&
+      hook.includes('return "en"') &&
+      hook.includes("return base"),
     true,
-    "the editor receives and loads the dev pack base language",
+    "the editor resolves the dev base pack and falls back to English",
   );
 });
 
@@ -318,9 +319,11 @@ testCase("interface settings expose external language-pack sources", () => {
     "language-pack action labels",
   );
   equal(
-    languageGroup.includes("languageTable.display"),
+    generalPane.includes("api.appLangFor(next)") &&
+      languageGroup.includes("switchLanguage(language)") &&
+      !languageGroup.includes("In use right now"),
     true,
-    "developer language display does not use the dev-* marker",
+    "language selection is not persisted behind an Automatic explanation",
   );
 });
 
@@ -378,9 +381,16 @@ testCase("language editor preserves focus and supports nested cards", () => {
   );
   equal(
     generalPane.includes(": t(language.label)") &&
-      generalPane.includes('language.tag === "dev"'),
+      !generalPane.includes("dev-${"),
     true,
-    "language menu names are not localized or expose dev-*",
+    "language menu names are not localized or rewritten as dev-*",
+  );
+  const commands = readFileSync("src-tauri/src/commands/settings.rs", "utf8");
+  equal(
+    commands.includes("nota_app_language_for") &&
+      commands.includes('label: crate::language_dev::DEV_ID.to_owned()'),
+    true,
+    "dev is not exposed as an ordinary language choice",
   );
   const menuBar = readFileSync("src/ui/MenuBar.tsx", "utf8");
   const contextMenu = readFileSync("src/ui/ContextMenu.tsx", "utf8");
@@ -406,6 +416,17 @@ testCase("developer language is opt-in through the language selector", () => {
       hook.includes('settings.general.language === "dev"'),
     true,
     "dev overlay still activates without the dev language selection",
+  );
+});
+
+testCase("dev translation updates rerender subscribed interface text", () => {
+  const store = readFileSync("src/i18n/index.ts", "utf8");
+  equal(
+    store.includes("let revision = 0") &&
+      store.includes("revision += 1") &&
+      store.includes("useSyncExternalStore(subscribeRead, () => revision"),
+    true,
+    "language notifications retain the same snapshot and can be skipped by React",
   );
 });
 

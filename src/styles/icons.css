@@ -37,6 +37,13 @@
   mask-size: contain;
 }
 
+html[data-platform="macos"] .icon {
+  isolation: isolate;
+  background-image: none !important;
+  mask-image: none !important;
+  -webkit-mask-image: var(--icon-override, var(--icon-base)) !important;
+}
+
 
 
 

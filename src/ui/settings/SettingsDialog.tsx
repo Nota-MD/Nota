@@ -173,7 +173,7 @@ const ORDER: SectionId[] = [
 interface Props {
   settings: Settings;
 
-  onChange: (patch: Partial<Settings>) => void;
+  onChange: (patch: Partial<Settings>) => void | Promise<void>;
   onClose: () => void;
 
   docThemes: DocThemeInfo[];

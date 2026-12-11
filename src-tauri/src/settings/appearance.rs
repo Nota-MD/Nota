@@ -123,7 +123,13 @@ impl Default for Appearance {
             status_metric: StatusMetric::Words,
 
             show_menu_bar: true,
-            menu_renderer: MenuBarRenderer::Nota,
+            menu_renderer: if crate::distribution_profile::ID == "official"
+                && cfg!(target_os = "macos")
+            {
+                MenuBarRenderer::System
+            } else {
+                MenuBarRenderer::Nota
+            },
             force_nota_menu_when_expanded: true,
             reading_speed: 382,
 
@@ -160,17 +166,24 @@ mod tests {
     }
 
     #[test]
-    fn default_menu_renderer_is_nota() {
+    fn default_menu_renderer_follows_the_official_platform() {
+        let expected = if crate::distribution_profile::ID == "official"
+            && cfg!(target_os = "macos")
+        {
+            MenuBarRenderer::System
+        } else {
+            MenuBarRenderer::Nota
+        };
         assert_eq!(
             Appearance::default().menu_renderer,
-            MenuBarRenderer::Nota,
-            "默认必须保持跨平台一致的 Nota 自绘菜单"
+            expected,
+            "official macOS must use the native menu while other targets use Nota"
         );
         let old: Appearance = toml::from_str("").expect("旧设置文件没有这一格也要能读");
         assert_eq!(
             old.menu_renderer,
-            MenuBarRenderer::Nota,
-            "旧设置文件缺 menu_renderer 时必须补成 Nota"
+            expected,
+            "old settings must backfill the platform distribution default"
         );
         for (renderer, word) in [
             (MenuBarRenderer::Nota, "nota"),

@@ -9,6 +9,7 @@ import { FirstRunGuide } from "@/ui/FirstRunGuide";
 import { LanguageDevLayer } from "@/ui/LanguageDevLayer";
 import { Toasts } from "@/ui/Toasts";
 import { useAppearance } from "@/ui/useAppearance";
+import { useNativeTitlebarColor } from "@/ui/useNativeTitlebarColor";
 import { useDocThemeInventory } from "@/ui/useDocThemeInventory";
 import { useToasts } from "@/ui/useToasts";
 import { useUiStyles } from "@/ui/useUiStyles";
@@ -48,6 +49,10 @@ export function AboutWindow() {
   }, [settings]);
 
   useAppearance(settings, updateSettings);
+  useNativeTitlebarColor(
+    "ui",
+    `${settings?.ui_style ?? ""}|${settings?.ui_mode ?? ""}|${settings?.appearance.accent ?? ""}`,
+  );
 
   if (error) {
     return (

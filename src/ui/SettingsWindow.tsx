@@ -14,6 +14,7 @@ import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { SettingsDialog } from "@/ui/settings/SettingsDialog";
 import { Toasts } from "@/ui/Toasts";
 import { useAppearance } from "@/ui/useAppearance";
+import { useNativeTitlebarColor } from "@/ui/useNativeTitlebarColor";
 import { useDocThemeInventory } from "@/ui/useDocThemeInventory";
 import { useMenuTable } from "@/ui/useMenuTable";
 import type { pluginAction } from "@/ui/usePlugins";
@@ -90,6 +91,10 @@ export function SettingsWindow() {
   );
 
   useAppearance(settings, updateSettings);
+  useNativeTitlebarColor(
+    "ui",
+    `${settings?.ui_style ?? ""}|${settings?.ui_mode ?? ""}|${settings?.appearance.accent ?? ""}`,
+  );
 
   const menu = useMenuTable({
     allMenus: MENUS,
@@ -290,7 +295,7 @@ export function SettingsWindow() {
       <SettingsDialog
         standalone
         settings={settings}
-        onChange={(patch) => void updateSettings(patch)}
+        onChange={(patch) => updateSettings(patch)}
         onClose={() => void api.window.hideSettings()}
         docThemes={themes}
         onOpenThemesDir={() => void api.theme.openDir()}

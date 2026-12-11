@@ -39,14 +39,20 @@ const translationTables: Record<string, TranslationTable> = {
 
 let current = fallback;
 let devTranslations: TranslationTable | null = null;
+let revision = 0;
 const seenSources = new Set<string>();
 const listenMany = new Set<() => void>();
+
+function notify(): void {
+  revision += 1;
+  listenMany.forEach((listener) => listener());
+}
 
 /** Apply the language reported by the host during startup. */
 export function setLanguage(language: string): void {
   if (language === current) return;
   current = language;
-  listenMany.forEach((f) => f());
+  notify();
 }
 
 /** Register a validated external language table and switch to it. */
@@ -58,7 +64,7 @@ export function applyLanguage(
     translationTables[language] = { ...entries };
   }
   if (language === current && translationTables[language] !== undefined) {
-    listenMany.forEach((notify) => notify());
+    notify();
     return;
   }
   setLanguage(language);
@@ -71,7 +77,7 @@ export function registerLanguageTranslations(
 ): void {
   if (languageTag === fallback || languageTag === "zh-CN") return;
   translationTables[languageTag] = { ...entries };
-  if (languageTag === current) listenMany.forEach((notify) => notify());
+  if (languageTag === current) notify();
 }
 
 /** Current interface language. */
@@ -87,7 +93,7 @@ export function currentInterfaceMessages(): TranslationTable {
 /** Enable or disable the in-memory dev overlay. */
 export function setDevTranslations(entries: TranslationTable | null): void {
   devTranslations = entries === null ? null : { ...entries };
-  listenMany.forEach((notify) => notify());
+  notify();
 }
 
 export function devLanguageActive(): boolean {
@@ -197,7 +203,7 @@ function subscribeRead(f: () => void): () => void {
 
 /** Component hook that subscribes to language changes and returns `t`. */
 export function useT(): typeof t {
-  useSyncExternalStore(subscribeRead, language, language);
+  useSyncExternalStore(subscribeRead, () => revision, () => revision);
   return t;
 }
 

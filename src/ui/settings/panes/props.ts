@@ -31,7 +31,7 @@ export interface PaneProps {
   settings: Settings;
   settingsPresentation: "embedded" | "full";
 
-  onChange: (patch: Partial<Settings>) => void;
+  onChange: (patch: Partial<Settings>) => void | Promise<void>;
 
   docThemes: DocThemeInfo[];
 
@@ -130,9 +130,9 @@ export type PageKey =
 
 export function paneWriter<K extends PageKey>(
   settings: Settings,
-  onChange: (patch: Partial<Settings>) => void,
+  onChange: (patch: Partial<Settings>) => void | Promise<void>,
   page: K,
-): (partial: Partial<Settings[K]>) => void {
+): (partial: Partial<Settings[K]>) => void | Promise<void> {
   return (partial) =>
 
 

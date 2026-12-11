@@ -167,8 +167,7 @@ mod tests {
 
     #[test]
     fn default_menu_renderer_follows_the_official_platform() {
-        let expected = if crate::distribution_profile::ID == "official"
-            && cfg!(target_os = "macos")
+        let expected = if crate::distribution_profile::ID == "official" && cfg!(target_os = "macos")
         {
             MenuBarRenderer::System
         } else {
@@ -181,8 +180,7 @@ mod tests {
         );
         let old: Appearance = toml::from_str("").expect("旧设置文件没有这一格也要能读");
         assert_eq!(
-            old.menu_renderer,
-            expected,
+            old.menu_renderer, expected,
             "old settings must backfill the platform distribution default"
         );
         for (renderer, word) in [

@@ -522,7 +522,6 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
 
       "view.modeWysiwyg": () => setMode("wysiwyg"),
       "view.modeSource": () => setMode("source"),
-      "view.modeSplit": () => setMode("split"),
 
       "about.about": () => void showAbout(),
     };

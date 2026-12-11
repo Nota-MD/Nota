@@ -496,7 +496,7 @@ testCase(
   },
 );
 
-testCase("光标离开待成块段落：整段按标题排版，前缀仍在但由 CSS 隐藏", () => {
+testCase("光标离开待成块段落仍保持编辑态，直到按 Enter", () => {
   const doc = combine2(paragraphGroup("# 你好"));
   const collection = createDecorationCollection(
     doc,
@@ -505,8 +505,8 @@ testCase("光标离开待成块段落：整段按标题排版，前缀仍在但�
   );
   equal(
     setAboveOf(collection).join(" "),
-    "0-6:nota-heading-rendered-block 1-3:nota-heading-prefix",
-    "离开后的装饰",
+    "1-3:nota-heading-prefix 3-5:nota-heading-pending",
+    "离开后的编辑态装饰",
   );
 });
 

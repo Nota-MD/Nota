@@ -99,6 +99,7 @@ import type {
   CreateOptions,
 } from "./create-types";
 import { clampSelectionRange, type EditorSelectionRange } from "./selection-range";
+import { ensureProseTrailingLine } from "./trailing-line";
 
 
 
@@ -199,6 +200,11 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
     onFrontMatterStart: () => writeFrontMatter(""),
     options,
     vimInput: options.vimInput,
+  });
+  editor.action((ctx) => {
+    const view = ctx.get(editorViewCtx);
+    const transaction = ensureProseTrailingLine(view.state);
+    if (transaction) view.dispatch(transaction);
   });
   if (options.onViewReady) {
     editor.action((ctx) => options.onViewReady?.(ctx.get(editorViewCtx)));

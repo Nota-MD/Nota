@@ -367,7 +367,7 @@ Nota does not promise to directly load all component rules of arbitrary Typora t
 Document themes:
 
 - Actually open a document containing all block types;
-- Check the edit, source, and split modes;
+- Check the edit and source modes;
 - Check find highlights, selection, and spell-check squiggles;
 - Export HTML and PDF;
 - No unreadable text after switching between light/dark;

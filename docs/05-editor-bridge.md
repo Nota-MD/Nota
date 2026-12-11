@@ -62,7 +62,7 @@ the dependency goes the other way, otherwise it would be a cycle).
 | `./blink-caret` (**this repo**) | `闪烁光标` | **Display of the text insertion cursor** (2026-10-25): for a collapsed selection in ordinary text, position a `.nota-blink-caret` overlay outside `.ProseMirror`, and make WebKitGTK's native cursor transparent. The overlay does not enter the document DOM, avoiding Widget's `contenteditable=false` blocking input. Code blocks, math blocks, and diagram blocks keep drawing their own cursors via their inner editors; installed only on editable instances. 📌 2026-11-01: boundary coordinates of very tall inline atoms such as images often treat the atom height as the cursor height; abnormal heights are clamped back to 1.2em, and the cursor is pinned to the top of the atom and constrained within the editing viewport |
 | `@milkdown/kit/plugin/clipboard` | `clipboard` | Clipboard serialization/deserialization |
 | `@milkdown/kit/plugin/indent` | `indent` | Keyboard shortcut for Tab/space indentation in lists (`indentConfig` can configure `type` / `size`, **not configured**, uses defaults) |
-| `@milkdown/kit/plugin/trailing` | `trailing` | Appends a node (default paragraph) at the end of the document on `trailingConfig.shouldAppend`, ensuring a cursor can land at the end |
+| `editor/trailing-line.ts` | `trailingLinePlugin` | Keeps exactly one editable empty final paragraph when the last block is non-empty, without adding it to undo history or Markdown output |
 | `./instant-render` (**this repo**) | `instantRender` | Fades the Markdown markers of the block containing the cursor (`##`/`>`/`-`/fence) on the left side of the block. **This is the earliest ProseMirror plugin written in-house in this repo** (since 2026-09-24 the family has grown with `find` and `writing-modes`, see below) |
 | `./task-list` (**this repo**) | `taskList` | Task item checkbox: draws the box + clicking it checks it + **a new item created by pressing Enter does not inherit the check**. ⚠️ **Does not change the schema** — the DOM hook (`data-checked`) is something `preset-gfm` already provides. Export converts these editor-only markers into disabled semantic `<input type="checkbox">` elements. |
 | `./code-block` (**this repo**) | `codeBlockView` | The two widgets of the code block: the "copy / collapse" at the bottom-right **inside** the block, plus the language dropdown on the right **outside the block's bottom border**. ⚠️ Uses `$view` (NodeView), **the first in the whole repo** (since 2026-09-26 the family also includes `diagram-view.ts`) — what it adds are genuinely interactive elements, which read-only decorations like `Decoration` cannot do. ⚠️ In the DOM the two widgets are two **sibling child nodes** of `pre` (`.nota-code-bar` and `.nota-code-lang-wrap`), neither entering contentDOM; `stopEvent` / `ignoreMutation` use a single `inChrome` to **wrap both** (after the language box moved out of the bar on 2026-09-25, checking only the bar would treat clicking the dropdown as "clicked the editor area"). ⚠️ That control **is wrapped in a `span` layer** (`.nota-code-lang-wrap`) — it is the **anchor** for the arrow and the popup; the arrow is drawn on the wrapper, not on the control itself. <br>⚠️ **The control was switched from `<select>` to `<button>` on 2026-09-25**, because the native popup cannot hold icons (`<option>` can only hold plain text); the dropdown popup is now **self-drawn** by `editor/lang-picker.ts`, mounted on `document.body` and **not in the editor DOM**, so PM's `stopEvent` / `ignoreMutation` cannot see it, and `inChrome` no longer needs extending. ⚠️ Two obligations in exchange: ① `destroy()` must `销毁()` (nobody else closes the popup for it); ② the "current language" passed to it must read a **live node reference**, not close over `initialNode` — otherwise the closed box reverts to the old language (observed 2026-09-25). The icon half is in `editor/lang-icon.ts`. <br>📌 **2026-10-06 (item 101): this cell gained another layer — the text inside the code block is now edited by CodeMirror** (`editor/code-block-cm.ts`). So the criterion for `stopEvent` / `ignoreMutation` is relaxed from "three widgets" to **the entire `pre` subtree** (`inChrome` is no longer sufficient), and an additional `setSelection` hands keyboard-entered cursors to CM; `destroy()` must also destroy CM along with it. Full picture in **§4.24** |
@@ -219,7 +219,7 @@ these three must come from their respective packages (`@milkdown/plugin-prism` e
 Omitting them is a single `Cannot find module`.
 ⚠️ This line once said "`plugin-math` and `plugin-diagram` are indirect dependencies of kit, so they can be found in `node_modules`",
 which is wrong: `@milkdown/kit`'s `dependencies` contains only **block / clipboard /
-   cursor / diff / history / indent / listener / slash / streaming / tooltip / trailing /
+   cursor / diff / history / indent / listener / slash / streaming / tooltip / trailing-line /
 upload**, these 12 `plugin-*`, and **prism, math, and diagram are none of them**.
 The reason they are in `node_modules` is that `package.json` **explicitly lists each of them** (lines 19–21),
 not because someone brought them along — "the result looks the same" does not mean "the reason is the same".
@@ -387,7 +387,7 @@ How it is implemented (`src/ui/EditorPane.tsx`):
 | `disposed` flag + `handle.destroy()` | Under React 19 StrictMode the effect runs twice: if the first pass's instance has already been created, this pass must tear it down, **otherwise there will be two ProseMirrors on the page** |
 | Clear pending debounce timers on unmount | Otherwise `api.doc.sync` once more even after the component is gone |
 | On unmount, **read the text once more from the live instance** and store it into `latestRef` | The last stretch within the debounce window (switching mode/document less than 300ms after typing) exists only in the editor, and losing it = the user watches the text they just typed disappear |
-| Before switching modes, read the scroll ratio once, and after the new instance focuses, restore this value first | The editor is rebuilt when the mode changes; using only the session's "open document position" would make the user jump back from their current reading position to the old one. A ratio is more tolerant than pixels to changes in font size, body width, and split screen |
+| Before switching modes, read the scroll ratio once, and after the new instance focuses, restore this value first | The editor is rebuilt when the mode changes; using only the session's "open document position" would make the user jump back from their current reading position to the old one. A ratio is more tolerant than pixels to changes in font size and body width |
 
 `handle.focus()` is called once immediately after creation; when `ready` is false, "Preparing editor…" is shown.
 ⚠️ **The mount point has ownership**: `assemble.ts` must first connect `.nota-editor-root` into
@@ -418,43 +418,29 @@ and the rules for "whose word counts" have not changed by a single character—o
 |---|---|---|---|---|
 | `wysiwyg` (default) | WYSIWYG | — | Milkdown | `createEditor()` |
 | `source` | Markdown source | — | CodeMirror | `createSourceEditor()` |
-| `split` | Source (editable) | Preview (**read-only**) | **CodeMirror** | Left side same as above + right side `createEditor({readOnly: true})` |
 
-Three rules—understand them before changing anything:
+Two rules—understand them before changing anything:
 
 ① **Switching modes = swapping instances, not reusing them.** ProseMirror's undo stack and CodeMirror's are completely
 different things; forcing them together would only make "undo jump into another editor's history". So when the mode changes,
 `EditorPane`'s effect re-runs, the old instance is `destroy()`, and the new instance is rebuilt from the text in `latestRef`.
 The cost is that **the undo stack is cleared across modes**—this is intentional; better to clear it than to have it go haywire.
 
-② **Split view is one-way: source → preview, and the preview never writes back.** The reason is that round-tripping changes characters—Milkdown
-parsing Markdown into a document tree and serializing it back is not necessarily byte-for-byte identical (trailing segments, blank lines, and markup style all get
-normalized; one of the candidate root causes of BUG-12). If they pushed to each other, the user's original text would be "rewritten" by the other side, and every push
-could normalize it again. So the preview pane is **read-only**; this is both a product choice and a correctness requirement:
-**the UI does not pretend that side can be edited**. There are two guarantees in the implementation, and both are required—
-
-- `createEditor({readOnly: true})`: ProseMirror's `editable: () => false`
-(which governs "can it be edited"), and the listener in `create.ts` **never reports changes** for read-only instances;
-- the preview pane **does not connect `onChange`, does not `settle`, does not `focus`**; it is purely a display surface.
-
 ⚠️ **As of 2026-09-24 there is one exception to "round-tripping changes characters"**: lenient mode no longer relies on
 "modifying the text before parsing" to recognize headings, so constructs like `#标题` **are saved byte-for-byte unchanged** (`docs/03` §5.5).
 What still changes characters is the normalization that was already there (trailing segments, blank lines, markup style). ⚠️ Conversely,
 **there is only one known reverse change**: a user-typed `\#标签` loses its backslash (same as above).
 
-③ **There are two debounces, not one.** Pushing to the backend is still `SYNC_DEBOUNCE_MS = 300` (§5.1);
-pushing to **the preview on the right** is `PREVIEW_DEBOUNCE_MS = 150`—it is local and does not cross IPC,
-so there is no need for it to be as slow as the backend, and 150ms is already enough to block "re-parsing the entire document on every character".
+② **The editor has one live instance and one synchronization debounce.** Pushing to the backend uses
+`SYNC_DEBOUNCE_MS = 300` (§5.1); there is no second preview editor to update.
 
 ⚠️ **Source mode does not `settle`.** The semantics of `settle` is "accept the editor's normalization result",
 and CodeMirror **does no normalization at all**—what it holds is the original text. So that step in `EditorPane`
 checks `mode === "wysiwyg"`. In source mode this is not "skipping a possibly beneficial step",
 but rather "this step is meaningless altogether".
 
-⚠️ **When focus is in the preview on the right, shortcuts still count as the editor's.** The criterion is
-`el.closest(".editor-pane")` in `accel.ts::isOutsideEditor()`—both panes are under
-`.editor-pane`, so "inside the editing area" holds equally for them, and commands are still sent to the cursor of the left
-**authoritative** editor. This is the same rule as "when clicking a menu button, focus is on the button and the command still takes effect"
+⚠️ **Shortcuts dispatched inside the editor still count as the editor's.** The criterion is
+`el.closest(".editor-pane")` in `accel.ts::isOutsideEditor()`. This is the same rule as "when clicking a menu button, focus is on the button and the command still takes effect"
 (after `create.ts::runCommand` finishes it does `focus()` to hand focus back).
 
 Before the `.editor-pane` check, `isOutsideEditor()` returns true for `input`,
@@ -524,7 +510,7 @@ See §4.1 for the rationale.
 | `replaceCurrent(text)` | Replace the current match. **Returns `false` when not stopped on any match** | Same as above | "Replace" in `FindBar`; `App.tsx` toasts on getting `false` |
 | `replaceAll(text)` | Replace all, **returns how many were replaced** | Same as above | "Replace All" in `FindBar`; `App.tsx` reports "replaced N occurrences" based on it |
 | `destroy()` | **Destroy**. **Must** be called when the component unmounts, otherwise ProseMirror's DOM listeners remain | `editor.destroy()` | The cleanup function of `EditorPane`, and the StrictMode pass |
-| `插入在光标处(text)` | **Commit a real ProseMirror transaction at the cursor on behalf of a plugin** (`tr.insertText(text, from, to)`). ⚠️ **Does not steal focus**—the request comes from a plugin, not the user. ⚠️ **The return value is not "did it succeed"**: `true` only means "the transaction was dispatched"; ⚠️ **a read-only instance returns `false`** (the one used for split-view preview/export must not be modified by plugins) | `editor.action(…)` + `view.dispatch` | `ui/useAppEvents.ts` ← `nota:document-edit` (§5.2b). ⚠️ On the source-mode side it is the CodeMirror version of the same approach (`view.dispatch({changes})`) |
+| `插入在光标处(text)` | **Commit a real ProseMirror transaction at the cursor on behalf of a plugin** (`tr.insertText(text, from, to)`). ⚠️ **Does not steal focus**—the request comes from a plugin, not the user. ⚠️ **The return value is not "did it succeed"**: `true` only means "the transaction was dispatched"; ⚠️ **a read-only export instance returns `false`** | `editor.action(…)` + `view.dispatch` | `ui/useAppEvents.ts` ← `nota:document-edit` (§5.2b). ⚠️ On the source-mode side it is the CodeMirror version of the same approach (`view.dispatch({changes})`) |
 
 ⚠️ **Other modules must not reach directly into the state in `editorViewCtx`** (the exact words in the header of `create.ts`).
 The way to add functionality is to add another method, not to open the imperative channel into two lanes.
@@ -544,13 +530,13 @@ called by `EditorPane` itself at the right time and not exposed outward (menus a
 **truly synchronous** (it just reads a string to begin with). ⚠️ **The forced sync before saving relies on it**,
 so it cannot be a Promise.
 
-⚠️ **`CreateOptions.readOnly`** (`create.ts`) is for the right-hand preview in split view; two things must
+⚠️ **`CreateOptions.readOnly`** (`create.ts`) is for export and other programmatic read-only instances; two things must
 both hold for it to count as read-only, and missing one produces a state that "looks read-only but is actually modifying the document":
 
 1. `editable: () => !readOnly` in `editorViewOptionsCtx`—governs whether the DOM can be edited;
 2. `if (readOnly) return` in the listener—**read-only instances never report changes**.
 
-Item 2 especially must not be omitted: the preview's text is **pushed to it by someone else**, and if it reported changes the caller would think "the user modified
+Item 2 especially must not be omitted: a read-only instance's text is pushed to it by its caller, and if it reported changes the caller would think "the user modified
 the document", and then write the preview's normalization result back as the body text—which is exactly the round-trip character change described in §3.1.
 
 ⚠️ Use `editable` and **not** some other kind of "disable": disabling grays out the content and also swallows selection and copying,
@@ -1616,15 +1602,11 @@ In the evening report on 2026-09-29 the user explicitly asked for "**when typing
 | Moment | Appearance of the two tiers (exactly the same) |
 |---|---|
 | While typing (cursor still in this paragraph) | The hash prefix carries `.nota-heading-prefix` and displays as `--fg-faint`; the text after the hash marks carries `.nota-heading-pending` and is only bolded, with font size and line height unchanged |
-| After typing, move the cursor away (still no Enter) | The whole paragraph carries `.nota-heading-rendered-block` and renders at the theme's `--doc-h*` font size/weight/line height; the prefix is hidden. Clicking back into the paragraph restores the previous line |
+| After typing, move the cursor away (still no Enter) | The paragraph keeps exactly the same editing appearance: `.nota-heading-prefix` stays visible and the body keeps `.nota-heading-pending`. Clicking anywhere, including text typed before the prefix was inserted, must not switch it back to source syntax |
 | Press Enter | **Becomes a real heading block**, and only then does the font size jump (afterward laid out by `h1`~`h6`) |
 | Already a heading block | No longer enters decoration—**that is exactly how this version determines "whether writing is finished"** |
 
-⚠️ **The previous version determined "whether the cursor is still in the paragraph being written"; this version determines "whether it is a heading block".**
-The difference is entirely in the three actions **clicking away, switching windows, pressing arrow keys**: the old criterion treated them all as "writing is finished", and that paragraph
-immediately jumped to heading font size—while the user twice in a row (09-26 "when typing, do not enlarge first" + 09-30 "with Enter it becomes a heading")
-was pointing at the same thing: **the moment "writing is finished" should be drawn by Enter, not by the cursor**. In the new criterion, where the cursor is
-**does not participate at all**, and those three actions cause nothing to happen.
+⚠️ **The only "writing is finished" signal is Enter.** Clicking away, switching windows and moving the caret do not change a pending heading's appearance. This also covers the regression case where text was typed first and `# ` was inserted before it: clicking that text must keep the same pending editing state.
 
 ⚠️ **On the strict tier side, not a single pixel changes**: `atxPrefix(text, true)` does not recognize `#你好`, so under the strict tier
 it neither enters decoration nor becomes a block (Enter goes through `baseKeymap`'s ordinary line break).

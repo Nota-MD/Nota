@@ -215,9 +215,9 @@ testCase("⚠️ 阈值那一刻：**正好等于不算超**", () => {
 
 testCase("`实际模式`：没缘由就照用户设的，有缘由一律 `source`", () => {
   equal(actualMode("wysiwyg", null), "wysiwyg", "不降级");
-  equal(actualMode("split", null), "split", "不降级（另一档）");
+  equal(actualMode("source", null), "source", "不降级（源码档）");
   for (const reason of ["text", "large"] as const) {
-    for (const preference of ["wysiwyg", "split", "source"] as const) {
+    for (const preference of ["wysiwyg", "source"] as const) {
       equal(actualMode(preference, reason), "source", `${preference} + ${reason}`);
     }
   }

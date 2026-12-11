@@ -91,7 +91,9 @@ function fakeClock() {
   const source = readFileSync("src/editor/source.ts", "utf8");
   const pane = readFileSync("src/ui/EditorPane.tsx", "utf8");
   check(
-    source.includes("if (onDocumentActivity) onDocumentActivity();\n      else onChange?.(u.state.doc.toString());"),
+    source.includes(
+      "if (onDocumentActivity) onDocumentActivity();\n      else onChange?.(sourceWithoutTrailingLine(u.state.doc.toString()));",
+    ),
     "源码事务必须优先走轻量活动回调",
   );
   check(

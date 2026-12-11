@@ -3,12 +3,17 @@
 > Last synced: 2026-12-06
 
 **2026-12-11 native platform regression batch:** source-mode wrapping now uses
-a nonzero WebView2-safe content width; language selection and dev translations
-rerender immediately; settings/about windows are not restored at startup;
-opaque node selections copy Markdown; step/fade caret blinking and two-way focus
-fades are configurable; macOS titlebar/print/icon handling and Windows Edge print
-preview are wired; Typora is no longer bundled. The next RC will remove the
-fullscreen forced-Nota-menu fallback; this RC retains it for testing.
+a nonzero WebView2-safe content width and mirrors the WYSIWYG paper gutters;
+the source active-line strip is suppressed; split preview was removed from the
+mode type, commands, editor lifecycle, styles and translations; pending heading
+state remains in editing form until Enter; both editors keep a non-persisted
+virtual final line; language selection and dev translations rerender
+immediately; settings/about windows are not restored at startup; opaque node
+selections copy Markdown; step/fade caret blinking and two-way focus fades are
+configurable; macOS titlebar/print/icon handling and Windows Edge print preview
+are wired; Typora is no longer bundled. Rust formatting was normalized so
+`cargo fmt --check` passes. The next RC will remove the fullscreen
+forced-Nota-menu fallback; this RC retains it for testing.
 
 **2026-12-06 Windows folder-tree open fix:** issue #10 reproduced a valid file
 being rejected as `\\?\D:\markdown/markdown语法教程.md` with Win32 os error 123.

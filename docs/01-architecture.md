@@ -1004,10 +1004,9 @@ after packaging there are no devtools, so if such errors are not attached they a
 all editor work is in `ui/EditorPane.tsx`, and all file-tree work is in `ui/Sidebar.tsx`.
 
 ⚠️ Note¹: since 2026-09-23, "the truth" **no longer always means the ProseMirror document tree**. `EditorPane` dispatches
-three modes according to `viewMode`—`wysiwyg` mounts Milkdown (the ProseMirror tree is the truth),
-`source` / `split` mount CodeMirror (**its `Text` is the truth**, and the Milkdown on the right side of `split`
-is only a read-only projection). So that unchanging rule must be rewritten as: **there is only one authoritative text at any moment**,
-determined by `mode`; in split view **data always flows only to the right**, and the preview never writes back (reason see `05` §3.1).
+two modes according to `viewMode`—`wysiwyg` mounts Milkdown (the ProseMirror tree is the truth), while `source`
+mounts CodeMirror (**its `Text` is the truth**). So that unchanging rule must be rewritten as: **there is only one
+authoritative text at any moment**, determined by `mode`.
 ⚠️ Since 2026-10-07 that value comes from `ui/useFileKindMode.ts` (**in-session state, not persisted**,
 defaulting to `wysiwyg` on every launch), no longer from `settings.view_mode`—reason see the last paragraph of `03` §5.2.
 

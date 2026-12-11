@@ -12,7 +12,7 @@ import { cursor } from "@milkdown/kit/plugin/cursor";
 import { blinkingCaretPlugin } from "./blink-caret";
 import { clipboard } from "@milkdown/kit/plugin/clipboard";
 import { indent, indentConfig } from "@milkdown/kit/plugin/indent";
-import { trailing } from "@milkdown/kit/plugin/trailing";
+import { trailingLinePlugin } from "./trailing-line";
 
 import { lazyPrism } from "./lazy-prism";
 
@@ -393,7 +393,7 @@ export async function installConfigureActualExample(
 
     .use(readOnly ? [] : [codeBlockKeyboardEntry, moveKeymap])
     .use(indent)
-    .use(trailing)
+    .use(trailingLinePlugin)
     .use(instantRender)
     .use(taskList)
     .use(tableInputRule)

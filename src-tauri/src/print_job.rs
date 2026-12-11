@@ -207,12 +207,7 @@ pub fn system_print(
     }
     #[cfg(target_os = "linux")]
     {
-        return crate::pdf_print::print_html_dialog_with(
-            app,
-            html,
-            base_dir,
-            layout,
-        );
+        return crate::pdf_print::print_html_dialog_with(app, html, base_dir, layout);
     }
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {

@@ -309,7 +309,6 @@ mod tests {
         ("Ctrl+Shift+F", Some("CmdOrCtrl+Shift+F")),
         ("Ctrl+/", Some("CmdOrCtrl+/")),
         ("Alt+1", Some("Alt+1")),
-        ("Alt+2", Some("Alt+2")),
         ("F8", Some("F8")),
         ("F9", Some("F9")),
         ("F11", Some("F11")),
@@ -341,7 +340,7 @@ mod tests {
     fn copied_shortcut_table_matches_commands_ts() {
         assert_eq!(
             ALL_ACCELS.len(),
-            50,
+            49,
             "shortcut count changed; synchronize this table"
         );
     }

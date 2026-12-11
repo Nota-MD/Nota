@@ -120,6 +120,11 @@ import { previewExtensionExtendCollection, previewEffectResult } from "@/editor/
 
 
 import { t } from "@/i18n";
+import {
+  sourceTrailingLine,
+  sourceWithTrailingLine,
+  sourceWithoutTrailingLine,
+} from "@/editor/trailing-line";
 
 
 export interface SourceHandle {
@@ -481,6 +486,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
     history(),
     drawSelection(),
     highlightActiveLine(),
+    sourceTrailingLine(),
     sharedCodeMirrorCaret(),
     sourceOverflowCompartment.of(sourceOverflowExtensions(sourceOverflow)),
 
@@ -543,7 +549,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
 
 
       if (onDocumentActivity) onDocumentActivity();
-      else onChange?.(u.state.doc.toString());
+      else onChange?.(sourceWithoutTrailingLine(u.state.doc.toString()));
     }),
 
     readOnlyCompartment.of(readOnlyExtensions(readOnly)),
@@ -561,7 +567,10 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
   if (!readOnly) extensions.push(...previewExtensionExtend);
 
   const view = new EditorView({
-    state: EditorState.create({ doc: initialMarkdown, extensions }),
+    state: EditorState.create({
+      doc: sourceWithTrailingLine(initialMarkdown),
+      extensions,
+    }),
     parent: root,
   });
   view.dom.classList.toggle(dedicatedNoteClass, writingModes.focus);
@@ -573,15 +582,14 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
   view.dom.classList.toggle("nota-source-wrap", sourceOverflow === "wrap");
 
   return {
-    getMarkdown: () => view.state.doc.toString(),
+    getMarkdown: () =>
+      sourceWithoutTrailingLine(view.state.doc.toString()),
 
     setMarkdown: (md: string) => {
-
-
-
-      if (md === view.state.doc.toString()) return;
+      const next = sourceWithTrailingLine(md);
+      if (next === view.state.doc.toString()) return;
       view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: md },
+        changes: { from: 0, to: view.state.doc.length, insert: next },
 
 
         selection: { anchor: 0 },

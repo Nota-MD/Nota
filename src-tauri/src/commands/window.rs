@@ -14,18 +14,17 @@ fn parse_titlebar_color(value: &str) -> Result<tauri::window::Color> {
                 .flat_map(|character| [character, character])
                 .collect::<String>(),
             6 | 8 => hex.to_owned(),
-            _ => {
-                return Err(NotaError::other(format!(
-                    "Invalid titlebar color: {value}"
-                )))
-            }
+            _ => return Err(NotaError::other(format!("Invalid titlebar color: {value}"))),
         };
         let channel = |start: usize| {
-            u8::from_str_radix(&expanded[start..start + 2], 16).map_err(|_| {
-                NotaError::other(format!("Invalid titlebar color: {value}"))
-            })
+            u8::from_str_radix(&expanded[start..start + 2], 16)
+                .map_err(|_| NotaError::other(format!("Invalid titlebar color: {value}")))
         };
-        let alpha = if expanded.len() == 8 { channel(6)? } else { 255 };
+        let alpha = if expanded.len() == 8 {
+            channel(6)?
+        } else {
+            255
+        };
         return Ok(tauri::window::Color(
             channel(0)?,
             channel(2)?,
@@ -45,9 +44,7 @@ fn parse_titlebar_color(value: &str) -> Result<tauri::window::Color> {
                     .ok()
                     .filter(|number| (0.0..=255.0).contains(number))
                     .map(|number| number.round() as u8)
-                    .ok_or_else(|| {
-                        NotaError::other(format!("Invalid titlebar color: {value}"))
-                    })
+                    .ok_or_else(|| NotaError::other(format!("Invalid titlebar color: {value}")))
             };
             let alpha = if parts.len() == 4 {
                 (parts[3]
@@ -67,9 +64,7 @@ fn parse_titlebar_color(value: &str) -> Result<tauri::window::Color> {
             ));
         }
     }
-    Err(NotaError::other(format!(
-        "Invalid titlebar color: {value}"
-    )))
+    Err(NotaError::other(format!("Invalid titlebar color: {value}")))
 }
 
 #[cfg(target_os = "linux")]
@@ -139,10 +134,7 @@ pub fn nota_window_show_main(app: tauri::AppHandle) -> Result<()> {
 }
 
 #[tauri::command]
-pub fn nota_window_set_titlebar_color(
-    app: tauri::AppHandle,
-    color: String,
-) -> Result<()> {
+pub fn nota_window_set_titlebar_color(app: tauri::AppHandle, color: String) -> Result<()> {
     let parsed = parse_titlebar_color(&color)?;
     let window = app
         .get_webview_window(MAIN_WINDOW)
@@ -155,11 +147,9 @@ pub fn nota_window_set_titlebar_color(
                 + 0.0722 * f32::from(parsed.2);
             luminance < 128.0
         };
-        window
-            .set_background_color(Some(parsed))
-            .map_err(|error| {
-                NotaError::other(format!("Could not set the titlebar color: {error}"))
-            })?;
+        window.set_background_color(Some(parsed)).map_err(|error| {
+            NotaError::other(format!("Could not set the titlebar color: {error}"))
+        })?;
         window
             .set_theme(Some(if dark {
                 tauri::Theme::Dark

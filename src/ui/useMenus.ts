@@ -318,7 +318,6 @@ export function useMenus(w: MenuWiring): MenuState {
       "view.menuBar": menuBarOpen,
       "view.modeWysiwyg": viewMode === "wysiwyg",
       "view.modeSource": viewMode === "source",
-      "view.modeSplit": viewMode === "split",
       "view.focusMode": focusMode,
       "view.forceFocus": forceFocus,
       "view.typewriter": typewriter,

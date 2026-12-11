@@ -520,22 +520,19 @@ that kind of place, nor does it count toward the "axis" table below.
 every startup is always `wysiwyg`, the Rust side **no longer has this enum**, and the `src/bridge/types.ts` copy
 `ViewMode` is the only one. There is only one place for the default value: the entry in `ui/useFileKindMode.ts`
 for the initial value of `useState("wysiwyg")` (that hook also serves as the home of "the tier the user chose", see `docs/02`).
-The four switching entry points (three in the menu "View" plus the `</>` in the status bar) all go through its `设模式`.
+The three switching entry points (two in the menu "View" plus the `</>` in the status bar) all go through its `设模式`.
 
 | Value | Editing area | Whose word counts |
 |---|---|---|
 | `Wysiwyg` (default, **it is this on every startup**) | WYSIWYG (Milkdown) | Milkdown |
 | `Source` | Markdown source (CodeMirror) | CodeMirror |
-| `Split` | Source on the left (editable) + preview on the right (**read-only**) | CodeMirror |
-
-(For the three definitions and "why split view only goes in one direction", see `docs/05` §3.1.)
 
 The values of `UiStyle` (**eight**): `Auto` (follow the current desktop environment; if it cannot be detected, use Adwaita),
 `Adwaita`、`Ghub`、`Macos`、`Plasma`、`Windows`（Windows 11）、
 `Windows10` (native Windows 10, **can only be selected manually**—the UA of Win10 and Win11 is the same string
 `Windows NT 10.0`, so `auto` cannot detect it), `Yaru`, `YaruBlue`.
 The values of `UiMode`: `Auto`, `Light`, `Dark`.
-The values of `ViewMode`: `Wysiwyg`, `Source`, `Split` (⚠️ **frontend only**:
+The values of `ViewMode`: `Wysiwyg`, `Source` (⚠️ **frontend only**:
 as of 2026-10-07 it is not a field in settings, see the last paragraph of §5.2).
 
 ### 5.3 "The storage format is the interface": persisted in kebab-case
@@ -736,8 +733,8 @@ the test case in `editor.rs` sets the two numbers to 3 and 6, persists them, and
 ⚠️ **Range 1~8**, clamped in two places: the cell on the settings page says `min=1 max=8` (out-of-range values cannot get in),
 and `applyTheme.ts` clamps once more (someone who hand-edits `settings.toml` to `999` should not push a line off the screen).
 
-⚠️ **It is absent in export / print / split preview**, and this is intentional, not unfinished wiring: those three take **the file itself**
-(export generates HTML, print goes through the same HTML, split preview goes through a read-only instance), and the indent is a "looks like" property
+⚠️ **It is absent in export and print**, and this is intentional, not unfinished wiring: both take **the file itself**
+(export generates HTML, print goes through the same HTML), and the indent is a "looks like" property
 that is not written into the file. It is the same boundary as "body width" on the same page — that one also only governs the editing area
 (⚠️ the body width cell has defaulted to **off** since 2026-10-09, see the table in §5.1).
 **Whether exported HTML/PDF should also carry the paragraph first-line indent** is something **the user has not yet decided**
@@ -1046,7 +1043,7 @@ while the file, export, and print **do not change by a single byte**; `Input` co
 ⚠️ **The `Render` level modifies the DOM, so it has two boundaries that must be known before changing the code**:
 ① **The export path must not pass it** (`editor/export.ts` builds its own read-only instance and takes
 `pm.innerHTML` directly — passing it would write `–` and that `--` squeezed to 0 width into the exported file);
-② the read-only preview on the right side of split view **must** pass it (what it displays is exactly what the editor shows).
+② other read-only rendered instances must receive the same rendering configuration.
 
 #### ② `auto_correct`: **a newly added cell**
 

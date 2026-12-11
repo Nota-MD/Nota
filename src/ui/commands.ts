@@ -649,7 +649,6 @@ export const MENUS: MenuSpec[] = [
 
       { id: "view.modeWysiwyg", label: "WYSIWYG", accel: "Alt+1", checkable: true },
       { id: "view.modeSource", label: "Source Mode", accel: "Ctrl+/", checkable: true },
-      { id: "view.modeSplit", label: "Split Preview", accel: "Alt+2", checkable: true },
       "sep",
       { id: "view.readOnly", label: "Read-Only Mode", checkable: true },
       "sep",

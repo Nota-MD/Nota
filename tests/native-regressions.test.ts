@@ -36,7 +36,11 @@ testCase("Windows source mode keeps a nonzero wrapping content width", () => {
     )?.[1] ?? "";
   equal(block.includes("width: 100%;"), true, "wrapping content width");
   equal(/(?:^|\n)\s*width:\s*0;/.test(block), false, "zero width still present");
-  equal(block.includes("max-width: 100%;"), true, "maximum width");
+  equal(
+    block.includes("max-width: calc(var(--doc-page-width, 1120px) + 112px);"),
+    true,
+    "maximum paper width",
+  );
 });
 
 testCase("settings and about windows are not restored at startup", () => {

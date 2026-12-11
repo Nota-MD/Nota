@@ -211,26 +211,6 @@
 
 
 
-.editor-pane-split {
-  display: flex;
-  flex-direction: row;
-  overflow: hidden;
-}
-
-
-
-
-.editor-pane-split > .editor-mount {
-  flex: 1 1 50%;
-  min-width: 0;
-  overflow: auto;
-}
-
-
-
-.editor-pane-split > .editor-preview {
-  border-left: 1px solid var(--border);
-}
 
 
 
@@ -314,6 +294,14 @@
 
 .editor-pane-source .editor-mount .cm-content {
   flex: 1 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  /* Match WYSIWYG's readable paper column: a 56px gutter on each side
+     around a page whose content is at most --doc-page-width wide. */
+  max-width: calc(var(--doc-page-width, 1120px) + 112px);
+  margin-inline: auto;
+  padding-right: 56px !important;
+  padding-left: 56px !important;
   min-height: 100%;
   padding-bottom: max(24px, 10vh) !important;
   font-synthesis: weight style !important;
@@ -322,8 +310,14 @@
 .editor-pane-source .editor-mount .cm-content.cm-lineWrapping {
   flex: 1 1 auto;
   width: 100%;
-  max-width: 100%;
+  max-width: calc(var(--doc-page-width, 1120px) + 112px);
   min-width: 0;
+}
+
+/* CodeMirror still marks the active line for focus-mode dimming. Source mode
+   must not paint that marker as a full-width strip below the text. */
+.editor-pane-source .editor-mount .cm-line.cm-activeLine {
+  background-color: transparent !important;
 }
 
 /* Source mode is code and must not inherit a document theme's serif face. */
@@ -348,7 +342,7 @@
   overflow-x: auto !important;
 }
 
-.editor-pane.nota-typewriter .editor-mount:not(.editor-preview) .ProseMirror {
+.editor-pane.nota-typewriter .editor-mount .ProseMirror {
   box-sizing: border-box;
   padding-top: var(--nota-typewriter-padding, 50vh) !important;
   padding-bottom: var(--nota-typewriter-padding, 50vh) !important;

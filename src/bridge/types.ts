@@ -230,7 +230,7 @@ export type UiMode = "auto" | "light" | "dark";
 
 
 
-export type ViewMode = "wysiwyg" | "source" | "split";
+export type ViewMode = "wysiwyg" | "source";
 
 import type { PandocImportFormatInfo } from "./types-runtime";
 export type { PandocImport, UpdateDownloadProgress } from "./types-runtime";

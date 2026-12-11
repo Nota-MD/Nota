@@ -26,7 +26,10 @@ impl Default for Download {
 }
 
 enum ReplacementRule {
-    Prefix { from: String, to: String },
+    Prefix {
+        from: String,
+        to: String,
+    },
     Regex {
         regex: Regex,
         replacement: String,
@@ -119,7 +122,9 @@ pub fn rewrite_address(address: &str, replacements: &str) -> Result<String> {
                 global,
             } => {
                 output = if global {
-                    regex.replace_all(&output, replacement.as_str()).into_owned()
+                    regex
+                        .replace_all(&output, replacement.as_str())
+                        .into_owned()
                 } else {
                     regex.replace(&output, replacement.as_str()).into_owned()
                 };
@@ -160,11 +165,7 @@ mod tests {
             "https://gh-proxy.com/https://github.com/",
         );
         assert_eq!(
-            rewrite_address(
-                "https://api.github.com/repos/Nota-MD/Nota/releases",
-                rules
-            )
-            .unwrap(),
+            rewrite_address("https://api.github.com/repos/Nota-MD/Nota/releases", rules).unwrap(),
             "https://gh-proxy.com/https://api.github.com/repos/Nota-MD/Nota/releases"
         );
         assert_eq!(
@@ -185,11 +186,7 @@ mod tests {
             r"/github\.com/g => proxy.example\n",
         );
         assert_eq!(
-            rewrite_address(
-                "https://api.github.com/repos/Nota-MD/Nota/releases",
-                rules
-            )
-            .unwrap(),
+            rewrite_address("https://api.github.com/repos/Nota-MD/Nota/releases", rules).unwrap(),
             "https://proxy.example/api/repos/Nota-MD/Nota/releases"
         );
         assert_eq!(

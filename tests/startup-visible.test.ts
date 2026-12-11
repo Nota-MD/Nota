@@ -231,6 +231,27 @@ testCase("source mode fills the editor viewport without a lower boundary", () =>
     contentRule.includes("padding-bottom: max(24px, 10vh) !important;"),
     "source mode keeps a fixed bottom spacer",
   );
+  assertValue(
+    contentRule.includes(
+      "max-width: calc(var(--doc-page-width, 1120px) + 112px);",
+    ),
+    "source mode does not use the WYSIWYG paper width",
+  );
+  assertValue(
+    contentRule.includes("margin-inline: auto;"),
+    "the source paper column is not centred",
+  );
+  assertValue(
+    contentRule.includes("padding-right: 56px !important;") &&
+      contentRule.includes("padding-left: 56px !important;"),
+    "source mode does not use the WYSIWYG horizontal gutters",
+  );
+  assertValue(
+    /\.editor-pane-source\s+\.editor-mount\s+\.cm-line\.cm-activeLine\s*\{[^}]*background-color:\s*transparent\s*!important/s.test(
+      css,
+    ),
+    "source mode paints the active-line strip",
+  );
 });
 
 testCase("揭幕动作是显示原生窗口，而不是播放网页动画", () => {

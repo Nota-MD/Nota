@@ -57,7 +57,7 @@ Nota prioritizes a continuous, fluid writing and editing experience. Performance
 ## Distinctive capabilities
 
 - An editing experience close to Typora. Input handling, editing modes, menus and keyboard shortcuts are designed as one system so you can migrate from an existing workflow.
-- True WYSIWYG editing, with source and split modes still available. What reaches disk is always ordinary, portable Markdown.
+- True WYSIWYG editing, with source mode still available. What reaches disk is always ordinary, portable Markdown.
 - Local-first operation. Documents do not depend on a proprietary format or cloud account, can be read by other editors, and remain reviewable in a Git diff.
 - A Lua extension system. Install only the extensions you need and enable, disable or remove them at any time.
 - Support for [Distribution Profiles](distributions/README.md). Create an organization- or company-specific distribution by editing a configuration file and supplying branding assets.

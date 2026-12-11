@@ -74,8 +74,8 @@ function copyText(text: string) {
 
 /**
  * Editor operations used by the Vim adapter. One instance owns one editor
- * view, so visual anchors and vertical goal columns never leak between a
- * document and its read-only split preview.
+ * view, so visual anchors and vertical goal columns never leak between
+ * documents or editor instances.
  */
 export class VimEditorOps {
   private visual: { anchor: number; head: number } | null = null;

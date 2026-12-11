@@ -1,16 +1,23 @@
 # 06 · Dependencies, Build, Run, Debug, and Test
 
-> Last synced: 2026-11-14
+> Last synced: 2026-12-11
 >
 > This document is an **expansion** of `AGENTS.md` §3. §3 gives the "three commands"; here we explain **why these three**,
 > the known pitfalls of each step, how to view the UI without a monitor, and what each of the 599 entries in `cargo test` pins down.
 >
-> ⚠️ **Test counts are recorded only in this document (Rust currently 690 / frontend currently 1769)**; everywhere else write "see `docs/06`".
+> ⚠️ **Test counts are recorded only in this document (Rust currently 808 / frontend currently 186 suites)**; everywhere else write "see `docs/06`".
 
 Cloud test artifacts use the `<next-patch>-unstable-rcN` version pattern. The
-preview workflow builds Windows x64 (`setup.exe` and portable ZIP) and macOS
-Intel (unsigned DMG). A Linux host can verify Rust/frontend output but cannot
-produce a DMG; use a macOS host or the `macos-15-intel` runner.
+preview workflow builds the macOS Intel unsigned DMG. Windows x64 test packages
+(`setup.exe` and portable ZIP) are built locally. A Linux host can verify
+Rust/frontend output but cannot produce a DMG; use a macOS host or the
+`macos-15-intel` runner.
+
+The current local test-build source version is `0.20.7-unstable-rc2`. Its
+focused regression set covers heading edit state (`tests/heading-on-enter.test.ts`,
+28 cases), file-kind fallback (`tests/file-kind.test.ts`, 14 cases), split-mode
+removal, source-mode paper gutters, and the virtual final line
+(`tests/trailing-line.test.ts`, 6 cases).
 >
 > ⚠️⚠️ **2026-10-09: The plugin source and its tooling moved to a separate repository** (`Nota-plugins`, at the same level as the main repository).
 > ⇒ Any command in this document that writes **`tools/pack-plugin.py` / `tools/stats-state-test.lua` /

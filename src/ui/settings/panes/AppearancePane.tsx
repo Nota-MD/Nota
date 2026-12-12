@@ -320,19 +320,6 @@ export function AppearancePane({
             onChange={(menu_renderer) => write({ menu_renderer })}
           />
         </SettingRow>
-        <SettingRow
-          label={t("Force Nota menu when maximized or full screen")}
-          description={t(
-            "Keep the menu reachable when a window manager or macOS full-screen mode hides the system menu. The saved menu style returns after leaving maximized or full-screen mode.",
-          )}
-        >
-          <Toggle
-            checked={a.force_nota_menu_when_expanded}
-            onChange={(force_nota_menu_when_expanded) =>
-              write({ force_nota_menu_when_expanded })
-            }
-          />
-        </SettingRow>
       </SettingsGroup>
 
       <SettingsGroup title={t("Show status bar")}>

@@ -66,8 +66,6 @@ export interface ImmersiveApi {
   focusMode: boolean;
   toggleFocusMode: () => void;
   fullscreen: boolean;
-  /** Window is maximized, but not necessarily in native full screen. */
-  maximized: boolean;
   toggleFullscreen: () => void;
 
   exitImmersive: () => void;
@@ -81,18 +79,11 @@ export function useImmersive(wiring: ImmersiveWiring): ImmersiveApi {
 
   const [focusMode, setFocusMode] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [maximized, setMaximized] = useState(false);
 
 
   const syncWindowState = useCallback(async () => {
     try {
-      const window = getCurrentWindow();
-      const [nextFullscreen, nextMaximized] = await Promise.all([
-        window.isFullscreen(),
-        window.isMaximized(),
-      ]);
-      setFullscreen(nextFullscreen);
-      setMaximized(nextMaximized);
+      setFullscreen(await getCurrentWindow().isFullscreen());
     } catch {
 
 
@@ -198,7 +189,6 @@ export function useImmersive(wiring: ImmersiveWiring): ImmersiveApi {
     focusMode,
     toggleFocusMode,
     fullscreen,
-    maximized,
     toggleFullscreen,
     exitImmersive,
   };

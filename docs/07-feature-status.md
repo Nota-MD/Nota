@@ -1,6 +1,6 @@
 # 07 · Feature Status, Defect List, and Backlog
 
-> Last synced: 2026-12-06
+> Last synced: 2026-12-12
 
 **2026-12-11 native platform regression batch:** source-mode wrapping now uses
 a nonzero WebView2-safe content width and mirrors the WYSIWYG paper gutters;
@@ -12,8 +12,9 @@ immediately; settings/about windows are not restored at startup; opaque node
 selections copy Markdown; step/fade caret blinking and two-way focus fades are
 configurable; macOS titlebar/print/icon handling and Windows Edge print preview
 are wired; Typora is no longer bundled. Rust formatting was normalized so
-`cargo fmt --check` passes. The next RC will remove the fullscreen
-forced-Nota-menu fallback; this RC retains it for testing.
+`cargo fmt --check` passes. The fullscreen forced-Nota-menu fallback and its
+`force_nota_menu_when_expanded` setting were removed on 2026-12-12; the saved
+`menu_renderer` now applies unchanged in every window state.
 
 **2026-12-11 React update-loop hotfix:** `useLanguageDev` no longer depends on
 the per-render `reportError` callback identity, and clearing an already inactive

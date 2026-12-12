@@ -16,10 +16,10 @@ It is the single source of truth for this matter: all **145** feature points, th
 > separate `Nota-devkit` repository. The row below is retained as history.
 > Nota DevKit is an external development tool and is not bundled with Nota.
 
-> **2026-11-08:** appearance gains a default-on expanded-window menu fallback.
-> Maximized or full-screen windows render the Nota menu even when the saved
-> preference is the system menu; leaving either state restores the saved
-> renderer. In full screen the 6px top reveal band still summons the menu.
+> **2026-12-12:** the expanded-window menu fallback is removed. `menu_renderer`
+> applies unchanged in normal, maximized and full-screen windows; the frontend
+> no longer reads the maximized state for menu selection. In full screen the 6px
+> top reveal band still summons the configured menu.
 
 > **2026-11-28:** long-document performance pass. Focus decorations now scale
 > with nesting depth instead of top-level block count; pending-heading ranges

@@ -1,6 +1,6 @@
 # Current status and execution queue
 
-Last synchronized: 2026-12-11
+Last synchronized: 2026-12-12
 
 This file is the current execution view. Permanent identifiers, evidence and
 historical decisions remain in [`07-feature-status.md`](07-feature-status.md).
@@ -54,6 +54,7 @@ verification is missing.
 | P1 | 135 | Documentation English migration | In progress | Translate `docs/01` through `docs/13`, `THIRD-PARTY.md` and reference archives in focused batches | Maintainer documentation is concise English except explicit translations and test content |
 | P1 | 136 | Settings/update ownership | Implemented; manual retest pending | Verify separate Settings with dirty documents, closing the editor first, and update restart on Linux and Windows | Settings never starts without a live editor; update asks to save in that editor; restart opens the editor only |
 | P1 | BUG-56 | Editing behavior | Needs clarification | Reconfirm the exact user-visible behavior before changing code | The reported sequence is reproduced or the item is closed as invalid |
+| P2 | MENU-FALLBACK | Window chrome | Complete | Removed the forced Nota menu in maximized and full-screen windows together with its setting and renderer override | `menu_renderer` applies unchanged in every window state; the Appearance page has no force switch; static and unit checks pin the removal |
 | P2 | 127 | Startup behavior | Open | Add a persistent "Show landing screen after startup" option and define precedence rules | Explicit CLI files win; session restore remains predictable; both modes pass repeated startup checks |
 | P2 | FOCUS-SCOPE | Focus mode | Needs retest | Check paragraph and sentence ranges in WYSIWYG and source mode; verify embedded CodeMirror always uses line focus | Only the requested range stays bright; embedded code keeps one active line; punctuation and wrapping do not split the wrong sentence |
 | P2 | LIVE-COUNT | Status bar | Needs retest | Type continuously in WYSIWYG and source mode and compare the visible metric with the editor text | Counts update without waiting for a backend document refresh and remain correct after tab switches |

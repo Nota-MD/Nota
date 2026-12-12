@@ -83,8 +83,6 @@ pub struct Appearance {
 
     pub menu_renderer: MenuBarRenderer,
 
-    pub force_nota_menu_when_expanded: bool,
-
     pub reading_speed: u32,
 
     pub toolbar: ToolbarMode,
@@ -130,7 +128,6 @@ impl Default for Appearance {
             } else {
                 MenuBarRenderer::Nota
             },
-            force_nota_menu_when_expanded: true,
             reading_speed: 382,
 
             toolbar: ToolbarMode::Never,
@@ -199,20 +196,15 @@ mod tests {
     }
 
     #[test]
-    fn expanded_window_menu_fallback_defaults_on() {
-        assert!(Appearance::default().force_nota_menu_when_expanded);
-        let old: Appearance = toml::from_str("").expect("old settings must still load");
+    fn removed_expanded_window_menu_fallback_is_ignored_on_load() {
+        let text = "force_nota_menu_when_expanded = true\n";
+        let loaded: Appearance = toml::from_str(text).expect("old settings must still load");
+        assert_eq!(loaded.menu_renderer, Appearance::default().menu_renderer);
+        let saved = toml::to_string_pretty(&loaded).expect("appearance settings should serialize");
         assert!(
-            old.force_nota_menu_when_expanded,
-            "old settings should enable the full-screen and maximized fallback"
+            !saved.contains("force_nota_menu_when_expanded"),
+            "the removed fallback must not be written back"
         );
-        let text = toml::to_string_pretty(&Appearance {
-            force_nota_menu_when_expanded: false,
-            ..Appearance::default()
-        })
-        .expect("appearance settings should serialize");
-        let back: Appearance = toml::from_str(&text).expect("appearance settings should load");
-        assert!(!back.force_nota_menu_when_expanded);
     }
 
     #[test]

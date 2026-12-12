@@ -36,7 +36,7 @@ import { useExternalChanges } from "@/ui/useExternalChanges";
 import { useClipboard } from "@/ui/useClipboard";
 import { useFindBar } from "@/ui/useFindBar";
 import { useFocusSession } from "@/ui/useFocusSession";
-import { effectiveMenuRenderer, useMenus, zenChromeActive } from "@/ui/useMenus";
+import { useMenus, zenChromeActive } from "@/ui/useMenus";
 import type { CommandState } from "@/editor/command-state";
 import { useDocTheme, useDocThemeSlot } from "@/ui/useDocTheme";
 import { useUiStyles } from "@/ui/useUiStyles";
@@ -351,7 +351,6 @@ export default function App() {
     focusMode,
     toggleFocusMode,
     fullscreen,
-    maximized,
     toggleFullscreen,
   } = useImmersive({
     hasFloatingLayer:
@@ -508,14 +507,7 @@ export default function App() {
   );
 
   const configuredMenuRenderer = settings?.appearance.menu_renderer ?? "nota";
-  const forceNotaWhenExpanded = settings?.appearance.force_nota_menu_when_expanded ?? true;
-  const expandedWindow = maximized || fullscreen;
-  // System menu is gone in macOS full screen; force_nota switches to the in-app
-  // bar. Zen chrome would hide that bar in a 6px peek under the screen edge
-  // (where the OS also steals hover) — so skip zen while forcing Nota menu.
-  const forcingNotaMenu =
-    forceNotaWhenExpanded && expandedWindow && configuredMenuRenderer === "system";
-  const zenChrome = zenChromeActive(focusMode, fullscreen, forcingNotaMenu);
+  const zenChrome = zenChromeActive(focusMode, fullscreen);
 
   const { disabledCommands, menuChecks, usingNativeMenu } = useMenus({
 
@@ -544,11 +536,7 @@ export default function App() {
     themes,
 
     documentTheme: slot.id,
-    menuRenderer: effectiveMenuRenderer(
-      configuredMenuRenderer,
-      forceNotaWhenExpanded,
-      expandedWindow,
-    ),
+    menuRenderer: configuredMenuRenderer,
     onNativePick,
     developerMode: settings?.general.debug_mode ?? false,
     webviewDefaultShortcuts: settings?.general.webview_default_shortcuts ?? false,

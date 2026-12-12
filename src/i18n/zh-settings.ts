@@ -56,9 +56,6 @@ export const settingsTable: Record<string, string> = {
   "Whole interface zoom": "整体缩放",
   "Menu bar rendering": "菜单栏样式",
   "Use Nota's built-in menu on every platform, or the native system menu. On macOS, the system menu appears at the top of the screen.": "使用 Nota 跨平台一致的自绘菜单，或交给系统原生菜单。macOS 中系统菜单位于屏幕顶部。",
-  "Force Nota menu when maximized or full screen": "最大化或全屏时强制使用 Nota 菜单",
-  "Keep the menu reachable when a window manager or macOS full-screen mode hides the system menu. The saved menu style returns after leaving maximized or full-screen mode.":
-    "当窗口管理器或 macOS 全屏模式隐藏系统菜单时，仍保留可访问的 Nota 菜单；退出最大化或全屏后恢复原本保存的菜单样式。",
   "Nota (self-drawn)": "Nota 自绘",
   "System native": "系统原生",
   "Show status bar": "显示状态栏",

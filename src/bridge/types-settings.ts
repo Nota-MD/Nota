@@ -503,8 +503,6 @@ export interface AppearanceSettings {
 
   menu_renderer: MenuBarRenderer;
 
-  force_nota_menu_when_expanded: boolean;
-
   reading_speed: number;
 
   toolbar: ToolbarMode;

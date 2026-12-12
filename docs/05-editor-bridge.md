@@ -777,6 +777,7 @@ not a typo—sub-pixel overflow cannot produce a scroll amount, and treating it 
 **Only the two together are what the user sees when pressing `F8`**; and `F11` (fullscreen) and focus **share the same shell rules**,
 the only differences being "whether the window moves, whether the body is dimmed" (that comparison table and the three exit paths—`F8` / `F11` / `Esc` /
 the 6px narrow band when the mouse touches the very top of the window—are all in `docs/04` §2.10).
+Fullscreen no longer overrides the menu renderer: the saved `menu_renderer` applies in every window state, and the shell only collapses around it.
 ⚠️ **The shell half is out of scope for this file**: this half knows nothing about "whether the shell is still there"
 (`writing-modes.ts`'s file header says the same)—the criteria on each side are written in their own places; do not guess about the other side.
 

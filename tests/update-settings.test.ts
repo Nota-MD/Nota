@@ -122,7 +122,7 @@ testCase("the menu bar uses the platform distribution default and can switch ren
   assertValue(hooks.includes("window.setTimeout"), "native menu changes are not coalesced into one frame");
 });
 
-testCase("maximized and fullscreen windows can force the Nota menu by setting", () => {
+testCase("maximized and fullscreen never force the Nota menu", () => {
   const rust = read("src-tauri", "src", "settings", "appearance.rs");
   const types = read("src", "bridge", "types-settings.ts");
   const pane = read("src", "ui", "settings", "panes", "AppearancePane.tsx");
@@ -131,25 +131,25 @@ testCase("maximized and fullscreen windows can force the Nota menu by setting", 
   const app = read("src", "App.tsx");
   const appCss = read("src", "styles", "app.css");
   assertValue(
-    rust.includes("force_nota_menu_when_expanded: true"),
-    "Rust does not enable the expanded-window menu fallback by default",
+    !rust.includes("pub force_nota_menu_when_expanded"),
+    "Rust still has the removed expanded-window menu fallback",
   );
   assertValue(
-    types.includes("force_nota_menu_when_expanded: boolean"),
-    "frontend settings lack the expanded-window menu fallback",
+    !types.includes("force_nota_menu_when_expanded"),
+    "frontend settings still have the removed expanded-window menu fallback",
   );
   assertValue(
-    pane.includes('label={t("Force Nota menu when maximized or full screen")}'),
-    "Appearance lacks the expanded-window menu fallback switch",
+    !pane.includes("Force Nota menu when maximized or full screen"),
+    "Appearance still shows the removed expanded-window menu fallback switch",
   );
-  assertValue(immersive.includes("isMaximized()"), "window maximized state is not read");
-  assertValue(hooks.includes("effectiveMenuRenderer"), "there is no shared menu-renderer override");
-  assertValue(hooks.includes("zenChromeActive"), "forced Nota menus do not bypass zen chrome");
+  assertValue(!immersive.includes("isMaximized()"), "maximized state is still read without a consumer");
+  assertValue(!hooks.includes("effectiveMenuRenderer"), "a menu-renderer override still exists");
+  assertValue(hooks.includes("zenChromeActive"), "full screen no longer controls zen chrome");
   assertValue(
-    app.includes("maximized || fullscreen") || app.includes("expandedWindow"),
-    "maximized or fullscreen state is not connected to the renderer",
+    !app.includes("expandedWindow") && !app.includes("maximized || fullscreen"),
+    "window expansion is still connected to the menu renderer",
   );
-  assertValue(app.includes("zenChromeActive"), "forced Nota menus are not connected to the zen predicate");
+  assertValue(app.includes("zenChromeActive"), "zen chrome is not connected to the shell");
   assertValue(
     appCss.includes(".app[data-zen=\"true\"] .zen-top:hover .toolbar"),
     "reaching the top edge does not reveal the custom toolbar in fullscreen",

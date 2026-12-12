@@ -4322,7 +4322,11 @@ regression. Result: **1/1 passed**; the top gap was within the 1.5px tolerance.
 test:e2e` types three backticks, presses Enter, types one character, and checks
 that the caret is inside the new code block. The DOM-free companion is the
 "只输入围栏再回车" case in `tests/code-block-editing.test.ts`; that suite now
-records **43** cases. Result: **1/1 passed** in Chromium.
+records **43** cases. Result: **1/1 passed** in Chromium. The same batch adds
+`NOTA_E2E_ONLY='extended inline HTML'`, which mounts a sanitized HTML block and
+checks that `bdo` / `cite` / `dfn` / `rp` / `rt` / `ruby` / `strike` / `time` /
+`tt` / `wbr` survive together with their `dir` and `datetime` attributes.
+Result: **1/1 passed**.
 
 **2026-11-14 large-document export fixture:** `tests/fixtures/cathedral-bazaar/`
 contains the complete official Markdown conversion of *The Cathedral and the

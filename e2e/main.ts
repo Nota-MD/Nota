@@ -1203,6 +1203,42 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "extended inline HTML tags survive block sanitization",
+    async run() {
+      await mount(
+        `<p><bdo dir="rtl">abc</bdo> <cite>cite</cite> <dfn>dfn</dfn> ` +
+          `<ruby>漢<rp>(</rp><rt>kan</rt><rp>)</rp></ruby> ` +
+          `<strike>strike</strike> <time datetime="2026-12-12">today</time> ` +
+          `<tt>tt</tt> one<wbr>two</p>`,
+      );
+      const render = await waitFor<HTMLElement>('.nota-html-render[data-state="ready"]');
+      for (const tag of [
+        "bdo",
+        "cite",
+        "dfn",
+        "rp",
+        "rt",
+        "ruby",
+        "strike",
+        "time",
+        "tt",
+        "wbr",
+      ]) {
+        assert(render.querySelector(tag), `sanitized HTML dropped <${tag}>`);
+      }
+      assertEqual(
+        render.querySelector("bdo")?.getAttribute("dir"),
+        "rtl",
+        "bdo direction was dropped",
+      );
+      assertEqual(
+        render.querySelector("time")?.getAttribute("datetime"),
+        "2026-12-12",
+        "time datetime was dropped",
+      );
+    },
+  },
+  {
     name: "bold delimiters stay paired while typing inside a level-one heading",
     async run() {
       const prose = await mount("# ");

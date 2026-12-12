@@ -1,9 +1,10 @@
 name: Cloud build (preview)
 
-# Build the macOS Intel DMG and a portable .app ZIP as Actions artifacts.
-# Windows test packages are built locally so they do not consume cloud minutes
-# or leave duplicate assets. This workflow does not create tags, releases or
-# update manifests.
+# Build a portable macOS Intel .app ZIP as an Actions artifact. The DMG
+# bundler is skipped because testers need a portable bundle and `bundle_dmg.sh`
+# is not reliable on cloud runners. Windows test packages are built locally so
+# they do not consume cloud minutes or leave duplicate assets. This workflow
+# does not create tags, releases or update manifests.
 # Routine verification lives in verify.yml; release verification lives in release.yml.
 on:
   workflow_dispatch:
@@ -19,7 +20,7 @@ jobs:
         include:
           - platform: macos-15-intel
             target: x86_64-apple-darwin
-            bundles: dmg
+            bundles: app
             label: macos-x86_64
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 50
@@ -61,5 +62,4 @@ jobs:
           name: nota-preview-${{ matrix.label }}
           if-no-files-found: error
           path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.zip

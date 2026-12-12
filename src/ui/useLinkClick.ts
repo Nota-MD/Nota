@@ -182,6 +182,9 @@ export function usePointLink({
         if (jumpToInternalAnchor(mainArea.current, chain.href.trim())) return;
       }
       if (element?.closest('[data-type="html-block"]')) {
+        // Plain clicks enter the block's own source editor. Only the explicit
+        // open modifier follows a raw HTML link, matching Markdown links.
+        if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
         openRawHtmlLink(chain.href, documentPath, openDocument, toast, t);
         return;

@@ -240,7 +240,12 @@ class CaretOverlay {
   private restartBlink(cursor: HTMLSpanElement): void {
     this.stopBlink();
     cursor.classList.remove(dimClass);
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (
+      document.documentElement.dataset.caretBlink === "steady" ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
     this.blinkTimer = window.setInterval(() => {
       cursor.classList.toggle(dimClass);
     }, blinkHalfPeriodMs);

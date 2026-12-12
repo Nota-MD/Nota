@@ -3875,6 +3875,7 @@ lifecycle; TypeScript, `cargo check --lib`, internationalization, doc sync and t
 `context-menu` **30** (⚠️ on the 2026-10-04 window-opening inspection day it grew from **27** to 30, see the newly added 📌 at the top of this section).
 ⚠️ `key-conflicts` **21 → 19**, `code-block-editing` **21 → 31**, `select` / `move-block` are newly added in this batch
 (📌 **2026-10-07**, see the entry at the top of this section; ⚠️ `code-block-editing` was previously **in `for` but missing from this table**, now added in this batch).
+📌 **2026-12-12**: `code-block-editing` measured **43 entries**; the added case covers a bare fence followed by Enter selecting the new block's first position.
 📌 **2026-11-04**: `code-block-editing` measured **41 entries**, covering the source's absolute start/end four-direction exit,
 automatic creation of empty paragraphs for the first/last block, in-block directional movement of the textarea before CodeMirror loads, as well as ordinary code,
 math fences, Mermaid, and `$$` formula blocks. The targeted browser scenario also verifies that mid-block positions do not exit.
@@ -4316,6 +4317,12 @@ npm run test:e2e` mounts a real code block and compares the language picker's
 `getBoundingClientRect()` against the painted code-block bottom edge. This is
 the focused WebView2-equivalent check for the Windows-only detached-picker
 regression. Result: **1/1 passed**; the top gap was within the 1.5px tolerance.
+
+**2026-12-12 bare-fence entry smoke:** `NOTA_E2E_ONLY='bare fence' npm run
+test:e2e` types three backticks, presses Enter, types one character, and checks
+that the caret is inside the new code block. The DOM-free companion is the
+"只输入围栏再回车" case in `tests/code-block-editing.test.ts`; that suite now
+records **43** cases. Result: **1/1 passed** in Chromium.
 
 **2026-11-14 large-document export fixture:** `tests/fixtures/cathedral-bazaar/`
 contains the complete official Markdown conversion of *The Cathedral and the

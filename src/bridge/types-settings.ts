@@ -91,7 +91,7 @@ export type FocusScope = "paragraph" | "sentence";
 
 export type SourceOverflow = "wrap" | "horizontal";
 
-export type CaretBlinkStyle = "step" | "fade";
+export type CaretBlinkStyle = "step" | "fade" | "steady";
 
 export interface EditorSettings {
 

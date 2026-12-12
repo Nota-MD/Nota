@@ -462,8 +462,14 @@ testCase("Windows uses the native caret in step mode and the overlay in fade mod
       ) &&
       css.includes(
         'html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-cursor',
+      ) &&
+      css.includes(
+        'html[data-platform="windows"][data-caret-blink="steady"] .nota-blink-caret',
+      ) &&
+      css.includes(
+        'html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-cursor',
       ),
-    "Windows cannot switch between native step blinking and the fade overlay",
+    "Windows cannot switch between native step blinking, the fade overlay and the steady overlay",
   );
   const main = readFileSync(`${process.cwd()}/src/main.tsx`, "utf8");
   assertValue(
@@ -478,6 +484,7 @@ testCase("caret blinking style is configurable and fades only in macOS mode", ()
   assertValue(
     pane.includes('t("Step (Windows/Linux)")') &&
       pane.includes('t("Fade (macOS)")') &&
+      pane.includes('t("Steady (no blinking)")') &&
       pane.includes("caret_blink_style"),
     "Editor Preferences lacks the caret blinking choices",
   );
@@ -489,6 +496,11 @@ testCase("caret blinking style is configurable and fades only in macOS mode", ()
     css.includes("--caret-opacity-motion-duration: 160ms") &&
       css.includes(".nota-blink-caret.nota-blink-caret-on.nota-blink-caret-dim"),
     "fade mode does not animate the caret opacity",
+  );
+  const overlay = readFileSync(`${process.cwd()}/src/editor/caret-overlay.ts`, "utf8");
+  assertValue(
+    overlay.includes('dataset.caretBlink === "steady"'),
+    "steady mode still starts the blink timer",
   );
 });
 

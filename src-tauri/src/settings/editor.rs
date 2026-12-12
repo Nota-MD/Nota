@@ -45,6 +45,7 @@ impl Default for SourceOverflow {
 pub enum CaretBlinkStyle {
     Step,
     Fade,
+    Steady,
 }
 
 impl Default for CaretBlinkStyle {
@@ -176,16 +177,21 @@ mod tests {
 
     #[test]
     fn caret_blink_style_roundtrips() {
-        let fade = Editor {
-            caret_blink_style: CaretBlinkStyle::Fade,
-            ..Default::default()
-        };
-        let text = toml::to_string_pretty(&fade).unwrap();
-        assert!(text.contains(r#"caret_blink_style = "fade""#));
-        assert_eq!(
-            toml::from_str::<Editor>(&text).unwrap().caret_blink_style,
-            CaretBlinkStyle::Fade
-        );
+        for (style, word) in [
+            (CaretBlinkStyle::Fade, "fade"),
+            (CaretBlinkStyle::Steady, "steady"),
+        ] {
+            let editor = Editor {
+                caret_blink_style: style,
+                ..Default::default()
+            };
+            let text = toml::to_string_pretty(&editor).unwrap();
+            assert!(text.contains(&format!(r#"caret_blink_style = "{word}""#)));
+            assert_eq!(
+                toml::from_str::<Editor>(&text).unwrap().caret_blink_style,
+                style
+            );
+        }
     }
 
     #[test]

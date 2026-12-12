@@ -63,6 +63,26 @@ testCase("README 的居中块、标题、图片、链接与徽章结构都能渲
   }
 });
 
+testCase("扩展内联标签与语言标注属性可以渲染", () => {
+  for (const label of [
+    "bdo",
+    "cite",
+    "dfn",
+    "rp",
+    "rt",
+    "ruby",
+    "strike",
+    "time",
+    "tt",
+    "wbr",
+  ]) {
+    equal(allowedHtmlTags.includes(label as never), true, `缺少 ${label}`);
+  }
+  for (const attribute of ["dir", "datetime"]) {
+    equal(allowedHtmlAttributes.includes(attribute as never), true, `缺少 ${attribute}`);
+  }
+});
+
 testCase("脚本、iframe、表单、SVG 与内联样式不在白名单", () => {
   for (const label of ["script", "iframe", "object", "embed", "form", "svg", "style"]) {
     equal(allowedHtmlTags.includes(label as never), false, `不应允许 ${label}`);
@@ -267,13 +287,20 @@ testCase("文档以 HTML 原子块开头时，打开位置会越过它落到文�
   equal(opening.from, 2, "打开位置没有落到第一个文本节点");
 });
 
-testCase("HTML 链接优先打开，不把点击吞成进入源码编辑", () => {
+testCase("HTML 链接与 Markdown 链接共用同一条点击规则", () => {
   const view = readFileSync("src/editor/html-block-view.ts", "utf8");
   const links = readFileSync("src/ui/useLinkClick.ts", "utf8");
-  assertValue(view.includes('if (target.closest("a[href]")) return;'), "HTML 块仍吞掉链接点击");
+  assertValue(
+    view.includes('target.closest("a[href]") && (event.ctrlKey || event.metaKey)'),
+    "HTML 块没有让 Ctrl/Cmd 点击继续传给链接分流",
+  );
   assertValue(
     links.includes('element?.closest(\'[data-type="html-block"]\')'),
     "链接分流没有识别 HTML 块",
+  );
+  assertValue(
+    links.includes("if (!e.ctrlKey && !e.metaKey) return;"),
+    "普通点击仍会直接打开 HTML 链接",
   );
   assertValue(links.includes("openRawHtmlLink(chain.href"), "HTML 链接没有进入打开流程");
   assertValue(

@@ -50,6 +50,28 @@ export function bootstrapCodeBlockExit(
   return null;
 }
 
+const bareFencePattern = /^(?:`{3,}|~{3,})$/;
+
+/**
+ * Replace a paragraph containing only a bare fence with an empty code block.
+ * The returned selection sits inside the new block so the caller can focus its
+ * CodeMirror instance instead of leaving the caret in a paragraph after it.
+ */
+export function createBareFenceBlock(
+  state: EditorState,
+): { from: number; transaction: Transaction } | null {
+  const { $from, empty } = state.selection;
+  if (!empty || $from.parent.type.name !== "paragraph") return null;
+  if (!bareFencePattern.test($from.parent.textContent)) return null;
+  const type = state.schema.nodes.code_block;
+  if (!type) return null;
+  const from = $from.before($from.depth);
+  const to = $from.after($from.depth);
+  const transaction = state.tr.replaceWith(from, to, type.create());
+  transaction.setSelection(TextSelection.create(transaction.doc, from + 1));
+  return { from, transaction };
+}
+
 /** Target code block when Up/Down should enter it from an adjacent paragraph. */
 export function keyboardEntryPosition(
   state: EditorState,

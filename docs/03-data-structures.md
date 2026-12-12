@@ -767,8 +767,10 @@ document, losing the cursor, or clearing undo history. Older settings files with
 backfill the `wrap` default through `serde(default)`.
 
 `caret_blink_style: CaretBlinkStyle` defaults to `fade` on macOS and `step`
-elsewhere. `fade` animates the shared caret overlay's opacity. Windows keeps its
-native caret in `step` mode and switches to the shared overlay in `fade` mode.
+elsewhere. `fade` animates the shared caret overlay's opacity, and `steady`
+keeps it permanently visible without starting a blink timer. Windows keeps its
+native caret in `step` mode and switches to the shared overlay in `fade` and
+`steady` modes.
 
 Official builds select interface defaults by compile target: macOS uses the
 bundled `macos` style and native menu, Windows uses the bundled Windows 11

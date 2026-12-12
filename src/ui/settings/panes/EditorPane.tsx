@@ -59,6 +59,7 @@ export function EditorPane({ settings, onChange }: PaneProps) {
   const CARET_BLINK: Array<{ value: CaretBlinkStyle; label: string }> = [
     { value: "step", label: t("Step (Windows/Linux)") },
     { value: "fade", label: t("Fade (macOS)") },
+    { value: "steady", label: t("Steady (no blinking)") },
   ];
 
   return (
@@ -159,7 +160,7 @@ export function EditorPane({ settings, onChange }: PaneProps) {
         <SettingRow
           label={t("Caret blinking")}
           description={t(
-            "Step switches the caret between visible and hidden. Fade uses the smooth macOS-style breathing transition.",
+            "Step switches the caret between visible and hidden. Fade uses the smooth macOS-style breathing transition. Steady keeps the caret always visible.",
           )}
         >
           <Radio

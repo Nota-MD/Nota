@@ -19,7 +19,10 @@ It is the single source of truth for this matter: all **145** feature points, th
 > **2026-12-12:** the expanded-window menu fallback is removed. `menu_renderer`
 > applies unchanged in normal, maximized and full-screen windows; the frontend
 > no longer reads the maximized state for menu selection. In full screen the 6px
-> top reveal band still summons the configured menu.
+> top reveal band still summons the configured menu. The same batch adds a
+> steady caret-blink mode, focuses a newly created bare-fence code block, grows
+> the raw HTML whitelist to 62 tags, and makes raw HTML links follow the Markdown
+> click rule.
 
 > **2026-11-28:** long-document performance pass. Focus decorations now scale
 > with nesting depth instead of top-level block count; pending-heading ranges

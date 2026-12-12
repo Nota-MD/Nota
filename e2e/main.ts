@@ -5693,6 +5693,35 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "bare fence Enter focuses the new code block",
+    async run() {
+      const prose = await mount("");
+      await typeText("```");
+      const beforeEnter = serialized();
+      press(prose, "Enter");
+      await nextFrames(6);
+      const afterEnter = serialized();
+      const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content");
+      await nextFrames(2);
+      await typeText("x");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "```\nx\n```",
+        `bare fence Enter left the caret outside the block; before=${JSON.stringify(
+          beforeEnter,
+        )}; after=${JSON.stringify(afterEnter)}; active=${
+          document.activeElement?.className || document.activeElement?.tagName
+        }; html=${JSON.stringify(prose.innerHTML)}`,
+      );
+      assertEqual(
+        document.activeElement,
+        content,
+        "the embedded code editor did not receive focus after a bare fence",
+      );
+    },
+  },
+  {
     name: "code block language picker is flush with the painted bottom edge across browser zooms",
     async run() {
       for (const zoom of [1, 1.25, 1.5]) {

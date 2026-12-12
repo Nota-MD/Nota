@@ -42,6 +42,7 @@ import {
   bootstrapCodeBlockExit,
   codeBlockExitTransaction,
   codeBlockSourceEdge,
+  createBareFenceBlock,
   moveBootstrapCodeBlockCaret,
 } from "../src/editor/code-block-boundary";
 import { Schema } from "@milkdown/kit/prose/model";
@@ -498,6 +499,35 @@ testCase("代码块是首块或末块时创建一个空段落作为真实退出�
   equal(atTail.doc.childCount, 2, "末块退出没有创建落点段落");
   equal(atTail.doc.child(1).type.name, "paragraph", "末块后面没有空段落");
   equal(atTail.selection.from, code.nodeSize + 1, "末块退出后光标不在新段落里");
+});
+
+testCase("只输入围栏再回车时，段落变成代码块且光标落在块内", () => {
+  for (const fence of ["```", "````", "~~~"]) {
+    const paragraph = boundarySchema.node("paragraph", null, boundarySchema.text(fence));
+    const document = boundaryDocument([paragraph]);
+    const state = EditorState.create({
+      schema: boundarySchema,
+      doc: document,
+      selection: TextSelection.create(document, fence.length + 1),
+    });
+    const entry = createBareFenceBlock(state);
+    assertValue(entry, `${fence} 没有生成代码块`);
+    const next = state.apply(entry.transaction);
+    equal(next.doc.childCount, 1, `${fence} 留下了多余段落`);
+    equal(next.doc.child(0).type.name, "code_block", `${fence} 没有转成代码块`);
+    equal(next.doc.child(0).content.size, 0, `${fence} 代码块不是空的`);
+    equal(next.selection.$from.parent.type.name, "code_block", `${fence} 光标不在代码块里`);
+    equal(next.selection.from, 1, `${fence} 光标不在代码块首行`);
+  }
+
+  const prose = boundarySchema.node("paragraph", null, boundarySchema.text("```js"));
+  const document = boundaryDocument([prose]);
+  const state = EditorState.create({
+    schema: boundarySchema,
+    doc: document,
+    selection: TextSelection.create(document, 6),
+  });
+  equal(createBareFenceBlock(state), null, "带语言的围栏被当成了裸围栏");
 });
 
 testCase("代码块配色区分预处理、类型、命名空间与转义", () => {

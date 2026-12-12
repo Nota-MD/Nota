@@ -420,7 +420,9 @@ export function blockHTMLView(documentPath: string | null = null) {
           if (target.closest("button, textarea")) return;
 
 
-          if (target.closest("a[href]")) return;
+          // Ctrl/Cmd-click keeps bubbling so the shared link router can open
+          // the address. A plain click enters source editing instead.
+          if (target.closest("a[href]") && (event.ctrlKey || event.metaKey)) return;
           if (sourceMode) return;
           event.preventDefault();
           event.stopPropagation();

@@ -2,6 +2,14 @@
 
 > Last synced: 2026-12-12
 
+**2026-12-12 editor and HTML batch:** a bare fence followed by Enter now
+converts the paragraph and focuses the empty code block instead of leaving the
+caret in a paragraph after it; the caret blink setting gained a steady
+(always-visible) mode; raw HTML rendering now accepts 62 tags, with `bdo`,
+`cite`, `dfn`, `rp`, `rt`, `ruby`, `strike`, `time`, `tt` and `wbr` added
+along with `dir` and `datetime`; and raw HTML links now follow the Markdown link
+rule (plain click edits, Ctrl/Cmd+click opens).
+
 **2026-12-11 native platform regression batch:** source-mode wrapping now uses
 a nonzero WebView2-safe content width and mirrors the WYSIWYG paper gutters;
 the source active-line strip is suppressed; split preview was removed from the

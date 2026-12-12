@@ -1631,6 +1631,12 @@ and really opens the next paragraph" is a matter for visual inspection with a wi
 
 ### 4.10 Diagram blocks: source on top, independent rendering below (`editor/diagram-view.ts`)
 
+📌 **2026-12-12**: a paragraph containing only a bare fence (three or more
+backticks or tildes) converts on Enter through `createBareFenceBlock`, and the
+resulting transaction selects the first position inside the new block before
+`requestCodeBlockFocus` focuses its CodeMirror. The caret therefore starts in
+the empty code block instead of a paragraph after it.
+
 📌 **2026-10-23**: when typing a fence by hand, the generic code block rule may first create a
 `code_block(language="mermaid")`. `diagram-node.ts` now, on mount and after every document transaction,
 checks for such code blocks, keeps their text and converts them to `diagram` nodes; therefore flowcharts, sequence diagrams,
@@ -1954,7 +1960,9 @@ and that table is an **exhaustive** list of four (`root` / `blockquote` / `listI
 ⚠️ **Since 2026-10-25 the editing area safely renders HTML**. The document node is still the original atomic node, and the source still lives only in
 `attrs.value`; `html-block-view.ts` only takes over display. DOMPurify uses a controlled tag and attribute whitelist,
 preserving content commonly used in READMEs such as centered paragraphs, headings, images, badge links, tables, and details blocks, while rejecting scripts,
-iframes, forms, SVG, inline styles, event attributes, and dangerous URLs. Relative image paths are resolved against the current document directory.
+iframes, forms, SVG, inline styles, event attributes, and dangerous URLs. On 2026-12-12 the whitelist grew to 62 tags: `bdo`, `cite`,
+`dfn`, `rp`, `rt`, `ruby`, `strike`, `time`, `tt` and `wbr` were added,
+together with the `dir` and `datetime` attributes used by `bdo` and `time`. Relative image paths are resolved against the current document directory.
 The floating `HTML` button allows editing the source within the block, and the content is written back to `attrs.value`, so undo, autosave, and source
 mode share the same source of truth. Export continues to read the rendered body DOM, but removes the source edit box and toggle button.
 
@@ -4301,6 +4309,8 @@ serializer before writing the clipboard. Ctrl+C therefore has a deterministic
 payload for formulas, diagrams, HTML blocks, rules and other opaque boxes whose
 DOM selection has no plain text.
 
-`editor.caret_blink_style` publishes `step` or `fade` independently from smooth
-caret movement. Focus opacity transitions are declared on both dim and bright
-states, so entering and leaving focus mode fades in either direction.
+`editor.caret_blink_style` publishes `step`, `fade` or `steady` independently
+from smooth caret movement. The steady value suppresses the overlay's blink
+timer and hides the native caret on Windows. Focus opacity transitions are
+declared on both dim and bright states, so entering and leaving focus mode fades
+in either direction.

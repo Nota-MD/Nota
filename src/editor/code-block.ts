@@ -27,8 +27,7 @@ import { codeBlockSchemaWithMeta } from "./code-block-meta";
 import { katexOptionsCtx } from "./math-schema";
 import { redo, undo } from "@milkdown/kit/prose/history";
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
-import { Plugin, PluginKey, type Command } from "@milkdown/kit/prose/state";
-import { TextSelection } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey, TextSelection, type Command } from "@milkdown/kit/prose/state";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { $prose, $view } from "@milkdown/kit/utils";
 import type { KatexOptions } from "katex";
@@ -40,6 +39,7 @@ import type { codeBlockEditor } from "./code-block-cm";
 import { liftCodeBlockToParagraphs } from "./code-block-lift";
 import {
   bootstrapCodeBlockExit,
+  createBareFenceBlock,
   keyboardEntryPosition,
   codeBlockExitTransaction,
   moveBootstrapCodeBlockCaret,
@@ -99,6 +99,15 @@ export const codeBlockKeyboardEntry = $prose(
             event.altKey ||
             event.shiftKey
           ) {
+            return;
+          }
+          if (event.key === "Enter") {
+            const entry = createBareFenceBlock(editorView.state);
+            if (!entry) return;
+            editorView.dispatch(entry.transaction.scrollIntoView());
+            event.preventDefault();
+            event.stopPropagation();
+            requestCodeBlockFocus(editorView, entry.from);
             return;
           }
           const position = keyboardEntryPosition(editorView.state, event.key);

@@ -367,8 +367,9 @@ export const settingsTable: Record<string, string> = {
   "Caret blinking": "光标闪烁",
   "Step (Windows/Linux)": "阶跃式（Windows/Linux）",
   "Fade (macOS)": "淡入淡出（macOS）",
-  "Step switches the caret between visible and hidden. Fade uses the smooth macOS-style breathing transition.":
-    "阶跃式在显示与隐藏之间直接切换；淡入淡出使用 macOS 风格的平滑呼吸过渡。",
+  "Steady (no blinking)": "不闪烁（常亮）",
+  "Step switches the caret between visible and hidden. Fade uses the smooth macOS-style breathing transition. Steady keeps the caret always visible.":
+    "阶跃式在显示与隐藏之间直接切换；淡入淡出使用 macOS 风格的平滑呼吸过渡；不闪烁保持光标常亮。",
   "Show language picker": "显示语言选择框",
   "Use Shift+Tab to indent selected code": "用 Shift+Tab 调整所选代码的缩进",
   "Indent width": "缩进宽度",

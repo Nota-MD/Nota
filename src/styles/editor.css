@@ -611,6 +611,26 @@ html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-ca
   visibility: hidden !important;
 }
 
+html[data-platform="windows"][data-caret-blink="steady"] .nota-blink-caret {
+  display: block !important;
+}
+
+html[data-platform="windows"][data-caret-blink="steady"] .editor-mount .ProseMirror,
+html[data-platform="windows"][data-caret-blink="steady"] .editor-mount .ProseMirror *,
+html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-content,
+html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-line {
+  caret-color: transparent !important;
+}
+
+html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-cursor {
+  visibility: hidden !important;
+}
+
+html[data-caret-blink="steady"] .editor-frontmatter-source .cm-editor.cm-focused .cm-cursorLayer {
+  animation: none !important;
+  opacity: 1;
+}
+
 .cm-editor.nota-shared-caret.nota-shared-caret-scrolling .cm-content {
   caret-color: var(--accent) !important;
 }
@@ -625,6 +645,10 @@ html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-ca
 
 .nota-blink-caret.nota-blink-caret-on.nota-blink-caret-dim {
   opacity: 0;
+}
+
+html[data-caret-blink="steady"] .nota-blink-caret.nota-blink-caret-on {
+  opacity: 1 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

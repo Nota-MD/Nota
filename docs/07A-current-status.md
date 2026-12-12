@@ -21,7 +21,7 @@ Feature completeness remains authoritative in
 | Printing | Native Linux, Windows Edge preview and macOS WebKit print paths; light document theme required |
 | Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
-| Open GitHub issues | `#10` remains open pending reporter retest; `#11` and `#12` are fixed in this release |
+| Open GitHub issues | `#13` remains open pending a real Windows IME retest; `#14` and `#15` are fixed in the current test build |
 
 ## Priority definitions
 

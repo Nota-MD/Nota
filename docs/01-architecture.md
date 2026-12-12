@@ -5,7 +5,7 @@
 This document covers the **runtime**: how the process starts, where state lives, what each of the two channels provides, and at which layer plugins are assembled.
 Per-file interface signatures are in `docs/02-modules.md`; field-level data structures are in `docs/03-data-structures.md`.
 
-The current unstable source identity is `0.20.7-unstable`; `package.json`,
+The current unstable source identity is `0.20.8-unstable-rc1`; `package.json`,
 `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` must remain identical.
 
 ---

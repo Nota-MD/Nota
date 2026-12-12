@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Nota",
-  "version": "0.20.7-unstable",
+  "version": "0.20.8-unstable-rc1",
   "identifier": "io.github.nota.Nota",
   "build": {
     "frontendDist": "../dist",
@@ -31,7 +31,12 @@
       "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob: https: http:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost data: blob: https: http:; frame-src http://localhost:* http://127.0.0.1:*",
       "assetProtocol": {
         "enable": true,
-        "scope": ["$HOME/**", "$DOCUMENT/**", "$DESKTOP/**", "$DOWNLOAD/**"]
+        "scope": [
+          "$HOME/**",
+          "$DOCUMENT/**",
+          "$DESKTOP/**",
+          "$DOWNLOAD/**"
+        ]
       }
     },
     "withGlobalTauri": false
@@ -58,7 +63,10 @@
     "longDescription": "Nota is a WYSIWYG Markdown editor with Lua extensions.",
     "windows": {
       "nsis": {
-        "languages": ["SimpChinese", "English"],
+        "languages": [
+          "SimpChinese",
+          "English"
+        ],
         "displayLanguageSelector": true,
         "installMode": "both"
       }
@@ -68,7 +76,9 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libc6"],
+        "depends": [
+          "libc6"
+        ],
         "section": "editors",
         "priority": "optional",
         "changelog": "../packaging/linux/changelog",
@@ -81,7 +91,10 @@
         }
       },
       "rpm": {
-        "depends": ["webkit2gtk4.1", "gtk3"],
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3"
+        ],
         "files": {
           "/usr/share/doc/nota/README.md": "../README.md",
           "/usr/share/doc/nota/THIRD-PARTY.md": "../THIRD-PARTY.md",

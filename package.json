@@ -1,7 +1,7 @@
 {
   "name": "nota",
   "private": true,
-  "version": "0.20.7-unstable",
+  "version": "0.20.8-unstable-rc1",
   "type": "module",
   "description": "Nota - a WYSIWYG Markdown editor with Lua extensions (Tauri + ProseMirror)",
   "license": "BSD-2-Clause",

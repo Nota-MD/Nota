@@ -1,8 +1,9 @@
 name: Cloud build (preview)
 
-# Build the macOS Intel DMG as an Actions artifact. Windows test packages are
-# built locally so they do not consume cloud minutes or leave duplicate assets.
-# This workflow does not create tags, releases or update manifests.
+# Build the macOS Intel DMG and a portable .app ZIP as Actions artifacts.
+# Windows test packages are built locally so they do not consume cloud minutes
+# or leave duplicate assets. This workflow does not create tags, releases or
+# update manifests.
 # Routine verification lives in verify.yml; release verification lives in release.yml.
 on:
   workflow_dispatch:
@@ -49,9 +50,16 @@ jobs:
       - name: Build packages
         run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
+      - name: Package portable app
+        run: |
+          version=$(node -p "require('./package.json').version")
+          cd "src-tauri/target/${{ matrix.target }}/release/bundle/macos"
+          ditto -c -k --keepParent Nota.app "Nota_${version}_${{ matrix.label }}-portable.zip"
+
       - uses: actions/upload-artifact@v4
         with:
           name: nota-preview-${{ matrix.label }}
           if-no-files-found: error
           path: |
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.zip

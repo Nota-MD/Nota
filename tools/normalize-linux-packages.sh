@@ -66,8 +66,12 @@ normalize_deb() {
     rm -rf "$product_doc_dir"
   fi
 
-  if [[ -f "$package_doc_dir/changelog.gz" ]]; then
-    mv "$package_doc_dir/changelog.gz" "$package_doc_dir/changelog.Debian.gz"
+  if [[ "$version" == *-* ]]; then
+    if [[ -f "$package_doc_dir/changelog.gz" ]]; then
+      mv "$package_doc_dir/changelog.gz" "$package_doc_dir/changelog.Debian.gz"
+    fi
+  elif [[ -f "$package_doc_dir/changelog.Debian.gz" ]]; then
+    mv "$package_doc_dir/changelog.Debian.gz" "$package_doc_dir/changelog.gz"
   fi
 
   while IFS= read -r -d '' binary; do

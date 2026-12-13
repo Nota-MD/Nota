@@ -403,4 +403,5 @@ jobs:
           gh release edit "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --draft=false \
-            --prerelease=true
+            --prerelease=false \
+            --latest

@@ -33,11 +33,9 @@ testCase("official is an explicit profile with its own identity", () => {
   assert(profile.identity.identifier === "io.github.nota.Nota", "official identifier");
   assert(profile.identity.dataDirectory === "nota", "official data directory");
   assert(profile.updates.manifestUrl.includes("Nota-MD/Nota"), "official update channel");
-  assert(profile.extensions.trustedSigners.length === 1, "official extension signer");
-  assert(
-    profile.extensions.trustedSigners[0].keyId === "e2dd6afa25a8fea1",
-    "official extension signer key id",
-  );
+  assert(profile.branding.uiStyle === "platform", "official UI style follows the platform");
+  assert(profile.branding.lockUiStyle === false, "official UI style is user-selectable");
+  assert(!("trustedSigners" in profile.extensions), "official package carries trusted signers");
   assert(profile.onboarding.source.type === "local", "official onboarding source");
   assert(profile.hardening.level === "none", "official hardening is off");
 });
@@ -50,6 +48,7 @@ testCase("organization profile has isolated identity and static onboarding", () 
   assert(profile.onboarding.mode === "before-default", "onboarding placement");
   assert(profile.legal.distributionLicense, "distribution license");
   assert(profile.onboarding.source.type === "local", "local onboarding source");
+  assert(profile.branding.lockUiStyle === false, "example UI style is user-selectable");
   assert(profile.hardening.level === "none", "example hardening is off");
   assert(
     profile.onboarding.source.guide.en === "assets/onboarding-en.html",
@@ -74,7 +73,9 @@ testCase("profile tooling validates unknown fields, HTTPS, assets, and extension
   assert(tool.includes("remoteOnboardingKeys"), "remote onboarding schema");
   assert(tool.includes("hardeningKeys"), "hardening schema");
   assert(tool.includes("localizedUrls"), "localized remote URLs");
-  assert(tool.includes("trustedSigners"), "trusted extension signer validation");
+  assert(tool.includes("lockUiStyle"), "immutable UI-style schema");
+  assert(tool.includes("branding.uiStyle is required"), "locked style validation");
+  assert(!tool.includes("trustedSigners"), "distribution profiles can still carry trusted signers");
 });
 
 testCase("profile build reuses Tauri's config merge path and preserves a dry-run check", () => {
@@ -100,6 +101,19 @@ testCase("installed extensions enforce signer continuity on every upgrade", () =
   assert(install.includes("validate_signer_continuity"), "continuity validator");
   assert(install.includes("unsigned replacement is not allowed"), "unsigned upgrade guard");
   assert(install.includes("replacement is signed by"), "different signer guard");
+});
+
+testCase("extension trust is local, empty by default, and revocable", () => {
+  const trust = read("src-tauri/src/plugin/trust.rs");
+  const build = read("src-tauri/build.rs");
+  const pane = read("src/ui/settings/panes/ExtensionsPane.tsx");
+  const ipc = read("src/bridge/ipc.ts");
+  assert(!trust.includes("EXTENSION_TRUSTED_SIGNERS"), "trust store merges bundled signers");
+  assert(!build.includes("EXTENSION_TRUSTED_SIGNERS"), "build embeds trusted signers");
+  assert(trust.includes("pub fn remove(&mut self"), "trust store cannot revoke a signer");
+  assert(ipc.includes("nota_plugin_trust_remove"), "revoke command is not exposed");
+  assert(pane.includes("action.revokeTrust"), "trust management has no forget action");
+  assert(pane.includes("Nota ships with no trusted signers"), "trust management does not explain its local-only policy");
 });
 
 console.log(`\nDistribution Profile: ${pass} passed, ${fail} failed`);

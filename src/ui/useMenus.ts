@@ -162,12 +162,11 @@ export interface MenuState {
 /**
  * Whether the shell should use zen (immersive) chrome hiding.
  *
- * Focus mode and full screen collapse the shell regardless of the configured
- * menu renderer. There is no expanded-window renderer override: a saved system
- * menu stays a system menu and is never swapped for the Nota-drawn bar.
+ * Focus mode collapses the shell. Full screen remains a window state and does
+ * not change the selected chrome mode.
  */
-export function zenChromeActive(focusMode: boolean, fullscreen: boolean): boolean {
-  return focusMode || fullscreen;
+export function zenChromeActive(focusMode: boolean): boolean {
+  return focusMode;
 }
 
 

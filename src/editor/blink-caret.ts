@@ -407,7 +407,18 @@ export function blinkingCaretPlugin(): Plugin {
       safeArrange();
 
       return {
-        update: safeArrange,
+        update(view, previousState) {
+          // Focus mode updates only change decorations. Recomputing the caret
+          // here restarts its blink phase in the same frame as the document's
+          // opacity transition, which makes the transition visibly hitch.
+          if (
+            view.state.doc === previousState.doc &&
+            view.state.selection.eq(previousState.selection)
+          ) {
+            return;
+          }
+          safeArrange();
+        },
         destroy() {
           if (frame) cancelAnimationFrame(frame);
           if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer);

@@ -627,4 +627,38 @@ mod tests {
         assert!(!text_2.contains(r#"added_at = """#), "日期是空的：{text_2}");
         assert!(text_2.contains(&today()), "实际：{text_2}");
     }
+
+    #[test]
+    fn trust_entries_include_metadata_and_can_be_removed() {
+        let mut store = TrustStore::from_text(
+            "[keys.aaaaaaaaaaaaaaaa]\n\
+             name = \"A\"\n\
+             public_key = \"AA==\"\n\
+             added_at = \"2026-01-02\"\n\
+             [keys.bbbbbbbbbbbbbbbb]\n\
+             name = \"B\"\n\
+             public_key = \"BB==\"\n\
+             added_at = \"2026-02-03\"\n",
+        );
+
+        assert_eq!(
+            store.entries(),
+            vec![
+                (
+                    "aaaaaaaaaaaaaaaa".to_owned(),
+                    "A".to_owned(),
+                    "2026-01-02".to_owned()
+                ),
+                (
+                    "bbbbbbbbbbbbbbbb".to_owned(),
+                    "B".to_owned(),
+                    "2026-02-03".to_owned()
+                ),
+            ]
+        );
+        assert!(store.remove_memory("aaaaaaaaaaaaaaaa"));
+        assert!(!store.contains("aaaaaaaaaaaaaaaa"));
+        assert!(store.contains("bbbbbbbbbbbbbbbb"));
+        assert!(!store.remove_memory("cccccccccccccccc"));
+    }
 }

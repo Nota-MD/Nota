@@ -163,13 +163,12 @@ export const uiMessages: Record<string, string> = {
   // ⚠️ 读屏念的是"右键菜单"，不是"上下文菜单"——界面上的说法以用户点的那一下
   // 为准（同一个词，两个译法，用户得先翻译一遍才知道说的是哪儿）。
   "Context Menu": "右键菜单",
-  "Show menu bar": "显示菜单栏",
   // ⚠️ 2026-10-04：「显示菜单栏」那条 `description` 的中文（"顶上那一条…总入口…"）
   // 跟着那一批「全删」一起删了——代码里那条 `description` 去掉了，这条中文就
   // 成了废键。⚠️ 底下这条**不是**废弃的：它是**藏起菜单栏之后弹的那句提示**，
   // 属于运行期消息，留着。
-  "Menu bar hidden. Press Alt+M or open Settings ▸ Appearance ▸ Show menu bar to bring it back.":
-    "菜单栏已隐藏。按 Alt+M，或前往“设置 → 外观 → 显示菜单栏”重新显示。",
+  "Menu bar hidden. Press Alt+M or choose View ▸ Menu Bar to bring it back.":
+    "菜单栏已隐藏。按 Alt+M，或选择“视图 → 菜单栏”重新显示。",
   "Zoom In": "放大",
   "Zoom Out": "缩小",
   "Reset Zoom": "实际大小",
@@ -914,10 +913,11 @@ export const uiMessages: Record<string, string> = {
   "Link uses a dangerous protocol": "链接使用了危险协议",
   "Row-header boundary is not balanced": "行标题边界不配对",
   "Use First Column as Row Headers": "将第一列作为行标题",
-  "Could not open the Preferences window: {0}": "无法打开设置窗口：{0}",
   "Could not open the About window: {0}": "无法打开关于窗口：{0}",
-  "Getting started": "新手引导",
-  "Getting started with Nota": "开始使用 Nota",
+  "Getting started": "使用说明",
+  "Getting started with Nota": "Nota 使用说明",
+  "Usage Notice": "软件使用须知",
+  "Markdown writing environment": "Markdown 写作环境",
   "A quick look": "快速了解",
   "Welcome": "欢迎",
   "Write Markdown. See the document.": "写下 Markdown，也看见最终文档。",
@@ -928,15 +928,6 @@ export const uiMessages: Record<string, string> = {
     "主题与拓展均为可选项，需要时再单独安装。",
   "No account and no telemetry. Your writing stays on your device.":
     "无需账号，也没有遥测；你的文字留在自己的设备上。",
-  "Before you begin": "开始之前",
-  "A short notice": "简短须知",
-  "The complete notice is shown below. It is an explanation, not a replacement for the license.":
-    "完整须知如下。本文只是便于阅读的说明，不能替代许可证原文。",
-  "Nota software notice": "Nota 软件使用须知",
-  "Rights and credits": "权利与鸣谢",
-  "License and third-party notices": "许可证与第三方声明",
-  "The full BSD-2-Clause text is included with Nota. Third-party components keep their own licenses and appear under About → Credits.":
-    "Nota 内附 BSD-2-Clause 许可证全文。第三方组件保留各自许可证，并可在「关于 → 鸣谢」中查看。",
   "Skip": "跳过",
   "Start writing": "开始写作",
   "Step {0} of {1}": "第 {0} 步，共 {1} 步",

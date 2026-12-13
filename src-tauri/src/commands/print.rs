@@ -89,6 +89,8 @@ pub fn nota_print_backend() -> &'static str {
         "pdf"
     } else if cfg!(target_os = "windows") {
         "native-preview"
+    } else if cfg!(target_os = "macos") {
+        "native"
     } else {
         "browser"
     }

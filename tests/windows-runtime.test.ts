@@ -102,11 +102,6 @@ testCase("Utility windows use dedicated HTML entries", () => {
   contains(host, "NOTA_WINDOW_ROLE", "utility windows lack an environment role fallback");
   contains(host, "background_command", "the shared window module does not use the background launcher");
   contains(windowCommand, "window_host::launch_settings(std::process::id())", "the Settings command is not bound to an editor");
-  contains(
-    read("src/ui/useSettingsWindow.ts"),
-    "if (openingExternal.current) return;",
-    "rapid Settings commands can spawn duplicate windows",
-  );
   const hostSource = read("src-tauri/src/window_host.rs");
   assertValue(
     hostSource.indexOf("settings_window_host::focus_existing()") <

@@ -130,8 +130,9 @@ jobs:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Nota {0}', github.ref_name) || '' }}
           releaseDraft: true
-          # Stable version tags publish directly to the normal release channel.
-          prerelease: false
+          # Hyphenated tags are test/pre-release builds; version-only tags use
+          # the stable updater channel.
+          prerelease: ${{ contains(github.ref_name, '-') }}
           releaseBody: ${{ startsWith(github.ref, 'refs/tags/') && steps.release_notes.outputs.body || '' }}
 
       - name: Repair Linux AppImage runtime hook
@@ -400,8 +401,15 @@ jobs:
           echo "$release_json"
           asset_count=$(jq -r '.assets | length' <<<"$release_json")
           test "$asset_count" -ge 15
-          gh release edit "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --draft=false \
-            --prerelease=false \
-            --latest
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            gh release edit "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --draft=false \
+              --prerelease
+          else
+            gh release edit "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --draft=false \
+              --prerelease=false \
+              --latest
+          fi

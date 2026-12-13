@@ -72,8 +72,12 @@ import { Icon, type iconName } from "@/ui/Icon";
 import { useModalTrap } from "@/ui/useModalTrap";
 import type { pluginAction } from "@/ui/usePlugins";
 import { QueryProvider, SearchField } from "./primitives";
+import {
+  visibleSettingsSections,
+  type SectionId,
+} from "./section-policy";
+import { AdvancedPane } from "./panes/AdvancedPane";
 import { AppearancePane } from "./panes/AppearancePane";
-import { DebugPane } from "./panes/DebugPane";
 import { DocThemePane } from "./panes/DocThemePane";
 import { EditorPane } from "./panes/EditorPane";
 import { ExportPane } from "./panes/ExportPane";
@@ -87,20 +91,7 @@ import { PluginSettingsPane } from "./panes/PluginSettingsPane";
 import { ShortcutsPane } from "./panes/ShortcutsPane";
 import type { PaneProps } from "./panes/props";
 
-export type SectionId =
-  | "files"
-  | "editor"
-  | "image"
-  | "markdown"
-  | "export"
-  | "appearance"
-  | "docTheme"
-  | "shortcuts"
-  | "focus"
-  | "pluginSettings"
-  | "extensions"
-  | "general"
-  | "debug";
+export type { SectionId } from "./section-policy";
 
 
 
@@ -118,34 +109,13 @@ export type SectionId =
 
 
 const SECTIONS: Record<SectionId, iconName> = {
-
-
-
-
-  files: "nota-document-open-symbolic",
-  editor: "nota-edit-symbolic",
-  image: "nota-insert-image-symbolic",
-
-
-  markdown: "nota-markdown-symbolic",
-  export: "nota-document-export-symbolic",
-
-  appearance: "nota-window-symbolic",
-
-
-
-
-  extensions: "nota-plugin-symbolic",
-
-
-  docTheme: "nota-doc-theme-symbolic",
-  shortcuts: "nota-keys-symbolic",
-
-
-  focus: "nota-force-focus-symbolic",
-  pluginSettings: "nota-configure-symbolic",
   general: "nota-configure-symbolic",
-  debug: "nota-advanced-symbolic",
+  editing: "nota-edit-symbolic",
+  appearance: "nota-window-symbolic",
+  filesOutput: "nota-document-export-symbolic",
+  extensions: "nota-plugin-symbolic",
+  shortcuts: "nota-keys-symbolic",
+  advanced: "nota-advanced-symbolic",
 };
 
 
@@ -154,21 +124,6 @@ const SECTIONS: Record<SectionId, iconName> = {
 
 
 
-
-const ORDER: SectionId[] = [
-  "files",
-  "editor",
-  "image",
-  "markdown",
-  "export",
-  "appearance",
-  "docTheme",
-  "shortcuts",
-  "focus",
-  "pluginSettings",
-  "extensions",
-  "general",
-];
 
 interface Props {
   settings: Settings;
@@ -274,37 +229,22 @@ export function SettingsDialog({
 
 
   const pageName: Record<SectionId, string> = {
-    files: t("File"),
-    editor: t("Editor"),
-    image: t("Image"),
-
-    markdown: "Markdown",
-    export: t("Export"),
-    appearance: t("Appearance"),
-    docTheme: t("Document Themes"),
-    shortcuts: t("Shortcuts"),
-
-
-
-    focus: t("Force Focus"),
-    pluginSettings: t("Extension Settings"),
-
-
-
-    extensions: t("Extension Management"),
     general: t("General"),
-    debug: t("Developer Mode"),
+    editing: t("Editing"),
+    appearance: t("Appearance"),
+    filesOutput: t("Files & Output"),
+    extensions: t("Extensions"),
+    shortcuts: t("Shortcuts"),
+    advanced: t("Advanced"),
   };
   const extensionsEnabled = settings.general.extensions_enabled;
-  const allOrder: SectionId[] = debugMode ? [...ORDER, "debug"] : ORDER;
-  const visibleOrder = allOrder.filter(
-    (id) => extensionsEnabled || (id !== "pluginSettings" && id !== "extensions"),
-  );
+  const visibleOrder = visibleSettingsSections(settings.appearance.chrome_mode, {
+    extensionsEnabled,
+    developerMode: debugMode,
+  });
 
   const panelRef = useRef<HTMLDivElement>(null);
-  const [openingWindowStyle] = useState(
-    () => settings.appearance.settings_window_style,
-  );
+  const openingWindowStyle = "embedded" as const;
 
 
 
@@ -324,13 +264,10 @@ export function SettingsDialog({
   }, [initialSection]);
   const [query, setQuery] = useState("");
   useEffect(() => {
-    if (!debugMode && section === "debug") setSection("general");
-  }, [debugMode, section]);
-  useEffect(() => {
-    if (!extensionsEnabled && (section === "pluginSettings" || section === "extensions")) {
+    if (!visibleOrder.includes(section)) {
       setSection("general");
     }
-  }, [extensionsEnabled, section]);
+  }, [section, visibleOrder]);
   const currentSection = visibleOrder.includes(section) ? section : "general";
 
 
@@ -355,8 +292,7 @@ export function SettingsDialog({
   const paneFor = (id: SectionId) => {
     const props: PaneProps = {
       settings,
-      settingsPresentation:
-        standalone ? "full" : openingWindowStyle === "full" ? "full" : "embedded",
+      settingsPresentation: standalone ? "full" : "embedded",
       onChange,
       docThemes,
       onOpenThemesDir,
@@ -375,45 +311,49 @@ export function SettingsDialog({
       menus,
     };
     switch (id) {
-      case "files":
-        return <FilesPane {...props} />;
-      case "editor":
-        return <EditorPane {...props} />;
-      case "image":
-        return <ImagePane {...props} />;
-      case "markdown":
-        return <MarkdownPane {...props} />;
-      case "export":
-        return <ExportPane {...props} />;
-      case "docTheme":
-        return <DocThemePane {...props} />;
-
-
-
-
-      case "shortcuts":
-        return <ShortcutsPane menus={menus} settings={settings} onChange={onChange} />;
-      case "focus":
-        return <FocusPane {...props} />;
-      case "pluginSettings":
-        return <PluginSettingsPane plugins={plugins} action={pluginAction} />;
-
-
-      case "extensions":
-        return (
-          <ExtensionsPane
-            plugins={plugins}
-            messageTask={pluginTrust}
-            updates={pluginUpdate}
-            action={pluginAction}
-          />
-        );
       case "general":
         return <GeneralPane {...props} />;
-      case "debug":
-        return <DebugPane {...props} />;
+      case "editing":
+        return (
+          <>
+            <EditorPane {...props} />
+            <MarkdownPane {...props} />
+            <FocusPane {...props} />
+          </>
+        );
+      case "appearance":
+        return (
+          <>
+            <AppearancePane {...props} />
+            <DocThemePane {...props} />
+          </>
+        );
+      case "filesOutput":
+        return (
+          <>
+            <FilesPane {...props} />
+            <ImagePane {...props} />
+            <ExportPane {...props} />
+          </>
+        );
+      case "extensions":
+        return (
+          <>
+            <PluginSettingsPane plugins={plugins} action={pluginAction} />
+            <ExtensionsPane
+              plugins={plugins}
+              messageTask={pluginTrust}
+              updates={pluginUpdate}
+              action={pluginAction}
+            />
+          </>
+        );
+      case "shortcuts":
+        return <ShortcutsPane menus={menus} settings={settings} onChange={onChange} />;
+      case "advanced":
+        return <AdvancedPane {...props} debugMode={debugMode} />;
       default:
-        return <AppearancePane {...props} />;
+        return <GeneralPane {...props} />;
     }
   };
 
@@ -467,18 +407,24 @@ export function SettingsDialog({
             ))}
           </nav>
 
-          <div className="settings-nav-foot">
-            <button type="button" className="btn btn-primary" onClick={onClose}>
-              {t("Done")}
-            </button>
-          </div>
         </aside>
 
-        <div className="settings-content">
+        <div className="settings-content" data-searching={searching || undefined}>
+          <p className="stg-search-empty">
+            {t("No settings match “{0}”.", query.trim())}
+          </p>
           <QueryProvider value={normalized}>
             {searching
-              ? visibleOrder.map((id) => <div key={id}>{paneFor(id)}</div>)
-              : paneFor(currentSection)}
+              ? visibleOrder.map((id) => (
+                  <section className="settings-page" data-page={id} key={id}>
+                    {paneFor(id)}
+                  </section>
+                ))
+              : (
+                  <section className="settings-page" data-page={currentSection}>
+                    {paneFor(currentSection)}
+                  </section>
+                )}
           </QueryProvider>
         </div>
       </div>

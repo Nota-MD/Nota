@@ -148,8 +148,8 @@
 .editor-mount .ProseMirror .nota-source-surface .cm-gutters {
   border: 0;
   background: transparent;
-  color: var(--fg-muted);
-  opacity: 0.62;
+  color: var(--code-block-line-number, var(--fg-faint));
+  opacity: var(--code-block-line-number-opacity, 0.82);
   font-family: var(--font-mono), var(--font-cjk-ui);
 }
 

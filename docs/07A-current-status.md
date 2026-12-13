@@ -21,7 +21,7 @@ Feature completeness remains authoritative in
 | Printing | Native Linux, Windows Edge preview and a dedicated macOS WKWebView print window; light document theme required |
 | Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
-| Open GitHub issues | `#13` remains open pending a real Windows IME retest; `#14`, `#15` and `#16` are fixed in the current test build |
+| Open GitHub issues | None. `#13`, `#16` and `#17` are closed after their fixes |
 
 ## Priority definitions
 
@@ -78,6 +78,12 @@ verification is missing.
 | P2 | UI-TOKENS | Component hardcode audit | Implemented; visual retest pending | Run `npm run audit:ui-hardcode`, then inspect AI tabs, dock tabs, badges, settings, code and math surfaces under Adwaita, CDE and Windows 10 | No literal component radii or px font sizes; pill tokens become square under CDE/Windows 10; literal colors/shadows remain review warnings instead of silent debt |
 | P2 | ARCH-GUARD | Frontend architecture guard | Complete | Keep `npm run audit:architecture` in `audit:all` | Tauri imports exist only under `src/bridge`; editor has no runtime UI imports; bridge only type-imports editor/UI; low-level modules stay downward; runtime import cycles remain zero |
 | P2 | DIST-HARDEN | Distribution frontend hardening | Implemented | Set `hardening.level` to `standard` or `strict` in an organization profile; build and retain `hardening-report.json` privately | Official/omitted level remains `none`; first-party chunks only; dynamic imports survive; report records uncompressed growth |
+| P2 | PLATFORM-THEME | Distribution appearance | Implemented; real-window retest pending | Verify official platform defaults, scoped brand accents, and a locked organization style on Linux, Windows and macOS | Each platform selects its own style; brand accent does not leak to other styles; a locked profile rejects load/save/import overrides |
+| P1 | TABLE-PIPE-17 | GFM table input | Implemented; browser and real-window retest pending | Issue #17: type a literal pipe, and a backslash before a pipe, inside a table cell; switch to source and back | Source uses `\|`, the table keeps its declared column count, cell text is unchanged, and all data rows round-trip |
+| P2 | STARTUP-GUIDE | Onboarding | Complete | Confirm the official build launches directly into the document and About → Usage Notice opens the moved notice | No automatic bundled guide; organization onboarding modes still work when explicitly configured; Credits starts with Nota under BSD-2-Clause |
+| P2 | LINE-NUMBERS | Source and code editors | Complete | Keep the Markdown-page line-number switch as the single control for both surfaces | Source mode and every embedded CodeMirror gutter change immediately without a restart |
+| P2 | IBM-THEME | Document theme | Complete | IBM line numbers now target the dark code surface while source gutters use the page surface | Code line numbers remain clearly readable in light, dark and OS-auto IBM variants |
+| P3 | WEB-DEMO | Website | Complete | Removed the generated browser editor, site iframe, deployment assets and build command | The website contains no live demo payload or iframe; the static typing recording remains |
 | P3 | DEVKIT-INPUT | Developer tooling | Complete | Live recording and replay were verified; DevKit saves playback-compatible JSON | Trusted text, keys, shortcuts and pauses replay into the intended live document |
 
 ## Long-document performance baseline

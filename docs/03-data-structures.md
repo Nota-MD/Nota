@@ -1371,6 +1371,11 @@ not to serve as a "do not install" gate.
 ⚠️ A broken trust store is treated as empty (`TrustStore::from_text` uses `unwrap_or_default`).
 Likewise, if `plugins.toml` cannot be read, treat it as never recorded — this degradation is safe (falls back to the default value based on the build profile).
 
+⚠️ The trust store starts empty. Installation packages and distribution profiles
+cannot seed it. Settings -> Extensions -> Trust management lists the local
+entries and can forget an individual signer; adjacent installed extensions then
+show "Unknown signer" again without being uninstalled.
+
 ---
 
 ## 8. `NOTA_PLUGIN_API_VERSION`

@@ -33,7 +33,7 @@ const settingsCommand = readFileSync("src-tauri/src/commands/settings.rs", "utf8
 const dialog = readFileSync("src/ui/settings/SettingsExportDialog.tsx", "utf8");
 const importDialog = readFileSync("src/ui/settings/SettingsImportDialog.tsx", "utf8");
 const settingsDialog = readFileSync("src/ui/settings/SettingsDialog.tsx", "utf8");
-const general = readFileSync("src/ui/settings/panes/GeneralPane.tsx", "utf8");
+const advanced = readFileSync("src/ui/settings/panes/AdvancedPane.tsx", "utf8");
 const dialogCss = readFileSync("src/styles/settings-export.css", "utf8");
 const ipc = readFileSync("src/bridge/ipc.ts", "utf8");
 const lib = readFileSync("src-tauri/src/lib.rs", "utf8");
@@ -78,8 +78,8 @@ testCase("loading the inventory cannot overwrite checkbox toggles", () => {
 });
 
 testCase("standalone Preferences expands the settings package surface", () => {
-  contains(settingsDialog, 'standalone ? "full" : openingWindowStyle === "full" ? "full" : "embedded"', "presentation mapping");
-  contains(general, "presentation={settingsPresentation}", "general pane wiring");
+  contains(settingsDialog, 'settingsPresentation: standalone ? "full" : "embedded"', "presentation mapping");
+  contains(advanced, "presentation={settingsPresentation}", "advanced pane wiring");
   contains(dialog, 'presentation = "embedded"', "dialog default presentation");
   contains(dialogCss, '.settings-export-dialog[data-window-presentation="full"]', "full presentation styles");
   contains(dialogCss, "height: 100vh", "full presentation height");
@@ -113,16 +113,16 @@ testCase("settings packages can be inspected and imported without trusting archi
   contains(importClassify, "plugin-package:", "extension package import category");
   contains(settingsCommand, "install_plugin_packages", "extension package installation");
   contains(importDialog, "item.sensitive", "sensitive item handling");
-  contains(general, "report.restart_required", "restart result");
+  contains(advanced, "report.restart_required", "restart result");
 });
 
 testCase("import opens the native file picker before showing the inspection dialog", () => {
-  contains(general, 'import { open } from "@/ui/file-picker"', "direct file picker");
-  contains(general, "const chooseImportPackage = async () =>", "direct picker handler");
-  contains(general, "if (path) setImportPackagePath(path)", "selected path state");
-  contains(general, "initialPackagePath={importPackagePath}", "prefetched path handoff");
+  contains(advanced, 'import { open } from "@/ui/file-picker"', "direct file picker");
+  contains(advanced, "const chooseImportPackage = async () =>", "direct picker handler");
+  contains(advanced, "if (path) setImportPackagePath(path)", "selected path state");
+  contains(advanced, "initialPackagePath={importPackagePath}", "prefetched path handoff");
   assertValue(
-    !general.includes("onClick={() => setImportPackageOpen(true)}"),
+    !advanced.includes("onClick={() => setImportPackageOpen(true)}"),
     "import button still opens an empty dialog",
   );
   contains(importDialog, "initialPackagePath: string", "initial path prop");

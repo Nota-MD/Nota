@@ -157,19 +157,53 @@ export function ExtensionsPane({
 
 
 
-      {messageTask.length > 0 && (
-        <SettingsGroup title={t("Trusted signers")}>
-          {messageTask.map((k) => (
-            <SettingRow key={k.key_id} label={k.name}>
+      <SettingsGroup title={t("Trust management")}>
+        <SettingRow
+          label={t("Local trust store")}
+          description={t(
+            "Nota ships with no trusted signers. Keys trusted by you are stored only in this user profile.",
+          )}
+        >
+          <Value>
+            <code>trusted-keys.toml</code>
+          </Value>
+        </SettingRow>
 
-
-              <Value>
-                <code>{k.key_id}</code>
-              </Value>
+        {messageTask.length === 0 ? (
+          <Note>
+            {t(
+              "No signers are trusted. Use Trust on a signed extension to add its signer.",
+            )}
+          </Note>
+        ) : (
+          messageTask.map((k) => (
+            <SettingRow
+              key={k.key_id}
+              label={k.name.trim() || t("Unnamed signer")}
+              layout="stacked"
+              description={
+                k.added_at
+                  ? t("Trusted on {0}", k.added_at)
+                  : t("Trust date not recorded")
+              }
+              searchText={k.key_id}
+            >
+              <div className="stg-inline">
+                <Value>
+                  <code>{k.key_id}</code>
+                </Value>
+                <ActionButton
+                  danger
+                  disabled={disabled2}
+                  onClick={() => void action.revokeTrust(k.key_id, k.name)}
+                >
+                  {busy === `trust:${k.key_id}` ? t("Forgetting…") : t("Forget")}
+                </ActionButton>
+              </div>
             </SettingRow>
-          ))}
-        </SettingsGroup>
-      )}
+          ))
+        )}
+      </SettingsGroup>
     </>
   );
 }

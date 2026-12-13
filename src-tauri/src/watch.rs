@@ -4,7 +4,7 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{Config, PollWatcher, RecursiveMode, Watcher};
 use tauri::{AppHandle, Emitter};
 
 use crate::document::DocId;
@@ -12,6 +12,7 @@ use crate::document::DocId;
 pub const EVENT_FILE_CHANGED: &str = "nota:file-changed";
 
 const DEBOUNCE: Duration = Duration::from_millis(250);
+const SCAN_INTERVAL: Duration = Duration::from_millis(400);
 
 #[derive(Debug, Clone)]
 struct WatchedFile {
@@ -20,7 +21,7 @@ struct WatchedFile {
 }
 
 struct Inner {
-    watcher: Option<RecommendedWatcher>,
+    watcher: Option<PollWatcher>,
 
     dirs: HashMap<PathBuf, usize>,
 
@@ -96,9 +97,12 @@ pub struct FileWatcher {
 impl FileWatcher {
     pub fn new(app: AppHandle) -> Self {
         let (tx, rx) = channel::<notify::Result<notify::Event>>();
-        let watcher = notify::recommended_watcher(move |ev| {
-            let _ = tx.send(ev);
-        })
+        let watcher = PollWatcher::new(
+            move |ev| {
+                let _ = tx.send(ev);
+            },
+            Config::default().with_poll_interval(SCAN_INTERVAL),
+        )
         .map_err(|e| crate::debug_log!("[nota] failed to start file watcher: {e}"))
         .ok();
 

@@ -4,14 +4,15 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{Config, PollWatcher, RecursiveMode, Watcher};
 use tauri::Emitter;
 
 const DEBOUNCE: Duration = Duration::from_millis(120);
 const IDLE_POLL: Duration = Duration::from_secs(1);
+const SCAN_INTERVAL: Duration = Duration::from_millis(700);
 
 pub struct ThemeWatch {
-    watcher: Option<RecommendedWatcher>,
+    watcher: Option<PollWatcher>,
     stopped: Arc<AtomicBool>,
     wake: Sender<()>,
     worker: Option<JoinHandle<()>>,
@@ -42,8 +43,8 @@ impl ThemeWatch {
         let (change_tx, change_rx) = mpsc::channel::<()>();
         let stopped_for_watch = stopped.clone();
         let change_tx_for_watch = change_tx.clone();
-        let mut watcher =
-            match notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
+        let mut watcher = match PollWatcher::new(
+            move |result: notify::Result<notify::Event>| {
                 if stopped_for_watch.load(Ordering::Relaxed) {
                     return;
                 }
@@ -54,13 +55,15 @@ impl ThemeWatch {
                     return;
                 }
                 let _ = change_tx_for_watch.send(());
-            }) {
-                Ok(watcher) => watcher,
-                Err(error) => {
-                    crate::debug_log!("[nota] could not start theme watcher: {error}");
-                    return Self::disabled();
-                }
-            };
+            },
+            Config::default().with_poll_interval(SCAN_INTERVAL),
+        ) {
+            Ok(watcher) => watcher,
+            Err(error) => {
+                crate::debug_log!("[nota] could not start theme watcher: {error}");
+                return Self::disabled();
+            }
+        };
 
         let mut watched_any = false;
         for directory in [&document_dir, &ui_dir] {

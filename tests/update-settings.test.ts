@@ -100,22 +100,17 @@ testCase("app language command matches the frontend bridge", () => {
   );
 });
 
-testCase("the menu bar uses the platform distribution default and can switch renderers", () => {
+testCase("the menu bar uses the shared Nota renderer on every platform", () => {
   const rust = read("src-tauri", "src", "settings", "appearance.rs");
   const types = read("src", "bridge", "types-settings.ts");
   const pane = read("src", "ui", "settings", "panes", "AppearancePane.tsx");
+  const app = read("src", "App.tsx");
   const hooks = read("src", "ui", "useMenus.ts");
   assertValue(rust.includes("MenuBarRenderer"), "Rust lacks the menu renderer enum");
-  assertValue(
-    rust.includes('crate::distribution_profile::ID == "official"') &&
-      rust.includes('cfg!(target_os = "macos")') &&
-      rust.includes("MenuBarRenderer::System"),
-    "the menu default does not follow the target distribution",
-  );
+  assertValue(rust.includes("menu_renderer: MenuBarRenderer::Nota"), "the menu default is not Nota");
   assertValue(types.includes('export type MenuBarRenderer = "nota" | "system"'), "frontend renderer type is wrong");
-  assertValue(pane.includes('label={t("Menu bar rendering")}'), "Appearance lacks the menu rendering option");
-  assertValue(pane.includes("<Select") && pane.includes('{ value: "system", label: t("System native") }'), "menu rendering must use a select");
-  assertValue(pane.includes('label: t("Nota (self-drawn)")'), "the default option does not identify Nota rendering");
+  assertValue(!pane.includes('label={t("Menu bar rendering")}'), "Appearance still exposes the native menu choice");
+  assertValue(app.includes('const configuredMenuRenderer = "nota"'), "the app still honors a saved native renderer");
   assertValue(hooks.includes('menuRenderer === "system"'), "the menu hook ignores the renderer setting");
   assertValue(hooks.includes("nativeMenuSignature"), "the native menu has no stable signature and can flicker");
   assertValue(hooks.includes("appliedNativeMenu"), "the native menu does not skip duplicate applications");
@@ -156,7 +151,7 @@ testCase("maximized and fullscreen never force the Nota menu", () => {
   );
 });
 
-testCase("Settings supports full-window, embedded and standalone presentation", () => {
+testCase("Settings uses one shared presentation and keeps legacy fields readable", () => {
   const rust = read("src-tauri", "src", "settings", "appearance.rs");
   const types = read("src", "bridge", "types-settings.ts");
   const pane = read("src", "ui", "settings", "panes", "AppearancePane.tsx");
@@ -173,8 +168,9 @@ testCase("Settings supports full-window, embedded and standalone presentation", 
     "frontend settings lack all three presentations",
   );
   for (const label of ["Full window", "Embedded card", "Separate window"]) {
-    assertValue(pane.includes(`t("${label}")`), `Appearance lacks ${label}`);
+    assertValue(!pane.includes(`t("${label}")`), `Appearance still exposes ${label}`);
   }
+  assertValue(dialog.includes('settingsPresentation: standalone ? "full" : "embedded"'), "the shared settings presentation is missing");
   assertValue(dialog.includes("standalone"), "Settings has no standalone mode");
   assertValue(css.includes('.settings-shell[data-settings-window-style="full"]'), "full-window styles are missing");
   assertValue(windowCommand.includes("nota_window_open_settings"), "the standalone Settings command is missing");
@@ -186,7 +182,7 @@ testCase("Settings supports full-window, embedded and standalone presentation", 
     !windowCommand.includes("create_settings_window"),
     "Windows still creates the settings WebView in the main process",
   );
-  assertValue(windowCommand.includes("nota_window_open_about"), "About does not reuse the presentation mode");
+  assertValue(windowCommand.includes("nota_window_open_about"), "About does not reuse the utility window path");
   assertValue(windowCommand.includes("nota_window_prepare_about"), "About has no prewarm path");
   assertValue(
     read("src-tauri", "src", "window_host.rs").includes(
@@ -205,12 +201,6 @@ testCase("Settings supports full-window, embedded and standalone presentation", 
   assertValue(
     read("src", "ui", "AboutDialog.tsx").includes("{!standalone && ("),
     "standalone About still shows a duplicate inline close button",
-  );
-  assertValue(
-    read("src", "ui", "settings", "panes", "AppearancePane.tsx").includes(
-      "Changes take effect the next time Preferences opens.",
-    ),
-    "the settings presentation note does not say it applies next time",
   );
 });
 

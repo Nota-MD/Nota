@@ -90,6 +90,8 @@ pub struct TrustRecord {
     pub key_id: String,
 
     pub name: String,
+
+    pub added_at: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

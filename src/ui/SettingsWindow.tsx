@@ -235,6 +235,21 @@ export function SettingsWindow() {
           if ((await askConfirm({ title: t("Trust signer"), message })) !== "confirm") return;
           await api.plugin.trust(id);
         }),
+      revokeTrust: (keyId, name) =>
+        runPluginTask(`trust:${keyId}`, async () => {
+          const answer = await askConfirm({
+            title: t("Forget this signer?"),
+            message: t(
+              "Packages signed with {0} will be shown as “Unknown signer” until you trust this key again. Installed extensions are not removed.",
+              keyId,
+            ),
+            confirmLabel: t("Forget"),
+            danger: true,
+          });
+          if (answer !== "confirm") return;
+          await api.plugin.revokeTrust(keyId);
+          toast(t("Forgot trust for {0}", name?.trim() || keyId), "success");
+        }),
       settings: (id, key, value) =>
         runPluginTask(`${id}:${key}`, async () => {
           await api.plugin.setSetting(id, key, value);

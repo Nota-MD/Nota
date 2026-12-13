@@ -35,17 +35,31 @@ pub use updates::Updates;
 
 pub const DEFAULT_UI_STYLE: &str = "adwaita";
 
-fn default_ui_style() -> &'static str {
-    if crate::distribution_profile::ID != "official" {
-        return crate::distribution_profile::DEFAULT_UI_STYLE;
-    }
+fn platform_ui_style() -> &'static str {
     if cfg!(target_os = "macos") {
         "macos"
     } else if cfg!(target_os = "windows") {
         "windows"
     } else {
-        crate::distribution_profile::DEFAULT_UI_STYLE
+        DEFAULT_UI_STYLE
     }
+}
+
+fn resolved_ui_style(configured: &'static str) -> &'static str {
+    match configured {
+        "auto" | "platform" => platform_ui_style(),
+        _ => configured,
+    }
+}
+
+pub fn locked_ui_style() -> Option<&'static str> {
+    crate::distribution_profile::LOCK_UI_STYLE
+        .then(|| resolved_ui_style(crate::distribution_profile::DEFAULT_UI_STYLE))
+}
+
+fn default_ui_style() -> &'static str {
+    locked_ui_style()
+        .unwrap_or_else(|| resolved_ui_style(crate::distribution_profile::DEFAULT_UI_STYLE))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,6 +160,12 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn apply_distribution_locks(&mut self) {
+        if let Some(style) = locked_ui_style() {
+            self.ui_style = style.to_owned();
+        }
+    }
+
     pub fn load() -> Result<Self> {
         let path = paths::settings_file()?;
         Self::load_from(&path)
@@ -155,6 +175,7 @@ impl Settings {
         match std::fs::read_to_string(path) {
             Ok(text) => toml::from_str::<Self>(&text)
                 .map(|mut settings| {
+                    settings.apply_distribution_locks();
                     if settings.appearance.legacy_smooth_caret {
                         settings.editor.smooth_caret = true;
                     }
@@ -188,7 +209,9 @@ impl Settings {
         if let Some(parent) = path.parent() {
             paths::ensure_dir(parent)?;
         }
-        let text = toml::to_string_pretty(self)
+        let mut settings_for_save = self.clone();
+        settings_for_save.apply_distribution_locks();
+        let text = toml::to_string_pretty(&settings_for_save)
             .map_err(|e| NotaError::Config(format!("Could not serialize settings: {e}")))?;
         let suffix = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -353,7 +376,24 @@ mod tests {
     fn missing_parent_directory_returns_defaults() {
         let path = std::env::temp_dir().join("nota-does-not-exist-xyz/settings.toml");
         let s = Settings::load_from(&path).unwrap();
-        assert_eq!(s.ui_style, DEFAULT_UI_STYLE);
+        assert_eq!(s.ui_style, Settings::default().ui_style);
+    }
+
+    #[test]
+    fn configured_platform_defaults_match_the_active_desktop() {
+        let expected = resolved_ui_style(crate::distribution_profile::DEFAULT_UI_STYLE);
+        assert_eq!(Settings::default().ui_style, expected);
+    }
+
+    #[test]
+    fn distribution_style_lock_is_reapplied_to_existing_settings() {
+        let mut settings = Settings::default();
+        settings.ui_style = "user-choice".to_owned();
+        settings.apply_distribution_locks();
+        assert_eq!(
+            settings.ui_style,
+            locked_ui_style().unwrap_or("user-choice")
+        );
     }
 
     #[test]

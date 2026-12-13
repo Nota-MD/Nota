@@ -332,7 +332,7 @@ export default function App() {
 
   const mainRef = useRef<HTMLElement | null>(null);
   const formatBarRef = useRef<HTMLDivElement | null>(null);
-  const { statusBarOpen, formatBarOpen, menuBarOpen, toolbarMode, setChrome } =
+  const { chromeMode, statusBarOpen, formatBarOpen, menuBarOpen, toolbarMode, setChrome } =
     useChromeVisibility(settings, updateSettings, { mainArea: mainRef, workToolBar: formatBarRef, toast });
 
   //
@@ -506,8 +506,8 @@ export default function App() {
     [menuHandlers, pickTheme, openThemesDir],
   );
 
-  const configuredMenuRenderer = settings?.appearance.menu_renderer ?? "nota";
-  const zenChrome = zenChromeActive(focusMode, fullscreen);
+  const configuredMenuRenderer = "nota";
+  const zenChrome = zenChromeActive(focusMode);
 
   const { disabledCommands, menuChecks, usingNativeMenu } = useMenus({
 
@@ -564,7 +564,15 @@ export default function App() {
   });
 
   const { openConfigDir, resetSettings } = useSettingsFile({ setSettings, toast });
-  useUtilityWindows({ settingsOnly, aboutOpen: dialog.aboutOpen, closeAbout: dialog.closeAbout, style: settings?.appearance.settings_window_style, toast });
+  useUtilityWindows({ settingsOnly, aboutOpen: dialog.aboutOpen, closeAbout: dialog.closeAbout, style: "embedded", toast });
+
+  const previousChromeMode = useRef(chromeMode);
+  useEffect(() => {
+    if (previousChromeMode.current === chromeMode) return;
+    previousChromeMode.current = chromeMode;
+    if (chromeMode !== "standard") setDockOpen(false);
+    if (chromeMode === "minimal") setSidebarOpen(false);
+  }, [chromeMode]);
 
   const imageCommand = createImageCommand({
     activeDoc,
@@ -590,7 +598,12 @@ export default function App() {
     <ErrorBoundary>
       {
                                            }
-      <div className="app" data-zen={zenChrome || undefined} data-settings-only={settingsOnly || aboutOnly || undefined}>
+      <div
+        className="app"
+        data-zen={zenChrome || undefined}
+        data-chrome-mode={chromeMode}
+        data-settings-only={settingsOnly || aboutOnly || undefined}
+      >
         {
 
                                                       }
@@ -607,7 +620,7 @@ export default function App() {
             onRefreshThemes={refreshThemes}
             dockOpen={dockOpen}
             onToggleDock={() => setDockOpen((v) => !v)}
-            showDock={extensionsEnabled}
+            showDock={extensionsEnabled && chromeMode === "standard"}
 
             hideMenuBar={usingNativeMenu || !menuBarOpen}
           />
@@ -691,7 +704,7 @@ export default function App() {
                   {
 
                                                }
-                  {docs.length >= 2 && (
+                  {docs.length >= 2 && chromeMode !== "minimal" && (
                     <TabBar
                       docs={docs}
                       activeId={activeId}

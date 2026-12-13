@@ -470,6 +470,8 @@ export type StatusMetric = "words" | "characters" | "lines" | "minutes";
 
 export type FocusModeDim = "standard" | "strong" | "stronger";
 
+export type ChromeMode = "standard" | "simplified" | "minimal";
+
 export type SettingsWindowStyle = "full" | "embedded" | "external";
 
 
@@ -504,6 +506,8 @@ export interface AppearanceSettings {
   show_menu_bar: boolean;
 
   menu_renderer: MenuBarRenderer;
+
+  chrome_mode: ChromeMode;
 
   reading_speed: number;
 

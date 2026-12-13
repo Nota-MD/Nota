@@ -4,6 +4,15 @@ use crate::error::{NotaError, Result};
 use crate::pdf_print::PdfLayout;
 
 pub fn prepared_html(html: &str, base_dir: Option<&Path>, layout: PdfLayout) -> String {
+    prepared_html_with_auto_print(html, base_dir, layout, true)
+}
+
+pub fn prepared_html_with_auto_print(
+    html: &str,
+    base_dir: Option<&Path>,
+    layout: PdfLayout,
+    auto_print: bool,
+) -> String {
     let (width, height) = if layout.horizontal_item {
         (layout.height_number_mi, layout.width_number_mi)
     } else {
@@ -20,10 +29,12 @@ pub fn prepared_html(html: &str, base_dir: Option<&Path>, layout: PdfLayout) -> 
             extra.push_str(&format!("<base href=\"{}\">", base.as_str()));
         }
     }
-    extra.push_str(
-        "<script data-nota-native-preview>window.addEventListener('load',function(){\
-         setTimeout(function(){window.focus();window.print();},250);});</script>",
-    );
+    if auto_print {
+        extra.push_str(
+            "<script data-nota-native-preview>window.addEventListener('load',function(){\
+             setTimeout(function(){window.focus();window.print();},250);});</script>",
+        );
+    }
     if let Some(at) = html.to_ascii_lowercase().rfind("</head>") {
         let mut output = String::with_capacity(html.len() + extra.len());
         output.push_str(&html[..at]);
@@ -102,5 +113,17 @@ mod tests {
         );
         assert!(html.contains("@page { size: 210mm 297mm; margin: 12mm; }"));
         assert!(html.contains("window.print()"));
+    }
+
+    #[test]
+    fn preview_html_can_leave_printing_to_the_platform() {
+        let html = prepared_html_with_auto_print(
+            "<html><head><title>x</title></head><body>x</body></html>",
+            None,
+            PdfLayout::default(),
+            false,
+        );
+        assert!(html.contains("@page { size: 210mm 297mm; margin: 12mm; }"));
+        assert!(!html.contains("window.print()"));
     }
 }

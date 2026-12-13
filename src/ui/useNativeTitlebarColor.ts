@@ -9,7 +9,7 @@ export function useNativeTitlebarColor(
   useEffect(() => {
     if (!/Macintosh|Mac OS X/i.test(navigator.userAgent)) return undefined;
     let cancelled = false;
-    let timers: number[] = [];
+    let refreshTimer: number | null = null;
     const applyColor = () => {
       if (cancelled) return;
       const name = source === "document" ? "--doc-bg" : "--bg";
@@ -25,15 +25,28 @@ export function useNativeTitlebarColor(
       probe.remove();
       void api.window.setTitlebarColor(resolved).catch(() => undefined);
     };
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        timers = [80, 360].map((delay) => window.setTimeout(applyColor, delay));
-      });
+    const schedule = () => {
+      if (cancelled || refreshTimer !== null) return;
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        applyColor();
+      }, 40);
+    };
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.head, {
+      attributes: true,
+      attributeFilter: ["href"],
+      characterData: true,
+      childList: true,
+      subtree: true,
     });
+    window.addEventListener("focus", schedule);
+    schedule();
     return () => {
       cancelled = true;
-      cancelAnimationFrame(frame);
-      timers.forEach((timer) => window.clearTimeout(timer));
+      observer.disconnect();
+      window.removeEventListener("focus", schedule);
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
     };
   }, [source, key]);
 }

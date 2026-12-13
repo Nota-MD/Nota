@@ -46,6 +46,17 @@ pub enum FocusDim {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum ChromeMode {
+    #[default]
+    Standard,
+
+    Simplified,
+
+    Minimal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MenuBarRenderer {
     #[default]
     Nota,
@@ -82,6 +93,8 @@ pub struct Appearance {
     pub show_menu_bar: bool,
 
     pub menu_renderer: MenuBarRenderer,
+
+    pub chrome_mode: ChromeMode,
 
     pub reading_speed: u32,
 
@@ -121,22 +134,16 @@ impl Default for Appearance {
             status_metric: StatusMetric::Words,
 
             show_menu_bar: true,
-            menu_renderer: if crate::distribution_profile::ID == "official"
-                && cfg!(target_os = "macos")
-            {
-                MenuBarRenderer::System
-            } else {
-                MenuBarRenderer::Nota
-            },
+            menu_renderer: MenuBarRenderer::Nota,
+
+            chrome_mode: ChromeMode::Standard,
             reading_speed: 382,
 
             toolbar: ToolbarMode::Never,
             dark_theme_separate: false,
             dark_document_theme: String::new(),
 
-            accent: crate::distribution_profile::DEFAULT_ACCENT
-                .unwrap_or_default()
-                .to_owned(),
+            accent: String::new(),
 
             sidebar_width: 240,
 
@@ -163,22 +170,17 @@ mod tests {
     }
 
     #[test]
-    fn default_menu_renderer_follows_the_official_platform() {
-        let expected = if crate::distribution_profile::ID == "official" && cfg!(target_os = "macos")
-        {
-            MenuBarRenderer::System
-        } else {
-            MenuBarRenderer::Nota
-        };
+    fn default_menu_renderer_is_nota_on_every_platform() {
         assert_eq!(
             Appearance::default().menu_renderer,
-            expected,
-            "official macOS must use the native menu while other targets use Nota"
+            MenuBarRenderer::Nota,
+            "Nota uses its shared menu on every platform"
         );
         let old: Appearance = toml::from_str("").expect("旧设置文件没有这一格也要能读");
         assert_eq!(
-            old.menu_renderer, expected,
-            "old settings must backfill the platform distribution default"
+            old.menu_renderer,
+            MenuBarRenderer::Nota,
+            "old settings must backfill the shared Nota menu"
         );
         for (renderer, word) in [
             (MenuBarRenderer::Nota, "nota"),
@@ -192,6 +194,29 @@ mod tests {
             assert!(text.contains(&format!("menu_renderer = \"{word}\"")));
             let back: Appearance = toml::from_str(&text).expect("读得回来");
             assert_eq!(back.menu_renderer, renderer);
+        }
+    }
+
+    #[test]
+    fn chrome_mode_defaults_to_standard_and_roundtrips() {
+        assert_eq!(Appearance::default().chrome_mode, ChromeMode::Standard);
+        let old: Appearance = toml::from_str("zoom = 120\n").expect("old settings must load");
+        assert_eq!(old.chrome_mode, ChromeMode::Standard);
+        assert_eq!(old.zoom, 120);
+
+        for (mode, word) in [
+            (ChromeMode::Standard, "standard"),
+            (ChromeMode::Simplified, "simplified"),
+            (ChromeMode::Minimal, "minimal"),
+        ] {
+            let text = toml::to_string_pretty(&Appearance {
+                chrome_mode: mode,
+                ..Appearance::default()
+            })
+            .expect("appearance settings should serialize");
+            assert!(text.contains(&format!("chrome_mode = \"{word}\"")));
+            let back: Appearance = toml::from_str(&text).expect("settings should load");
+            assert_eq!(back.chrome_mode, mode);
         }
     }
 

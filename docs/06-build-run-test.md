@@ -7,6 +7,22 @@
 >
 > ⚠️ **Test counts are recorded only in this document (Rust currently 808 / frontend currently 186 suites)**; everywhere else write "see `docs/06`".
 
+## 2026-12-13 current build notes
+
+- Official Distribution Profiles use `branding.uiStyle: "platform"` and
+  `branding.lockUiStyle: false`. Organization builds may set a concrete style
+  and lock it; validate with `node tools/build-dist.mjs <profile> --dry-run`.
+- Release tags containing `-` publish as prereleases; version-only tags use
+  `--prerelease=false --latest`.
+- The Markdown code line-number switch controls both embedded CodeMirror
+  editors and whole-document source mode. Code-block gutters use
+  `--code-block-line-number`; source gutters use `--source-line-number`.
+- The generated browser editor demo and its website deployment payload were
+  removed. The website keeps only the static editing recording.
+- Run `npx tsc --noEmit`, `bash tools/test-frontend.sh`,
+  `tools/i18n-check.sh` and `tools/doc-sync-check.sh` after changing these
+  contracts. Packaging changes still require the normal native builds.
+
 Cloud test artifacts use the `<next-patch>-unstable-rcN` version pattern. The
 preview workflow builds the macOS Intel unsigned DMG. Windows x64 test packages
 (`setup.exe` and a single-file portable EXE) are built locally. A Linux host can verify

@@ -112,7 +112,7 @@ inside a browser-only engine: translation, debug output, spell-check requests,
 local image data URLs and exported theme CSS scoping.
 
 Nota passes the Tauri implementation from `bridge/nota-core-host.ts`. The
-official browser demo and Electron probe pass browser-native implementations.
+Electron probe passes browser-native implementations.
 The editor modules no longer import the application bridge or i18n store, and
 the architecture audit rejects regressions.
 

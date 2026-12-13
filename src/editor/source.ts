@@ -59,6 +59,7 @@ import {
   drawSelection,
   highlightActiveLine,
   keymap,
+  lineNumbers,
   placeholder,
 } from "@codemirror/view";
 
@@ -352,7 +353,7 @@ const notaTheme = EditorView.theme({
 
   ".cm-gutters": {
     backgroundColor: "transparent",
-    color: "var(--fg-faint)",
+    color: "var(--source-line-number, var(--fg-faint))",
     border: "none",
   },
   ".cm-placeholder": { color: "var(--fg-faint)" },
@@ -481,6 +482,9 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
 
   const readOnlyCompartment = new Compartment();
   const sourceOverflowCompartment = new Compartment();
+  const lineNumbersCompartment = new Compartment();
+  const wantLineNumbers = () =>
+    document.documentElement.dataset.codeLineNumbers === "on";
   const readOnlyExtensions = (lock: boolean): Extension[] => [
     EditorState.readOnly.of(lock),
     EditorView.editable.of(!lock),
@@ -495,6 +499,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
     sourceTrailingLine(),
     sharedCodeMirrorCaret(),
     sourceOverflowCompartment.of(sourceOverflowExtensions(sourceOverflow)),
+    lineNumbersCompartment.of(wantLineNumbers() ? lineNumbers() : []),
 
 
 
@@ -612,6 +617,17 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
   );
   view.dom.classList.toggle("nota-source-horizontal", sourceOverflow === "horizontal");
   view.dom.classList.toggle("nota-source-wrap", sourceOverflow === "wrap");
+  const lineNumberObserver = new MutationObserver(() => {
+    view.dispatch({
+      effects: lineNumbersCompartment.reconfigure(
+        wantLineNumbers() ? lineNumbers() : [],
+      ),
+    });
+  });
+  lineNumberObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-code-line-numbers"],
+  });
 
   return {
     getMarkdown: () =>
@@ -772,6 +788,9 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
       return s.matches.length;
     },
 
-    destroy: () => view.destroy(),
+    destroy: () => {
+      lineNumberObserver.disconnect();
+      view.destroy();
+    },
   };
 }

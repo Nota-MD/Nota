@@ -88,6 +88,7 @@ import type { RefObject } from "react";
 
 import type { Settings, ToolbarMode } from "@/bridge/ipc";
 import { useT } from "@/i18n";
+import { resolveChromePolicy, visibilityPatchLeavesMode } from "@/ui/chrome-policy";
 import type { Toast } from "@/ui/Toasts";
 
 
@@ -125,12 +126,15 @@ export function useChromeVisibility(
 
 
   const { toast } = refs;
-  const statusBarOpen = settings?.appearance.show_status_bar ?? true;
-  const toolbarMode: ToolbarMode = settings?.appearance.toolbar ?? "never";
-
-
-
-  const menuBarOpen = settings?.appearance.show_menu_bar ?? true;
+  const chromeMode = settings?.appearance.chrome_mode ?? "standard";
+  const policy = resolveChromePolicy(chromeMode, {
+    show_status_bar: settings?.appearance.show_status_bar ?? true,
+    show_menu_bar: settings?.appearance.show_menu_bar ?? true,
+    toolbar: settings?.appearance.toolbar ?? "never",
+  });
+  const statusBarOpen = policy.statusBarOpen;
+  const toolbarMode: ToolbarMode = policy.toolbarMode;
+  const menuBarOpen = policy.menuBarOpen;
 
 
 
@@ -259,9 +263,13 @@ export function useChromeVisibility(
   const setChrome = useCallback(
     (patch: Partial<Settings["appearance"]>) => {
       if (!settings) return;
-      void updateSettings({ appearance: { ...settings.appearance, ...patch } });
+      const next = { ...settings.appearance, ...patch };
+      if (visibilityPatchLeavesMode(chromeMode, patch)) {
+        next.chrome_mode = "standard";
+      }
+      void updateSettings({ appearance: next });
     },
-    [settings, updateSettings],
+    [settings, updateSettings, chromeMode],
   );
 
 
@@ -288,7 +296,7 @@ export function useChromeVisibility(
     if (aboveCount === null || aboveCount === menuBarOpen || menuBarOpen) return;
     toast(
       t(
-        "Menu bar hidden. Press Alt+M or open Settings ▸ Appearance ▸ Show menu bar to bring it back.",
+        "Menu bar hidden. Press Alt+M or choose View ▸ Menu Bar to bring it back.",
       ),
       "info",
       6000,
@@ -308,5 +316,14 @@ export function useChromeVisibility(
 
   const hideToolbar = useCallback(() => setChrome({ toolbar: "never" }), [setChrome]);
 
-  return { statusBarOpen, formatBarOpen, menuBarOpen, toolbarMode, setChrome, hideToolbar };
+  return {
+    chromeMode,
+    compactStatusBar: policy.compactStatusBar,
+    statusBarOpen,
+    formatBarOpen,
+    menuBarOpen,
+    toolbarMode,
+    setChrome,
+    hideToolbar,
+  };
 }

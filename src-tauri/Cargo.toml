@@ -100,6 +100,24 @@ ashpd = { version = "0.11.1", default-features = false, features = ["async-std"]
 # so the GTK3/zenity fallbacks in rfd never enter the Linux binary.
 rfd = { version = "0.16", default-features = false }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# WKWebView does not reliably show a print sheet for JavaScript
+# `window.print()`. Build NSPrintOperation from the preview web view instead.
+objc2 = "0.6.4"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSPrintInfo",
+    "NSPrintOperation",
+    "NSResponder",
+    "NSWindow",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "WKWebView",
+    "objc2-app-kit",
+] }
+
 # Windows native APIs. `ShellExecuteW` provides the native print verb.
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = "0.39"

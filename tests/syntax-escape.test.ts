@@ -252,7 +252,60 @@ testCase("同一份文档里三种形态：提示块（本层动手）＋ 定义
   equal(roundtrip(source), source, "三种形态各一份");
 });
 
-testCase("GFM 表格单元格里的竖线用字符引用，不自动插入反斜杠", () => {
+testCase("GFM table cells escape literal pipes and backslashes without losing cells", () => {
+  const table = (value: string) => ({
+    type: "table",
+    align: [null, null],
+    children: [
+      {
+        type: "tableRow",
+        children: [
+          { type: "tableCell", children: [{ type: "text", value: "甲" }] },
+          { type: "tableCell", children: [{ type: "text", value: "乙" }] },
+        ],
+      },
+      {
+        type: "tableRow",
+        children: [
+          { type: "tableCell", children: [{ type: "text", value }] },
+          { type: "tableCell", children: [{ type: "text", value: "丙" }] },
+        ],
+      },
+    ],
+  });
+  const write = (value: string) => unified()
+    .use(remarkStringify, {
+      bullet: "-" as const,
+      rule: "-" as const,
+      handlers: { text: textHandlerChain(defaultHandlers.text as never) as never },
+    })
+    .use(remarkGfm)
+    .stringify({ type: "root", children: [table(value)] } as never);
+
+  const rawPipe = write("甲|乙");
+  equal(rawPipe.includes("甲\\|乙"), true, "a raw pipe did not serialize as a backslash escape");
+  const rawTree = unified().use(remarkParse).use(remarkGfm).parse(rawPipe) as never;
+  const rawRows = (rawTree as { children: { children: { children: unknown[] }[] }[] }).children[0]?.children;
+  equal(rawRows?.[1]?.children.length, 2, "a raw pipe split the data row");
+  equal(
+    (rawRows?.[1]?.children[0] as { children: { value?: string }[] })?.children[0]?.value,
+    "甲|乙",
+    "a raw pipe did not round-trip as cell text",
+  );
+
+  const literalBackslash = write("甲\\|乙");
+  const backslashTree = unified().use(remarkParse).use(remarkGfm).parse(literalBackslash) as never;
+  const backslashRows =
+    (backslashTree as { children: { children: { children: unknown[] }[] }[] }).children[0]?.children;
+  equal(backslashRows?.[1]?.children.length, 2, "a literal backslash before a pipe split the row");
+  equal(
+    (backslashRows?.[1]?.children[0] as { children: { value?: string }[] })?.children[0]?.value,
+    "甲\\|乙",
+    "a literal backslash before a pipe did not round-trip",
+  );
+});
+
+testCase("GFM table-cell serialization uses backslash escapes", () => {
   const output = unified()
     .use(remarkStringify, {
       bullet: "-" as const,
@@ -283,8 +336,8 @@ testCase("GFM 表格单元格里的竖线用字符引用，不自动插入反斜
         ],
       }],
     } as never);
-  equal(output.includes("\\|"), false, "表格路径仍自动插入了反斜杠");
-  equal(output.includes("甲&#124;乙"), true, "表格单元格没有使用字符引用保护竖线");
+  equal(output.includes("甲\\|乙"), true, "table-cell text did not use a backslash escape");
+  equal(output.includes("&#124;"), false, "table-cell text still used a character reference");
 });
 
 /* ── 收尾 ───────────────────────────────────────────────────────────── */

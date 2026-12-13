@@ -342,6 +342,31 @@ testCase("embedded CodeMirror follows the global line-number switch in real time
   );
 });
 
+testCase("source mode follows the same global line-number switch", () => {
+  const source = readFileSync("src/editor/source.ts", "utf8");
+  const styles = readFileSync("src/styles/editor-blocks.css", "utf8");
+  assertValue(
+    source.includes("lineNumbersCompartment.of(wantLineNumbers() ? lineNumbers() : [])"),
+    "source mode does not initialize CodeMirror line numbers from the shared setting",
+  );
+  assertValue(
+    source.includes('attributeFilter: ["data-code-line-numbers"]'),
+    "source mode does not observe line-number setting changes",
+  );
+  assertValue(
+    source.includes("lineNumbersCompartment.reconfigure("),
+    "source mode cannot reconfigure its gutter immediately",
+  );
+  assertValue(
+    source.includes("var(--source-line-number"),
+    "source gutters do not use the semantic line-number color",
+  );
+  assertValue(
+    styles.includes("var(--code-block-line-number"),
+    "code-block gutters do not use the semantic line-number color",
+  );
+});
+
 testCase("code blocks pair brackets and quotes while backticks stay literal", () => {
   assertValue(cm.includes('from "@codemirror/autocomplete"'), "the CodeMirror bracket-pairing extension is not loaded");
   assertValue(cm.includes("...closeBracketsKeymap"), "bracket-pair keybindings are not wired");

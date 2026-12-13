@@ -43,7 +43,13 @@
 
 
 import type { Settings, UiMode, UiStyle } from "@/bridge/ipc";
+import { distribution } from "@/distribution";
 import { accentVars } from "./accent";
+import {
+  platformUiStyle,
+  scopedDistributionAccent,
+  uiPlatform,
+} from "./distribution-theme";
 
 
 function systemPrefersDark(): boolean {
@@ -56,8 +62,7 @@ export function resolveMode(mode: UiMode): "light" | "dark" {
 }
 
 export function resolveStyle(style: UiStyle): string {
-
-  return style === "auto" ? "adwaita" : style;
+  return style === "auto" ? platformUiStyle(uiPlatform(navigator.userAgent)) : style;
 }
 
 
@@ -65,7 +70,8 @@ export function applyTheme(settings: Settings): () => void {
   const root = document.documentElement;
 
   const paint = () => {
-    root.dataset.uiStyle = resolveStyle(settings.ui_style);
+    const activeStyle = resolveStyle(settings.ui_style);
+    root.dataset.uiStyle = activeStyle;
     root.dataset.uiMode = resolveMode(settings.ui_mode);
     const smoothCaret = settings.editor.smooth_caret ?? settings.appearance.smooth_caret ?? true;
     root.dataset.smoothCaret = smoothCaret ? "on" : "off";
@@ -98,7 +104,13 @@ export function applyTheme(settings: Settings): () => void {
 
 
 
-    const accentProperties = accentVars(settings.appearance.accent);
+    const accent = scopedDistributionAccent(
+      settings.appearance.accent,
+      activeStyle,
+      distribution.branding,
+      uiPlatform(navigator.userAgent),
+    );
+    const accentProperties = accent ? accentVars(accent) : null;
     if (accentProperties) {
       // Imported UI themes load after the built-in sheet. Keep the user's accent
       // above their root declarations, including themes that mark tokens important.

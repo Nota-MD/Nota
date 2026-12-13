@@ -128,9 +128,6 @@ test("ID reveal is hold-to-show and transfer focus is configurable", () => {
   if (!translations.includes('"Change": "更改"')) {
     throw new Error("shortcut action still uses the abbreviated label");
   }
-  if (!css.includes("--stg-col-title: 160px")) {
-    throw new Error("shortcut page still reserves the full-width group title column");
-  }
   const cell = /\.stg-keys-cell\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
   if (!cell.includes("width: 100%") || !cell.includes("justify-content: flex-end")) {
     throw new Error("shortcut detail group is not right-aligned");

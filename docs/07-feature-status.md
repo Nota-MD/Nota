@@ -2,6 +2,27 @@
 
 > Last synced: 2026-12-12
 
+**2026-12-13 table-cell pipe and distribution appearance batch:** GFM table
+cell text now uses the safe serializer, so literal pipes are written as `\|`
+and a literal backslash before a pipe no longer merges cells or turns into a
+character-reference string. Official UI defaults resolve per desktop
+(macOS/Windows/Adwaita), distribution profiles can lock one UI style, and a
+distribution `primaryColor` is scoped to that default style. The four document
+typography adjustments are grouped under one `Document Typography` section.
+
+**2026-12-13 startup guide cleanup:** the official build no longer opens the
+bundled first-launch guide. Explicit organization onboarding modes remain
+available, and About can still open the compact guide manually. The complete
+software usage notice moved to About → Usage Notice. Credits now begin with
+Nota under BSD-2-Clause before third-party components.
+
+**2026-12-13 line-number and website cleanup:** the shared line-number setting
+now controls embedded code blocks and whole-document source mode, with separate
+semantic gutter colors for dark code surfaces and light pages. IBM
+Documentation themes set a readable code gutter color. The website's generated
+browser editor, iframe, deployment payload and build command were removed; the
+static editing recording remains.
+
 **2026-12-13 release alignment batch:** HTML tag completion now follows
 Typora's close-tag granularity in WYSIWYG paragraphs, whole-document source
 mode and HTML-backed CodeMirror: void elements stay unclosed, duplicate closes
@@ -9,8 +30,7 @@ are suppressed, and block bodies receive an empty indented row where the target
 editor supports newlines. Image insertion now shows local and network images
 provisionally, replaces the same node after host placement, accepts multiple
 dropped image files with paragraph separation, and updates a selected image in
-place. The same frontend `createEditor` entry now builds the website typing
-demo through a browser IPC adapter.
+place.
 
 **2026-12-13 rc2 editor and Windows batch:** Backspace from the paragraph below
 a code block now enters at the exact source tail instead of before the final

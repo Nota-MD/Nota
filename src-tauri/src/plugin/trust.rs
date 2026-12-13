@@ -36,13 +36,7 @@ impl TrustStore {
             .ok()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .unwrap_or_default();
-        let mut store = Self::from_text(&text);
-        for (name, key_id, public_key) in crate::distribution_profile::EXTENSION_TRUSTED_SIGNERS {
-            if !store.contains(key_id) {
-                store.insert_memory(key_id, name, public_key);
-            }
-        }
-        store
+        Self::from_text(&text)
     }
 
     pub fn to_text(&self) -> Result<String> {
@@ -69,16 +63,28 @@ impl TrustStore {
         self.keys.len()
     }
 
-    pub fn entries(&self) -> Vec<(String, String)> {
+    pub fn entries(&self) -> Vec<(String, String, String)> {
         self.keys
             .iter()
-            .map(|(k, v)| (k.clone(), v.name.clone()))
+            .map(|(k, v)| (k.clone(), v.name.clone(), v.added_at.clone()))
             .collect()
     }
 
     pub fn insert(&mut self, key_id: &str, name: &str, public_key: &str) -> Result<()> {
         self.insert_memory(key_id, name, public_key);
         self.save()
+    }
+
+    pub fn remove(&mut self, key_id: &str) -> Result<bool> {
+        let removed = self.remove_memory(key_id);
+        if removed {
+            self.save()?;
+        }
+        Ok(removed)
+    }
+
+    pub(crate) fn remove_memory(&mut self, key_id: &str) -> bool {
+        self.keys.remove(key_id).is_some()
     }
 
     pub(crate) fn insert_memory(&mut self, key_id: &str, name: &str, public_key: &str) {

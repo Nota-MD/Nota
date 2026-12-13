@@ -17,6 +17,7 @@
     "icon": "assets/icon.svg",
     "primaryColor": "#315a8a",
     "uiStyle": "adwaita",
+    "lockUiStyle": false,
     "documentTheme": ""
   },
   "defaults": {
@@ -32,8 +33,7 @@
   },
   "extensions": {
     "enabledByDefault": [],
-    "bundled": [],
-    "trustedSigners": []
+    "bundled": []
   },
   "legal": {
     "copyright": "Copyright 2026 Example University",

@@ -5,9 +5,10 @@
  * safe serializer for text, never adds backslashes, and never replaces source
  * characters with inline atoms. Explicit user backslashes remain untouched.
  *
- * The only exception is a literal `|` in a GFM table cell: writing it raw would
- * split the cell, so it is emitted as `&#124;`. This is a character reference,
- * not a backslash escape, and does not affect ordinary paragraph text.
+ * The only exception is GFM table-cell text. It uses the upstream safe text
+ * handler so literal pipes and backslashes survive the cell grammar. In
+ * particular, a pipe is written as `\|`, and a pipe preceded by literal
+ * backslashes has those backslashes escaped as well.
  *
  * The WebKit NBSP that appears immediately after a real inline atom is still
  * normalized to an ordinary space as before.
@@ -44,21 +45,21 @@ function previousSiblingType(
  * with inline atoms. The only normalization retained here is the WebKit NBSP
  * immediately following a real inline atom.
  */
-function literalTextWithoutEscapes(): textHandler {
-  return (node, parent) => {
+function literalTextWithoutEscapes(source?: textHandler): textHandler {
+  return (node, parent, state, info) => {
     let value = node.value ?? "";
     const parentNode = parent as TextNodeLike | undefined;
-    if (!parentNode || !("type" in parentNode) || parentNode.type !== "code") {
+    const inTableCell =
+      parentNode?.type === "tableCell" ||
+      state.stack.includes("tableCell");
+    if (inTableCell && source) {
+      value = source(node, parent, state, info);
+    } else if (!parentNode || !("type" in parentNode) || parentNode.type !== "code") {
       value = value.replace(
         /^(#{1,6})([ \u00a0]+)/,
         (_match: string, markers: string, spaces: string) =>
           markers + spaces.replaceAll("\u00a0", " "),
       );
-    }
-    if (parentNode?.type === "tableCell" && value.includes("|")) {
-      // A literal cell separator would split one GFM cell into several cells.
-      // Use a character reference rather than inserting a backslash.
-      value = value.replaceAll("|", "&#124;");
     }
     const previous = previousSiblingType(
       node as TextNodeLike,
@@ -68,7 +69,7 @@ function literalTextWithoutEscapes(): textHandler {
   };
 }
 
-/** Return the literal-text policy; the old source handler is not called. */
-export function textHandlerChain(_source?: textHandler): textHandler {
-  return literalTextWithoutEscapes();
+/** Return the literal-text policy, with table cells using the safe serializer. */
+export function textHandlerChain(source?: textHandler): textHandler {
+  return literalTextWithoutEscapes(source);
 }

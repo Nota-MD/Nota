@@ -318,6 +318,7 @@ distribution_profile.rs
 table_width.rs
 window_registry.rs
 styles/code-block.css
+styles/distribution-theme.ts
 styles/focus.css
 styles/github-alert.css
 styles/settings-export.css
@@ -357,6 +358,7 @@ ui/settings/panes/MarkdownPane.tsx
 ui/settings/panes/SpellLangPicker.tsx
 ui/settings/panes/props.ts
 ui/tab-order.ts
+ui/startup-onboarding.ts
 ui/useAppEvents.ts
 ui/useAppWindowRegistry.ts
 ui/useDocThemeInventory.ts

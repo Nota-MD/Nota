@@ -5,6 +5,19 @@
 This document covers the **runtime**: how the process starts, where state lives, what each of the two channels provides, and at which layer plugins are assembled.
 Per-file interface signatures are in `docs/02-modules.md`; field-level data structures are in `docs/03-data-structures.md`.
 
+## Current cross-cutting boundaries (2026-12-13)
+
+The desktop shell and Distribution Profile share one platform appearance
+policy: official builds resolve `platform` to macOS, Windows 11 or Adwaita,
+while organization profiles may lock one UI style. Distribution brand accents
+are scoped to that default style and never recolor unrelated bundled styles.
+
+Startup guide visibility is a frontend policy, not an implicit first-run side
+effect. The official profile opens directly into the editor; only explicit
+organization onboarding modes enter the guide before or after the editor.
+Usage notice and license content belong to About pages, while embedded code
+editors and source mode share the Markdown line-number setting.
+
 The current release source identity is `0.20.11`; `package.json`,
 `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` must remain identical.
 

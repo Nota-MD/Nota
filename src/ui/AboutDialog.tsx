@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 
 import { api, type DistributionLegal } from "@/bridge/ipc";
@@ -7,10 +7,12 @@ import { getVersion, openUrl } from "@/bridge/platform";
 import { distribution } from "@/distribution";
 import { sendThanksNameSingle } from "@/ui/credits";
 import type { Diagnostics } from "@/bridge/types";
-import { useT } from "@/i18n";
+import { useLanguage, useT } from "@/i18n";
 import { DialogClose } from "@/ui/DialogClose";
 import { LicenseText, licenseShortName } from "@/ui/LicenseDialog";
 import { SoftwareUpdatePane } from "@/ui/SoftwareUpdatePane";
+import noticeEn from "@/ui/software-notice.en.html?raw";
+import noticeZh from "@/ui/software-notice.zh.html?raw";
 
 
 import { markRecognize, markRecognizeView } from "@/ui/nota-mark";
@@ -21,6 +23,7 @@ type AboutPage =
   | "softwareUpdate"
   | "troubleshooting"
   | "permissions"
+  | "notice"
   | "credits"
   | "legal"
   | "license";
@@ -70,6 +73,7 @@ export function AboutDialog({
 
 
   const t = useT();
+  const uiLanguage = useLanguage();
 
   const [versionLocal, setVersionLocal] = useState(() => t("Unknown"));
   const [page, setPage] = useState<AboutPage>(null);
@@ -178,6 +182,14 @@ export function AboutDialog({
         FORBID_ATTR: ["srcdoc"],
       })
     : "";
+  const softwareNotice = useMemo(
+    () =>
+      DOMPurify.sanitize(uiLanguage.startsWith("zh") ? noticeZh : noticeEn, {
+        FORBID_TAGS: ["script", "iframe", "object", "embed", "form", "link", "meta"],
+        FORBID_ATTR: ["srcdoc"],
+      }),
+    [uiLanguage],
+  );
   const distributionLogo = distributionBranding?.logo_svg
     ? DOMPurify.sanitize(distributionBranding.logo_svg, {
         USE_PROFILES: { svg: true, svgFilters: true },
@@ -248,6 +260,7 @@ export function AboutDialog({
     softwareUpdate: t("Software Update"),
     troubleshooting: t("Troubleshooting"),
     permissions: t("Permissions"),
+    notice: t("Usage Notice"),
     credits: t("Credits"),
     legal: t("Legal"),
     license: t("{0} License", licenseShortName),
@@ -257,6 +270,7 @@ export function AboutDialog({
     { key: "u", label: t("Software Update"), page: "softwareUpdate" },
     { key: "t", label: t("Troubleshooting"), page: "troubleshooting" },
     { key: "p", label: t("Permissions"), page: "permissions" },
+    { key: "n", label: t("Usage Notice"), page: "notice" },
     { key: "c", label: t("Credits"), page: "credits" },
     { key: "l", label: t("Legal"), page: "legal" },
   ];
@@ -505,6 +519,15 @@ export function AboutDialog({
                       ))}
                     </tbody>
                   </table>
+                )}
+
+                {page === "notice" && (
+                  <div
+                    className="first-run-notice-text"
+                    role="document"
+                    tabIndex={0}
+                    dangerouslySetInnerHTML={{ __html: softwareNotice }}
+                  />
                 )}
 
                 {page === "credits" &&

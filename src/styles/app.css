@@ -248,6 +248,47 @@ button {
   display: none;
 }
 
+.app[data-chrome-mode="minimal"] .zen-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--zen-peek);
+  z-index: 60;
+}
+
+.app[data-chrome-mode="minimal"] .zen-top .toolbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform: translateY(-100%);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.app[data-chrome-mode="minimal"] .zen-top:hover .toolbar,
+.app[data-chrome-mode="minimal"] .zen-top:focus-within .toolbar {
+  transform: translateY(0);
+}
+
+.app[data-chrome-mode="simplified"] .toolbar {
+  border-bottom-color: color-mix(in srgb, var(--toolbar-border) 55%, transparent);
+  box-shadow: none;
+}
+
+.app[data-chrome-mode="simplified"] .tabbar {
+  background: var(--bg);
+}
+
+.app[data-chrome-mode="simplified"] .statusbar {
+  background: var(--bg);
+}
+
+.app[data-chrome-mode="simplified"] .statusbar .status-aux,
+.app[data-chrome-mode="simplified"] .statusbar .statusbar-close {
+  display: none;
+}
+
 .app-body {
   position: relative;
   display: flex;

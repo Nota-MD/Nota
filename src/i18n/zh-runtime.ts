@@ -52,6 +52,21 @@ export const moveLineTable: Record<string, string> = {
   "Trust is recorded by fingerprint — check it against the one the author publishes, not just the name.": "信任记录依据指纹。请与作者公布的指纹核对，不应仅核对名称。",
   "Trust signer": "信任签名者",
   "Trusted {0}": "信任了 {0}",
+  "Forget this signer?": "忘记这个签名者？",
+  "Packages signed with {0} will be shown as “Unknown signer” until you trust this key again. Installed extensions are not removed.":
+    "在重新信任此密钥之前，由 {0} 签名的软件包都会显示为“未知签名者”。已安装的拓展不会被移除。",
+  "Forget": "忘记",
+  "Forgetting…": "正在忘记…",
+  "Forgot trust for {0}": "已从信任列表移除 {0}",
+  "Trust management": "信任管理",
+  "Local trust store": "本地信任列表",
+  "Nota ships with no trusted signers. Keys trusted by you are stored only in this user profile.":
+    "Nota 不附带任何受信任的签名者。你信任的密钥仅保存在当前用户配置中。",
+  "No signers are trusted. Use Trust on a signed extension to add its signer.":
+    "尚未信任任何签名者。可在已签名的拓展上点击“信任”将其签名者加入列表。",
+  "Unnamed signer": "未命名签名者",
+  "Trusted on {0}": "信任于 {0}",
+  "Trust date not recorded": "未记录信任日期",
   "Extension Package": "拓展包",
   "Installed: {0} ({1})": "已安装：{0}（{1}）",
   "Uninstall This Extension?": "卸载这个拓展？",

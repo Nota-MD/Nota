@@ -57,7 +57,12 @@ export interface SendThanksItem {
 
 export function sendThanksNameSingle(t: (key: string) => string): SendThanksItem[] {
   return [
-
+    {
+      name3: "Nota",
+      purpose: t("Markdown writing environment"),
+      link: "https://github.com/Nota-MD/Nota",
+      license: "BSD-2-Clause",
+    },
     {
       name3: "Tauri",
       purpose: t("Desktop shell and windows"),

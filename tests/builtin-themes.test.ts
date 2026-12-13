@@ -44,6 +44,34 @@ testCase("macOS and Windows 11 interface styles are bundled", () => {
   }
 });
 
+testCase("macOS follows the macbetter system-theme scale", () => {
+  const shape = read("src/styles/theme/shape.css");
+  const color = read("src/styles/theme/color.css");
+  const extras = read("src/styles/theme/extras.css");
+  const macShape = /\[data-ui-style="macos"\]\s*\{([\s\S]*?)\n\}/.exec(shape)?.[1] ?? "";
+  const macColors =
+    color.match(/\[data-ui-style="macos"\]\[data-ui-mode="(?:light|dark)"\][\s\S]*?\n\}/g) ?? [];
+
+  check(macShape.includes("--control-height: 28px"), "macOS desktop controls should be 28px");
+  check(macShape.includes("--radius-sm: 6px"), "macOS small radius should be 6px");
+  check(macShape.includes("--radius: 8px"), "macOS control radius should be 8px");
+  check(macShape.includes("--radius-lg: 12px"), "macOS group radius should be 12px");
+  check(macShape.includes("--material-blur: 28px"), "macOS material blur should be 28px");
+  check(macShape.includes("--material-saturate: 180%"), "macOS material saturation should be 180%");
+  check(macColors.length >= 2, "macOS light and dark palettes are incomplete");
+  check(macColors.some((block) => block.includes("--bg: #f2f2f7")), "macOS light canvas is not system gray");
+  check(macColors.some((block) => block.includes("--bg: #1c1c1e")), "macOS dark canvas is not system black");
+  check(extras.includes("-webkit-font-smoothing: antialiased"), "macOS text smoothing is missing");
+  check(
+    extras.includes("line-height: calc(var(--control-height) - 2px)"),
+    "macOS single-line fields are not optically centered",
+  );
+  check(
+    /\[data-ui-style="macos"\] :is\(\.menu-popup, \.menu-sub\)[\s\S]*?border-radius: 12px/.test(extras),
+    "macOS menus do not use the 12px system radius",
+  );
+});
+
 testCase("GitHub light and dark document themes are bundled", () => {
   const backend = read("src-tauri/src/themes.rs");
   const startup = read("src/ui/useStartup.ts");

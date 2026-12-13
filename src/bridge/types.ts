@@ -609,6 +609,8 @@ export interface trustRecord {
   key_id: string;
 
   name: string;
+
+  added_at: string;
 }
 
 export * from "./types-distribution";
@@ -991,4 +993,4 @@ export interface PrintPreview {
 
 
 
-export type PrintBackend = "pdf" | "browser" | "native-preview";
+export type PrintBackend = "pdf" | "browser" | "native" | "native-preview";

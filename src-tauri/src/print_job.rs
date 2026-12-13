@@ -193,6 +193,13 @@ pub fn system_print(
     base_dir: Option<&Path>,
     layout_2: LayoutRequest,
 ) -> Result<()> {
+    crate::debug_log!(
+        "[print] system request paper={} landscape={} margin={}mm html_bytes={}",
+        layout_2.paper,
+        layout_2.landscape,
+        layout_2.margin_mm,
+        html.len()
+    );
     let (width, height) = resolve_paper_size(&layout_2.paper);
     let layout = crate::pdf_print::PdfLayout {
         width_number_mi: width,

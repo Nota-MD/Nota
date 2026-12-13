@@ -252,6 +252,7 @@ impl PluginHost {
     }
 
     pub fn list_info(&self) -> Vec<PluginInfo> {
+        let trust = package::TrustStore::load();
         self.plugins
             .iter()
             .map(|p| {
@@ -294,13 +295,19 @@ impl PluginHost {
                         "builtin"
                     }
                     .to_owned(),
-                    signature: record.and_then(|r| r.signature).map(|s| {
-                        match s {
-                            Signature::Verified => "verified",
-                            Signature::Unknown => "unknown",
-                            Signature::Unsigned => "unsigned",
+                    signature: record.and_then(|r| match r.signature? {
+                        Signature::Unsigned => Some("unsigned".to_owned()),
+                        Signature::Verified | Signature::Unknown => {
+                            let trusted = r
+                                .key_id
+                                .as_deref()
+                                .is_some_and(|key_id| trust.contains(key_id));
+                            Some(if trusted {
+                                "verified".to_owned()
+                            } else {
+                                "unknown".to_owned()
+                            })
                         }
-                        .to_owned()
                     }),
                     key_id: record.and_then(|r| r.key_id.clone()),
                     removable: true,

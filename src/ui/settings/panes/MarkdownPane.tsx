@@ -229,7 +229,7 @@ export function MarkdownPane({ settings, onChange }: PaneProps) {
       </SettingsGroup>
 
       <SettingsGroup title={t("Code Block")}>
-        <SettingRow label={t("Show line numbers")}>
+        <SettingRow label={t("Line numbers in code and source modes")}>
           <Toggle
             checked={m.code_line_numbers}
             onChange={(code_line_numbers) => write({ code_line_numbers })}

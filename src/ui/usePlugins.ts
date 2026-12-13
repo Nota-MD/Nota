@@ -109,6 +109,8 @@ export interface pluginAction {
 
   messageTask: (id: string, pointTexture?: string | null) => Promise<void>;
 
+  revokeTrust: (keyId: string, name?: string | null) => Promise<void>;
+
 
 
 
@@ -592,6 +594,27 @@ export function usePlugins({
     [plugins, askConfirm, run],
   );
 
+  const revokeTrust = useCallback(
+    async (keyId: string, name?: string | null) => {
+      const answer = await askConfirm({
+        title: t("Forget this signer?"),
+        message: t(
+          "Packages signed with {0} will be shown as “Unknown signer” until you trust this key again. Installed extensions are not removed.",
+          keyId,
+        ),
+        confirmLabel: t("Forget"),
+        danger: true,
+      });
+      if (answer !== "confirm") return;
+      await run(
+        `trust:${keyId}`,
+        () => api.plugin.revokeTrust(keyId).then(() => undefined),
+        t("Forgot trust for {0}", name?.trim() || keyId),
+      );
+    },
+    [askConfirm, run],
+  );
+
   const checkForUpdates = useCallback(async () => {
     setBusy("check for updates");
     try {
@@ -849,6 +872,7 @@ export function usePlugins({
       openDirectory2: openDirectory,
       toggle: togglePlugin,
       messageTask: trustPlugin,
+      revokeTrust,
       settings: writeSettings,
       command: runSettingsCommand,
       checkForUpdates,
@@ -863,6 +887,7 @@ export function usePlugins({
       openDirectory,
       togglePlugin,
       trustPlugin,
+      revokeTrust,
       writeSettings,
       runSettingsCommand,
       checkForUpdates,

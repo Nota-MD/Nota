@@ -55,6 +55,7 @@ import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 import { customExportParameter } from "@/ui/export-templates";
 import { openBrowserSystemPrint } from "@/ui/print-browser";
+import { debugEvent } from "@/ui/debug-log";
 import {
   combinePath as joinFilesystemPath,
   parentDirectory as filesystemParent,
@@ -300,6 +301,10 @@ export function useExport(w: exportWiring): exportApi {
     if (!doc || text === undefined) return;
 
     try {
+      debugEvent("ui", "print requested", {
+        path: doc.path ?? "",
+        title: doc.title,
+      });
       const themeCss = await getPrintThemeCSS();
       if (themeCss === null) return;
       const html = await exportHtml(text, {
@@ -314,7 +319,8 @@ export function useExport(w: exportWiring): exportApi {
 
 
         const backend = await api.print.backend();
-        if (backend === "pdf" || backend === "native-preview") {
+        debugEvent("ui", "print backend selected", { backend });
+        if (backend === "pdf" || backend === "native" || backend === "native-preview") {
           await api.print.system({
             html,
             baseDir: doc.path ? parentDirectory(doc.path) : null,
@@ -364,7 +370,7 @@ export function useExport(w: exportWiring): exportApi {
           : null;
         if (pdf && (await api.print.supported())) {
           const backend = await api.print.backend();
-          if (backend === "native-preview") {
+          if (backend === "native" || backend === "native-preview") {
             await api.print.system({
               html: html!,
               baseDir: doc.path ? parentDirectory(doc.path) : null,

@@ -768,6 +768,9 @@ export const api = {
 
     trust: (id: string) => invoke<void>("nota_plugin_trust", { id }),
 
+    revokeTrust: (keyId: string) =>
+      invoke<boolean>("nota_plugin_trust_remove", { keyId }),
+
 
 
 

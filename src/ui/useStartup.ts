@@ -56,10 +56,12 @@
 import { useEffect } from "react";
 
 import { api, type DocThemeInfo, type Settings, type StartupAction } from "@/bridge/ipc";
+import { distribution } from "@/distribution";
 import { applyLanguage, t } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 import { markStartupReady } from "@/ui/useBootReveal";
 import { debugError, debugEvent } from "@/ui/debug-log";
+import { shouldShowStartupGuide } from "@/ui/startup-onboarding";
 
 
 
@@ -95,7 +97,7 @@ export interface StartActionWiring {
     startupAction: StartupAction,
   ) => Promise<void>;
   toast: (message: string, level?: Toast["level"], ttlMs?: number) => void;
-  /** Show the compact first-run guide after the native window is visible. */
+  /** Open an explicitly configured distribution guide after reveal. */
   showFirstRun: () => void;
 }
 
@@ -155,7 +157,7 @@ export function useStartup(wiring: StartActionWiring): void {
 
         if (uiLanguage) applyLanguage(uiLanguage.effective, uiLanguage.entries);
         setSettings(s);
-        if (!s.general.onboarding_seen) {
+        if (shouldShowStartupGuide(s.general.onboarding_seen, distribution.onboarding.mode)) {
           const show = () => showFirstRun();
           if (document.documentElement.dataset.windowShown === "true") window.setTimeout(show, 0);
           else window.addEventListener("nota-window-shown", show, { once: true });

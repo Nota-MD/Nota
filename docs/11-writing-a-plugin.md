@@ -319,11 +319,11 @@ added_at   = "2026-09-25"      # ⚠️ 填的是 **UTC** 的今天，界面不�
 ⚠️ **There is no "globally trust any signature" option, and it should not be added** (`package.rs:452-453`):
 that would downgrade signatures to a checksum, and a checksum stops no one with intent.
 
-Distribution profiles may pre-trust public keys through
-`extensions.trustedSigners`. Official Nota builds therefore verify the official
-extension signer on first install without asking users to trust it manually.
-Only public keys belong in a profile; the private key stays in the release
-signing environment.
+Nota does not ship trusted signers and distribution profiles cannot pre-trust
+keys. The official signer and every other signer begin as unknown until the
+user explicitly trusts the fingerprint. Trust can be forgotten from
+Settings -> Extensions -> Trust management without uninstalling extensions;
+affected packages immediately return to the "Unknown signer" state.
 
 Once any extension has a recorded signer fingerprint, every later install of
 that same extension ID must be signed by the same key. Unsigned replacements

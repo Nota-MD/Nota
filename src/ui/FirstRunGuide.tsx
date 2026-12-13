@@ -1,13 +1,10 @@
 import DOMPurify from "dompurify";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { api, type DistributionLegal, type DistributionOnboarding } from "@/bridge/ipc";
+import { api, type DistributionOnboarding } from "@/bridge/ipc";
 import { distribution } from "@/distribution";
 import { useLanguage, useT } from "@/i18n";
-import noticeEn from "@/ui/first-run-notice.en.html?raw";
-import noticeZh from "@/ui/first-run-notice.zh.html?raw";
 import { DialogClose } from "@/ui/DialogClose";
-import { LicenseText, licenseShortName } from "@/ui/LicenseDialog";
 import { useModalTrap } from "@/ui/useModalTrap";
 
 export function FirstRunGuide({
@@ -27,7 +24,6 @@ export function FirstRunGuide({
     configuredMode !== "default" && configuredMode !== "disabled",
   );
   const [customRetry, setCustomRetry] = useState(0);
-  const [profileLegal, setProfileLegal] = useState<DistributionLegal | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
 
@@ -57,14 +53,6 @@ export function FirstRunGuide({
         });
         setCustomLoading(false);
       });
-    void api.distribution
-      .legal()
-      .then((next) => {
-        if (alive) setProfileLegal(next);
-      })
-      .catch(() => {
-        if (alive) setProfileLegal(null);
-      });
     return () => {
       alive = false;
     };
@@ -78,19 +66,20 @@ export function FirstRunGuide({
   const hasCustom =
     mode !== "default" &&
     mode !== "disabled";
-  const pageCount = 3 + (hasCustom ? 1 : 0);
+  const pageCount =
+    hasCustom && mode === "replace-welcome"
+      ? 1
+      : 1 + (hasCustom ? 1 : 0);
   const customPageIndex =
     hasCustom && (mode === "before-default" || mode === "replace-welcome")
       ? 0
       : hasCustom && mode === "after-default"
-        ? 3
+        ? 1
         : -1;
   const basePageIndex =
-    hasCustom && mode === "before-default"
+    hasCustom && (mode === "before-default" || mode === "replace-welcome")
       ? page - 1
-      : hasCustom && (mode === "after-default" || mode === "replace-welcome")
-        ? page
-        : page;
+      : page;
   const showCustom = hasCustom && page === customPageIndex;
   const sanitizedGuide = useMemo(
     () =>
@@ -102,17 +91,6 @@ export function FirstRunGuide({
         : "",
     [custom?.html],
   );
-  const sanitizedLegalNotice = useMemo(
-    () =>
-      profileLegal?.notice
-        ? DOMPurify.sanitize(profileLegal.notice, {
-            FORBID_TAGS: ["script", "iframe", "object", "embed", "form", "link", "meta"],
-            FORBID_ATTR: ["srcdoc"],
-          })
-        : "",
-    [profileLegal?.notice],
-  );
-
   const finish = () => onDone();
   const next = () => {
     if (page === pageCount - 1) finish();
@@ -188,56 +166,6 @@ export function FirstRunGuide({
                 <li>{t("Themes and extensions are optional and installed separately.")}</li>
                 <li>{t("No account and no telemetry. Your writing stays on your device.")}</li>
               </ul>
-            </section>
-          )}
-
-          {!showCustom && basePageIndex === 1 && (
-            <section className="first-run-page">
-              <p className="first-run-kicker">{t("Before you begin")}</p>
-              <h2>{t("A short notice")}</h2>
-              <p className="first-run-lead">
-                {t("The complete notice is shown below. It is an explanation, not a replacement for the license.")}
-              </p>
-              <div
-                className="first-run-notice-text"
-                aria-label={t("Nota software notice")}
-                role="document"
-                tabIndex={0}
-                dangerouslySetInnerHTML={{
-                  __html: uiLanguage.startsWith("zh") ? noticeZh : noticeEn,
-                }}
-              />
-              {sanitizedLegalNotice && (
-                <div
-                  className="first-run-notice-text first-run-custom-html"
-                  dangerouslySetInnerHTML={{ __html: sanitizedLegalNotice }}
-                />
-              )}
-            </section>
-          )}
-
-          {!showCustom && basePageIndex === 2 && (
-            <section className="first-run-page">
-              <p className="first-run-kicker">{t("Rights and credits")}</p>
-              <h2>{t("License and third-party notices")}</h2>
-              <p className="first-run-lead">
-                {t("The full BSD-2-Clause text is included with Nota. Third-party components keep their own licenses and appear under About → Credits.")}
-              </p>
-              <div
-                className="first-run-notice-text first-run-license-text"
-                aria-label={t("{0} License", licenseShortName)}
-                role="document"
-                tabIndex={0}
-              >
-                <h1>{t("{0} License", licenseShortName)}</h1>
-                <LicenseText />
-              </div>
-              {profileLegal?.distribution_license && (
-                <div className="first-run-notice-text first-run-license-text">
-                  <h2>{t("Distribution terms")}</h2>
-                  <pre>{profileLegal.distribution_license}</pre>
-                </div>
-              )}
             </section>
           )}
 

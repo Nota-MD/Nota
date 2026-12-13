@@ -218,10 +218,8 @@ testCase("identical native menu trees share a stable payload key", () => {
 });
 
 testCase("full screen and focus mode zen the shell without a menu override", () => {
-  assertValue(zenChromeActive(false, true) === true, "fullscreen must use zen chrome");
-  assertValue(zenChromeActive(true, false) === true, "focus mode must use zen chrome");
-  assertValue(zenChromeActive(true, true) === true, "focus plus fullscreen must use zen chrome");
-  assertValue(zenChromeActive(false, false) === false, "windowed non-focus must not use zen chrome");
+  assertValue(zenChromeActive(true) === true, "focus mode must use zen chrome");
+  assertValue(zenChromeActive(false) === false, "fullscreen alone must not change chrome");
 });
 
 console.log(`\n通过 ${pass} 条，失败 ${fail} 条`);

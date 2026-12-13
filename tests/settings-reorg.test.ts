@@ -28,13 +28,24 @@ function read(...paragraph: string[]): string {
 
 console.log("\n[Settings organization]");
 
-testCase("extension management and extension settings are separate pages", () => {
+testCase("settings pages group related panes into seven entries", () => {
   const dialog = read("src", "ui", "settings", "SettingsDialog.tsx");
-  assertValue(dialog.includes('| "pluginSettings"'), "pluginSettings page is missing");
-  assertValue(dialog.includes('pluginSettings: t("Extension Settings")'), "extension settings has no page label");
-  assertValue(dialog.includes('extensions: t("Extension Management")'), "extension management has no page label");
+  const policy = read("src", "ui", "settings", "section-policy.ts");
+  for (const id of ["general", "editing", "appearance", "filesOutput", "extensions", "shortcuts", "advanced"]) {
+    assertValue(policy.includes(`| "${id}"`), `${id} page is missing`);
+  }
+  assertValue(dialog.includes('editing: t("Editing")'), "editing page has no label");
+  assertValue(dialog.includes('filesOutput: t("Files & Output")'), "files/output page has no label");
+  assertValue(dialog.includes('extensions: t("Extensions")'), "extensions page has no label");
   assertValue(dialog.includes("<PluginSettingsPane"), "extension settings page is not wired");
   assertValue(dialog.includes("<ExtensionsPane"), "extension management page is not wired");
+  assertValue(dialog.includes("<EditorPane"), "editor settings are not wired into editing");
+  assertValue(dialog.includes("<MarkdownPane"), "Markdown settings are not wired into editing");
+  assertValue(dialog.includes("<AppearancePane"), "appearance settings are not wired");
+  assertValue(dialog.includes("<DocThemePane"), "document themes are not wired into appearance");
+  assertValue(dialog.includes("<FilesPane"), "file settings are not wired into files/output");
+  assertValue(dialog.includes("<ImagePane"), "image settings are not wired into files/output");
+  assertValue(dialog.includes("<ExportPane"), "export settings are not wired into files/output");
 });
 
 testCase("extension cards stack controls below descriptive content", () => {
@@ -49,6 +60,49 @@ testCase("extension cards stack controls below descriptive content", () => {
   );
 });
 
+testCase("numeric settings leave room for values and units", () => {
+  const controls = read("src", "styles", "settings-controls.css");
+  const input = /\.stg-input-num\s*\{([\s\S]*?)\n\}/.exec(controls)?.[1] ?? "";
+  const unitInput =
+    /\.stg-number \.stg-input-num\s*\{([\s\S]*?)\n\}/.exec(controls)?.[1] ?? "";
+  assertValue(input.includes("width: 10ch"), "numeric inputs are too narrow for units");
+  assertValue(unitInput.includes("padding-right: 27px"), "numeric units crowd the digits");
+});
+
+testCase("document typography omits the redundant scope disclaimer", () => {
+  const pane = read("src", "ui", "settings", "panes", "DocThemePane.tsx");
+  assertValue(
+    !pane.includes("Scope of the four items above"),
+    "document typography still renders the obsolete scope group",
+  );
+  assertValue(
+    !pane.includes("Display only — the file is untouched"),
+    "document typography still renders the redundant file-untouched copy",
+  );
+});
+
+testCase("document typography keeps its four adjustments in one group", () => {
+  const pane = read("src", "ui", "settings", "panes", "DocThemePane.tsx");
+  assertValue(
+    pane.includes('title={t("Document Typography")}'),
+    "document typography has no shared settings group",
+  );
+  for (const label of [
+    "Custom line height",
+    "Custom paragraph spacing",
+    "Custom body font",
+    "Custom body font size",
+  ]) {
+    assertValue(pane.includes(`label={t("${label}")}`), `${label} row is missing`);
+  }
+  for (const oldTitle of ["Line height", "Paragraph spacing", "Body font", "Body font size"]) {
+    assertValue(
+      !pane.includes(`title={t("${oldTitle}")}`),
+      `${oldTitle} still has its own settings group`,
+    );
+  }
+});
+
 testCase("standalone settings confirms destructive actions with Nota dialogs", () => {
   const window = read("src", "ui", "SettingsWindow.tsx");
   assertValue(!window.includes("window.confirm"), "standalone settings still opens the WebView confirm dialog");
@@ -56,16 +110,17 @@ testCase("standalone settings confirms destructive actions with Nota dialogs", (
   assertValue(window.includes("askConfirm({"), "destructive actions do not use the shared confirmation path");
 });
 
-testCase("developer mode appears only when enabled and the empty advanced page is gone", () => {
+testCase("advanced settings stay reachable and developer tools are gated", () => {
   const dialog = read("src", "ui", "settings", "SettingsDialog.tsx");
+  assertValue(dialog.includes("<AdvancedPane"), "the advanced settings page is not wired");
+  assertValue(dialog.includes("debugMode={debugMode}"), "developer mode is not passed to advanced settings");
+  const advanced = read("src", "ui", "settings", "panes", "AdvancedPane.tsx");
   assertValue(
-    dialog.includes('debugMode ? [...ORDER, "debug"] : ORDER'),
-    "the developer page is not gated by developer mode",
+    advanced.includes("debugMode && <DebugPane"),
+    "developer tools are not gated inside advanced settings",
   );
-  assertValue(!dialog.includes("AdvancedPane"), "the old advanced settings page is still wired");
-  const general = read("src", "ui", "settings", "panes", "GeneralPane.tsx");
-  assertValue(!general.includes("debug_mode"), "the General page still exposes a debug switch");
-  assertValue(general.includes("onResetSettings"), "the General page lacks factory reset");
+  assertValue(advanced.includes("onOpenConfigDir"), "advanced settings lack config-directory access");
+  assertValue(advanced.includes("onResetSettings"), "advanced settings lack factory reset");
 });
 
 testCase("five version clicks toggle developer mode", () => {
@@ -75,12 +130,12 @@ testCase("five version clicks toggle developer mode", () => {
   assertValue(about.includes("onSetDebugMode"), "the debug-mode callback is missing");
 });
 
-testCase("download replacement rules live on the General page", () => {
-  const general = read("src", "ui", "settings", "panes", "GeneralPane.tsx");
-  assertValue(general.includes("settings.download.replacements"), "download replacement input is missing");
+testCase("download replacement rules live on the Advanced page", () => {
+  const advanced = read("src", "ui", "settings", "panes", "AdvancedPane.tsx");
+  assertValue(advanced.includes("settings.download.replacements"), "download replacement input is missing");
   assertValue(
-    general.includes('layout="columns"') &&
-      general.includes('className="stg-download-rules"'),
+    advanced.includes('layout="columns"') &&
+      advanced.includes('className="stg-download-rules"'),
     "download rules do not use the requested left-label/right-editor layout",
   );
   const controls = read("src", "styles", "settings-controls.css");
@@ -91,11 +146,12 @@ testCase("download replacement rules live on the General page", () => {
   );
 });
 
-testCase("Developer mode owns diagnostics, config access and disabling the mode", () => {
+testCase("Developer mode owns diagnostics and turns off from its status row", () => {
   const debug = read("src", "ui", "settings", "panes", "DebugPane.tsx");
   assertValue(debug.includes("debug_mode: false"), "there is no way to disable developer mode");
   assertValue(debug.includes("openDebugLog"), "the debug log entry is missing");
-  assertValue(debug.includes("onOpenConfigDir"), "the config-directory entry is missing");
+  assertValue(debug.includes("disableDeveloperMode"), "the enabled row has no turn-off action");
+  assertValue(debug.includes('t("Turn Off")'), "the turn-off button is not labelled clearly");
 });
 
 testCase("application and extension updates both use replacement rules", () => {
@@ -146,9 +202,10 @@ testCase("the extension master switch hides entries, stops runtime work and pres
   assertValue(general.includes("settings.general.extensions_enabled"), "the master switch is not connected to settings");
 
   const dialog = read("src", "ui", "settings", "SettingsDialog.tsx");
-  assertValue(dialog.includes("extensionsEnabled ||"), "settings pages are not gated by the master switch");
-  assertValue(dialog.includes('id !== "pluginSettings"'), "extension settings remains visible when disabled");
-  assertValue(dialog.includes('id !== "extensions"'), "extension management remains visible when disabled");
+  const policy = read("src", "ui", "settings", "section-policy.ts");
+  assertValue(dialog.includes("visibleSettingsSections"), "settings pages do not use the visibility policy");
+  assertValue(policy.includes("options.extensionsEnabled ||"), "settings pages are not gated by the master switch");
+  assertValue(policy.includes('id !== "extensions"'), "extensions remains visible when disabled");
 
   const plugins = read("src", "ui", "usePlugins.ts");
   assertValue(plugins.includes("if (!extensionsEnabled)"), "disabling extensions does not clear runtime state");
@@ -160,7 +217,10 @@ testCase("the extension master switch hides entries, stops runtime work and pres
     app.includes("{extensionsEnabled && (") && app.includes("open={dockOpen}"),
     "the extension dock can still render while extensions are disabled",
   );
-  assertValue(app.includes("showDock={extensionsEnabled}"), "the dock entry remains visible when extensions are disabled");
+  assertValue(
+    app.includes('showDock={extensionsEnabled && chromeMode === "standard"}'),
+    "the dock entry is not gated by the extension switch and chrome mode",
+  );
 
   const host = read("src-tauri", "src", "plugin", "mod.rs");
   assertValue(host.includes("pub fn set_extensions_enabled"), "the host has no global extension switch");

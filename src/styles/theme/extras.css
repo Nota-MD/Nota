@@ -67,7 +67,35 @@
   }
 }
 
+/* Align the macOS branch with macbetter's system-theme hierarchy and metrics. */
+html[data-ui-style="macos"] {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-kerning: normal;
+  font-optical-sizing: auto;
+}
 
+[data-ui-style="macos"] :is(.menu-popup, .menu-sub) {
+  padding: 5px;
+  border-color: var(--border-strong);
+  border-radius: 12px;
+}
+
+[data-ui-style="macos"] .menu-item {
+  height: 24px;
+  padding-inline: 9px;
+  border-radius: 6px;
+}
+
+[data-ui-style="macos"] .menu-sep {
+  margin: 4px 8px;
+}
+
+/* WebKit positions single-line input text from its line box. Match the inner
+   control height so the placeholder and value sit optically centered. */
+[data-ui-style="macos"] :is(.stg-search, .stg-input) {
+  line-height: calc(var(--control-height) - 2px);
+}
 
 [data-ui-style="macos"] .menu-item:hover:not(:disabled),
 [data-ui-style="macos"] .menu-item-open:not(:disabled) {
@@ -93,16 +121,16 @@
   transform: scale(var(--press-scale));
 }
 [data-ui-style="macos"] .stg-select-trigger {
-  padding-right: 30px;
+  padding-right: 32px;
 }
 [data-ui-style="macos"] .stg-select::after {
   top: 50%;
-  right: 2px;
-  width: 18px;
-  height: 18px;
-  margin-top: -9px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background-color: var(--accent);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='12' viewBox='0 0 9 12' fill='none' stroke='white' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4.5l2.5-2.5L7 4.5M2 7.5l2.5 2.5L7 7.5'/%3E%3C/svg%3E");
   background-position: center;
@@ -113,17 +141,17 @@
   opacity: 0.45;
 }
 [data-ui-style="macos"] .stg-select-popup {
-  padding: 3px;
+  padding: 5px;
   border-color: var(--border-strong);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--bg-raised);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--popup-shadow);
 }
 [data-ui-style="macos"] .stg-select-option {
   position: relative;
   min-height: 24px;
-  padding: 3px 30px 3px 10px;
-  border-radius: 4px;
+  padding: 3px 30px 3px 9px;
+  border-radius: 6px;
 }
 [data-ui-style="macos"] .stg-select-option[data-active="true"],
 [data-ui-style="macos"] .stg-select-option[aria-selected="true"],

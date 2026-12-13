@@ -45,7 +45,8 @@ testCase("Ctrl+P enters native system printing without an in-app dialog", () => 
   contains(exportSource, "await api.print.backend()", "没有读取原生打印后端");
   contains(exportSource, "await api.print.system({", "Linux 没有调用 GTK 系统打印");
   contains(exportSource, 'backend === "native-preview"', "Windows 没有进入原生预览后端");
-  contains(exportSource, 'backend === "pdf" || backend === "native-preview"', "原生后端分流不完整");
+  contains(exportSource, 'backend === "pdf"', "Linux PDF 原生后端未分流");
+  contains(exportSource, 'backend === "native"', "macOS 原生打印后端未分流");
   assertValue(!exportSource.includes("openPrint("), "打印入口仍在打开自绘打印框");
 });
 

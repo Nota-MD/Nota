@@ -97,10 +97,9 @@ testCase("official distributions choose platform interface defaults", () => {
   equal(settings.includes('"macos"'), true, "macOS style");
   equal(settings.includes('"windows"'), true, "Windows style");
   equal(
-    appearance.includes("MenuBarRenderer::System") &&
-      appearance.includes('cfg!(target_os = "macos")'),
+    appearance.includes("menu_renderer: MenuBarRenderer::Nota"),
     true,
-    "macOS native menu default",
+    "platform style defaults must not silently change the menu renderer",
   );
 });
 

@@ -303,7 +303,7 @@
 }
 
 .stg-input-num {
-  width: 8ch;
+  width: 10ch;
 }
 
 
@@ -359,7 +359,7 @@
 }
 
 .stg-number .stg-input-num {
-  padding-right: 24px;
+  padding-right: 27px;
 
   appearance: textfield;
   -moz-appearance: textfield;

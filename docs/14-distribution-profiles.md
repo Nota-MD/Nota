@@ -33,7 +33,7 @@ temporary Tauri configuration without compiling. Generated files are kept under
 The profile controls:
 
 - product name, binary name, identifier, publisher and data directory;
-- application icon, About logo and default accent;
+- application icon, About logo, platform UI style and default accent;
 - first-run defaults;
 - optional embedded settings backup;
 - optional bundled extension packages;
@@ -43,11 +43,32 @@ The profile controls:
 - localized static HTML onboarding pages.
 - optional first-party frontend hardening for closed distribution builds.
 
-Official builds also apply target-specific interface defaults. macOS uses the
-bundled `macos` interface style and native menu bar, Windows uses the bundled
-Windows 11 style, and Linux keeps Adwaita. These values apply to new profiles
-only and do not overwrite existing user settings. Typora is not bundled in any
+`branding.uiStyle` accepts a concrete interface-style id or the value
+`"platform"`. The platform value resolves to `macos`, `windows`, or `adwaita`
+for the active desktop. `branding.lockUiStyle: true` makes the resolved style
+immutable: the settings UI is disabled and the Rust host reapplies the locked
+style while loading, patching, resetting and importing settings. A locked
+profile must specify `branding.uiStyle`.
+
+```json
+"branding": {
+  "primaryColor": "#315a8a",
+  "uiStyle": "adwaita",
+  "lockUiStyle": true
+}
+```
+
+Official builds use `"uiStyle": "platform"` with `"lockUiStyle": false`.
+macOS, Windows and Linux therefore select their own bundled interface style.
+These values apply to new profiles only and do not overwrite an existing
+user-selected style in an unlocked profile. Typora is not bundled in any
 profile and remains an externally installed theme.
+
+`branding.primaryColor` is scoped to the distribution's default UI style. For
+an official build it colors only the active platform style; for example, the
+Windows color does not leak into Adwaita or macOS after the user switches. A
+user-selected accent still takes precedence and remains global. If the
+distribution locks its style, the brand color remains scoped to that one style.
 
 ## Frontend hardening
 
@@ -144,10 +165,10 @@ organization build.
 Embedded extension packages are installed through the normal package validation
 path. They do not gain capabilities beyond their `plugin.toml` declaration.
 
-`extensions.trustedSigners` contains public verification keys only. Each entry
-must include a canonical Base64 Ed25519 public key and the matching 16-character
-key ID. Distribution-provided public keys are merged into the in-memory trust
-store; private signing keys are never part of a profile or package.
+Distribution profiles cannot provide trusted extension signers. Every install
+starts with the user's local trust store only; a signer becomes trusted only
+after the user explicitly confirms its fingerprint. This keeps publisher trust
+out of installers and ordinary distribution packages.
 
 Settings packages can also be imported manually from Settings -> General. The
 file picker opens immediately, and inspection happens before writing.
@@ -193,6 +214,12 @@ Omitting `source` retains the legacy local-only `guide` form. Remote onboarding
 uses HTTPS through the shared bounded download path and is sanitized by the
 WebView before display. A network failure produces an explicit unavailable
 state with retry and skip actions; it does not silently substitute local content.
+
+The official profile uses `mode: "default"`, which does not open a guide at
+startup. Only `before-default`, `after-default` and `replace-welcome` are
+explicit first-launch modes. `disabled` never opens the guide automatically.
+The compact guide remains available from About, alongside the separate
+Usage Notice and Legal pages.
 
 Local onboarding and notice files are static HTML. Scripts, forms, iframes,
 event handlers, remote executable content, and permission-sensitive browser APIs

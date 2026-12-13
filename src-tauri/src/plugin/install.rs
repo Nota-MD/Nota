@@ -175,8 +175,16 @@ impl PluginHost {
         package::TrustStore::load()
             .entries()
             .into_iter()
-            .map(|(key_id, name)| TrustRecord { key_id, name })
+            .map(|(key_id, name, added_at)| TrustRecord {
+                key_id,
+                name,
+                added_at,
+            })
             .collect()
+    }
+
+    pub fn revoke_trust(&mut self, key_id: &str) -> Result<bool> {
+        package::TrustStore::load().remove(key_id)
     }
 }
 

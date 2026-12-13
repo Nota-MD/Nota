@@ -452,6 +452,15 @@ testCase("caret movement follows the smooth-caret setting", () => {
   );
 });
 
+testCase("decoration-only focus updates do not restart the caret", () => {
+  const source = readFileSync(`${process.cwd()}/src/editor/blink-caret.ts`, "utf8");
+  assertValue(
+    source.includes("view.state.doc === previousState.doc") &&
+      source.includes("view.state.selection.eq(previousState.selection)"),
+    "focus-mode updates recompute and restart the caret during opacity transitions",
+  );
+});
+
 testCase("Windows uses the native caret in step mode and the overlay in fade mode", () => {
   assertValue(
     css.includes('html[data-platform="windows"] .nota-blink-caret') &&

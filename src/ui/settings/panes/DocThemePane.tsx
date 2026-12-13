@@ -146,8 +146,8 @@ export function DocThemePane({
 
 
                                         }
-    <SettingsGroup title={t("Line height")}>
-      <SettingRow>
+    <SettingsGroup title={t("Document Typography")}>
+      <SettingRow label={t("Custom line height")}>
         <Toggle
           checked={d.custom_line_height}
           onChange={(custom_line_height) => write({ custom_line_height })}
@@ -164,10 +164,7 @@ export function DocThemePane({
           onChange={(line_height) => write({ line_height })}
         />
       </SettingRow>
-    </SettingsGroup>
-
-    <SettingsGroup title={t("Paragraph spacing")}>
-      <SettingRow>
+      <SettingRow label={t("Custom paragraph spacing")}>
         <Toggle
           checked={d.custom_paragraph_gap}
           onChange={(custom_paragraph_gap) => write({ custom_paragraph_gap })}
@@ -184,10 +181,7 @@ export function DocThemePane({
           onChange={(paragraph_gap) => write({ paragraph_gap })}
         />
       </SettingRow>
-    </SettingsGroup>
-
-    <SettingsGroup title={t("Body font")}>
-      <SettingRow>
+      <SettingRow label={t("Custom body font")}>
         <Toggle checked={d.custom_font} onChange={(custom_font) => write({ custom_font })} />
       </SettingRow>
       <SettingRow label={t("Font family")}>
@@ -202,10 +196,7 @@ export function DocThemePane({
           onChange={(font) => write({ font })}
         />
       </SettingRow>
-    </SettingsGroup>
-
-    <SettingsGroup title={t("Body font size")}>
-      <SettingRow>
+      <SettingRow label={t("Custom body font size")}>
         <Toggle
           checked={d.custom_font_size}
           onChange={(custom_font_size) => write({ custom_font_size })}
@@ -225,18 +216,6 @@ export function DocThemePane({
       </SettingRow>
     </SettingsGroup>
 
-    {
-
-
-
-
-
-                                                  }
-    <SettingsGroup title={t("Scope of the four items above")}>
-      <SettingRow label={t("Scope")}>
-        <Value>{t("Display only — the file is untouched")}</Value>
-      </SettingRow>
-    </SettingsGroup>
 
     {darkDedicatedTheme && (
       <SettingsGroup title={t("Dark mode uses a separate set of settings")}>

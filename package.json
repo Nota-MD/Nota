@@ -11,7 +11,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node tools/harden-frontend.mjs && node tools/check-woff2-assets.mjs",
-    "build:web-demo": "vite build --config web-demo/vite.config.ts",
     "build:core": "vite build --config packages/nota-core/vite.config.ts && tsc -p packages/nota-core/tsconfig.json && cp packages/nota-core/public.d.ts packages/nota-core/dist/nota-core.d.ts",
     "build:dist": "node tools/build-dist.mjs",
     "build:org": "node tools/build-dist.mjs",

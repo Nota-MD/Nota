@@ -36,8 +36,9 @@ pub fn nota_settings_patch(
     let mut base = serde_json::to_value(Settings::load()?)
         .map_err(|error| NotaError::other(format!("Could not encode current settings: {error}")))?;
     merge_json(&mut base, patch);
-    let next: Settings = serde_json::from_value(base)
+    let mut next: Settings = serde_json::from_value(base)
         .map_err(|error| NotaError::other(format!("Could not apply settings patch: {error}")))?;
+    next.apply_distribution_locks();
     save_settings(&app, &state, next.clone())?;
     Ok(next)
 }
@@ -466,7 +467,8 @@ pub(crate) fn save_settings(
     state: &AppState,
     next: Settings,
 ) -> Result<()> {
-    let next = next;
+    let mut next = next;
+    next.apply_distribution_locks();
     let settings_snapshot = next.clone();
     let strict = next.strict_markdown;
     let debug_mode = next.general.debug_mode;

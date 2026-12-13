@@ -170,6 +170,21 @@ Text selection and table range selection use the same theme palette. Themes can 
 
 `--selection-bg` and `--selection-ink` are also acceptable semantic aliases. The host reads the actual page background and computes contrast; when below 2.5:1 for fill, 4.5:1 for text, or 3:1 for stroke, it automatically derives safe colors from `--accent`. Do not hardcode all themes to black and white just to satisfy contrast.
 
+Code gutters use separate semantic colors because code-block and source-mode
+backgrounds may differ:
+
+```css
+#write {
+  --code-block-line-number: #c6c6c6;
+  --source-line-number: var(--fg-muted);
+}
+```
+
+`--code-block-line-number` is evaluated against the code-block surface;
+`--source-line-number` is evaluated against the document page. Themes with a
+dark code block on a light page should set both instead of relying on
+`--fg-faint`.
+
 ### 3.4 Dark Documents
 
 A single-file theme can write:

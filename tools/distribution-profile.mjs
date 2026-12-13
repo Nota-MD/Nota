@@ -43,6 +43,7 @@ const brandingKeys = new Set([
   "icon",
   "primaryColor",
   "uiStyle",
+  "lockUiStyle",
   "documentTheme",
 ]);
 
@@ -54,13 +55,8 @@ const defaultsKeys = new Set([
 ]);
 
 const bootstrapKeys = new Set(["backup", "revision", "allowExtensionSettings"]);
-const extensionsKeys = new Set([
-  "enabledByDefault",
-  "bundled",
-  "trustedSigners",
-]);
+const extensionsKeys = new Set(["enabledByDefault", "bundled"]);
 const bundledKeys = new Set(["package", "sha256"]);
-const trustedSignerKeys = new Set(["name", "keyId", "publicKey"]);
 const legalKeys = new Set([
   "copyright",
   "upstreamLicense",
@@ -272,6 +268,16 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
     fail("branding.primaryColor must be #RRGGBB or #RRGGBBAA");
   }
   const uiStyle = optionalText(branding.uiStyle, "branding.uiStyle", { max: 80 });
+  if (uiStyle && uiStyle !== "platform" && !/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/.test(uiStyle)) {
+    fail('branding.uiStyle must be "platform" or a lowercase theme id');
+  }
+  if (branding.lockUiStyle !== undefined && typeof branding.lockUiStyle !== "boolean") {
+    fail("branding.lockUiStyle must be boolean");
+  }
+  const lockUiStyle = branding.lockUiStyle ?? false;
+  if (lockUiStyle && !uiStyle) {
+    fail("branding.uiStyle is required when branding.lockUiStyle is true");
+  }
   const documentTheme = optionalText(branding.documentTheme, "branding.documentTheme", { max: 80 });
 
   const defaults = object(profile.defaults, "defaults");
@@ -330,36 +336,6 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
       fail(`extension id is invalid: ${extensionId}`);
     }
   }
-  if (!Array.isArray(extensions.trustedSigners ?? [])) {
-    fail("extensions.trustedSigners must be an array");
-  }
-  const trustedSigners = (extensions.trustedSigners ?? []).map((item, index) => {
-    const label = `extensions.trustedSigners[${index}]`;
-    const value = object(item, label);
-    exactKeys(value, trustedSignerKeys, label);
-    const signerName = text(value.name, `${label}.name`, { max: 160 });
-    const keyId = text(value.keyId, `${label}.keyId`, { max: 16 }).toLowerCase();
-    if (!/^[0-9a-f]{16}$/.test(keyId)) fail(`${label}.keyId is invalid`);
-    const publicKey = text(value.publicKey, `${label}.publicKey`, { max: 64 });
-    let raw;
-    try {
-      raw = Buffer.from(publicKey, "base64");
-    } catch {
-      fail(`${label}.publicKey is not valid base64`);
-    }
-    if (raw.length !== 32 || raw.toString("base64") !== publicKey) {
-      fail(`${label}.publicKey must be a canonical base64 Ed25519 public key`);
-    }
-    const actual = createHash("sha256").update(raw).digest("hex").slice(0, 16);
-    if (actual !== keyId) fail(`${label}.keyId does not match publicKey`);
-    return { name: signerName, keyId, publicKey };
-  });
-  const signerIds = new Set();
-  for (const signer of trustedSigners) {
-    if (signerIds.has(signer.keyId)) fail(`duplicate trusted signer ${signer.keyId}`);
-    signerIds.add(signer.keyId);
-  }
-
   const legal = object(profile.legal, "legal");
   exactKeys(legal, legalKeys, "legal");
   const copyright = optionalText(legal.copyright, "legal.copyright", { max: 300 });
@@ -467,6 +443,7 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
       icon,
       primaryColor,
       uiStyle,
+      lockUiStyle,
       documentTheme,
     },
     defaults: {
@@ -483,7 +460,6 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
     extensions: {
       enabledByDefault: [...new Set(extensions.enabledByDefault)],
       bundled,
-      trustedSigners,
     },
     legal: {
       copyright,
@@ -520,6 +496,7 @@ export function serializableProfile(profile) {
       icon: profile.branding.icon?.relative ?? null,
       primaryColor: profile.branding.primaryColor,
       uiStyle: profile.branding.uiStyle,
+      lockUiStyle: profile.branding.lockUiStyle,
       documentTheme: profile.branding.documentTheme,
     },
     defaults: profile.defaults,
@@ -534,7 +511,6 @@ export function serializableProfile(profile) {
         package: item.package.relative,
         sha256: item.sha256,
       })),
-      trustedSigners: profile.extensions.trustedSigners,
     },
     legal: {
       copyright: profile.legal.copyright,

@@ -2,14 +2,16 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{Config, PollWatcher, RecursiveMode, Watcher};
 use tauri::{Emitter, Manager};
 
 use crate::settings::Settings;
 use crate::state::AppState;
 
+const SCAN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
+
 pub struct SettingsWatch {
-    _watcher: Option<RecommendedWatcher>,
+    _watcher: Option<PollWatcher>,
     stopped: Arc<AtomicBool>,
 }
 
@@ -31,22 +33,25 @@ impl SettingsWatch {
         let app_for_watch = app.clone();
         let stopped_for_watch = stopped.clone();
         let watched_file = path.clone();
-        let watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
-            if stopped_for_watch.load(Ordering::Relaxed) {
-                return;
-            }
-            let Ok(event) = result else {
-                return;
-            };
-            if !event
-                .paths
-                .iter()
-                .any(|candidate| candidate == &watched_file)
-            {
-                return;
-            }
-            reload(&app_for_watch, &watched_file);
-        })
+        let watcher = PollWatcher::new(
+            move |result: notify::Result<notify::Event>| {
+                if stopped_for_watch.load(Ordering::Relaxed) {
+                    return;
+                }
+                let Ok(event) = result else {
+                    return;
+                };
+                if !event
+                    .paths
+                    .iter()
+                    .any(|candidate| candidate == &watched_file)
+                {
+                    return;
+                }
+                reload(&app_for_watch, &watched_file);
+            },
+            Config::default().with_poll_interval(SCAN_INTERVAL),
+        )
         .ok()
         .and_then(|mut watcher| {
             watcher.watch(&parent, RecursiveMode::NonRecursive).ok()?;

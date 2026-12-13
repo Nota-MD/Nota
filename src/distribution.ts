@@ -14,6 +14,7 @@ export interface DistributionBranding {
   icon: string | null;
   primaryColor: string | null;
   uiStyle: string | null;
+  lockUiStyle?: boolean;
   documentTheme: string | null;
 }
 
@@ -75,8 +76,9 @@ const officialFallback: DistributionRuntime = {
   branding: {
     logo: null,
     icon: null,
-    primaryColor: "#0f62fe",
-    uiStyle: "adwaita",
+    primaryColor: null,
+    uiStyle: "platform",
+    lockUiStyle: false,
     documentTheme: null,
   },
   defaults: {

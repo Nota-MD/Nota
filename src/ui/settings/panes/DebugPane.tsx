@@ -15,13 +15,12 @@ import {
   DeveloperBridgeDialog,
   DeveloperBridgeStatusRow,
 } from "@/ui/DeveloperBridgeDialog";
-import { ActionButton, SettingRow, SettingsGroup, Toggle, Value } from "../primitives";
+import { ActionButton, SettingRow, SettingsGroup, Toggle } from "../primitives";
 import type { PaneProps } from "./props";
 
 export function DebugPane({
   settings,
   onChange,
-  onOpenConfigDir,
   onImportLanguagePack,
   onExportLanguagePack,
 }: PaneProps) {
@@ -40,6 +39,20 @@ export function DebugPane({
     return () => window.clearInterval(timer);
   }, []);
 
+  const disableDeveloperMode = () => {
+    onChange({
+      general: {
+        ...settings.general,
+        debug_mode: false,
+        lua_hot_reload: false,
+        language_dev_mode: false,
+        dev_bridge_enabled: false,
+        webview_default_shortcuts: false,
+      },
+    });
+    void api.devBridge.disable().then(setBridgeStatus);
+  };
+
   return (
     <>
       <SettingsGroup title={t("Developer Mode")}>
@@ -49,7 +62,7 @@ export function DebugPane({
             "Developer mode reveals diagnostics and advanced tools. Internal log output remains disabled unless explicitly requested.",
           )}
         >
-          <Value>{t("Enabled")}</Value>
+          <ActionButton onClick={disableDeveloperMode}>{t("Turn Off")}</ActionButton>
         </SettingRow>
         <SettingRow
           label={t("Debug log")}
@@ -186,28 +199,6 @@ export function DebugPane({
               void api.devBridge.revoke().then(setBridgeStatus);
             }}
           />
-        </SettingRow>
-        <SettingRow label={t("Settings file")}>
-          <ActionButton onClick={onOpenConfigDir}>{t("Open Folder…")}</ActionButton>
-        </SettingRow>
-        <SettingRow label={t("Disable developer mode")}>
-          <ActionButton
-            onClick={() => {
-              onChange({
-                general: {
-                  ...settings.general,
-                  debug_mode: false,
-                  lua_hot_reload: false,
-                  language_dev_mode: false,
-                  dev_bridge_enabled: false,
-                  webview_default_shortcuts: false,
-                },
-              });
-              void api.devBridge.disable().then(setBridgeStatus);
-            }}
-          >
-            {t("Disable")}
-          </ActionButton>
         </SettingRow>
       </SettingsGroup>
       {bridgeOpen ? (

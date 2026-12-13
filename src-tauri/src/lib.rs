@@ -664,6 +664,7 @@ pub fn run() {
             commands::plugin::nota_plugin_install,
             commands::plugin::nota_plugin_uninstall,
             commands::plugin::nota_plugin_trust,
+            commands::plugin::nota_plugin_trust_remove,
             commands::plugin::nota_plugin_setting_set,
             commands::plugin::nota_plugin_trust_list,
             commands::plugin::nota_plugin_updates,

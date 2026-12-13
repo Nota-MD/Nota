@@ -1,4 +1,5 @@
 import type { AppearanceSettings, BuiltinUiStyle, UiStyleInfo } from "@/bridge/ipc";
+import { distribution } from "@/distribution";
 import { useT } from "@/i18n";
 import { accentVars, parseAccent } from "@/styles/accent";
 import { resolveStyle } from "@/styles/applyTheme";
@@ -109,6 +110,7 @@ export function AppearancePane({
   const { style } = useResolvedAppearance(settings);
   const auto = settings.ui_mode === "auto";
   const a = settings.appearance;
+  const uiStyleLocked = distribution.branding.lockUiStyle === true;
 
 
   const recognizeNotOutput = a.accent !== "" && parseAccent(a.accent) === null;
@@ -143,10 +145,11 @@ export function AppearancePane({
         title={t("Interface style")}
         help={
 
-
-          current
-            ? t("Current {0}: {1}. The appearance of the whole interface follows.", current.label, current.hint)
-            : t("Currently using “{0}”, the style you imported. The whole interface follows it.", settings.ui_style)
+          uiStyleLocked
+            ? t("This distribution fixes the interface style to “{0}”.", settings.ui_style)
+            : current
+              ? t("Current {0}: {1}. The appearance of the whole interface follows.", current.label, current.hint)
+              : t("Currently using “{0}”, the style you imported. The whole interface follows it.", settings.ui_style)
         }
       >
 
@@ -157,15 +160,24 @@ export function AppearancePane({
 
 
         <SettingRow label={t("Current interface style")}>
-          <Select value={settings.ui_style} options={option} onChange={(ui_style) => onChange({ ui_style })} />
+          <Select
+            value={settings.ui_style}
+            options={option}
+            disabled={uiStyleLocked}
+            onChange={(ui_style) => onChange({ ui_style })}
+          />
         </SettingRow>
         <SettingRow label={t("Interface theme sources")}>
           <div className="stg-inline stg-theme-actions">
-            <ActionButton onClick={onOpenStylesDir} title={t("Open the interface themes folder. Drop a theme package in it to add a style.")}>
+            <ActionButton
+              onClick={onOpenStylesDir}
+              disabled={uiStyleLocked}
+              title={t("Open the interface themes folder. Drop a theme package in it to add a style.")}
+            >
               {t("Interface themes folder…")}
             </ActionButton>
-            <ActionButton onClick={onRefreshUiStyles}>{t("Refresh")}</ActionButton>
-            <ActionButton onClick={onImportTheme}>{t("Import ZIP or CSS…")}</ActionButton>
+            <ActionButton onClick={onRefreshUiStyles} disabled={uiStyleLocked}>{t("Refresh")}</ActionButton>
+            <ActionButton onClick={onImportTheme} disabled={uiStyleLocked}>{t("Import ZIP or CSS…")}</ActionButton>
           </div>
         </SettingRow>
       </SettingsGroup>
@@ -198,6 +210,25 @@ export function AppearancePane({
               onPick={() => onChange({ ui_mode: "auto" })}
             />
           </div>
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title={t("Interface mode")}
+        description={t(
+          "Controls interface chrome and how many secondary settings are shown. Standard shows every page, Simplified hides shortcuts and advanced tools, and Minimal keeps General, Editing and Appearance. Developer mode keeps its advanced page available so it can be turned off.",
+        )}
+      >
+        <SettingRow>
+          <Radio
+            value={a.chrome_mode}
+            options={[
+              { value: "standard", label: t("Standard") },
+              { value: "simplified", label: t("Simplified") },
+              { value: "minimal", label: t("Minimal") },
+            ]}
+            onChange={(chrome_mode) => write({ chrome_mode })}
+          />
         </SettingRow>
       </SettingsGroup>
 
@@ -298,45 +329,6 @@ export function AppearancePane({
         </SettingRow>
       </SettingsGroup>
 
-      <SettingsGroup title={t("Show menu bar")}>
-        <SettingRow>
-          <Toggle
-            checked={a.show_menu_bar}
-            onChange={(show_menu_bar) => write({ show_menu_bar })}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t("Menu bar rendering")}
-          description={t(
-            "Use Nota's built-in menu on every platform, or the native system menu. On macOS, the system menu appears at the top of the screen.",
-          )}
-        >
-          <Select
-            value={a.menu_renderer}
-            options={[
-              { value: "nota", label: t("Nota (self-drawn)") },
-              { value: "system", label: t("System native") },
-            ]}
-            onChange={(menu_renderer) => write({ menu_renderer })}
-          />
-        </SettingRow>
-      </SettingsGroup>
-
-      <SettingsGroup title={t("Show status bar")}>
-        <SettingRow>
-          <Toggle
-            checked={a.show_status_bar}
-            onChange={(show_status_bar) => write({ show_status_bar })}
-          />
-        </SettingRow>
-      </SettingsGroup>
-
-
-
-
-
-
-
       <SettingsGroup title={t("Window")}>
         <SettingRow label={t("Show the file name in the title bar")}>
           <Toggle
@@ -353,22 +345,6 @@ export function AppearancePane({
           <Toggle
             checked={a.focus_after_window_transfer}
             onChange={(focus_after_window_transfer) => write({ focus_after_window_transfer })}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t("Preferences presentation")}
-          help={t(
-            "Full fills the current window, Embedded keeps the centered card, and Separate window opens native Preferences window. Changes take effect the next time Preferences opens.",
-          )}
-        >
-          <Radio
-            value={a.settings_window_style}
-            options={[
-              { value: "full", label: t("Full window") },
-              { value: "embedded", label: t("Embedded card") },
-              { value: "external", label: t("Separate window") },
-            ]}
-            onChange={(settings_window_style) => write({ settings_window_style })}
           />
         </SettingRow>
       </SettingsGroup>
@@ -401,25 +377,6 @@ export function AppearancePane({
             max={1000}
             step={1}
             onChange={(reading_speed) => write({ reading_speed })}
-          />
-        </SettingRow>
-      </SettingsGroup>
-
-      <SettingsGroup title={t("Formatting Toolbar")}>
-        <SettingRow>
-
-
-
-
-
-          <Radio
-            value={a.toolbar}
-            options={[
-              { value: "always", label: t("Always Show") },
-              { value: "hover", label: t("Show on Hover") },
-              { value: "never", label: t("Never Show") },
-            ]}
-            onChange={(toolbar) => write({ toolbar })}
           />
         </SettingRow>
       </SettingsGroup>

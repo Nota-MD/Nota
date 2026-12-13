@@ -214,10 +214,6 @@
 
 
 
-.stg-shortcuts {
-  --stg-col-title: 160px;
-}
-
 .stg-keys-cell {
   display: flex;
   align-items: flex-start;

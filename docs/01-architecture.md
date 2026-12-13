@@ -88,6 +88,9 @@ the GitHub Releases API to discover the latest prerelease and then reads its `la
 Installers are accepted only from official Nota Release addresses and are verified via SHA-256. Plugin update addresses are declared by the plugin manifest's
 `[update] manifest`; one manifest can describe multiple plugins; network reads are completed outside the `plugins` lock,
 and the final installation still goes through `.nota-plugin`'s existing signature verification and atomic replacement. Themes do not participate in online updates.
+Only releases whose tag starts with `v` followed by a digit, and which contain
+`latest.json`, participate in application updates. Test-only releases such as
+`nota-core-electron-probe` must never block or redirect the update checker.
 
 Application updates can be terminated during chunked download; after successful preparation for installation, the host schedules an external installer process, waits for the current
 process to exit, then overwrites the installation and restarts. Windows NSIS uses `/S /UPDATE /R`: silent overwrite,

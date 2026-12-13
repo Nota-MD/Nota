@@ -61,6 +61,7 @@ struct UpdateEnvelope {
 
 #[derive(Debug, Clone, Deserialize)]
 struct GithubRelease {
+    tag_name: String,
     prerelease: bool,
     draft: bool,
     assets: Vec<GithubAsset>,
@@ -294,6 +295,25 @@ fn is_version_string(version: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
 }
 
+fn is_versioned_release_tag(tag: &str) -> bool {
+    tag.strip_prefix('v')
+        .and_then(|version| version.chars().next())
+        .is_some_and(|first| first.is_ascii_digit())
+}
+
+fn release_is_eligible(release: &GithubRelease, channel: ReleaseChannel) -> bool {
+    !release.draft
+        && is_versioned_release_tag(&release.tag_name)
+        && match channel {
+            ReleaseChannel::Stable => !release.prerelease,
+            ReleaseChannel::Prerelease => release.prerelease,
+        }
+        && release
+            .assets
+            .iter()
+            .any(|asset| asset.name == "latest.json")
+}
+
 fn get_manifest(replacements: &str, channel: ReleaseChannel) -> Result<ChannelManifest> {
     let manifest_url = crate::distribution_profile::UPDATE_MANIFEST_URL.ok_or_else(|| {
         NotaError::other("This Nota distribution does not provide an update manifest")
@@ -303,13 +323,7 @@ fn get_manifest(replacements: &str, channel: ReleaseChannel) -> Result<ChannelMa
         .map_err(|e| NotaError::other(format!("Could not parse the update release index: {e}")))?;
     let release = releases
         .into_iter()
-        .find(|release| {
-            !release.draft
-                && match channel {
-                    ReleaseChannel::Stable => !release.prerelease,
-                    ReleaseChannel::Prerelease => release.prerelease,
-                }
-        })
+        .find(|release| release_is_eligible(release, channel))
         .ok_or_else(|| {
             let name = match channel {
                 ReleaseChannel::Stable => "stable",
@@ -321,7 +335,7 @@ fn get_manifest(replacements: &str, channel: ReleaseChannel) -> Result<ChannelMa
         .assets
         .iter()
         .find(|asset| asset.name == "latest.json")
-        .ok_or_else(|| NotaError::other("The latest Nota release has no update manifest"))?;
+        .ok_or_else(|| NotaError::other("The selected Nota release has no update manifest"))?;
     let manifest_bytes = get_network(
         &manifest_asset.browser_download_url,
         replacements,
@@ -787,6 +801,42 @@ mod tests {
         assert!(version_greater("0.7.0", "0.7.0-beta.9"));
         assert!(!version_greater("0.7.0-beta", "0.7.0-beta"));
         assert!(!version_greater("0.6.9", "0.7.0-beta"));
+    }
+
+    fn release(tag_name: &str, prerelease: bool, manifest: bool) -> GithubRelease {
+        GithubRelease {
+            tag_name: tag_name.to_string(),
+            prerelease,
+            draft: false,
+            assets: if manifest {
+                vec![GithubAsset {
+                    name: "latest.json".to_string(),
+                    browser_download_url: "https://example.com/latest.json".to_string(),
+                }]
+            } else {
+                vec![]
+            },
+        }
+    }
+
+    #[test]
+    fn only_versioned_releases_with_manifests_are_update_sources() {
+        assert!(release_is_eligible(
+            &release("v0.20.11", false, true),
+            ReleaseChannel::Stable
+        ));
+        assert!(!release_is_eligible(
+            &release("nota-core-electron-probe", true, false),
+            ReleaseChannel::Prerelease
+        ));
+        assert!(!release_is_eligible(
+            &release("v0.20.12-unstable", true, false),
+            ReleaseChannel::Prerelease
+        ));
+        assert!(!release_is_eligible(
+            &release("v0.20.12-unstable", true, true),
+            ReleaseChannel::Stable
+        ));
     }
 
     #[test]

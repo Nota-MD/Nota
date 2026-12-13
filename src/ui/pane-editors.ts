@@ -75,6 +75,7 @@ export interface WysiwygParameter extends MainWindowContext {
   inlineExtensions: InlineExtensionFlags;
   autoLinks: boolean;
   autoPair: boolean;
+  htmlTagAutocomplete: boolean;
   keyboardExperience: boolean;
   defaultIndent: number;
   punctuation: punctuationSettings;
@@ -92,6 +93,8 @@ export interface sourceOptions extends Omit<MainWindowContext, "onChange"> {
   plainText: boolean;
 
   sourceOverflow: SourceOverflow;
+
+  htmlTagAutocomplete?: boolean;
 
 
 
@@ -115,6 +118,7 @@ export async function createWysiwygEditor(parameter: WysiwygParameter): Promise<
     inlineExtensions,
     autoLinks,
     autoPair,
+    htmlTagAutocomplete,
     keyboardExperience,
     defaultIndent,
     punctuation,
@@ -156,6 +160,7 @@ export async function createWysiwygEditor(parameter: WysiwygParameter): Promise<
     inlineMarks: inlineExtensions,
     autoLinks,
     autoPair,
+    htmlTagAutocomplete,
     keyboardExperience,
     defaultIndent,
 
@@ -197,6 +202,7 @@ export async function createSourceEditingDevice(parameter: sourceOptions): Promi
     strict,
     plainText,
     sourceOverflow,
+    htmlTagAutocomplete,
     WritingMode,
     preview,
     onReviewEscape,
@@ -211,6 +217,7 @@ export async function createSourceEditingDevice(parameter: sourceOptions): Promi
     strict,
     plainText,
     sourceOverflow,
+    htmlTagAutocomplete,
 
 
 

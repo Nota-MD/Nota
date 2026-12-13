@@ -13,7 +13,7 @@ preview workflow builds the macOS Intel unsigned DMG. Windows x64 test packages
 Rust/frontend output but cannot produce a DMG; use a macOS host or the
 `macos-15-intel` runner.
 
-The current unstable source version is `0.20.8-unstable-rc2`. Its
+The current release source version is `0.20.9`. Its
 focused regression set covers heading edit state (`tests/heading-on-enter.test.ts`,
 28 cases), file-kind fallback (`tests/file-kind.test.ts`, 14 cases), split-mode
 removal, source-mode paper gutters, and the virtual final line
@@ -6710,6 +6710,11 @@ moving script, and "whether the script ran" is hard to judge on a still frame; h
 > 📌 **The default path was changed on 2026-11-01**: the self-drawn dialog below is no longer opened by `Ctrl+P`; Linux directly uses
 > GTK native printing, and Windows directly uses WebView2 native printing. This section is retained as a
 > historical measured record of self-drawn printing and PDF preview; for the current entry point and code criteria see `tests/windows-print.test.ts`.
+
+Current macOS builds route `nota_print_system` through `print_native.rs`: a
+temporary light-theme document opens in a dedicated WKWebView and invokes the
+system `window.print()` sheet. Verify the sheet, page preview, cancellation and
+temporary-file cleanup when the print window closes.
 
 The path the user decided on: "**Have it make a PDF and then preview it**, that basically solves the problem".
 

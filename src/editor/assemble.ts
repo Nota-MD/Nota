@@ -59,7 +59,7 @@ import {
   inlineEscapeNodePlugins,
   remarkInlineEscapePlugins,
 } from "./inline-escape";
-import { compositionPruneGuard, linuxImeEnterGuard } from "./ime-guard";
+import { compositionPruneGuard, webkitImeKeyGuard } from "./ime-guard";
 
 import { taskList } from "./task-list";
 
@@ -127,6 +127,7 @@ import {
 
 import { blockHTMLParse, blockHTMLSpecPlugin } from "./html-block";
 import { blockHTMLInput, blockHTMLView } from "./html-block-view";
+import { htmlTagCompletionInput } from "./html-tag-input";
 import { liveToc } from "./live-toc";
 import { footnoteNavigation } from "./footnote";
 import { githubDocsCompat } from "./github-docs";
@@ -196,6 +197,7 @@ export interface InstallConfigureParameter {
   inlineExtensions: InlineExtensionFlags;
   autoLinks: boolean;
   autoPair: boolean;
+  htmlTagAutocomplete: boolean;
   keyboardExperience: boolean;
   defaultIndent: number;
   punctuation: punctuationSettings;
@@ -234,6 +236,7 @@ export async function installConfigureActualExample(
     inlineExtensions,
     autoLinks,
     autoPair,
+    htmlTagAutocomplete,
     keyboardExperience: keyboardExperienceEnabled,
     defaultIndent,
     punctuation,
@@ -299,7 +302,7 @@ export async function installConfigureActualExample(
     })
 
     .use(encloseBarLanguageFillAll)
-    .use(readOnly ? [] : [compositionPruneGuard, linuxImeEnterGuard])
+    .use(readOnly ? [] : [compositionPruneGuard, webkitImeKeyGuard])
     .use(readOnly ? [] : [literalInlineInput(autoPair)])
     .use(readOnly ? [] : [inlineMarkKeymap])
     .use(
@@ -365,7 +368,7 @@ export async function installConfigureActualExample(
     .use(blockHTMLParse())
 
     .use(blockHTMLView(documentPath))
-    .use(readOnly ? [] : [blockHTMLInput])
+    .use(readOnly ? [] : [blockHTMLInput, htmlTagCompletionInput(htmlTagAutocomplete)])
     .use(githubDocsCompat)
 
     .use(footnoteNavigation)

@@ -252,6 +252,7 @@ export function EditorArea({ wiring }: { wiring: EditorAreaWiring }) {
 
           emoji={settings?.editor?.emoji_autocomplete ?? false}
           autoPair={settings?.editor?.auto_pair ?? false}
+          htmlTagAutocomplete={settings?.editor?.html_tag_autocomplete ?? true}
           keyboardExperience={settings?.editor?.keyboard_experience ?? false}
           defaultIndent={settings?.editor?.default_indent ?? 2}
           sourceOverflow={settings?.editor?.source_overflow ?? "wrap"}

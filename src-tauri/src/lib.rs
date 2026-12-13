@@ -36,6 +36,7 @@ pub mod pdf_print;
 pub mod pdf_render;
 pub mod plugin;
 pub mod print_job;
+pub mod print_native;
 pub mod print_preview;
 pub mod proc;
 pub mod remote;

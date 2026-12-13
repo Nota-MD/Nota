@@ -753,6 +753,11 @@ after `compositionend` it waits for ProseMirror to take back the committed text,
 and images show a source box under NodeSelection or an adjacent empty cursor; it only adds ProseMirror decorations,
 and does not modify the document. When an old settings file lacks this key, `serde(default)` fills it in as off.
 
+📌 **2026-12-13**: added `html_tag_autocomplete: bool`, default `true`. The same
+setting now drives tag completion in WYSIWYG paragraphs, whole-document source
+mode and HTML-backed CodeMirror editors. Existing settings files backfill the
+field without a migration step.
+
 The same batch also wired up two old settings: `default_indent` controls the number of spaces Tab inserts in body text (1–8,
 default 2); `line_ending` controls the LF / CRLF used when a **new file** is first saved. Existing files always keep
 their own line-ending style. `align_indent`, `show_block_source`, `copy_markdown_source`,

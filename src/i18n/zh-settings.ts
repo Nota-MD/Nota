@@ -429,6 +429,11 @@ export const settingsTable: Record<string, string> = {
     "自动档采用推荐的编辑区字号 {0}px；拖动滑杆会切换到自定义。",
   "Pair brackets, quotes and Markdown markers while typing":
     "输入时补全括号、引号和 Markdown 符号",
+  "Complete HTML tags while typing": "输入时补全 HTML 结束标签",
+  "Typing > after an opening tag adds its closing tag. Void elements stay self-contained, and block containers receive an indented empty body.":
+    "输入开始标签后键入 > 会自动补上结束标签。空元素保持自闭合，块级容器会生成带缩进的空白正文。",
+  "Could not finish placing the image; the original address is still in the document: {0}":
+    "图片未能完成落盘处理；文档中仍保留原地址：{0}",
   "Developer bridge": "开发者桥接",
   "Expose the authenticated Host Control API to Nota DevKit. Access is protected by a password, a five-step confirmation and an IP whitelist.":
     "向 Nota DevKit 开放经过认证的宿主控制接口；访问受调试密码、五步确认和 IP 白名单保护。",

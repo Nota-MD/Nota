@@ -78,11 +78,7 @@ fn hoist_icon_variables(css: &str) -> String {
     if declarations.is_empty() {
         return css.to_owned();
     }
-    format!(
-        ":root {{\n  {}\n}}\n{}",
-        declarations.join("\n  "),
-        css
-    )
+    format!(":root {{\n  {}\n}}\n{}", declarations.join("\n  "), css)
 }
 
 fn user_ids() -> Vec<String> {

@@ -2,6 +2,16 @@
 
 > Last synced: 2026-12-12
 
+**2026-12-13 release alignment batch:** HTML tag completion now follows
+Typora's close-tag granularity in WYSIWYG paragraphs, whole-document source
+mode and HTML-backed CodeMirror: void elements stay unclosed, duplicate closes
+are suppressed, and block bodies receive an empty indented row where the target
+editor supports newlines. Image insertion now shows local and network images
+provisionally, replaces the same node after host placement, accepts multiple
+dropped image files with paragraph separation, and updates a selected image in
+place. The same frontend `createEditor` entry now builds the website typing
+demo through a browser IPC adapter.
+
 **2026-12-13 rc2 editor and Windows batch:** Backspace from the paragraph below
 a code block now enters at the exact source tail instead of before the final
 character; complete block-level HTML typed as plain text or entered on Enter
@@ -9,6 +19,17 @@ becomes an HTML block; source mode restores its top paper margin and removes
 the CodeMirror focus frame; Windows CJK fallback avoids Songti; and UI themes
 hoist `--icon-nota-*` declarations before oversized embedded font rules so
 Windows keeps the selected theme's icons.
+
+**2026-12-13 WebKit keyboard handoff:** ProseMirror's Safari-style grace period
+after `compositionend` now yields to genuine non-IME keys on every WebKit
+engine. Switching directly from Chinese input to English no longer risks
+discarding the first ordinary character. Keys carrying `isComposing`,
+`keyCode 229` or `Process` still remain owned by the input method.
+
+**2026-12-13 macOS native print window:** the macOS system-print backend now
+opens the prepared light-theme document in a dedicated Tauri WKWebView window.
+The page invokes the native `window.print()` flow, so macOS supplies its print
+sheet and preview instead of falling through to a generic browser-style path.
 
 **2026-12-12 editor and HTML batch:** a bare fence followed by Enter now
 converts the paragraph and focuses the empty code block instead of leaving the

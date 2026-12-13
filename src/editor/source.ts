@@ -125,6 +125,10 @@ import {
   sourceWithTrailingLine,
   sourceWithoutTrailingLine,
 } from "@/editor/trailing-line";
+import {
+  completeHtmlTagInput,
+  insideMarkdownFence,
+} from "@/editor/html-tag-complete";
 
 
 export interface SourceHandle {
@@ -260,6 +264,7 @@ export interface CreateSourceOptions {
 
 
   plainText?: boolean;
+  htmlTagAutocomplete?: boolean;
 }
 
 
@@ -430,6 +435,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
     strict = false,
     onFindStatus,
     plainText = false,
+    htmlTagAutocomplete = true,
     writingModes = defaultWritingModes,
     sourceOverflow = "wrap",
     review = null,
@@ -493,6 +499,32 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
 
 
     ...(plainText ? [] : [markdown(), syntaxHighlighting(notaHighlight)]),
+    ...(!readOnly && htmlTagAutocomplete && !plainText
+      ? [
+          EditorView.inputHandler.of((target, from, to, text) => {
+            if (
+              (text !== ">" && text !== "/") ||
+              insideMarkdownFence(target.state.doc.toString(), from)
+            ) {
+              return false;
+            }
+            const completion = completeHtmlTagInput(
+              target.state.doc.toString(),
+              from,
+              to,
+              text,
+            );
+            if (!completion) return false;
+            target.dispatch({
+              changes: completion,
+              selection: { anchor: completion.selection },
+              scrollIntoView: true,
+              userEvent: "input.complete",
+            });
+            return true;
+          }),
+        ]
+      : []),
     notaTheme,
 
 

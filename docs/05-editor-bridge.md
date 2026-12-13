@@ -401,6 +401,12 @@ The IME composition state for Chinese input **has been verified by the user on a
 ⚠️ but that criterion was **typed by the user on a real machine** — this repository's headless visual inspection process **cannot verify it**
 (bare Xvfb has no input method, and `xdotool` cannot feed multibyte input, see `docs/06` §5).
 So **after changing anything here, ask someone to type Chinese input again**, and do not treat "no error seen" as a pass.
+WebKit also retains a short post-composition grace period so an IME
+confirmation keydown is not mistaken for editor input. `ime-guard.ts` clears
+that private timestamp for genuine non-IME keys on every WebKit engine;
+otherwise the first ordinary English character immediately after committing
+Chinese text can be discarded. Events carrying `isComposing`, `keyCode 229` or
+`Process` remain owned by the input method.
 
 ### 3.1 The three editing modes
 
@@ -2742,6 +2748,14 @@ parser still in between. Listed in `docs/07` for manual inspection in a window.
 
 ### 4.20 Auto-pairing (2026-11-01 restored basic brackets; the historical analysis below is retained)
 
+📌 **HTML tag completion (2026-12-13)**: `editor/html-tag-complete.ts` is the
+shared pure rule for WYSIWYG, whole-document source mode and HTML-backed
+CodeMirror. It mirrors Typora's close-tag behavior for common block and inline
+elements, void-element exclusions, duplicate-close suppression and optional
+indented block bodies. `editor/html-tag-input.ts` uses the same rule in
+paragraphs, while source editors install CodeMirror input handlers. HTML
+completion is disabled inside Markdown fences and during composition.
+
 📌 **Current implementation**: `editor/auto-pair.ts` handles, when `settings.editor.auto_pair` (**off by default**) is enabled,
 half-width `()` `[]` `{}`, common full-width brackets, straight quotes and smart curly quotes. Typing an opening symbol with an empty selection inserts
 the closing symbol; only closing symbols inserted by this plugin are skipped over; Backspace on an empty pair deletes both sides at once; with a selection it wraps;
@@ -2759,6 +2773,13 @@ The IME path cannot rely on `handleTextInput`: during composition ProseMirror by
 until ProseMirror has taken back the committed text; then it checks the last character of the committed string, inserts the closing symbol, skips over an existing
 closing symbol, or wraps the selection from before composition started with the committed opening symbol. It must not dispatch a transaction inside the `compositionend`
 event itself, otherwise WebKit may still read the preedit DOM and the Chinese candidates get interrupted.
+
+📌 **Image input granularity (2026-12-13)**: local paths and HTTP(S) images are
+inserted provisionally and replaced in place after the host finishes
+copying/downloading. Clipboard bitmaps still wait for a persistent file because
+a Data URL is not a storage format. Multiple file items are inserted
+sequentially with paragraph separation, and inserting while an image node is
+selected updates that node rather than adding a duplicate.
 
 When smart quotes are enabled, a physical double/single quote directly produces a pair of curly quotes; a single quote after a word is still left to
 `smart-punctuation.ts` to handle as an apostrophe. Markdown delimiter extended pairing (`*`, `_`, `$`, etc.)

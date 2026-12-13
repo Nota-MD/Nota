@@ -111,6 +111,8 @@ interface Props {
 
   autoPair: boolean;
 
+  htmlTagAutocomplete: boolean;
+
   keyboardExperience: boolean;
 
   defaultIndent: number;
@@ -187,6 +189,7 @@ export function EditorPane({
   plainText = false,
   emoji,
   autoPair,
+  htmlTagAutocomplete,
   keyboardExperience,
   defaultIndent,
   sourceOverflow,
@@ -467,6 +470,7 @@ export function EditorPane({
             inlineExtensions,
             autoLinks,
             autoPair: enabledAutoPair,
+            htmlTagAutocomplete,
             keyboardExperience,
             defaultIndent: enabledDefaultIndent,
             punctuation,
@@ -503,6 +507,7 @@ export function EditorPane({
             strict,
             plainText,
             sourceOverflow,
+            htmlTagAutocomplete,
             WritingMode: writingModeRef.current,
             preview: reviewDataRef.current,
             onReviewEscape: () => backOutputRef.current?.(),

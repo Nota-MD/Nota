@@ -69,6 +69,8 @@ pub struct Editor {
 
     pub auto_pair: bool,
 
+    pub html_tag_autocomplete: bool,
+
     pub keyboard_experience: bool,
 
     pub smooth_caret: bool,
@@ -96,6 +98,7 @@ impl Default for Editor {
             paragraph_indent: false,
             paragraph_indent_chars: 2,
             auto_pair: false,
+            html_tag_autocomplete: true,
             keyboard_experience: false,
             smooth_caret: true,
             caret_blink_style: CaretBlinkStyle::default(),
@@ -133,9 +136,27 @@ mod tests {
     #[test]
     fn auto_pair_defaults_off_and_old_settings_fill_it() {
         assert!(!Editor::default().auto_pair);
+        assert!(Editor::default().html_tag_autocomplete);
         let old: Editor = toml::from_str("emoji_autocomplete = false\n").unwrap();
         assert!(!old.auto_pair);
+        assert!(old.html_tag_autocomplete);
         assert!(!old.keyboard_experience);
+    }
+
+    #[test]
+    fn html_tag_autocomplete_defaults_on_and_roundtrips() {
+        assert!(Editor::default().html_tag_autocomplete);
+        let disabled = Editor {
+            html_tag_autocomplete: false,
+            ..Default::default()
+        };
+        let text = toml::to_string_pretty(&disabled).unwrap();
+        assert!(text.contains("html_tag_autocomplete = false"));
+        assert!(
+            !toml::from_str::<Editor>(&text)
+                .unwrap()
+                .html_tag_autocomplete
+        );
     }
 
     #[test]

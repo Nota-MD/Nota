@@ -546,6 +546,8 @@ Conversely, if you want to use a different key name for the same thing, you must
 **The application's own** Chinese tables are in `src/i18n/zh*.ts` (**four files**: `zh.ts` aggregate + `zh-ui.ts` UI skeleton +
 `zh-settings.ts` preferences + `zh-runtime.ts` hooks and errors; ⚠️ before the 2026-09-28 flip these were
 the **English** tables `en*.ts`, and English was the translation at that time), and that is **the host's internal business**—
+New host settings must add their English source key and matching `zh-settings.ts`
+entry in the same change. The HTML tag completion setting follows this rule.
 a plugin author **should not add a single key there**, and cannot access it either (`text()` only checks the table under your own directory).
 ⚠️ The way to tell them apart is simple: **the text to be translated is in `main.lua` → your table; in Tauri's `.rs` or
 the frontend's `.tsx` → the host's table**. Both sides share the same set of language tags (`lang.rs::支持的语言`),

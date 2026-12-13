@@ -97,6 +97,7 @@ import type { VimInputConfig, VimInputHooks } from "./plugin-vim-types";
 import { wordRange, type range } from "./select";
 import { codeBlockSourceEdge } from "./code-block-boundary";
 import { registerCaretSurface } from "./caret-commander";
+import { completeHtmlTagInput, isHtmlTagLanguage } from "./html-tag-complete";
 
 export { codeBlockSourceEdge } from "./code-block-boundary";
 
@@ -789,6 +790,26 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
       extensions: [
         codeBracketLanguageData,
         vimController.extension(),
+        EditorView.inputHandler.of((target, from, to, text) => {
+          const language = target.state.field(languageField, false) ?? "";
+          if (!isHtmlTagLanguage(language) || (text !== ">" && text !== "/")) {
+            return false;
+          }
+          const completion = completeHtmlTagInput(
+            target.state.doc.toString(),
+            from,
+            to,
+            text,
+          );
+          if (!completion) return false;
+          target.dispatch({
+            changes: completion,
+            selection: EditorSelection.cursor(completion.selection),
+            scrollIntoView: true,
+            userEvent: "input.complete",
+          });
+          return true;
+        }),
 
 
         keymap.of([

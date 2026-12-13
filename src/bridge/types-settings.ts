@@ -109,6 +109,8 @@ export interface EditorSettings {
 
   auto_pair: boolean;
 
+  html_tag_autocomplete: boolean;
+
   keyboard_experience: boolean;
 
   smooth_caret: boolean;

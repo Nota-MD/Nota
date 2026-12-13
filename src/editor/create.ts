@@ -138,6 +138,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
   // Automatic links are enabled unless the caller explicitly passes false.
   const autoLinks = options.autoLinks ?? true;
   const autoPair = options.autoPair ?? false;
+  const htmlTagAutocomplete = options.htmlTagAutocomplete ?? true;
   const keyboardExperience = options.keyboardExperience ?? false;
   const defaultIndent = Math.max(1, Math.min(8, options.defaultIndent ?? 2));
 
@@ -187,6 +188,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
     inlineExtensions,
     autoLinks,
     autoPair,
+    htmlTagAutocomplete,
     keyboardExperience,
     defaultIndent,
     punctuation,

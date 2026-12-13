@@ -5,7 +5,7 @@
 This document covers the **runtime**: how the process starts, where state lives, what each of the two channels provides, and at which layer plugins are assembled.
 Per-file interface signatures are in `docs/02-modules.md`; field-level data structures are in `docs/03-data-structures.md`.
 
-The current unstable source identity is `0.20.8-unstable-rc2`; `package.json`,
+The current release source identity is `0.20.9`; `package.json`,
 `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` must remain identical.
 
 ---
@@ -374,8 +374,9 @@ CodeMirror's downward wrapping and can switch live to horizontal scrolling.
 Platform distributions now specialize at compile time. Official macOS builds
 default to the native macOS interface style and system menu; official Windows
 builds default to the Windows 11 interface style; Linux keeps Adwaita. Typora is
-not bundled. macOS uses a native titlebar color per window type and native print
-UI; Windows opens Edge's native print-preview window.
+not bundled. macOS uses a native titlebar color per window type and opens a
+dedicated WKWebView for the native print sheet; Windows opens Edge's native
+print-preview window.
 
 ⚠️ **Two fallbacks, do not merge them again (separated on 2026-09-26).** `lang.rs` contains two constants with similar names
 but completely different uses: **`插件兜底` = `en`** (which language the plugin uses when the application language is not in the plugin's `langs`

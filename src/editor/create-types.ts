@@ -439,6 +439,8 @@ export interface CreateOptions {
    * Omitted values default to enabled. Code blocks and inline code are excluded.
    */
   autoPair?: boolean;
+
+  htmlTagAutocomplete?: boolean;
   /**
    * Reveal Markdown source around a link or image when the caret reaches it.
    *

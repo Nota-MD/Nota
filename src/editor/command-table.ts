@@ -55,6 +55,7 @@ import { lift, toggleMark } from "@milkdown/kit/prose/commands";
 import { undoInputRule } from "@milkdown/kit/prose/inputrules";
 import { liftListItem } from "@milkdown/kit/prose/schema-list";
 import {
+  NodeSelection,
   Plugin,
   TextSelection,
   type EditorState,
@@ -494,12 +495,23 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
 
   link: (e, p) => e.action(callCommand(toggleLinkCommand.key, { href: p?.href ?? "" })),
   image: (e, p) =>
-    e.action(
-      callCommand(insertImageCommand.key, {
-        src: p?.src ?? "",
-        alt: p?.alt || automaticImageName(p?.src ?? ""),
-      }),
-    ),
+    e.action((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      const src = p?.src ?? "";
+      const alt = p?.alt || automaticImageName(src);
+      const selected = view.state.selection;
+      if (selected instanceof NodeSelection && selected.node.type.name === "image") {
+        view.dispatch(
+          view.state.tr.setNodeMarkup(selected.from, undefined, {
+            ...selected.node.attrs,
+            src,
+            alt,
+          }),
+        );
+        return true;
+      }
+      return callCommand(insertImageCommand.key, { src, alt })(ctx);
+    }),
   imageSourceSet: (e, p) =>
     e.action((ctx) => {
       const view = ctx.get(editorViewCtx);

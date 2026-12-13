@@ -11,14 +11,14 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.20.8-unstable-rc2` |
+| Source version | `0.20.9` |
 | Supported release platforms | Linux, Windows and unsigned macOS preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
 | Interface themes | Adwaita, macOS and Windows 11 are bundled. Typora is external; other official themes use `Nota-themes` |
 | Document themes | Adwaita light and dark are bundled |
 | Interface languages | Built-in Chinese (Simplified) and English; validated external `.nota-language` packs are installed under `data_dir()/languages` |
-| Printing | Native Linux, Windows Edge preview and macOS WebKit print paths; light document theme required |
+| Printing | Native Linux, Windows Edge preview and a dedicated macOS WKWebView print window; light document theme required |
 | Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
 | Open GitHub issues | `#13` remains open pending a real Windows IME retest; `#14`, `#15` and `#16` are fixed in the current test build |
@@ -67,6 +67,9 @@ verification is missing.
 | P2 | MACOS-BUILD | macOS support | Partial | About half of the real-machine acceptance is complete; confirm the remaining runtime paths | Startup, editing, dialogs, printing, installation and Gatekeeper paths all pass |
 | P2 | LANG-DEV | Language-pack development | Implemented; real-window retest pending | Enable the switch and verify it selects `dev`, then switch manually back to the base language and reselect `dev-zh_CN`; verify persisted pack header, quoted base text, nested cards, menu focus preservation, scrolling, undo/redo and immediate apply | Existing `dev` remains unchanged; leaving the dev selection disables the overlay; malformed edits do not affect base-language operation; import keeps a backup |
 | P2 | LANG-PACK | Installed language packs | Implemented; real-window retest pending | In General → Interface language, import a valid `.nota-language` file, refresh the list, open the folder, select the pack and restart | The pack appears with a stable label, invalid ids/files produce visible diagnostics, same-id replacement keeps `pack.toml.bak`, missing entries fall back to English, and deleting the selected pack falls back safely on restart |
+| P2 | HTML-AUTO | HTML tag completion | Implemented; browser and unit verified | Keep the shared rule in WYSIWYG, source mode and HTML source blocks; retest with IME on Windows and macOS | Complete tags close, void tags do not, existing closes do not duplicate, fenced code is excluded, and one undo removes the completed insertion |
+| P2 | IMAGE-INPUT | Image input granularity | Implemented; real-window retest pending | Retest local, URL, clipboard bitmap, selected-image replacement and multi-file drop paths | Local/URL images appear immediately, placement rewrites the same node, clipboard data is written before insertion, and multiple files remain separate paragraphs |
+| P1 | IME-HANDOFF | WebKit IME to English | Implemented; real-window retest pending | Run the current macOS or WebKitGTK build with Microsoft Pinyin or another IME and type English immediately after committing Chinese text | The first ordinary English character lands without waiting out ProseMirror's Safari grace period; confirmed IME keys remain untouched |
 | P2 | DOWNLOAD-RULES | Update proxy rules | Implemented; retest with the user's proxy | Use literal HTTPS prefixes or `/regex/flags => replacement`; check captures, `g`, invalid-regex errors and the resolved URL shown on network failure | API-index and release-download requests both reach the intended proxy; malformed rules fail before network access with their line number |
 | P2 | UI-TOKENS | Component hardcode audit | Implemented; visual retest pending | Run `npm run audit:ui-hardcode`, then inspect AI tabs, dock tabs, badges, settings, code and math surfaces under Adwaita, CDE and Windows 10 | No literal component radii or px font sizes; pill tokens become square under CDE/Windows 10; literal colors/shadows remain review warnings instead of silent debt |
 | P2 | ARCH-GUARD | Frontend architecture guard | Complete | Keep `npm run audit:architecture` in `audit:all` | Tauri imports exist only under `src/bridge`; editor has no runtime UI imports; bridge only type-imports editor/UI; low-level modules stay downward; runtime import cycles remain zero |

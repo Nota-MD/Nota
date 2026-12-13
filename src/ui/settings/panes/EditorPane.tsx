@@ -120,6 +120,17 @@ export function EditorPane({ settings, onChange }: PaneProps) {
         <SettingRow label={t("Pair brackets, quotes and Markdown markers while typing")}>
           <Toggle checked={e.auto_pair} onChange={(auto_pair) => write({ auto_pair })} />
         </SettingRow>
+        <SettingRow
+          label={t("Complete HTML tags while typing")}
+          description={t(
+            "Typing > after an opening tag adds its closing tag. Void elements stay self-contained, and block containers receive an indented empty body.",
+          )}
+        >
+          <Toggle
+            checked={e.html_tag_autocomplete}
+            onChange={(html_tag_autocomplete) => write({ html_tag_autocomplete })}
+          />
+        </SettingRow>
       </SettingsGroup>
 
       <SettingsGroup title={t("Focus mode")}>

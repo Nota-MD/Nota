@@ -209,7 +209,11 @@ pub fn system_print(
     {
         return crate::pdf_print::print_html_dialog_with(app, html, base_dir, layout);
     }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        return crate::print_native::open(app, html, base_dir, layout);
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = (app, html, base_dir, layout);
         Err(NotaError::other(

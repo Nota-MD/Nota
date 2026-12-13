@@ -359,6 +359,11 @@ things that do not belong to any page (such as the shortcut key table) should no
 |---|---|
 | File | `settings/files.rs` |
 | Editor | `settings/editor.rs` |
+
+The website typing demo is built with `npm run build:web-demo`. It imports the
+same `createEditor` entry as the desktop frontend and replaces only Tauri IPC
+with a browser mock. Keep input behavior in TypeScript so the static website
+does not need a duplicate editor implementation.
 | Image | `settings/image.rs` |
 | Markdown | `settings/markdown.rs` |
 | Export | `settings/export.rs` |

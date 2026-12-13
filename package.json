@@ -1,13 +1,14 @@
 {
   "name": "nota",
   "private": true,
-  "version": "0.20.8-unstable-rc2",
+  "version": "0.20.9",
   "type": "module",
   "description": "Nota - a WYSIWYG Markdown editor with Lua extensions (Tauri + ProseMirror)",
   "license": "BSD-2-Clause",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node tools/harden-frontend.mjs && node tools/check-woff2-assets.mjs",
+    "build:web-demo": "vite build --config web-demo/vite.config.ts",
     "build:dist": "node tools/build-dist.mjs",
     "build:org": "node tools/build-dist.mjs",
     "preview": "vite preview",

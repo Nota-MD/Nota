@@ -25,25 +25,38 @@ mockIPC((command) => {
   return null;
 });
 
-void createEditor({
-  root,
-  initialMarkdown: `# Field notes
+const codeEditorsReady = import("@/editor/code-block-cm").catch((error: unknown) => {
+  console.error("[nota] optional code editor warmup failed", error);
+});
+
+void Promise.all([
+  createEditor({
+    root,
+    initialMarkdown: `# Field notes
 
 Formatting is **part of the writing**. It takes shape while you type, then recedes into the page.
 
 > Source marks appear only where the caret is.
 
 Type a Markdown shortcut, or enter a complete HTML fragment such as \`<div>hello</div>\` and press Enter.
+
+Inline math is $E = mc^2$.
+
+$$
+\\int_0^1 x^2\\,dx = \\frac{1}{3}
+$$
 `,
-  autoLinks: true,
-  autoPair: true,
-  htmlTagAutocomplete: true,
-  keyboardExperience: true,
-  defaultIndent: 2,
-  emoji: true,
-  selfActionMoreCorrect: true,
-  onCommandState: () => undefined,
-}).then((created) => {
+    autoLinks: true,
+    autoPair: true,
+    htmlTagAutocomplete: true,
+    keyboardExperience: true,
+    defaultIndent: 2,
+    emoji: true,
+    selfActionMoreCorrect: true,
+    onCommandState: () => undefined,
+  }),
+  codeEditorsReady,
+]).then(([created]) => {
   editor = created;
   loading?.remove();
   root.classList.add("is-ready");

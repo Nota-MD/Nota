@@ -197,28 +197,21 @@ jobs:
               --repo "$GITHUB_REPOSITORY" --clobber
           fi
 
-      - name: Create Windows portable ZIP
+      - name: Create Windows portable EXE
         if: startsWith(matrix.platform, 'windows')
         shell: pwsh
         run: |
           $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
           $arch = if ("${{ matrix.target }}".StartsWith("aarch64")) { "arm64" } else { "x64" }
           $releaseDir = "src-tauri/target/${{ matrix.target }}/release"
-          $stageRoot = Join-Path $releaseDir "nota-portable"
-          $stageDir = Join-Path $stageRoot "Nota"
-          Remove-Item $stageRoot -Recurse -Force -ErrorAction SilentlyContinue
-          $zipPath = Join-Path $releaseDir "bundle/Nota_${version}_${arch}-portable.zip"
-          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
-          Copy-Item "$releaseDir/nota.exe" $stageDir
-          # Windows uses WebView2 (Chromium), not WebKitGTK. The only runtime
-          # loader that may sit beside nota.exe is WebView2Loader.dll.
-          Get-ChildItem $releaseDir -Filter *.dll -File | Copy-Item -Destination $stageDir
-          Copy-Item README.md,README.zh-CN.md,LICENSE,THIRD-PARTY.md $stageDir
-          Set-Content -LiteralPath (Join-Path $stageDir "nota-portable.marker") -Value "portable" -NoNewline
-          New-Item -ItemType Directory -Force -Path (Split-Path $zipPath) | Out-Null
-          Compress-Archive -Path $stageDir -DestinationPath $zipPath -Force
+          $exePath = Join-Path $releaseDir "bundle/Nota_${version}_${arch}-portable.exe"
+          New-Item -ItemType Directory -Force -Path (Split-Path $exePath) | Out-Null
+          # The MSVC build statically links WebView2Loader, so nota.exe is
+          # itself the complete single-file portable application. The file
+          # name marks portable mode for update delivery.
+          Copy-Item "$releaseDir/nota.exe" $exePath -Force
 
-      - name: Upload Windows portable ZIP
+      - name: Upload Windows portable EXE
         if: startsWith(matrix.platform, 'windows') && startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
@@ -226,8 +219,8 @@ jobs:
         run: |
           $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
           $arch = if ("${{ matrix.target }}".StartsWith("aarch64")) { "arm64" } else { "x64" }
-          $zipPath = "src-tauri/target/${{ matrix.target }}/release/bundle/Nota_${version}_${arch}-portable.zip"
-          gh release upload $env:GITHUB_REF_NAME $zipPath --clobber
+          $exePath = "src-tauri/target/${{ matrix.target }}/release/bundle/Nota_${version}_${arch}-portable.exe"
+          gh release upload $env:GITHUB_REF_NAME $exePath --clobber
 
       # Collect packages from the target-specific bundle directory.
       - uses: actions/upload-artifact@v4

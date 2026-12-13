@@ -133,18 +133,27 @@ pub fn current_install_kind() -> InstallKind {
         .unwrap_or_else(platform_install_kind)
 }
 
+fn is_portable_executable_name(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let name = name.to_ascii_lowercase();
+    name.ends_with(".exe") && (name.contains("-portable.exe") || name.contains("_portable.exe"))
+}
+
 fn platform_install_kind() -> InstallKind {
     #[cfg(target_os = "windows")]
     {
         if let Ok(exe) = std::env::current_exe() {
-            if exe.parent().is_some_and(|directory_2| {
+            let has_portable_marker = exe.parent().is_some_and(|directory_2| {
                 directory_2
                     .join(format!(
                         "{}-portable.marker",
                         crate::distribution_profile::BINARY_NAME
                     ))
                     .is_file()
-            }) {
+            });
+            if has_portable_marker || is_portable_executable_name(&exe) {
                 return InstallKind::Exe;
             }
             if exe
@@ -653,7 +662,7 @@ fn start_portable_update_script(file_3: &Path) -> Result<()> {
            Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue; \
            Expand-Archive -LiteralPath $s -DestinationPath $t -Force; \
            $r=Get-ChildItem $t -Recurse -Filter 'nota.exe' | Select-Object -First 1; \
-           if (-not $r) {{ throw 'portable ZIP does not contain nota.exe' }}; \
+           if (-not $r) {{ throw 'portable package does not contain nota.exe' }}; \
            Copy-Item -Path (Join-Path $r.DirectoryName '*') -Destination (Split-Path $d) -Recurse -Force; \
          }} else {{ Move-Item -LiteralPath $s -Destination $d -Force }}; \
          Start-Process -FilePath '{}'",
@@ -692,7 +701,7 @@ fn by_install_name_zero_say_name(kind_line: InstallKind) -> String {
         InstallKind::Deb => "pkexec apt-get install -y <downloaded .deb>".to_string(),
         InstallKind::Rpm => "pkexec dnf install -y <downloaded .rpm>".to_string(),
         InstallKind::AppImage => "Replace the current AppImage after exit and restart".to_string(),
-        InstallKind::Exe => "Replace the portable launcher after exit and restart".to_string(),
+        InstallKind::Exe => "Replace the portable executable after exit and restart".to_string(),
         InstallKind::ExeInstall => {
             "Run the NSIS installer with /UPDATE to replace the build and restart".to_string()
         }
@@ -810,6 +819,21 @@ mod tests {
     fn install_kind_serializes() {
         let json = serde_json::to_string(&InstallKind::ExeInstall).unwrap();
         assert_eq!(json, "\"exeinstall\"");
+    }
+
+    #[test]
+    fn detects_single_file_portable_executable_names() {
+        assert!(is_portable_executable_name(Path::new(
+            "C:/Users/me/Downloads/Nota_0.20.8-unstable-rc2_x64-portable.exe"
+        )));
+        assert!(is_portable_executable_name(Path::new(
+            "/tmp/Nota_0.20.8_x64_PORTABLE.EXE"
+        )));
+        assert!(is_portable_executable_name(Path::new("nota_portable.exe")));
+        assert!(!is_portable_executable_name(Path::new(
+            "C:/Program Files/Nota/nota.exe"
+        )));
+        assert!(!is_portable_executable_name(Path::new("portable.txt")));
     }
 
     #[test]

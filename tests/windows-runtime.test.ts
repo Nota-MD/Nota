@@ -198,6 +198,11 @@ testCase("the Windows portable build uses an unelevated launcher and keeps updat
   contains(resources, "FILEVERSION NOTA_VERSION_MAJOR", "the launcher PE version is hard-coded");
   const updateManifest = read("tools/make-update-manifest.mjs");
   contains(updateManifest, "_x64-portable\\.(?:exe|zip)", "the update manifest does not recognize the portable EXE");
+  const releaseWorkflow = read(".github/workflows/release.yml");
+  contains(releaseWorkflow, "-portable.exe", "the release workflow does not publish a single-file portable EXE");
+  if (releaseWorkflow.includes("Compress-Archive")) {
+    throw new Error("the release workflow still wraps the Windows portable build in a ZIP");
+  }
 });
 
 testCase("the Windows installer offers user scope and an install-directory page", () => {

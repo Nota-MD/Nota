@@ -70,7 +70,7 @@ import { $view } from "@milkdown/kit/utils";
 
 
 
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 import { writeClipboard } from "@/editor/code-block";
 import type { codeBlockEditor } from "@/editor/code-block-cm";
 import {
@@ -115,7 +115,7 @@ function readSource(node: PMNode): string {
 
 
 
-function getBodyPart(node: PMNode): string {
+function diagramIdentity(node: PMNode): string {
   const value2: unknown = node.attrs.identity;
   return typeof value2 === "string" ? value2 : "";
 }
@@ -416,7 +416,7 @@ function createFullDiagramView(
 
 
         const renderSource = mermaidSourceForLanguage(languageName, source2);
-        const key = `${getBodyPart(current)}|${languageName}|${theme.key}`;
+        const key = `${diagramIdentity(current)}|${languageName}|${theme.key}`;
         const match = checkBufferSave(key, renderSource);
         if (match) {
           representNumber++;
@@ -646,7 +646,7 @@ function createFullDiagramView(
 
 
 
-      const isSelfOfAttachItem = (target: EventTarget | null): boolean =>
+      const isOwnedTarget = (target: EventTarget | null): boolean =>
         target instanceof Element &&
         (sourceShell.contains(target) || target.closest("button") !== null);
 
@@ -682,11 +682,11 @@ function createFullDiagramView(
 
 
 
-          const externalSurfaceChangeOf = newValueSource !== mostAfterDispatch;
+          const sourceChanged = newValueSource !== mostAfterDispatch;
           current = afterUpdate;
           codeEditor?.setVimInput(vimInputConfig(view.state));
 
-          if (externalSurfaceChangeOf) {
+          if (sourceChanged) {
             mostAfterDispatch = newValueSource;
             if (codeEditor && codeEditor.getText() !== newValueSource) codeEditor.setText(newValueSource);
             else if (!codeEditor && sourceBootstrap.value !== newValueSource) {
@@ -714,7 +714,7 @@ function createFullDiagramView(
 
 
 
-        stopEvent: (e) => isSelfOfAttachItem(e.target),
+        stopEvent: (e) => isOwnedTarget(e.target),
 
 
 

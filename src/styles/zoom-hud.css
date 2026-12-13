@@ -9,9 +9,9 @@
   min-height: 40px;
   padding: 0 7px 0 14px;
   border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--bg-raised) 94%, transparent);
-  box-shadow: 0 8px 28px rgb(0 0 0 / 24%);
+  box-shadow: var(--popup-shadow);
   color: var(--fg);
   animation: zoom-hud-in 140ms var(--ease-out);
   backdrop-filter: blur(14px);
@@ -29,7 +29,7 @@
   height: 30px;
   padding: 0 9px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--fg);
   font: inherit;
@@ -43,13 +43,13 @@
 
 .zoom-hud-plus,
 .zoom-hud-minus {
-  font-size: 19px;
+  font-size: 1.2667rem;
   line-height: 1;
 }
 
 .zoom-hud-reset {
   border: 1px solid var(--border) !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
 }
 
 @keyframes zoom-hud-in {

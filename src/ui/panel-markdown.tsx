@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/bridge/platform";
 
 export type PanelInline =
   | { type: "text"; text: string }

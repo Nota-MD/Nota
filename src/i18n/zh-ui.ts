@@ -150,14 +150,10 @@ export const uiMessages: Record<string, string> = {
   "Show on Hover": "鼠标悬停时显示",
   "Never Show": "始终不显示",
   "WYSIWYG": "所见即所得",
-  // ⚠️ 这里原来还有 `"Source": "源码"` 与 `"Split": "分屏"` 两行——那是
-  // `view-modes.ts` 里**短名那一列**的中文。2026-09-30 状态栏改成一颗 `</>`
-  // 图标之后短名没有读者了，那一列随之删掉，这两条中文也就成了废键
-  //（`tools/i18n-check.sh` ③ 会 FAIL）。下面这两条是**长名**，2026-10-07 之前
-  // 设置里那个下拉用的就是它们——那个下拉删了之后，读者只剩「视图」菜单
-  //（`ui/commands.ts` 那三条的字面量）。
+  // Short mode names lost their reader when the status bar changed to a `</>`
+  // icon on 2026-09-30. The long source-mode name below is still used by the
+  // View menu.
   "Source Mode": "源码模式",
-  "Split Preview": "分屏预览",
   "Read-Only Mode": "只读模式",
   "Focus Mode": "专注模式",
   "Typewriter Mode": "打字机模式",
@@ -243,6 +239,10 @@ export const uiMessages: Record<string, string> = {
   // ⚠️ 左列里 `rustc` / `cargo` / `node` / `npm` / `tauri` / `webkit2gtk` /
   // `gtk` / `mlua` 八个**故意不翻**（程序名与包名，翻了找不到），所以这里没有它们。
   "Loading…": "正在读取…",
+  "Unable to display the guide because the network request failed.":
+    "联网失败，无法显示",
+  "The guide could not be displayed.": "无法显示引导内容",
+  "Retry": "重试",
   "Could not read the information.": "未能读取相关信息。",
   "Checking for updates…": "正在检查更新…",
   "Nota {0} is available.": "Nota {0} 已可用。",
@@ -291,6 +291,11 @@ export const uiMessages: Record<string, string> = {
   "Overwrite": "覆盖",
   "Current version": "当前版本",
   "Latest version": "最新版本",
+  "Release channel": "发布渠道",
+  "Stable": "正式版",
+  "Prerelease": "预发布版",
+  "Stable follows regular releases. Prerelease follows the newest unstable prerelease build.":
+    "正式版渠道跟随常规发行版；预发布版渠道跟随最新的不稳定预发布构建。",
   "Installation type": "安装类型",
   "Update method": "更新方式",
   "Nota is up to date.": "Nota 已是最新版本。",
@@ -312,9 +317,15 @@ export const uiMessages: Record<string, string> = {
   "Cancel Download": "终止下载",
   "Canceling…": "正在终止…",
   "Update download canceled.": "已终止更新下载。",
-  "Nota will now close and restart to finish installing the update.":
-    "Nota 即将关闭并重新启动，以完成更新。",
-  "Could not restart Nota: {0}": "无法重新启动 Nota：{0}",
+  "The update will continue after unsaved changes are confirmed.":
+    "确认未保存内容后将继续更新。",
+  "Downloading the update. The editor will restart when it is ready.":
+    "正在下载更新。准备完成后，编辑窗口将重新启动。",
+  "Update canceled.": "已取消更新。",
+  "Still unsaved: {0}. Save before restarting to install the update?":
+    "以下文档尚未保存：{0}。是否在重新启动并安装更新前保存？",
+  "Save All and Restart": "全部保存并重新启动",
+  "Discard and Restart": "放弃改动并重新启动",
   "Launch the installer, overwrite the current installation, and restart.":
     "启动安装程序，覆盖当前安装并重新启动。",
   "Development build": "开发构建",
@@ -766,6 +777,7 @@ export const uiMessages: Record<string, string> = {
   // ⚠️ 与「关掉一份文档」那一组（`"Save and Close"` / `"Discard and Close"`）
   // **措辞必须不一样**：那组问的是"这一份"，这组问的是"全部"。
   "Still unsaved: {0}. Save before quitting?": "以下文档尚未保存：{0}。是否在退出前保存？",
+  "Could not check unsaved changes: {0}": "无法检查未保存内容：{0}",
   "Save All and Quit": "全部保存并退出",
   "Discard and Quit": "不保存，直接退出",
   "Could not save “{0}”, so Nota is staying open": "无法保存“{0}”，因此 Nota 暂不退出。",
@@ -799,7 +811,7 @@ export const uiMessages: Record<string, string> = {
 
   // ④ 鸣谢里那两条（`ui/credits.ts`）。
   "Spell checking engine": "拼写检查引擎",
-  "Reading the clipboard": "正在读取剪切板",
+  "Reading the clipboard": "读取剪贴板",
   "Could not open the link: {0}": "无法打开链接：{0}",
   "Developer mode enabled.": "开发者模式已启用。",
   "Developer mode disabled.": "开发者模式已关闭。",
@@ -928,4 +940,14 @@ export const uiMessages: Record<string, string> = {
   "Skip": "跳过",
   "Start writing": "开始写作",
   "Step {0} of {1}": "第 {0} 步，共 {1} 步",
+  "Edit translation": "编辑译文",
+  "Source": "原文",
+  "Translation": "译文",
+  "Choose the source string": "选择原文",
+  "Enter to apply · Esc to cancel": "回车应用 · Esc 取消",
+  "Apply": "应用",
+  "Placeholders must match: {0}": "占位符必须一致：{0}",
+  "none": "无",
+  "Could not open the dev language pack: {0}": "无法打开 dev 语言包：{0}",
+  "Could not save the translation: {0}": "无法保存译文：{0}",
 };

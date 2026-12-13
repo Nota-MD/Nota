@@ -21,7 +21,7 @@
 
 
 
-import type { LineEnding } from "@/bridge/ipc";
+import type { CaretBlinkStyle, LineEnding, SourceOverflow } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import {
   NumberInput,
@@ -49,6 +49,17 @@ export function EditorPane({ settings, onChange }: PaneProps) {
   const LINE_ENDINGS: Array<{ value: LineEnding; label: string }> = [
     { value: "lf", label: t("LF (\\n)") },
     { value: "crlf", label: t("CRLF (\\r\\n)") },
+  ];
+
+  const SOURCE_OVERFLOW: Array<{ value: SourceOverflow; label: string }> = [
+    { value: "wrap", label: t("Wrap long lines downward") },
+    { value: "horizontal", label: t("Allow horizontal scrolling") },
+  ];
+
+  const CARET_BLINK: Array<{ value: CaretBlinkStyle; label: string }> = [
+    { value: "step", label: t("Step (Windows/Linux)") },
+    { value: "fade", label: t("Fade (macOS)") },
+    { value: "steady", label: t("Steady (no blinking)") },
   ];
 
   return (
@@ -109,6 +120,17 @@ export function EditorPane({ settings, onChange }: PaneProps) {
         <SettingRow label={t("Pair brackets, quotes and Markdown markers while typing")}>
           <Toggle checked={e.auto_pair} onChange={(auto_pair) => write({ auto_pair })} />
         </SettingRow>
+        <SettingRow
+          label={t("Complete HTML tags while typing")}
+          description={t(
+            "Typing > after an opening tag adds its closing tag. Void elements stay self-contained, and block containers receive an indented empty body.",
+          )}
+        >
+          <Toggle
+            checked={e.html_tag_autocomplete}
+            onChange={(html_tag_autocomplete) => write({ html_tag_autocomplete })}
+          />
+        </SettingRow>
       </SettingsGroup>
 
       <SettingsGroup title={t("Focus mode")}>
@@ -146,6 +168,18 @@ export function EditorPane({ settings, onChange }: PaneProps) {
             }
           />
         </SettingRow>
+        <SettingRow
+          label={t("Caret blinking")}
+          description={t(
+            "Step switches the caret between visible and hidden. Fade uses the smooth macOS-style breathing transition. Steady keeps the caret always visible.",
+          )}
+        >
+          <Radio
+            value={e.caret_blink_style ?? "step"}
+            options={CARET_BLINK}
+            onChange={(caret_blink_style) => write({ caret_blink_style })}
+          />
+        </SettingRow>
       </SettingsGroup>
 
       <SettingsGroup title={t("Keyboard experience optimization")}>
@@ -177,6 +211,20 @@ export function EditorPane({ settings, onChange }: PaneProps) {
             value={e.line_ending}
             options={LINE_ENDINGS}
             onChange={(line_ending) => write({ line_ending })}
+          />
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup title={t("Source mode")}>
+        <SettingRow
+          description={t(
+            "Wrap long source lines at the editor width, or keep each line on one row and scroll sideways.",
+          )}
+        >
+          <Radio
+            value={e.source_overflow ?? "wrap"}
+            options={SOURCE_OVERFLOW}
+            onChange={(source_overflow) => write({ source_overflow })}
           />
         </SettingRow>
       </SettingsGroup>

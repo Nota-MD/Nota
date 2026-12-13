@@ -64,9 +64,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -77,8 +77,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -93,8 +93,8 @@ function equal(actual: unknown, expected: unknown, description: string): void {
  * ⚠️ `text` 那一条**必须**把 `defaultHandlers.text` 传进去：不传的话本仓那几层
  * 会把上游的转义一起省掉，测出来的东西与产品不一致（"别把原文弄丢"那条）。
  */
-function roundtrip(source3: string): string {
-  const tree = unified().use(remarkParse).use(remarkGfm).parse(source3);
+function roundtrip(source: string): string {
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(source);
   return unified()
     .use(remarkStringify, {
       bullet: "-" as const,
@@ -171,14 +171,14 @@ testCase("all supported callout names survive a roundtrip", () => {
     "quote",
     "cite",
   ]) {
-    const source3 = `> [!${typeValue2}]\n> 甲\n`;
-    equal(roundtrip(source3), source3, `${typeValue2} 那一型`);
+    const source = `> [!${typeValue2}]\n> 甲\n`;
+    equal(roundtrip(source), source, `${typeValue2} 那一型`);
   }
 });
 
 testCase("段落中间的方括号文本也按用户输入原样保存", () => {
-  const source3 = "[TOC]\n\n甲 [TOC] 乙\n";
-  equal(roundtrip(source3), source3, "编辑器不得替用户补反斜杠");
+  const source = "[TOC]\n\n甲 [TOC] 乙\n";
+  equal(roundtrip(source), source, "编辑器不得替用户补反斜杠");
 });
 
 /* ── 二、不该碰的一个字节都不碰 ─────────────────────────────────────── */
@@ -226,10 +226,10 @@ testCase("别的层管的那些字符不受影响（本层只认 `[`）", () => 
 group("三、`[TOC]:` 有定义时它是链接，不是文本");
 
 testCase("文档里有 `[TOC]: http://x` ⇒ 正文那颗 `[TOC]` 是 `link` 节点、本层碰不到", () => {
-  const source3 = "[TOC]: http://x\n\n[TOC]\n";
+  const source = "[TOC]: http://x\n\n[TOC]\n";
   // ⚠️ 这一条**必须**逐字节相同，而且**不是靠本层**——上游的 `linkReference`
   // 处理器本来就写 `[TOC]`（它自己知道那是链接）。⚠️ 本层在这里**看不到文本**。
-  equal(roundtrip(source3), source3, "定义与引用都在");
+  equal(roundtrip(source), source, "定义与引用都在");
 
   // ⚠️ 反过来验一遍"真走到本层了"：没有定义那一份，本层动过手。
   const withoutFixedMeaning = "[TOC]\n";
@@ -245,11 +245,11 @@ testCase("⚠️ 定义一出现，**整篇**的 `[TOC]` 都成链接——连�
 });
 
 testCase("同一份文档里三种形态：提示块（本层动手）＋ 定义 ＋ 引用（本层碰不到）", () => {
-  const source3 = "> [!NOTE]\n> 甲\n\n[TOC]: http://x\n\n[TOC]\n";
+  const source = "> [!NOTE]\n> 甲\n\n[TOC]: http://x\n\n[TOC]\n";
   // ⚠️ 第一段走本层（`[!NOTE]` 是文本）、后两段走上游的 `definition` /
   // `linkReference` 处理器。三处答案都对，而**只有第一处是本层做的**——
   // 所以这一组才有意义：本层的动手范围就限定在"真的是文本"的那些节点上。
-  equal(roundtrip(source3), source3, "三种形态各一份");
+  equal(roundtrip(source), source, "三种形态各一份");
 });
 
 testCase("GFM 表格单元格里的竖线用字符引用，不自动插入反斜杠", () => {
@@ -292,6 +292,6 @@ testCase("GFM 表格单元格里的竖线用字符引用，不自动插入反斜
 console.log(`\n———— 通过 ${pass} 条，失败 ${fail} 条 ————`);
 if (fail) {
   console.log("失败清单：");
-  for (const name3 of failed) console.log(`  · ${name3}`);
+  for (const name of failed) console.log(`  · ${name}`);
   process.exit(1);
 }

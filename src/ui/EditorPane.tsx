@@ -14,12 +14,13 @@ import {
   type FocusScope,
   type MarkdownSettings,
   type PluginReviewDiff,
+  type SourceOverflow,
   type ViewMode,
 } from "@/bridge/ipc";
-import { DocumentTypographyVars } from "@/styles/doc-typography";
+import { documentTypographyVars } from "@/styles/doc-typography";
 import { useT } from "@/i18n";
 import { finishEditorBootstrap } from "@/ui/useBootReveal";
-import { largeTextItemThresholdValue } from "@/editor/file-kind";
+import { LARGE_TEXT_THRESHOLD } from "@/editor/file-kind";
 import type { previewMode } from "@/editor/review";
 import {
   type CommandPayload,
@@ -54,7 +55,7 @@ import { debugError, debugEvent } from "@/ui/debug-log";
 import type { SourceHandle } from "@/editor/source";
 
 
-import { createSourceEditingDevice, createWysiwygEditor, createPreviewEditor } from "@/ui/pane-editors";
+import { createSourceEditingDevice, createWysiwygEditor } from "@/ui/pane-editors";
 import {
   initialVimStatus,
   type VimInputConfig,
@@ -110,9 +111,13 @@ interface Props {
 
   autoPair: boolean;
 
+  htmlTagAutocomplete: boolean;
+
   keyboardExperience: boolean;
 
   defaultIndent: number;
+
+  sourceOverflow: SourceOverflow;
 
 
   markdown?: MarkdownSettings;
@@ -137,7 +142,7 @@ interface Props {
   contentWidth: number;
 
 
-  combineWriteLanguage?: string;
+  spellcheckLanguage?: string;
 
 
   limitTextWidth: boolean;
@@ -176,9 +181,6 @@ const LARGE_SYNC_DEBOUNCE_MS = 1000;
 
 const LARGE_DOCS_REFRESH_MS = 1500;
 
-const PREVIEW_DEBOUNCE_MS = 150;
-
-
 export function EditorPane({
   doc,
   mode,
@@ -187,8 +189,10 @@ export function EditorPane({
   plainText = false,
   emoji,
   autoPair,
+  htmlTagAutocomplete,
   keyboardExperience,
   defaultIndent,
+  sourceOverflow,
   markdown,
   focusMode,
   focusScope,
@@ -200,7 +204,7 @@ export function EditorPane({
   onScroll,
   contentWidth,
   limitTextWidth,
-  combineWriteLanguage,
+  spellcheckLanguage,
   documentTypography,
   readingSpeed,
   onTextCounts,
@@ -216,17 +220,14 @@ export function EditorPane({
   ref,
 }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
-  const previewMountRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<EditorHandle | SourceHandle | null>(null);
-  const previewHandleRef = useRef<EditorHandle | null>(null);
   const timerRef = useRef<number | null>(null);
-  const previewTimerRef = useRef<number | null>(null);
   const sourceSnapshotRef = useRef<DeferredSnapshot | null>(null);
 
   const latestRef = useRef(doc.text);
 
 
-  const largeTextItemRef = useRef(doc.text.length > largeTextItemThresholdValue);
+  const largeTextItemRef = useRef(doc.text.length > LARGE_TEXT_THRESHOLD);
 
   const aboveCountRefreshNewTextLevelRef = useRef(0);
   const [ready, setReady] = useState(false);
@@ -286,7 +287,7 @@ export function EditorPane({
   }, [doc.id, readingSpeed]);
 
 
-  const splitReplaceScrollRatioRef = useRef<number | null>(null);
+  const modeChangeScrollRatioRef = useRef<number | null>(null);
   const scrollRatioReporterRef = useRef(onScroll);
   scrollRatioReporterRef.current = onScroll;
 
@@ -360,16 +361,17 @@ export function EditorPane({
     handleRef.current?.setReview(review ?? null, previewMode);
   }, [review, previewMode]);
 
-
   useEffect(() => {
-    previewHandleRef.current?.setMarkdown(review ? review.text : latestRef.current);
-  }, [review]);
+    const handle = handleRef.current;
+    if (handle && "setSourceOverflow" in handle) {
+      handle.setSourceOverflow(sourceOverflow);
+    }
+  }, [sourceOverflow, mode, ready]);
 
 
   useEditorSentenceHandle({
     ref,
     mainSentenceHandleRef: handleRef,
-    previewSentenceHandleRef: previewHandleRef,
     mostNewTextLocalRef: latestRef,
     cancelPendingSync,
   });
@@ -380,7 +382,6 @@ export function EditorPane({
 
     let disposed = false;
     let handle: EditorHandle | SourceHandle | null = null;
-    let preview: EditorHandle | null = null;
     let countTimer: number | null = null;
 
     const scheduleCounts = (read: () => string | null) => {
@@ -394,15 +395,6 @@ export function EditorPane({
           countText(markdown, readingSpeedRef.current),
         );
       }, largeTextItemRef.current ? 300 : 100);
-    };
-
-
-    const pushPreview = (markdown: string) => {
-      if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current);
-      previewTimerRef.current = window.setTimeout(() => {
-        previewTimerRef.current = null;
-        previewHandleRef.current?.setMarkdown(markdown);
-      }, PREVIEW_DEBOUNCE_MS);
     };
 
 
@@ -438,7 +430,6 @@ export function EditorPane({
       deliver: (markdown) => {
         latestRef.current = markdown;
         horizontalWidthRef.current?.sameStep(markdown);
-        if (mode === "split") pushPreview(markdown);
         void pushGiveAfterEnd(markdown);
       },
     });
@@ -449,7 +440,6 @@ export function EditorPane({
       latestRef.current = markdown;
       activityRef.current();
       horizontalWidthRef.current?.sameStep(markdown);
-      if (mode === "split") pushPreview(markdown);
       scheduleCounts(() => markdown);
       safeArrangeAfterEndSameStep(() => markdown);
     };
@@ -480,6 +470,7 @@ export function EditorPane({
             inlineExtensions,
             autoLinks,
             autoPair: enabledAutoPair,
+            htmlTagAutocomplete,
             keyboardExperience,
             defaultIndent: enabledDefaultIndent,
             punctuation,
@@ -515,6 +506,8 @@ export function EditorPane({
             documentPath: doc.path,
             strict,
             plainText,
+            sourceOverflow,
+            htmlTagAutocomplete,
             WritingMode: writingModeRef.current,
             preview: reviewDataRef.current,
             onReviewEscape: () => backOutputRef.current?.(),
@@ -534,32 +527,14 @@ export function EditorPane({
         handleRef.current = handle;
 
 
-        if (mode === "split" && previewMountRef.current) {
-          preview = await createPreviewEditor({
-            root: previewMountRef.current,
-            initial,
-            documentPath: doc.path,
-            strict,
-            physics,
-            inlineExtensions,
-            punctuation,
-          });
-          if (disposed) {
-            preview.destroy();
-            previewHandleRef.current = null;
-            return;
-          }
-          previewHandleRef.current = preview;
-        }
-
         setReady(true);
 
 
         finishEditorBootstrap(mount, handle, recallEditorSelection(doc.id, mode), !onlyReadMode);
 
 
-        const wantReturnTo = splitReplaceScrollRatioRef.current ?? initialScrollRatioRef.current;
-        splitReplaceScrollRatioRef.current = null;
+        const wantReturnTo = modeChangeScrollRatioRef.current ?? initialScrollRatioRef.current;
+        modeChangeScrollRatioRef.current = null;
         debugEvent("editor", "editor ready", {
           mode,
           read_only: onlyReadMode,
@@ -599,13 +574,13 @@ export function EditorPane({
 
     return () => {
       disposed = true;
-      const splitReplaceBeforeRatio = readScrollRatio(mount);
-      if (splitReplaceBeforeRatio !== null) splitReplaceScrollRatioRef.current = splitReplaceBeforeRatio;
+      const modeChangeBeforeRatio = readScrollRatio(mount);
+      if (modeChangeBeforeRatio !== null) modeChangeScrollRatioRef.current = modeChangeBeforeRatio;
       debugEvent("editor", "editor disposed", {
         mode,
         path: doc.path ?? "",
         chars: latestRef.current.length,
-        scroll_ratio: splitReplaceBeforeRatio ?? 0,
+        scroll_ratio: modeChangeBeforeRatio ?? 0,
       });
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
@@ -616,12 +591,6 @@ export function EditorPane({
       if (sourceSnapshotRef.current === sourceSnapshot) {
         sourceSnapshotRef.current = null;
       }
-      if (previewTimerRef.current !== null) {
-        window.clearTimeout(previewTimerRef.current);
-        previewTimerRef.current = null;
-      }
-
-
       clearSnapshotFixedTime();
 
 
@@ -629,9 +598,7 @@ export function EditorPane({
       rememberEditorSelection(doc.id, mode, handleRef.current?.selectionRange() ?? null);
 
       handleRef.current = null;
-      previewHandleRef.current = null;
       handle?.destroy();
-      preview?.destroy();
       setReady(false);
 
 
@@ -694,7 +661,7 @@ export function EditorPane({
       ref={paneRef}
       className={`editor-pane editor-pane-${mode}${typewriter ? ` ${typewriterClass}` : ""}`}
       data-doc-font-size={documentTypography?.custom_font_size ? "custom" : undefined}
-      style={DocumentTypographyVars(documentTypography) as CSSProperties}
+      style={documentTypographyVars(documentTypography) as CSSProperties}
     >
       {!ready && <div className="editor-loading">{t("Preparing the editor…")}</div>}
 
@@ -713,15 +680,10 @@ export function EditorPane({
         className="editor-mount"
 
 
-        lang={combineWriteLanguage ? combineWriteLanguage.replace(/_/g, "-") : undefined}
+        lang={spellcheckLanguage ? spellcheckLanguage.replace(/_/g, "-") : undefined}
         style={limitTextWidth ? { ["--content-width" as string]: `${contentWidth}px`, ["--doc-page-width" as string]: `${contentWidth}px` } : undefined}
       />
       <VimStatusOverlay status={displayedVimStatus} anchor={paneRef} />
-      {mode === "split" && (
-
-
-        <div ref={previewMountRef} className="editor-mount editor-preview" aria-readonly="true" />
-      )}
     </div>
   );
 }

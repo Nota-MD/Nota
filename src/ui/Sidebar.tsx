@@ -12,6 +12,7 @@ import { SidebarResizer } from "@/ui/SidebarResizer";
 import { FileList } from "@/ui/SidebarFiles";
 import { SidebarContextMenu } from "@/ui/SidebarContextMenu";
 import { useTablistKeys } from "@/ui/useTablistKeys";
+import { combinePath } from "@/ui/file-path";
 
 export type SidebarTab = "tree" | "outline";
 
@@ -570,7 +571,7 @@ function FileTree(props: {
   loadDirRef.current = props.loadDir;
 
 
-  const getValueLayer = useCallback((path: string) => {
+  const loadDirectory = useCallback((path: string) => {
     void loadDirRef
       .current(path)
       .then((nodes) => setKids((prev) => ({ ...prev, [path]: nodes })))
@@ -589,8 +590,8 @@ function FileTree(props: {
     const returnOpen = [...open];
     setKids({});
     setErrors({});
-    for (const path of returnOpen) getValueLayer(path);
-  }, [props.optionKey, open, getValueLayer]);
+    for (const path of returnOpen) loadDirectory(path);
+  }, [props.optionKey, open, loadDirectory]);
 
   const aboveCountNodes = useRef(props.nodes);
   useEffect(() => {
@@ -599,8 +600,8 @@ function FileTree(props: {
     const returnOpen = [...open];
     setKids({});
     setErrors({});
-    for (const path of returnOpen) getValueLayer(path);
-  }, [props.nodes, open, getValueLayer]);
+    for (const path of returnOpen) loadDirectory(path);
+  }, [props.nodes, open, loadDirectory]);
 
   const toggle = (path: string) => {
     if (open.has(path)) {
@@ -616,7 +617,7 @@ function FileTree(props: {
     setOpen((prev) => new Set(prev).add(path));
     if (kids[path]) return;
 
-    getValueLayer(path);
+    loadDirectory(path);
   };
 
   useEffect(() => {
@@ -635,9 +636,9 @@ function FileTree(props: {
       return next;
     });
     for (const path of parents) {
-      if (!kidsRef.current[path]) getValueLayer(path);
+      if (!kidsRef.current[path]) loadDirectory(path);
     }
-  }, [props.activePath, props.workspace, getValueLayer]);
+  }, [props.activePath, props.workspace, loadDirectory]);
 
   if (!props.nodes.length) {
     return (
@@ -648,7 +649,7 @@ function FileTree(props: {
   }
 
 
-  const openFile = (rel: string) => props.onOpenFile(`${props.workspace}/${rel}`);
+  const openFile = (rel: string) => props.onOpenFile(combinePath(props.workspace, rel));
 
   return (
     <ul className="tree">
@@ -686,9 +687,9 @@ function TreeRow(props: {
   const t = useT();
   const pad = { paddingLeft: `${depth * 18 + 6}px` };
   const normalize = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "");
-  const absolute = `${workspace}/${node.path}`;
+  const absolute = combinePath(workspace, node.path);
   const parentDirectory = node.path.includes("/")
-    ? `${workspace}/${node.path.slice(0, node.path.lastIndexOf("/"))}`
+    ? combinePath(workspace, node.path.slice(0, node.path.lastIndexOf("/")))
     : workspace;
   const isActive =
     activePath !== null && normalize(activePath) === normalize(absolute);
@@ -705,7 +706,7 @@ function TreeRow(props: {
           data-open={expanded}
           aria-expanded={expanded}
           title={node.path}
-          data-absolute-path={`${workspace}/${node.path}`}
+          data-absolute-path={absolute}
           data-directory-path={absolute}
           onClick={() => onToggleDir(node.path)}
         >
@@ -754,8 +755,8 @@ function TreeRow(props: {
         className="tree-file-btn"
         style={pad}
         aria-current={isActive ? "page" : undefined}
-        title={`${workspace}/${node.path}`}
-        data-absolute-path={`${workspace}/${node.path}`}
+        title={absolute}
+        data-absolute-path={absolute}
         data-directory-path={parentDirectory}
         onClick={() => onOpenFile(node.path)}
       >

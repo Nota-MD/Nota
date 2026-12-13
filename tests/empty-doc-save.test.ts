@@ -56,7 +56,7 @@ import { docSchema, paragraphSchema } from "@milkdown/kit/preset/commonmark";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
-import { documentMustNotExportEmptyRoot, paragraphWithoutBlankLine } from "../src/editor/empty-paragraph";
+import { emptyDocumentSchema, paragraphWithoutBlankLine } from "../src/editor/empty-paragraph";
 
 /* ── 一支极小的测试工装（与 `math-delim.test.ts` 同一套长相）── */
 
@@ -64,9 +64,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -77,8 +77,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -108,7 +108,7 @@ ctx.inject(editorViewCtx, { state: undefined } as never);
 paragraphSchema.ctx(ctx);
 // 本仓那两份的切片也要登记，`ctx.get(段落不写空行.key)` 才取得到。
 paragraphWithoutBlankLine.ctx(ctx);
-documentMustNotExportEmptyRoot.ctx(ctx);
+emptyDocumentSchema.ctx(ctx);
 
 /**
  * 插件体是个 `async` 函数，挨个真跑一遍——**注册进 `nodesCtx` 的就是这一步**。
@@ -133,7 +133,7 @@ const noteBookTable = (): [string, unknown][] => ctx.get(nodesCtx) as [string, u
 await runBarePlugin(docSchema);
 await runDollarGroupPlugin(paragraphSchema);
 await runDollarGroupPlugin(paragraphWithoutBlankLine);
-await runDollarGroupPlugin(documentMustNotExportEmptyRoot);
+await runDollarGroupPlugin(emptyDocumentSchema);
 
 /** doc/paragraph 那两份**从注册表里取**——跑完上面那几步之后，里面就是本仓这两份。 */
 const getSpec = (id: string): never => {
@@ -178,7 +178,7 @@ const parse = ParserState.create(schema, placeManageMachine);
 const serialize = SerializerState.create(schema, placeManageMachine);
 
 /** 一整趟：markdown → 文档 → markdown。**两个方向都是真代码**。 */
-const roundtrip = (source3: string): string => String(serialize(parse(source3)));
+const roundtrip = (source: string): string => String(serialize(parse(source)));
 
 /**
  * 手工建一篇"整篇都是空段落"的文档。
@@ -230,9 +230,9 @@ testCase("`段落 > 空文本节点`（敲了字又退格删掉的样子）：�
 });
 
 testCase("⚠️ 一个 `<br />` 都不许漏出来", () => {
-  for (const source3 of ["", "\n", "\n\n"]) {
-    const result = roundtrip(source3);
-    if (result.includes("<br")) throw new Error(`源 ${JSON.stringify(source3)} 存成了 ${JSON.stringify(result)}`);
+  for (const source of ["", "\n", "\n\n"]) {
+    const result = roundtrip(source);
+    if (result.includes("<br")) throw new Error(`源 ${JSON.stringify(source)} 存成了 ${JSON.stringify(result)}`);
   }
 });
 

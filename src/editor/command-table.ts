@@ -55,6 +55,7 @@ import { lift, toggleMark } from "@milkdown/kit/prose/commands";
 import { undoInputRule } from "@milkdown/kit/prose/inputrules";
 import { liftListItem } from "@milkdown/kit/prose/schema-list";
 import {
+  NodeSelection,
   Plugin,
   TextSelection,
   type EditorState,
@@ -69,8 +70,8 @@ import type { Step } from "@milkdown/kit/prose/transform";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose, callCommand } from "@milkdown/kit/utils";
 
-import { convertBecomeTaskTaskColumnTable, clearRemoveCellStyle, deleteTableRow, deleteTableColumn, deleteWholeTable, insertCommonStyleBlock, insertItemRecord, toggleTableRowHeaders } from "./insert";
-import { insertFootNote } from "./footnote";
+import { convertToTaskList, clearRemoveCellStyle, deleteTableRow, deleteTableColumn, deleteWholeTable, insertCommonStyleBlock, insertTableOfContents, toggleTableRowHeaders } from "./insert";
+import { insertFootnote } from "./footnote";
 import { githubAlertNode } from "./github-alert-edit";
 import { selectLine, selectWord, selectSentence, removeWord } from "./select";
 import { moveBlock } from "./move-block";
@@ -161,7 +162,7 @@ function toggleCollapsedSourceMark(
   if (!state.selection.empty) return false;
   const syntaxType = state.schema.nodes.notaSyntax;
   const type = state.schema.marks[markName];
-  const spec = noticeTable.find((item) => item.name3 === markName);
+  const spec = noticeTable.find((item) => item.name === markName);
   if (!syntaxType || !type || !spec) return false;
 
   const { $from } = state.selection;
@@ -183,15 +184,15 @@ function toggleCollapsedSourceMark(
   );
   if (active) {
     const children: PMNode[] = [];
-    state.doc.slice(active.from, active.to2).content.forEach((node) => {
+    state.doc.slice(active.from, active.to).content.forEach((node) => {
       children.push(node.mark(type.removeFromSet(node.marks)));
     });
     const unwrapped = Fragment.fromArray(children);
     const rangeFrom = active.leftMarker?.from ?? active.from;
-    const rangeTo = active.rightMarker?.to2 ?? active.to2;
+    const rangeTo = active.rightMarker?.to ?? active.to;
     const relativeCaret = Math.min(
       Math.max(state.selection.from, active.from),
-      active.to2,
+      active.to,
     ) - active.from;
     const tr = state.tr.replaceWith(
       rangeFrom,
@@ -220,7 +221,7 @@ function toggleCollapsedSourceMark(
   ) {
     const tr = rewriteInlineBlock(state, syntaxType, {
       from: pairStart,
-      to2: caret + spec.right.length,
+      to: caret + spec.right.length,
       insert: "",
       caret: pairStart,
     });
@@ -231,7 +232,7 @@ function toggleCollapsedSourceMark(
 
   const tr = rewriteInlineBlock(state, syntaxType, {
     from: caret,
-    to2: caret,
+    to: caret,
     insert: spec.left + spec.right,
     caret: caret + spec.left.length,
   });
@@ -414,10 +415,12 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
       const view = ctx.get(editorViewCtx);
       const { from, to } = view.state.selection;
       const text = view.state.doc.textBetween(from, to, "\n");
-      const html = view.state.schema.nodes.html;
+      const html =
+        view.state.schema.nodes.notaHtmlBlock ?? view.state.schema.nodes.html;
       if (!html) return;
+      const value = `<!-- ${text} -->`;
       const tr = view.state.tr.replaceSelectionWith(
-        html.create({ value: `<!-- ${text} -->` }),
+        html.create({ value, sourceCaret: 5 + text.length }),
       );
       view.dispatch(tr);
       view.focus();
@@ -428,10 +431,10 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
 
 
 
-  quote: (e) => splitReplacePackageWrap(e, "blockquote", () => e.action(callCommand(wrapInBlockquoteCommand.key))),
-  ul: (e) => splitReplacePackageWrap(e, "bullet_list", () => e.action(callCommand(wrapInBulletListCommand.key))),
-  ol: (e) => splitReplacePackageWrap(e, "ordered_list", () => e.action(callCommand(wrapInOrderedListCommand.key))),
-  task: (e) => convertBecomeTaskTaskColumnTable(e),
+  quote: (e) => toggleBlockContainer(e, "blockquote", () => e.action(callCommand(wrapInBlockquoteCommand.key))),
+  ul: (e) => toggleBlockContainer(e, "bullet_list", () => e.action(callCommand(wrapInBulletListCommand.key))),
+  ol: (e) => toggleBlockContainer(e, "ordered_list", () => e.action(callCommand(wrapInOrderedListCommand.key))),
+  task: (e) => convertToTaskList(e),
 
 
 
@@ -450,9 +453,9 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
 
 
 
-  toc: (e, p) => insertItemRecord(e, p?.strict ?? false),
+  toc: (e, p) => insertTableOfContents(e, p?.strict ?? false),
 
-  footnote: (e) => insertFootNote(e),
+  footnote: (e) => insertFootnote(e),
   alertNote: (e) => githubAlertNode(e, "note"),
   alertTip: (e) => githubAlertNode(e, "tip"),
   alertImportant: (e) => githubAlertNode(e, "important"),
@@ -492,12 +495,23 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
 
   link: (e, p) => e.action(callCommand(toggleLinkCommand.key, { href: p?.href ?? "" })),
   image: (e, p) =>
-    e.action(
-      callCommand(insertImageCommand.key, {
-        src: p?.src ?? "",
-        alt: p?.alt || automaticImageName(p?.src ?? ""),
-      }),
-    ),
+    e.action((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      const src = p?.src ?? "";
+      const alt = p?.alt || automaticImageName(src);
+      const selected = view.state.selection;
+      if (selected instanceof NodeSelection && selected.node.type.name === "image") {
+        view.dispatch(
+          view.state.tr.setNodeMarkup(selected.from, undefined, {
+            ...selected.node.attrs,
+            src,
+            alt,
+          }),
+        );
+        return true;
+      }
+      return callCommand(insertImageCommand.key, { src, alt })(ctx);
+    }),
   imageSourceSet: (e, p) =>
     e.action((ctx) => {
       const view = ctx.get(editorViewCtx);
@@ -647,7 +661,7 @@ const COMMANDS: Record<BlockCommand, (editor: Editor, payload?: CommandPayload) 
 
 
 
-function atPackageWrapInside(state: EditorState, type: NodeType): boolean {
+function isInsideNodeType(state: EditorState, type: NodeType): boolean {
   const { $from } = state.selection;
   for (let layer = $from.depth; layer >= 0; layer--) {
     if ($from.node(layer).type === type) return true;
@@ -672,10 +686,10 @@ function atPackageWrapInside(state: EditorState, type: NodeType): boolean {
 
 
 
-function splitReplacePackageWrap(e: Editor, containerName: string, packageValue: () => void): void {
+function toggleBlockContainer(e: Editor, containerName: string, packageValue: () => void): void {
   const view = e.ctx.get(editorViewCtx);
   const type = view.state.schema.nodes[containerName];
-  if (type && atPackageWrapInside(view.state, type)) {
+  if (type && isInsideNodeType(view.state, type)) {
     liftValueLayer(view, containerName);
     return;
   }

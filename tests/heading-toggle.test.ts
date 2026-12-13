@@ -14,9 +14,9 @@ import { sameLayerMarkTitle } from "../src/editor/command-table";
 let pass = 0;
 let fail = 0;
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -48,11 +48,11 @@ const schema = new Schema({
 });
 
 function state(block: "paragraph" | "heading", level2 = 1): EditorState {
-  const text4 = schema.text("标题");
+  const text = schema.text("标题");
   const section =
     block === "heading"
-      ? schema.nodes.heading!.create({ level: level2 }, text4)
-      : schema.nodes.paragraph!.create(null, text4);
+      ? schema.nodes.heading!.create({ level: level2 }, text)
+      : schema.nodes.paragraph!.create(null, text);
   const doc = schema.nodes.doc!.create(null, section);
   return EditorState.create({
     schema,

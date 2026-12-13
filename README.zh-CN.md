@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="版本" src="https://img.shields.io/badge/release-v0.19.5--beta-e95420?style=flat-square">
+    <img alt="版本" src="https://img.shields.io/badge/release-v0.20.7--unstable--rc1-e95420?style=flat-square">
   </a>
   <a href="LICENSE">
     <img alt="许可证" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
@@ -46,7 +46,7 @@ macOS 安装包目前未签名，也未经过公证。首次启动若被 Gatekee
 
 ### Arch Linux（AUR）
 
-Arch Linux 用户可以安装预编译的 [AUR `nota-md-bin`](https://aur.archlinux.org/packages/nota-md-bin)，或使用 [AUR `nota-md`](https://aur.archlinux.org/packages/nota-md) 从源码构建。二者只需安装一个。
+Arch Linux 用户可以安装预编译的 [AUR nota-md-bin](https://aur.archlinux.org/packages/nota-md-bin)，或使用 [AUR nota-md](https://aur.archlinux.org/packages/nota-md) 从源码构建。二者只需安装一个。
 
 ## Nota 是什么
 
@@ -57,11 +57,11 @@ Nota 首先关注写作与编辑的连贯感。性能和 AI 能力应当服务�
 ## 独特能力
 
 - 接近 Typora 的编辑体验。输入处理、编辑模式、菜单和快捷键经过统一设计，便于从原有工作流迁移。
-- 所见即所得，同时保留源码和分屏模式。保存到磁盘的始终是普通、可移植的 Markdown。
+- 所见即所得，同时保留源码模式。保存到磁盘的始终是普通、可移植的 Markdown。
 - 本地优先。文档不依赖私有格式或云端账户，可由其他编辑器读取，也可在 Git diff 中正常审阅。
 - 基于 Lua 的拓展系统。只安装需要的拓展，可随时启用、禁用或卸载。
 - 支持 [Distribution Profile](distributions/README.md)。通过编辑配置文件和品牌资源，制作组织或企业专属发行版。
-- 界面主题与文档主题相互独立，也支持从 Typora 和 Linux 桌面主题转换样式。
+- 界面主题与文档主题相互独立，也支持转换来自 Typora 和 Linux 桌面环境的主题样式。
 
 ## 以人为本
 
@@ -113,7 +113,7 @@ Nota 欢迎任何人参与贡献，也欢迎使用 AI 辅助开发。提交者�
 
 ## 项目状态
 
-Nota 目前处于 Beta。功能完成度与缺陷状态以 [`docs/10-feature-matrix.md`](docs/10-feature-matrix.md) 和 [`docs/07-feature-status.md`](docs/07-feature-status.md) 为准。
+Nota 当前通过 unstable 通道发布测试版本。功能完成度与缺陷状态以 [`docs/10-feature-matrix.md`](docs/10-feature-matrix.md) 和 [`docs/07-feature-status.md`](docs/07-feature-status.md) 为准。
 
 ## 许可证
 

@@ -173,7 +173,7 @@ const ORDER: SectionId[] = [
 interface Props {
   settings: Settings;
 
-  onChange: (patch: Partial<Settings>) => void;
+  onChange: (patch: Partial<Settings>) => void | Promise<void>;
   onClose: () => void;
 
   docThemes: DocThemeInfo[];
@@ -223,6 +223,8 @@ interface Props {
   pluginUpdate: PluginUpdateInfo[];
 
   pluginAction: pluginAction;
+  onImportLanguagePack: () => void;
+  onExportLanguagePack: () => void;
 
   debugMode: boolean;
 
@@ -252,6 +254,8 @@ export function SettingsDialog({
   pluginTrust,
   pluginUpdate,
   pluginAction,
+  onImportLanguagePack,
+  onExportLanguagePack,
   debugMode,
   initialSection,
   standalone = false,
@@ -364,6 +368,8 @@ export function SettingsDialog({
       onImportTyporaTheme,
       onOpenConfigDir,
       onResetSettings,
+      onImportLanguagePack,
+      onExportLanguagePack,
       onClearRecent,
       onRestoreDrafts,
       menus,

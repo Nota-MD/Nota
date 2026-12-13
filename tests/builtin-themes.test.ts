@@ -26,20 +26,22 @@ function testCase(name: string, run: () => void): void {
   }
 }
 
-testCase("Typora is registered as a bundled interface style", () => {
-  check(read("src/bridge/types.ts").includes('"adwaita" | "typora"'), "frontend style type");
-  check(read("src-tauri/src/ui_styles.rs").includes('["adwaita", "typora"]'), "backend discovery");
-  check(read("src/ui/settings/panes/AppearancePane.tsx").includes('"typora"'), "appearance picker");
-  check(read("src/styles/theme.css").includes('@import "./theme/typora.css"'), "stylesheet import");
+testCase("Typora is not bundled as an interface style", () => {
+  check(!read("src/bridge/types.ts").includes('"typora"'), "frontend style type still bundles Typora");
+  check(!read("src-tauri/src/ui_styles.rs").includes('"typora"'), "backend discovery still bundles Typora");
+  check(!read("src/ui/settings/panes/AppearancePane.tsx").includes('"typora"'), "appearance picker still bundles Typora");
+  check(!read("src/styles/theme.css").includes('@import "./theme/typora.css"'), "Typora stylesheet is still imported");
 });
 
-testCase("Typora interface theme covers light and dark without touching document CSS", () => {
-  const css = read("src/styles/theme/typora.css");
-  check(css.includes('[data-ui-style="typora"][data-ui-mode="light"]'), "light palette");
-  check(css.includes('[data-ui-style="typora"][data-ui-mode="dark"]'), "dark palette");
-  check(css.includes("--switch-on: var(--accent);"), "accent-driven switches");
-  check(css.includes("--tabbar-height: 30px;"), "compact tab strip");
-  check(!css.includes(".ProseMirror"), "interface theme styles document content");
+testCase("macOS and Windows 11 interface styles are bundled", () => {
+  const backend = read("src-tauri/src/ui_styles.rs");
+  const types = read("src/bridge/types.ts");
+  const picker = read("src/ui/settings/panes/AppearancePane.tsx");
+  for (const id of ["macos", "windows"]) {
+    check(backend.includes(`"${id}"`), `${id} backend`);
+    check(types.includes(`"${id}"`), `${id} frontend type`);
+    check(picker.includes(`${id}: {`), `${id} picker`);
+  }
 });
 
 testCase("GitHub light and dark document themes are bundled", () => {

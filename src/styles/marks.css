@@ -169,34 +169,46 @@
 /* Textus-style link source: the linked run is replaced by real editable text
    while the caret touches it, so selection, IME and undo stay native. */
 .editor-mount .ProseMirror .nota-link-source {
-  color: var(--link);
+  color: var(
+    --nota-inline-link-color,
+    var(--nota-rendered-link-color, var(--link))
+  );
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .editor-mount .ProseMirror .nota-link-source-invalid,
-.editor-mount .ProseMirror .nota-link-source-invalid .nota-link-source-label {
+.editor-mount .ProseMirror .nota-link-source-invalid .nota-link-source-label,
+.editor-mount .ProseMirror .nota-link-source-invalid .nota-link-source-href,
+.editor-mount .ProseMirror .nota-link-source-invalid .nota-link-source-syntax {
   color: var(--doc-fg, var(--fg));
   text-decoration: none;
 }
 
 .editor-mount .ProseMirror .nota-link-source-label,
-.editor-mount .ProseMirror .nota-explicit-link-draft-label {
-  color: var(--link);
+.editor-mount .ProseMirror .nota-explicit-link-draft-label,
+.editor-mount .ProseMirror .nota-explicit-link-draft-href {
+  color: var(
+    --nota-inline-link-color,
+    var(--nota-rendered-link-color, var(--link))
+  );
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.15em;
 }
 
 .editor-mount .ProseMirror .nota-link-source-href {
-  color: var(--doc-fg, var(--fg));
+  color: var(
+    --nota-inline-link-color,
+    var(--nota-rendered-link-color, var(--link))
+  );
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.15em;
 }
 
 .editor-mount .ProseMirror .nota-link-source-syntax {
-  color: color-mix(in srgb, var(--fg-muted) 72%, transparent);
+  color: var(--doc-fg, var(--fg));
   text-decoration: none;
 }
 
@@ -218,7 +230,10 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--doc-fg, var(--fg));
+  color: var(
+    --nota-inline-link-color,
+    var(--nota-rendered-link-color, var(--link))
+  );
   font: inherit;
   line-height: inherit;
   text-decoration: none;
@@ -238,10 +253,18 @@
 .editor-mount .ProseMirror .nota-keyboard-link-source {
   color: transparent;
   -webkit-text-fill-color: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none;
 }
 
 .editor-mount .ProseMirror .nota-keyboard-link-source.is-composing {
-  color: var(--doc-fg, var(--fg));
+  color: var(
+    --nota-inline-link-color,
+    var(--nota-rendered-link-color, var(--link))
+  );
   -webkit-text-fill-color: currentColor;
 }
 
@@ -253,11 +276,17 @@
 }
 
 .editor-mount .ProseMirror .nota-keyboard-link-label {
-  color: var(--link);
+  color: var(
+    --nota-inline-link-color,
+    var(--nota-rendered-link-color, var(--link))
+  );
 }
 
 .editor-mount .ProseMirror .nota-keyboard-link-href {
-  color: var(--doc-fg, var(--fg));
+  color: var(
+    --nota-inline-link-color,
+    var(--nota-rendered-link-color, var(--link))
+  );
 }
 
 .editor-mount .ProseMirror .nota-keyboard-link-source-ruler {
@@ -291,7 +320,10 @@
 
 .editor-mount .ProseMirror .nota-keyboard-link-preview::before {
   content: "[";
-  color: var(--doc-fg, var(--fg));
+  color: var(
+    --nota-inline-link-color,
+    var(--nota-rendered-link-color, var(--link))
+  );
   text-decoration: none;
 }
 
@@ -301,7 +333,10 @@
 
 .editor-mount .ProseMirror .nota-keyboard-link-preview::after {
   content: "](" attr(data-nota-link-href) ")";
-  color: var(--doc-fg, var(--fg));
+  color: var(
+    --nota-inline-link-color,
+    var(--nota-rendered-link-color, var(--link))
+  );
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.15em;
@@ -445,8 +480,6 @@
   opacity: var(--source-marker-opacity, 0.55);
 }
 
-
-
 .editor-mount .ProseMirror .nota-heading-rendered-block {
   font-weight: var(--doc-h-weight, 700);
   line-height: var(--doc-h-line-height, 1.3);
@@ -482,6 +515,9 @@
   font-size: var(--doc-h6-size, 0.92em);
   color: var(--fg-muted);
 }
+
+
+
 
 
 

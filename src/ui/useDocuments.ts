@@ -58,7 +58,7 @@ import { optionKey, readMouthPath } from "@/ui/tree-options";
 import { useAutosave } from "@/ui/useAutosave";
 import type { Dialogs } from "@/ui/useDialogs";
 import { useQuitGuard } from "@/ui/useQuitGuard";
-import { placeAtItemRecord, combinePath } from "@/ui/useExport";
+import { parentDirectory, combinePath } from "@/ui/file-path";
 import type { Toast } from "@/ui/Toasts";
 import { debugError, debugEvent } from "@/ui/debug-log";
 import { savingTextOf } from "@/ui/document-save-text";
@@ -76,7 +76,7 @@ import { useWorkspaceDelete } from "@/ui/useWorkspaceDelete";
 
 
 
-let aboveCountOtherSaveItemRecord: string | null = null;
+let lastSaveDirectory: string | null = null;
 
 
 
@@ -98,10 +98,10 @@ let aboveCountOtherSaveItemRecord: string | null = null;
 
 
 
-function otherSaveDropPoint(doc: { path: string | null; title: string }): string {
+function saveDefaultPath(doc: { path: string | null; title: string }): string {
   if (doc.path) return doc.path;
   const name = `${doc.title}.md`;
-  return aboveCountOtherSaveItemRecord ? combinePath(aboveCountOtherSaveItemRecord, name) : name;
+  return lastSaveDirectory ? combinePath(lastSaveDirectory, name) : name;
 }
 
 
@@ -111,9 +111,9 @@ function otherSaveDropPoint(doc: { path: string | null; title: string }): string
 
 
 
-function recordOtherSaveItemRecord(picked: string): void {
-  const dir = placeAtItemRecord(picked);
-  if (dir) aboveCountOtherSaveItemRecord = dir;
+function rememberSaveDirectory(picked: string): void {
+  const dir = parentDirectory(picked);
+  if (dir) lastSaveDirectory = dir;
 }
 
 export interface documentWiring {
@@ -183,7 +183,7 @@ export interface documentApi {
 
 
 
-  connectAboveCurrentHas: () => Promise<boolean>;
+  connectToLastOpenDocument: () => Promise<boolean>;
 
 
 
@@ -296,11 +296,11 @@ export function useDocuments(w: documentWiring): documentApi {
         const picked = await saveDialog({
           title: t("Save As"),
 
-          defaultPath: otherSaveDropPoint(doc),
+          defaultPath: saveDefaultPath(doc),
           filters: [{ name: "Markdown", extensions: ["md", "markdown", "mdx"] }],
         });
         if (!picked) return false;
-        recordOtherSaveItemRecord(picked);
+        rememberSaveDirectory(picked);
         target = picked;
       }
 
@@ -400,8 +400,9 @@ export function useDocuments(w: documentWiring): documentApi {
   const switchDocument = useCallback(
     async (id: DocId | null) => {
       const current = activeIdRef.current;
-      const splitPageBeforeFirstSave = settingsRef.current?.files.autosave_on_switch ?? false;
-      if (splitPageBeforeFirstSave && current !== null && current !== id) {
+      const autosaveOnSwitch =
+        settingsRef.current?.files.autosave_on_switch ?? false;
+      if (autosaveOnSwitch && current !== null && current !== id) {
         const doc = docsRef.current.find((d) => d.id === current);
         const activeText = editorRef.current?.getMarkdown();
         const changed =
@@ -533,11 +534,11 @@ export function useDocuments(w: documentWiring): documentApi {
     }
   }, [askPrompt, refreshDocs, setTree, t, toast]);
 
-  const connectAboveCurrentHas = useCallback(async (): Promise<boolean> => {
+  const connectToLastOpenDocument = useCallback(async (): Promise<boolean> => {
     const list = await refreshDocs();
-    const mostAfterOneDocument = list.at(-1);
-    if (!mostAfterOneDocument) return false;
-    activateDocument(mostAfterOneDocument.id);
+    const lastDocument = list.at(-1);
+    if (!lastDocument) return false;
+    activateDocument(lastDocument.id);
     return true;
   }, [activateDocument, refreshDocs]);
 
@@ -955,14 +956,25 @@ export function useDocuments(w: documentWiring): documentApi {
 
 
 
-  useQuitGuard({ docs, saveDoc: (id) => saveDoc(id), toast, askConfirm });
+  useQuitGuard({
+    docs,
+    syncActive: async () => {
+      const id = activeIdRef.current;
+      const text = id === null ? undefined : editorRef.current?.getMarkdown();
+      if (id !== null && text !== undefined) await api.doc.sync(id, text);
+      return api.doc.list();
+    },
+    saveDoc: (id) => saveDoc(id),
+    toast,
+    askConfirm,
+  });
 
   return {
     openPath,
     newDoc,
     newDocWithText,
     newFolder,
-    connectAboveCurrentHas,
+    connectToLastOpenDocument,
     openViaDialog,
     openFolder,
     loadDir,

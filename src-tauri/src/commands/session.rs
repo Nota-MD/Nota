@@ -18,6 +18,8 @@ pub struct SessionView {
     pub workspace: Option<String>,
 
     pub file: Option<String>,
+
+    pub windows: session::WindowSnapshot,
 }
 
 fn is_file_2(p: &str) -> bool {
@@ -30,7 +32,7 @@ fn is_directory(p: &str) -> bool {
 
 #[tauri::command]
 pub fn nota_session_get() -> Result<SessionView> {
-    let mut session_2 = session::read_2();
+    let mut session_2 = session::read_current();
     session::remove_missing(&mut session_2, is_file_2);
     Ok(SessionView {
         open: session_2.open,
@@ -39,13 +41,19 @@ pub fn nota_session_get() -> Result<SessionView> {
         scroll: session_2.scroll,
 
         workspace: session_2.workspace.filter(|p| is_directory(p)),
-        file: session::target_3().map(|p| p.to_string_lossy().into_owned()),
+        file: session::session_file_path().map(|p| p.to_string_lossy().into_owned()),
+        windows: session_2.windows,
     })
 }
 
 #[tauri::command]
 pub fn nota_session_set_open(open: Vec<String>, active: Option<String>) -> Result<()> {
     session::save_session(open, active).map_err(crate::error::NotaError::other)
+}
+
+#[tauri::command]
+pub fn nota_session_set_windows(windows: session::WindowSnapshot) -> Result<()> {
+    session::save_windows(windows).map_err(crate::error::NotaError::other)
 }
 
 #[tauri::command]
@@ -60,8 +68,8 @@ pub fn nota_session_forget_recent(path: String) -> Result<()> {
 
 #[tauri::command]
 pub fn nota_session_clear() -> Result<()> {
-    let workspace_2 = session::read_2().workspace;
-    session::write_2(&session::SessionState {
+    let workspace_2 = session::read_current().workspace;
+    session::save(&session::SessionState {
         workspace: workspace_2,
         ..Default::default()
     })
@@ -70,5 +78,5 @@ pub fn nota_session_clear() -> Result<()> {
 
 #[tauri::command]
 pub fn nota_session_file() -> Result<Option<String>> {
-    Ok(session::target_3().map(|p: PathBuf| p.to_string_lossy().into_owned()))
+    Ok(session::session_file_path().map(|p: PathBuf| p.to_string_lossy().into_owned()))
 }

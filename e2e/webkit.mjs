@@ -110,6 +110,60 @@ async function main() {
           "dom:window.__notaWebkitProbe.domSelection()};",
       );
 
+    await post(`${sessionPath}/execute/async`, {
+      script:
+        "const done=arguments[arguments.length-1];" +
+        "window.__notaWebkitProbe.prepareLiteralParagraphForPointerPromotion()" +
+        ".then(done,e=>done(String(e)));",
+      args: [],
+    });
+    const targetParagraph = await element(".ProseMirror p:last-child");
+    await post(`${sessionPath}/element/${targetParagraph}/click`, {});
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    assert.equal(
+      await execute(
+        "return document.querySelector('.ProseMirror strong')?.textContent || '';",
+      ),
+      "1",
+      "a pointer selection outside the literal paragraph did not promote it",
+    );
+
+    await execute(
+      "window.__notaWebkitProbe.mountSource(" +
+        JSON.stringify(`## ${"很长的一行源码".repeat(180)}`) +
+        ");",
+    );
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    let sourceState = await execute(
+      "return window.__notaWebkitProbe.sourceState();",
+    );
+    assert.equal(sourceState.lineWrapping, true, JSON.stringify(sourceState));
+    assert.ok(
+      sourceState.lineBoxHeight > sourceState.lineHeight * 2,
+      JSON.stringify(sourceState),
+    );
+    assert.ok(
+      sourceState.scrollWidth <= sourceState.clientWidth + 1,
+      JSON.stringify(sourceState),
+    );
+    assert.ok(
+      sourceState.contentWidth > sourceState.clientWidth * 0.8,
+      JSON.stringify(sourceState),
+    );
+    await execute(
+      "window.__notaWebkitProbe.setSourceOverflow('horizontal');",
+    );
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    sourceState = await execute(
+      "return window.__notaWebkitProbe.sourceState();",
+    );
+    assert.equal(sourceState.lineWrapping, false, JSON.stringify(sourceState));
+    assert.ok(
+      sourceState.scrollWidth > sourceState.clientWidth + 1,
+      JSON.stringify(sourceState),
+    );
+    await execute("window.__notaWebkitProbe.destroySource();");
+
     let editor = await mount("abcdefghijklmnopqrstuvwxyz");
     const previousSmoothCaret = await execute(
       "return document.documentElement.dataset.smoothCaret ?? null;",
@@ -327,14 +381,20 @@ async function main() {
     const linkSource = await execute(
       "const source=document.querySelector('.nota-link-source');" +
         "return {text:source?.textContent??null," +
+        "html:source?.outerHTML??null," +
         "label:Array.from(source?.querySelectorAll('.nota-link-source-label:not(.nota-link-source-syntax)')??[])" +
         ".map((part)=>part.textContent??'').join('')||null," +
-        "href:source?.querySelector('.nota-link-source-href')?.textContent??null," +
+        "href:Array.from(source?.querySelectorAll('.nota-link-source-href')??[])" +
+        ".map((part)=>part.textContent??'').join('')||null," +
         "focused:document.activeElement?.closest?.('.ProseMirror')!==null};",
     );
     assert.equal(linkSource.text, "[github](https://github.com)");
     assert.equal(linkSource.label, "github");
-    assert.equal(linkSource.href, "https://github.com");
+    assert.equal(
+      linkSource.href,
+      "https://github.com",
+      JSON.stringify(linkSource),
+    );
     assert.equal(linkSource.focused, true);
 
     editor = await mount("$x$ price \\$5");

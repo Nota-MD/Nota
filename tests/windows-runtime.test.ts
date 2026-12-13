@@ -1,6 +1,7 @@
 /** Independent windows and on-demand entry points on Windows/WebView2. */
 
 import { readFileSync } from "node:fs";
+import { combinePath } from "../src/ui/file-path";
 
 let pass = 0;
 let fail = 0;
@@ -28,6 +29,32 @@ function assertValue(value: unknown, message: string): asserts value {
 const read = (path: string) => readFileSync(path, "utf8");
 
 console.log("\n[Windows runtime entry points]");
+
+testCase("Windows filesystem paths keep native separators", () => {
+  assertValue(
+    combinePath(String.raw`D:\markdown`, "book/chapter.md") ===
+      String.raw`D:\markdown\book\chapter.md`,
+    "drive-letter paths were joined with POSIX separators",
+  );
+  assertValue(
+    combinePath(String.raw`\\server\share`, "book.md") ===
+      String.raw`\\server\share\book.md`,
+    "UNC paths were joined with POSIX separators",
+  );
+  const paths = read("src-tauri/src/paths.rs");
+  assertValue(
+    paths.includes("clean_windows_path_text") &&
+      paths.includes(String.raw`strip_prefix(r"\\?\")`),
+    "the backend does not remove Windows verbatim prefixes",
+  );
+  const document = read("src-tauri/src/commands/document.rs");
+  const workspace = read("src-tauri/src/commands/workspace.rs");
+  assertValue(
+    document.includes("crate::paths::local_path(path)") &&
+      workspace.includes("crate::paths::local_path(&path)"),
+    "document and workspace entry points do not normalize frontend paths",
+  );
+});
 
 testCase("Utility windows use dedicated HTML entries", () => {
   for (const [path, marker] of [
@@ -74,7 +101,7 @@ testCase("Utility windows use dedicated HTML entries", () => {
   contains(host, "READY_TIMEOUT", "utility windows lack a ready timeout");
   contains(host, "NOTA_WINDOW_ROLE", "utility windows lack an environment role fallback");
   contains(host, "background_command", "the shared window module does not use the background launcher");
-  contains(windowCommand, "window_host::launch(WindowRole::Settings", "the Settings command bypasses the shared window module");
+  contains(windowCommand, "window_host::launch_settings(std::process::id())", "the Settings command is not bound to an editor");
   contains(
     read("src/ui/useSettingsWindow.ts"),
     "if (openingExternal.current) return;",
@@ -167,8 +194,25 @@ testCase("the Windows portable build uses an unelevated launcher and keeps updat
   contains(resources, 'src-tauri/icons/icon.ico', "the portable launcher lacks the Nota icon");
   contains(recipe, "windows-portable-launcher.c", "the build script does not use the custom launcher");
   contains(recipe, "NOTA_BUILD_ID", "the build script does not generate a portable cache id");
+  contains(recipe, "NOTA_VERSION_TEXT", "the portable launcher version is not injected");
+  contains(resources, "FILEVERSION NOTA_VERSION_MAJOR", "the launcher PE version is hard-coded");
   const updateManifest = read("tools/make-update-manifest.mjs");
   contains(updateManifest, "_x64-portable\\.(?:exe|zip)", "the update manifest does not recognize the portable EXE");
+  const releaseWorkflow = read(".github/workflows/release.yml");
+  contains(releaseWorkflow, "-portable.exe", "the release workflow does not publish a single-file portable EXE");
+  if (releaseWorkflow.includes("Compress-Archive")) {
+    throw new Error("the release workflow still wraps the Windows portable build in a ZIP");
+  }
+});
+
+testCase("the Windows installer offers user scope and an install-directory page", () => {
+  const config = JSON.parse(read("src-tauri/tauri.conf.json")) as {
+    bundle?: { windows?: { nsis?: { installMode?: string } } };
+  };
+  assertValue(
+    config.bundle?.windows?.nsis?.installMode === "both",
+    "the NSIS installer does not offer current-user and all-users scope",
+  );
 });
 
 testCase("diagnostic console build tails the shared log from an independent process", () => {

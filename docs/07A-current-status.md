@@ -1,6 +1,6 @@
 # Current status and execution queue
 
-Last synchronized: 2026-11-29
+Last synchronized: 2026-12-13
 
 This file is the current execution view. Permanent identifiers, evidence and
 historical decisions remain in [`07-feature-status.md`](07-feature-status.md).
@@ -11,16 +11,17 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.19.5-beta` |
-| Supported release platforms | Linux and Windows; macOS unsigned preview packages |
+| Source version | `0.20.11` |
+| Supported release platforms | Linux, Windows and unsigned macOS preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
-| Interface themes | Only Adwaita is bundled. Other official themes use `Nota-themes` |
+| Interface themes | Adwaita, macOS and Windows 11 are bundled. Typora is external; other official themes use `Nota-themes` |
 | Document themes | Adwaita light and dark are bundled |
-| Printing | Native Linux and Windows print paths; light document theme required |
-| Updates | Application updates remain experimental; extension updates are implemented |
+| Interface languages | Built-in Chinese (Simplified) and English; validated external `.nota-language` packs are installed under `data_dir()/languages` |
+| Printing | Native Linux, Windows Edge preview and a dedicated macOS WKWebView print window; light document theme required |
+| Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
-| Open GitHub issues | None at the time of this synchronization |
+| Open GitHub issues | `#13` remains open pending a real Windows IME retest; `#14`, `#15` and `#16` are fixed in the current test build |
 
 ## Priority definitions
 
@@ -39,19 +40,24 @@ verification is missing.
 
 | Priority | ID | Area | State | Next action | Exit criteria |
 |---|---|---|---|---|---|
-| P0 | 126 | Linux stability | Open | Reproduce close, restart, and single-instance cleanup; inspect WebKit child processes and the Unix socket owner | Ten consecutive close/restart cycles need no `killall`; stale sockets and child processes do not block startup |
+| P0 | 126 | Linux stability | Complete | Close/restart, process cleanup, Unix socket cleanup and single-instance forwarding passed | Ten consecutive close/restart cycles need no `killall`; stale sockets and child processes do not block startup |
 | P0 | 130 | Windows settings window | Complete | Passed real Windows acceptance | First open, reopen, native close and presentation switching passed |
-| P0 | 132 | Windows title bar | Complete | Covered by the completed Windows acceptance pass | Normal, maximized and fullscreen title-bar paths passed |
-| P0 | 110 | Windows acceptance | Complete | Passed real-device acceptance | Install, update, single-instance, Host Control, plugins and restart paths have a pass record |
+| P0 | 132 | Windows title bar | Needs retest | Keep the system-title-bar flicker issue open for real Windows WebView2 verification | Five minutes without sustained flicker; normal, maximized and fullscreen paths and presentation/theme switches remain stable |
+| P0 | 110 | Windows acceptance | Needs retest | Re-run the complete Windows update flow on a real device; the other Windows acceptance paths passed | Download, exit, overwrite, restart, cancel/failure recovery, single-instance, Host Control and plugin paths have a pass record |
 | P1 | 122 | Windows feedback checklist | Complete | All reported items have current conclusions | The Windows feedback checklist has no unresolved item |
-| P1 | 129 | External test report | Needs retest | Retest the 2026-11-20 ODT report on current `main` before implementing anything | Each reported issue is marked fixed, reproducible, duplicate, or invalid |
-| P1 | 131 | Theme icons on Windows | Complete | Passed Windows and Linux acceptance | Installed custom icons work and update without restart |
+| P1 | 129 | External test report | Complete | Current-main retest passed; no report item remains open | Each reported issue is marked fixed, reproducible, duplicate, or invalid |
+| P1 | 131 | Theme icons on Windows | Needs retest | Windows path normalization is implemented; test a real Windows theme containing percent-encoded names or backslash-separated asset paths | Every declared `--icon-nota-*` variable resolves after startup and after switching themes, without restart |
 | P1 | BUG-31 | Native crash | Unlocated | Reproduce the old glibc `malloc` abort under stress with isolated profiles and native logging | A controlled reproduction exists, or the item is downgraded with a clear evidence boundary |
 | P1 | 125 | Diff rendering | Complete | Passed visual review | Narrow panels, full editor review and light/dark themes passed |
-| P1 | 128 | Code and source appearance | Needs retest | Verify source-mode viewport fill, caret scroll tracking and the Windows CJK fallback in real Linux and Windows windows | Font metrics, line height, gutters, selection, caret, padding and zoom remain aligned across themes |
-| P1 | 134 | Source English and identifier migration | Complete | Keep both zero baselines enforced by `npm run audit:language` and `npm run audit:pinyin` | Chinese production-source baseline and pinyin identifier baseline both remain at zero |
+| P1 | 128 | Code and source appearance | Complete | Passed the current visual acceptance pass | Source/code/Diff metrics, caret alignment, themes, narrow windows and zoom behavior passed |
+| P1 | 134 | Source English and identifier migration | Complete | Keep all zero baselines enforced by `npm run audit:all` | Character, TypeScript identifier, pinyin, semantic candidate and Rust test-unicode baselines all remain at zero |
 | P1 | 135 | Documentation English migration | In progress | Translate `docs/01` through `docs/13`, `THIRD-PARTY.md` and reference archives in focused batches | Maintainer documentation is concise English except explicit translations and test content |
+| P1 | 136 | Settings/update ownership | Implemented; manual retest pending | Verify separate Settings with dirty documents, closing the editor first, and update restart on Linux and Windows | Settings never starts without a live editor; update asks to save in that editor; restart opens the editor only |
 | P1 | BUG-56 | Editing behavior | Needs clarification | Reconfirm the exact user-visible behavior before changing code | The reported sequence is reproduced or the item is closed as invalid |
+| P2 | MENU-FALLBACK | Window chrome | Complete | Removed the forced Nota menu in maximized and full-screen windows together with its setting and renderer override | `menu_renderer` applies unchanged in every window state; the Appearance page has no force switch; static and unit checks pin the removal |
+| P2 | EDITOR-1212 | Editor and HTML | Complete | Bare fence Enter focuses the new code block; caret blinking adds steady mode; HTML whitelist grows to 62 tags; raw HTML links share the Markdown click rule | Unit, focused Chromium E2E, typecheck and documentation checks pass; WebKit E2E remains part of the release gate |
+| P1 | CODEBLOCK-16 | Windows code-block caret | Complete | Issue #16: entering a code block from the following paragraph now lands after the final source character | Unit, Chromium and WebKit regressions place and type at the exact code-block tail |
+| P1 | IME-13 | Windows IME | Needs Windows evidence | Issue #13: the first key after an IME switch can stay English. No JavaScript handler consumes the Shift toggle; test the WebView2 TSF compatibility flag on a real Windows build before changing runtime arguments | A real Windows pass shows the first key composing Chinese, with Microsoft Pinyin and the emoji picker still working |
 | P2 | 127 | Startup behavior | Open | Add a persistent "Show landing screen after startup" option and define precedence rules | Explicit CLI files win; session restore remains predictable; both modes pass repeated startup checks |
 | P2 | FOCUS-SCOPE | Focus mode | Needs retest | Check paragraph and sentence ranges in WYSIWYG and source mode; verify embedded CodeMirror always uses line focus | Only the requested range stays bright; embedded code keeps one active line; punctuation and wrapping do not split the wrong sentence |
 | P2 | LIVE-COUNT | Status bar | Needs retest | Type continuously in WYSIWYG and source mode and compare the visible metric with the editor text | Counts update without waiting for a backend document refresh and remain correct after tab switches |
@@ -59,7 +65,19 @@ verification is missing.
 | P2 | BUG-72 | Theme switching stability | Rare | Stress repeated theme and source-mode switches | No error boundary, blank editor, or crash occurs |
 | P2 | 118 | Sidebar appearance | Complete | Passed visual acceptance | Tree, outline, resizing and CDE theme consistency passed |
 | P2 | MACOS-BUILD | macOS support | Partial | About half of the real-machine acceptance is complete; confirm the remaining runtime paths | Startup, editing, dialogs, printing, installation and Gatekeeper paths all pass |
-| P3 | DEVKIT-INPUT | Developer tooling | Complete | Live input playback was recorded successfully | Text, keys and shortcuts edit the intended live document |
+| P2 | LANG-DEV | Language-pack development | Implemented; real-window retest pending | Enable the switch and verify it selects `dev`, then switch manually back to the base language and reselect `dev-zh_CN`; verify persisted pack header, quoted base text, nested cards, menu focus preservation, scrolling, undo/redo and immediate apply | Existing `dev` remains unchanged; leaving the dev selection disables the overlay; malformed edits do not affect base-language operation; import keeps a backup |
+| P2 | LANG-PACK | Installed language packs | Implemented; real-window retest pending | In General → Interface language, import a valid `.nota-language` file, refresh the list, open the folder, select the pack and restart | The pack appears with a stable label, invalid ids/files produce visible diagnostics, same-id replacement keeps `pack.toml.bak`, missing entries fall back to English, and deleting the selected pack falls back safely on restart |
+| P2 | HTML-AUTO | HTML tag completion | Implemented; browser and unit verified | Keep the shared rule in WYSIWYG, source mode and HTML source blocks; retest with IME on Windows and macOS | Complete tags close, void tags do not, existing closes do not duplicate, fenced code is excluded, and one undo removes the completed insertion |
+| P2 | IMAGE-INPUT | Image input granularity | Implemented; real-window retest pending | Retest local, URL, clipboard bitmap, selected-image replacement and multi-file drop paths | Local/URL images appear immediately, placement rewrites the same node, clipboard data is written before insertion, and multiple files remain separate paragraphs |
+| P1 | TOUCH-INLINE | Mobile inline promotion | Complete | Unit and mobile-touch website E2E pass; include the frontend in the next desktop release | A finger tap in another paragraph promotes a complete literal pair such as `**1**` in the paragraph just left |
+| P1 | NOTA-CORE | Detached editor package | Complete | Continue toward the 0.21.0 dual-host milestone | Core has no Tauri, bridge, UI or i18n imports; source and packaged Linux x64 Electron probes mount, edit and serialize Markdown with `mockIPC` absent |
+| P1 | NOTA-NATIVE | 0.21.0 dual-host release | In progress | Add the Mitsuami host, shared React/native UI model, generated shell views, per-backend identifiers and separate update manifests | Classic and Native build from one Core version and shared tests; WinUI, AppKit and GTK Native packages run their own update route without changing Classic |
+| P1 | IME-HANDOFF | WebKit IME to English | Implemented; real-window retest pending | Run the current macOS or WebKitGTK build with Microsoft Pinyin or another IME and type English immediately after committing Chinese text | The first ordinary English character lands without waiting out ProseMirror's Safari grace period; confirmed IME keys remain untouched |
+| P2 | DOWNLOAD-RULES | Update proxy rules | Implemented; retest with the user's proxy | Use literal HTTPS prefixes or `/regex/flags => replacement`; check captures, `g`, invalid-regex errors and the resolved URL shown on network failure | API-index and release-download requests both reach the intended proxy; malformed rules fail before network access with their line number |
+| P2 | UI-TOKENS | Component hardcode audit | Implemented; visual retest pending | Run `npm run audit:ui-hardcode`, then inspect AI tabs, dock tabs, badges, settings, code and math surfaces under Adwaita, CDE and Windows 10 | No literal component radii or px font sizes; pill tokens become square under CDE/Windows 10; literal colors/shadows remain review warnings instead of silent debt |
+| P2 | ARCH-GUARD | Frontend architecture guard | Complete | Keep `npm run audit:architecture` in `audit:all` | Tauri imports exist only under `src/bridge`; editor has no runtime UI imports; bridge only type-imports editor/UI; low-level modules stay downward; runtime import cycles remain zero |
+| P2 | DIST-HARDEN | Distribution frontend hardening | Implemented | Set `hardening.level` to `standard` or `strict` in an organization profile; build and retain `hardening-report.json` privately | Official/omitted level remains `none`; first-party chunks only; dynamic imports survive; report records uncompressed growth |
+| P3 | DEVKIT-INPUT | Developer tooling | Complete | Live recording and replay were verified; DevKit saves playback-compatible JSON | Trusted text, keys, shortcuts and pauses replay into the intended live document |
 
 ## Long-document performance baseline
 
@@ -83,20 +101,17 @@ no installer is produced by that command.
 
 ## Recommended order
 
-1. Complete 129 so old external reports do not create duplicate work.
-2. Fix Linux lifecycle residue in 126.
-3. Resolve the remaining source/code/diff appearance issue in 128.
-4. Reconfirm BUG-31, BUG-56 and BUG-72 with current builds.
-5. Finish settings and startup changes in 127 and 133.
-6. Continue the behavior-neutral documentation migration in 135.
-7. Confirm the remaining macOS runtime half before calling macOS a supported release.
+1. Re-run the complete Windows update flow on a real device; keep 132 open for title-bar flicker verification.
+2. Reconfirm BUG-31, BUG-56 and BUG-72 with current builds.
+3. Finish settings and startup changes in 127 and 133.
+4. Continue the behavior-neutral documentation migration in 135.
+5. Confirm the remaining macOS runtime half before calling macOS a supported release.
 
 ## Needs evidence before implementation
 
 - BUG-31: no reliable reproduction exists for the old native heap abort.
 - BUG-56: the original user-visible sequence is still unclear.
 - BUG-72: the theme-switch failure was seen once but has not been reproduced.
-- 129: the external report spans several versions and must be retested.
 
 ## Deferred
 
@@ -115,6 +130,8 @@ The source-language audit currently records:
 0 Chinese-containing production-source lines
 0 non-functional emoji in production source
 0 pinyin-transliteration identifiers
+0 semantic identifier candidates
+0 escaped Chinese strings in Rust test regions
 ```
 
 User-facing Chinese copy remains supported through localization resources.
@@ -122,16 +139,15 @@ Production source, identifiers and comments are English-only.
 
 ## Remaining manual review gaps
 
-The 2026-11-01 manual checklist passed 19 of 21 items. The remaining gaps are:
+The 2026-11-01 checklist and the 2026-12-05 acceptance pass are recorded separately. The remaining gaps are:
 
 | Area | Current state |
 |---|---|
 | Native printing | Item 8 did not pass on the acceptance run |
 | GBK / GB2312 | Item 10 did not pass; automatic detection and round-trip preservation still require a fix |
 | macOS runtime | Build and part of the runtime check passed; the remaining startup, editing, dialogs, printing, installation and Gatekeeper paths still need confirmation |
-| Linux lifecycle | 126 remains open: repeated close and restart must not require `killall` |
-| Source, code and diff appearance | 128 remains open pending a current reproduction |
-| External report | 129 still needs retesting against current `main` |
+| Windows title bar | 132 remains open pending real WebView2 flicker verification |
+| Windows update flow | Application update is implemented, but the complete real-Windows download/install/restart/cancel path still needs final acceptance |
 | 0.18.1 distribution additions | Real-window import of an organization bootstrap, bundled extensions, custom onboarding/legal content and a custom update source still need end-to-end checks |
 
 ## Verification expectations

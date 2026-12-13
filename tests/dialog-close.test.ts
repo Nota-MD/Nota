@@ -11,9 +11,9 @@ import { join } from "node:path";
 let pass = 0;
 let fail = 0;
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -23,8 +23,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
 const dialog = [
@@ -46,20 +46,20 @@ console.log("\n[Dialog close controls]");
 
 testCase("every modal dialog renders DialogClose", () => {
   for (const path of dialog) {
-    const source3 = readFileSync(join(process.cwd(), path), "utf8");
+    const source = readFileSync(join(process.cwd(), path), "utf8");
     assertValue(
-      source3.includes('from "@/ui/DialogClose"') && source3.includes("<DialogClose"),
+      source.includes('from "@/ui/DialogClose"') && source.includes("<DialogClose"),
       `${path} does not import and render DialogClose`,
     );
   }
 });
 
 testCase("DialogClose has an accessible name, tooltip and shared icon", () => {
-  const source3 = readFileSync(join(process.cwd(), "src/ui/DialogClose.tsx"), "utf8");
-  assertValue(source3.includes('aria-label={t("Close")}'), "aria-label is missing");
-  assertValue(source3.includes('title={t("Close")}'), "title is missing");
-  assertValue(source3.includes('name="nota-close-symbolic"'), "the shared close icon is missing");
-  assertValue(source3.includes("size={16}"), "the close icon is not 16px");
+  const source = readFileSync(join(process.cwd(), "src/ui/DialogClose.tsx"), "utf8");
+  assertValue(source.includes('aria-label={t("Close")}'), "aria-label is missing");
+  assertValue(source.includes('title={t("Close")}'), "title is missing");
+  assertValue(source.includes('name="nota-close-symbolic"'), "the shared close icon is missing");
+  assertValue(source.includes("size={16}"), "the close icon is not 16px");
 });
 
 testCase("standalone dialog shells provide positioning context for absolute close buttons", () => {

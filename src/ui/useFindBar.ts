@@ -57,7 +57,7 @@ export interface findBar {
 
   replaceReplaceLine: boolean;
 
-  replaceReplaceCurrent: (text: string) => void;
+  replaceCurrentMatch: (text: string) => void;
 
   replaceAll: (text: string) => void;
 }
@@ -93,7 +93,7 @@ export function useFindBar({ editorRef, toast, t }: FindBarOutputEnter): findBar
 
 
 
-  const replaceReplaceCurrent = useCallback(
+  const replaceCurrentMatch = useCallback(
     (text: string) => {
       if (!editorRef.current?.replaceCurrent(text)) {
         toast(t("The cursor is not on a match — press “Next” first."), "info");
@@ -114,5 +114,5 @@ export function useFindBar({ editorRef, toast, t }: FindBarOutputEnter): findBar
     [editorRef, toast, t],
   );
 
-  return { findOpen, replaceReplaceLine, matchSituationSituation, reportMatch, closeFind, splitCheckFind, replaceReplaceCurrent, replaceAll };
+  return { findOpen, replaceReplaceLine, matchSituationSituation, reportMatch, closeFind, splitCheckFind, replaceCurrentMatch, replaceAll };
 }

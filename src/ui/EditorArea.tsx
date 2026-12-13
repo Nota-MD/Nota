@@ -23,17 +23,17 @@ import { TableToolbar } from "@/ui/TableToolbar";
 import type { Dialogs } from "@/ui/useDialogs";
 import type { documentApi } from "@/ui/useDocuments";
 import type { commandApi } from "@/ui/useEditorCommands";
-import type { ExternalPartChangeActionOutputMouth } from "@/ui/useExternalChanges";
+import type { ExternalChangesOutput } from "@/ui/useExternalChanges";
 import type { findBar } from "@/ui/useFindBar";
 import type { PluginsState } from "@/ui/usePlugins";
-import type { PreviewModeOutputMouth } from "@/ui/useReviewView";
-import type { MeetingSpeechOutputMouth } from "@/ui/useSession";
+import type { ReviewViewOutput } from "@/ui/useReviewView";
+import type { SessionOutput } from "@/ui/useSession";
 import { usePointLink } from "@/ui/useLinkClick";
 import { useT } from "@/i18n";
 import type { Counts } from "@/ui/outline";
 
 
-export interface editorAreaWiring {
+export interface EditorAreaWiring {
 
   mainArea: RefObject<HTMLElement | null>;
 
@@ -68,9 +68,9 @@ export interface editorAreaWiring {
   documentApi: documentApi;
   onTextCounts?: (docId: DocId, counts: Counts) => void;
   findBar: findBar;
-  previewOutputMouth: PreviewModeOutputMouth;
-  changeActionOutputMouth: ExternalPartChangeActionOutputMouth;
-  MeetingSpeechOutputMouth: MeetingSpeechOutputMouth;
+  reviewView: ReviewViewOutput;
+  externalChanges: ExternalChangesOutput;
+  session: SessionOutput;
   plugin: PluginsState;
 
   dialog: Dialogs;
@@ -84,12 +84,21 @@ export interface editorAreaWiring {
 }
 
 
-export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
+export function EditorArea({ wiring }: { wiring: EditorAreaWiring }) {
   const t = useT();
   const { mainArea, cellStyleConvertBar, editor, activeDoc, settings, viewMode, focusMode, typewriter, onlyReadMode } = wiring;
   const { cellStyleConvertBarOpen, commandState, setCommandState, runCommand, runMenuCommand, disabledCommands, menuChecks, insertImageLike, onSelectionSnapshot, refreshDocs, toast } =
     wiring;
-  const { documentApi, onTextCounts, findBar, previewOutputMouth, changeActionOutputMouth, MeetingSpeechOutputMouth, plugin, dialog } = wiring;
+  const {
+    documentApi,
+    onTextCounts,
+    findBar,
+    reviewView,
+    externalChanges,
+    session,
+    plugin,
+    dialog,
+  } = wiring;
 
 
   usePointLink({
@@ -103,29 +112,36 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
   });
 
   const { recordActivity, saveDoc, closeDoc } = documentApi;
-  const { findOpen, replaceReplaceLine, matchSituationSituation, reportMatch, closeFind, replaceReplaceCurrent, replaceAll } = findBar;
+  const { findOpen, replaceReplaceLine, matchSituationSituation, reportMatch, closeFind, replaceCurrentMatch, replaceAll } = findBar;
   const {
     activeJumpPreview,
     panelPreview,
     viewMode: reviewViewMode,
     setViewMode,
-    backOutputPreview,
-  } = previewOutputMouth;
-  const { changeAction: ExternalPartChangeAction, ignoreOmit: ignoreOmitExternalPartChangeAction, heavyNewValueLoadEnter: heavyNewValueLoadEnterExternalPart, checkSeeFixChange, correctAccording: ExternalPartCorrectAccording, closeCorrectAccording } = changeActionOutputMouth;
-  const { rollActionPosition, recordRollAction } = MeetingSpeechOutputMouth;
+    dismissPreview,
+  } = reviewView;
+  const {
+    changes,
+    ignoreChange,
+    reloadFromDisk: reloadExternalChange,
+    inspectExternalChange,
+    comparison: externalComparison,
+    closeComparison,
+  } = externalChanges;
+  const { scrollForPath, recordScrollPosition } = session;
   const externalReview = useMemo<PluginReviewDiff | null>(
     () =>
-      ExternalPartCorrectAccording
+      externalComparison
         ? {
             kind: "diff",
             plugin: "",
-            title: `${t("Changes on disk")} / ${ExternalPartCorrectAccording.title}`,
-            text: ExternalPartCorrectAccording.diskText,
+            title: `${t("Changes on disk")} / ${externalComparison.title}`,
+            text: externalComparison.diskText,
             accept: null,
             reject: null,
           }
         : null,
-    [ExternalPartCorrectAccording, t],
+    [externalComparison, t],
   );
   const inlineReview = activeJumpPreview ?? externalReview;
 
@@ -153,12 +169,12 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
 
 
       <ExternalChangeBar
-        changeAction={ExternalPartChangeAction}
-        ignoreOmit={ignoreOmitExternalPartChangeAction}
-        heavyNewValueLoadEnter={heavyNewValueLoadEnterExternalPart}
-        checkSeeFixChange={(id) => void checkSeeFixChange(id)}
-        correctAtSee={ExternalPartCorrectAccording?.id ?? null}
-        closeCorrectAccording={closeCorrectAccording}
+        changes={changes}
+        ignoreChange={ignoreChange}
+        reloadFromDisk={reloadExternalChange}
+        inspectExternalChange={(id) => void inspectExternalChange(id)}
+        inspectedChangeId={externalComparison?.id ?? null}
+        closeComparison={closeComparison}
       />
       {activeDoc && findOpen && (
 
@@ -168,7 +184,7 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
           status={matchSituationSituation}
           onQuery={(q, o) => editor.current?.setFind(q, o)}
           onStep={(d) => editor.current?.findStep(d)}
-          onReplace={replaceReplaceCurrent}
+          onReplace={replaceCurrentMatch}
           onReplaceAll={replaceAll}
           onClose={closeFind}
           showReplaceReplace={replaceReplaceLine}
@@ -211,13 +227,13 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
           }}
           onClose={() => {
             if (activeJumpPreview) void plugin.receivePreview();
-            else closeCorrectAccording();
+            else closeComparison();
           }}
 
 
           onEscape={() => {
-            if (activeJumpPreview) backOutputPreview();
-            else closeCorrectAccording();
+            if (activeJumpPreview) dismissPreview();
+            else closeComparison();
           }}
         />
       )}
@@ -236,8 +252,10 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
 
           emoji={settings?.editor?.emoji_autocomplete ?? false}
           autoPair={settings?.editor?.auto_pair ?? false}
+          htmlTagAutocomplete={settings?.editor?.html_tag_autocomplete ?? true}
           keyboardExperience={settings?.editor?.keyboard_experience ?? false}
           defaultIndent={settings?.editor?.default_indent ?? 2}
+          sourceOverflow={settings?.editor?.source_overflow ?? "wrap"}
           vimInput={plugin.editorInput}
           onVimCommand={(command) => {
             if (command === "save") void saveDoc(activeDoc.id);
@@ -256,7 +274,7 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
           limitTextWidth={settings?.limit_text_width ?? false}
 
 
-          combineWriteLanguage={settings?.editor?.spellcheck_langs[0]}
+          spellcheckLanguage={settings?.editor?.spellcheck_langs[0]}
 
 
           documentTypography={settings?.document}
@@ -264,9 +282,11 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
           onTextCounts={onTextCounts}
 
 
-          initialScrollRatio={rollActionPosition(activeDoc.path)}
-          onScroll={(compareExample) => {
-            if (activeDoc.path) recordRollAction(activeDoc.path, compareExample);
+          initialScrollRatio={scrollForPath(activeDoc.path)}
+          onScroll={(ratio) => {
+            if (activeDoc.path) {
+              recordScrollPosition(activeDoc.path, ratio);
+            }
           }}
           onCommandState={setCommandState}
           onSelectionSnapshot={onSelectionSnapshot}
@@ -279,8 +299,8 @@ export function EditorArea({ wiring }: { wiring: editorAreaWiring }) {
           review={inlineReview}
           previewMode={reviewViewMode}
           onReviewEscape={() => {
-            if (activeJumpPreview) backOutputPreview();
-            else closeCorrectAccording();
+            if (activeJumpPreview) dismissPreview();
+            else closeComparison();
           }}
         />
       )}

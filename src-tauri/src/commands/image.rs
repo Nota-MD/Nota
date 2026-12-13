@@ -31,13 +31,13 @@ pub struct PlacementResult {
     pub saved_to: Option<String>,
 
     #[serde(rename = "did")]
-    pub operation_2: image::PlacementOperation,
+    pub operation: image::PlacementOperation,
 
     #[serde(rename = "action")]
-    pub action_2: String,
+    pub action: String,
 
     #[serde(rename = "upload")]
-    pub upload_2: Option<UploadResult>,
+    pub upload_result: Option<UploadResult>,
 }
 
 #[derive(Debug, Serialize)]
@@ -65,38 +65,38 @@ pub async fn nota_image_place(
         InsertionRule::from_settings(&s.image)
     };
 
-    let source_2 = parse_source(source)?;
+    let parsed_source = parse_source(source)?;
 
-    let action_2 = action_name(&rule.action);
+    let action = action_name(&rule.action);
 
     let uploadsettings = read_settings().await?;
     let should_auto_upload = auto_upload_applies(
         &uploadsettings,
-        &source_2,
+        &parsed_source,
         document_has_key(&state, doc_id)?,
     );
 
     let placement_directory = document_directory.clone();
-    let (source_2, placement) = tauri::async_runtime::spawn_blocking(move || {
+    let (parsed_source, placement) = tauri::async_runtime::spawn_blocking(move || {
         let r = image::place(
-            &source_2,
+            &parsed_source,
             &rule,
             placement_directory.as_deref(),
             document_name.as_deref(),
         );
-        (source_2, r)
+        (parsed_source, r)
     })
     .await
     .map_err(|error| NotaError::other(format!("Could not start the image task: {error}")))?;
-    let result_3 = placement?;
+    let placement = placement?;
 
-    let upload_2 = if should_auto_upload {
+    let upload_result = if should_auto_upload {
         Some(
             auto_upload(
                 uploadsettings,
-                source_2,
+                parsed_source,
                 document_directory,
-                result_3.saved_to.clone(),
+                placement.saved_to.clone(),
             )
             .await,
         )
@@ -104,23 +104,23 @@ pub async fn nota_image_place(
         None
     };
 
-    let mut src = result_3.src;
-    let upload_2 = match upload_2 {
-        Some(result_2) => {
-            if let UploadResult::Success { url } = &result_2 {
+    let mut src = placement.src;
+    let upload_result = match upload_result {
+        Some(upload_result_item) => {
+            if let UploadResult::Success { url } = &upload_result_item {
                 src = url.clone();
             }
-            Some(result_2)
+            Some(upload_result_item)
         }
         None => None,
     };
 
     Ok(PlacementResult {
         src,
-        saved_to: result_3.saved_to,
-        operation_2: result_3.operation_2,
-        action_2,
-        upload_2,
+        saved_to: placement.saved_to,
+        operation: placement.operation,
+        action,
+        upload_result,
     })
 }
 
@@ -276,31 +276,31 @@ fn image_target_path(target: &str) -> Result<PathBuf> {
 }
 
 fn copy_image_file(source: &str, target: &str) -> Result<String> {
-    let source_2 = image_source_path(source)?;
+    let parsed_source = image_source_path(source)?;
     let target_2 = image_target_path(target)?;
-    if source_2 == target_2 {
+    if parsed_source == target_2 {
         return Err(NotaError::other(
             "The image source and destination are the same",
         ));
     }
-    std::fs::copy(&source_2, &target_2)
+    std::fs::copy(&parsed_source, &target_2)
         .map_err(|error| NotaError::other(format!("Could not copy the image: {error}")))?;
     Ok(target_2.to_string_lossy().into_owned())
 }
 
 fn move_image_file(source: &str, target: &str) -> Result<String> {
-    let source_2 = image_source_path(source)?;
+    let parsed_source = image_source_path(source)?;
     let target_2 = image_target_path(target)?;
-    if source_2 == target_2 {
+    if parsed_source == target_2 {
         return Ok(target_2.to_string_lossy().into_owned());
     }
     if target_2.exists() {
         return Err(NotaError::other("The image destination already exists"));
     }
-    if std::fs::rename(&source_2, &target_2).is_err() {
-        std::fs::copy(&source_2, &target_2)
+    if std::fs::rename(&parsed_source, &target_2).is_err() {
+        std::fs::copy(&parsed_source, &target_2)
             .map_err(|error| NotaError::other(format!("Could not move the image: {error}")))?;
-        std::fs::remove_file(&source_2).map_err(|error| {
+        std::fs::remove_file(&parsed_source).map_err(|error| {
             NotaError::other(format!("Could not remove the old image: {error}"))
         })?;
     }
@@ -308,8 +308,8 @@ fn move_image_file(source: &str, target: &str) -> Result<String> {
 }
 
 fn delete_image_file(source: &str) -> Result<()> {
-    let source_2 = image_source_path(source)?;
-    std::fs::remove_file(&source_2)
+    let parsed_source = image_source_path(source)?;
+    std::fs::remove_file(&parsed_source)
         .map_err(|error| NotaError::other(format!("Could not delete the image: {error}")))
 }
 
@@ -351,7 +351,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn image_piece_expand_expand_name_give_out_validate_missing_mime() {
+    fn image_mime_from_extension() {
         assert_eq!(image_piece_mime(Path::new("a.PNG")), "image/png");
         assert_eq!(image_piece_mime(Path::new("a.jpeg")), "image/jpeg");
         assert_eq!(image_piece_mime(Path::new("a.svg")), "image/svg+xml");
@@ -362,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn image_piece_path_must_required_land_at_run_required_root_directory_inner() {
+    fn required_root_contains_image_path() {
         let root_2 = std::env::temp_dir().join(format!("nota-image-root-{}", std::process::id()));
         std::fs::create_dir_all(root_2.join("inside")).unwrap();
         std::fs::write(root_2.join("inside/a.png"), b"x").unwrap();
@@ -381,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn address_need_real_is_network_address() {
+    fn accepts_only_network_addresses() {
         assert!(boundary_2(ImageSourceInput::Url {
             url: "https://a/b.png".into()
         })
@@ -394,7 +394,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_path_not_is_path() {
+    fn image_path_cannot_be_empty() {
         assert!(boundary_2(ImageSourceInput::Path { path: "".into() }).is_err());
         assert!(boundary_2(ImageSourceInput::Path {
             path: "/home/u/x.png".into()
@@ -403,7 +403,7 @@ mod tests {
     }
 
     #[test]
-    fn clipboard_character_boundary_need_boundary_start_cut_not_is_empty() {
+    fn clipboard_base64_preserves_bytes_and_extension() {
         let ok = base64::engine::general_purpose::STANDARD.encode([1u8, 2, 3]);
         let r = boundary_2(ImageSourceInput::Base64 {
             data: ok.clone(),
@@ -415,11 +415,11 @@ mod tests {
                 assert_eq!(bytes, vec![1, 2, 3]);
                 assert_eq!(extension_2, "png");
             }
-            other => panic!("\u{5e94}\u{8be5}\u{662f}\u{526a}\u{8d34}\u{677f}\u{ff1a}{other:?}"),
+            other => panic!("应该是剪贴板：{other:?}"),
         }
 
         assert!(boundary_2(ImageSourceInput::Base64 {
-            data: "\u{8fd9}\u{4e0d}\u{662f} base64\u{ff01}\u{ff01}".into(),
+            data: "这不是 base64！！".into(),
             ext: None,
         })
         .is_err());
@@ -432,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn action_name_and_settings_inner_write_out_get_that_one_escape_one_only() {
+    fn parses_insert_image_action() {
         use crate::settings::image::Image;
         let table_2 = [
             ("none", crate::settings::image::InsertImageAction::None),
@@ -462,7 +462,7 @@ mod tests {
             .unwrap();
             assert!(
                 text_2.contains(&format!("insert_action = \"{name_2}\"")),
-                "\u{8bbe}\u{7f6e}\u{91cc}\u{5199}\u{51fa}\u{53bb}\u{7684}\u{4e0e}\u{547d}\u{4ee4}\u{91cc}\u{62a5}\u{7684}\u{4e0d}\u{662f}\u{4e00}\u{5957}\u{ff1a}{name_2}\n{text_2}"
+                "设置里写出去的与命令里报的不是一套：{name_2}\n{text_2}"
             );
         }
     }

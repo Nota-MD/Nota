@@ -186,9 +186,11 @@ function typescriptIdentifiers(file, source) {
 }
 
 const offenders = [];
+let filesScanned = 0;
 for (const root of roots) {
   if (!fs.existsSync(root)) continue;
   for (const file of collect(root)) {
+    filesScanned += 1;
     const source = fs.readFileSync(file, "utf8");
     const identifiers = file.endsWith(".rs")
       ? rustIdentifiers(source)
@@ -208,7 +210,9 @@ if (details) {
 
 console.log(
   JSON.stringify({
-    files: offenders.length,
+    scope: roots,
+    filesScanned,
+    offenders: offenders.length,
     identifiers: offenders.reduce((total, entry) => total + entry.identifiers.length, 0),
   }),
 );

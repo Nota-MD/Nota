@@ -33,7 +33,8 @@
 
 
 
-import type { PluginReviewDiff } from "@/bridge/ipc";
+import type { PluginReviewDiff, SourceOverflow } from "@/bridge/ipc";
+import { notaCoreHost } from "@/bridge/nota-core-host";
 import type { SelectionSnapshot } from "@/editor/caret-snapshot";
 import type { CommandState } from "@/editor/command-state";
 import { createEditor, type EditorHandle } from "@/editor/create";
@@ -46,7 +47,7 @@ import type { VimInputConfig, VimInputHooks } from "@/editor/plugin-vim-types";
 import type { MarkdownSyntaxStyle } from "@/editor/markdown-syntax-style";
 
 
-export interface MainWindowCellCommonCommon {
+export interface MainWindowContext {
 
   root: HTMLElement;
 
@@ -68,13 +69,14 @@ export interface MainWindowCellCommonCommon {
   readOnly?: boolean;
 }
 
-export interface WysiwygParameter extends MainWindowCellCommonCommon {
+export interface WysiwygParameter extends MainWindowContext {
 
   onCommandState: (s: CommandState | null) => void;
   physics: boolean;
   inlineExtensions: InlineExtensionFlags;
   autoLinks: boolean;
   autoPair: boolean;
+  htmlTagAutocomplete: boolean;
   keyboardExperience: boolean;
   defaultIndent: number;
   punctuation: punctuationSettings;
@@ -87,9 +89,13 @@ export interface WysiwygParameter extends MainWindowCellCommonCommon {
   };
 }
 
-export interface sourceOptions extends Omit<MainWindowCellCommonCommon, "onChange"> {
+export interface sourceOptions extends Omit<MainWindowContext, "onChange"> {
 
   plainText: boolean;
+
+  sourceOverflow: SourceOverflow;
+
+  htmlTagAutocomplete?: boolean;
 
 
 
@@ -113,6 +119,7 @@ export async function createWysiwygEditor(parameter: WysiwygParameter): Promise<
     inlineExtensions,
     autoLinks,
     autoPair,
+    htmlTagAutocomplete,
     keyboardExperience,
     defaultIndent,
     punctuation,
@@ -131,6 +138,7 @@ export async function createWysiwygEditor(parameter: WysiwygParameter): Promise<
   } = parameter;
   return createEditor({
     root,
+    host: notaCoreHost,
     initialMarkdown: initial,
     documentPath,
 
@@ -154,6 +162,7 @@ export async function createWysiwygEditor(parameter: WysiwygParameter): Promise<
     inlineMarks: inlineExtensions,
     autoLinks,
     autoPair,
+    htmlTagAutocomplete,
     keyboardExperience,
     defaultIndent,
 
@@ -194,6 +203,8 @@ export async function createSourceEditingDevice(parameter: sourceOptions): Promi
     initial,
     strict,
     plainText,
+    sourceOverflow,
+    htmlTagAutocomplete,
     WritingMode,
     preview,
     onReviewEscape,
@@ -207,6 +218,8 @@ export async function createSourceEditingDevice(parameter: sourceOptions): Promi
     initialMarkdown: initial,
     strict,
     plainText,
+    sourceOverflow,
+    htmlTagAutocomplete,
 
 
 
@@ -218,46 +231,5 @@ export async function createSourceEditingDevice(parameter: sourceOptions): Promi
     onSelection,
     onDocumentActivity,
     readOnly: parameter.readOnly ?? false,
-  });
-}
-
-
-
-
-
-
-
-
-export async function createPreviewEditor(parameter: {
-  root: HTMLElement;
-  initial: string;
-  documentPath: string | null;
-  strict: boolean;
-  physics: boolean;
-  inlineExtensions: InlineExtensionFlags;
-  punctuation: punctuationSettings;
-}): Promise<EditorHandle> {
-  return createEditor({
-    root: parameter.root,
-    initialMarkdown: parameter.initial,
-    documentPath: parameter.documentPath,
-
-
-
-
-
-    strict: parameter.strict,
-    physics: parameter.physics,
-
-
-
-    inlineMarks: parameter.inlineExtensions,
-
-
-
-
-
-    punctuation: parameter.punctuation,
-    readOnly: true,
   });
 }

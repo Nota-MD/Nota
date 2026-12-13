@@ -144,8 +144,8 @@ export function differenceException(oldValue: string[], newValue: string[]): Dif
     tail++;
   }
 
-  const middleOldValue = oldValue.slice(head2, oldValue.length - tail);
-  const middleNewValue = newValue.slice(head2, newValue.length - tail);
+  const removedText = oldValue.slice(head2, oldValue.length - tail);
+  const addedText = newValue.slice(head2, newValue.length - tail);
 
   for (let i = 0; i < head2; i++) output2.push({ class: "same", text2: oldValue[i]!, position3: i });
 
@@ -158,15 +158,15 @@ export function differenceException(oldValue: string[], newValue: string[]): Dif
     }
   };
 
-  if (middleOldValue.length * middleNewValue.length > singleDollarCellLimit) {
-    for (let i = 0; i < middleOldValue.length; i++) {
-      output2.push({ class: "delete", text2: middleOldValue[i]!, position3: head2 + i });
+  if (removedText.length * addedText.length > singleDollarCellLimit) {
+    for (let i = 0; i < removedText.length; i++) {
+      output2.push({ class: "delete", text2: removedText[i]!, position3: head2 + i });
     }
-    pendingIncrease = middleNewValue.slice();
+    pendingIncrease = addedText.slice();
     receiveIncrease();
   } else {
-    const n = middleOldValue.length;
-    const m = middleNewValue.length;
+    const n = removedText.length;
+    const m = addedText.length;
     const width = m + 1;
 
 
@@ -179,34 +179,34 @@ export function differenceException(oldValue: string[], newValue: string[]): Dif
       for (let j = m - 1; j >= 0; j--) {
         const above = table2[(i + 1) * width + j]!;
         const right = table2[i * width + (j + 1)]!;
-        table2[i * width + j] = middleOldValue[i] === middleNewValue[j] ? above + 1 : Math.max(above, right);
+        table2[i * width + j] = removedText[i] === addedText[j] ? above + 1 : Math.max(above, right);
       }
     }
 
     let i = 0;
     let j = 0;
     while (i < n && j < m) {
-      if (middleOldValue[i] === middleNewValue[j]) {
+      if (removedText[i] === addedText[j]) {
         receiveIncrease();
-        output2.push({ class: "same", text2: middleOldValue[i]!, position3: head2 + i });
+        output2.push({ class: "same", text2: removedText[i]!, position3: head2 + i });
         i++;
         j++;
       } else if (table2[(i + 1) * width + j]! >= table2[i * width + (j + 1)]!) {
         receiveIncrease();
-        output2.push({ class: "delete", text2: middleOldValue[i]!, position3: head2 + i });
+        output2.push({ class: "delete", text2: removedText[i]!, position3: head2 + i });
         i++;
       } else {
-        pendingIncrease.push(middleNewValue[j]!);
+        pendingIncrease.push(addedText[j]!);
         j++;
       }
     }
     while (i < n) {
       receiveIncrease();
-      output2.push({ class: "delete", text2: middleOldValue[i]!, position3: head2 + i });
+      output2.push({ class: "delete", text2: removedText[i]!, position3: head2 + i });
       i++;
     }
     while (j < m) {
-      pendingIncrease.push(middleNewValue[j]!);
+      pendingIncrease.push(addedText[j]!);
       j++;
     }
     receiveIncrease();

@@ -20,7 +20,7 @@
 
 import { editorViewCtx, serializerCtx } from "@milkdown/kit/core";
 import { replaceAll as replaceAllContent } from "@milkdown/kit/utils";
-import { TextSelection } from "@milkdown/kit/prose/state";
+import { NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 
 
 
@@ -33,6 +33,7 @@ import {
   replaceFrontMatterBody,
   splitFrontMatter,
 } from "@/editor/front-matter";
+import { configureNotaCoreHost } from "./core-host";
 
 
 
@@ -53,6 +54,7 @@ import { removeViewMode, setViewMode2, type changePreview, type previewMode } fr
 
 
 import { setPreview } from "./review-prose";
+import { linkSourceRevealKey } from "./link-source-reveal";
 
 import { DefaultInlineExtensionFlags } from "./inline-marks";
 
@@ -70,7 +72,7 @@ import {
   setQuery,
   walk,
   clearRemove,
-  replaceReplaceCurrent,
+  replaceCurrentMatch,
   replaceAll as replaceAllMatches,
   type FindOptions,
 } from "./find";
@@ -98,6 +100,7 @@ import type {
   CreateOptions,
 } from "./create-types";
 import { clampSelectionRange, type EditorSelectionRange } from "./selection-range";
+import { ensureProseTrailingLine } from "./trailing-line";
 
 
 
@@ -112,6 +115,7 @@ import { clampSelectionRange, type EditorSelectionRange } from "./selection-rang
 
 
 export async function createEditor(options: CreateOptions): Promise<EditorHandle> {
+  configureNotaCoreHost(options.host);
   const {
     root,
     initialMarkdown,
@@ -136,6 +140,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
   // Automatic links are enabled unless the caller explicitly passes false.
   const autoLinks = options.autoLinks ?? true;
   const autoPair = options.autoPair ?? false;
+  const htmlTagAutocomplete = options.htmlTagAutocomplete ?? true;
   const keyboardExperience = options.keyboardExperience ?? false;
   const defaultIndent = Math.max(1, Math.min(8, options.defaultIndent ?? 2));
 
@@ -185,6 +190,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
     inlineExtensions,
     autoLinks,
     autoPair,
+    htmlTagAutocomplete,
     keyboardExperience,
     defaultIndent,
     punctuation,
@@ -198,6 +204,11 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
     onFrontMatterStart: () => writeFrontMatter(""),
     options,
     vimInput: options.vimInput,
+  });
+  editor.action((ctx) => {
+    const view = ctx.get(editorViewCtx);
+    const transaction = ensureProseTrailingLine(view.state);
+    if (transaction) view.dispatch(transaction);
   });
   if (options.onViewReady) {
     editor.action((ctx) => options.onViewReady?.(ctx.get(editorViewCtx)));
@@ -223,7 +234,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
 
 
 
-  function runOneItemCommand(name: EditorCommand, payload?: CommandPayload): void {
+  function executeEditorCommand(name: EditorCommand, payload?: CommandPayload): void {
 
 
 
@@ -375,13 +386,16 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
 
       const newValueOf = splitFrontMatter(markdown);
       frontMatter = newValueOf.frontMatter;
-      const replaceReplace = replaceAllContent(newValueOf.body2);
+      const replaceDocument = replaceAllContent(newValueOf.body2);
       editor.action((ctx) => {
-        replaceReplace(ctx);
+        replaceDocument(ctx);
         if (readOnly) return;
         const view = ctx.get(editorViewCtx);
         view.dispatch(
-          view.state.tr.setSelection(TextSelection.atStart(view.state.doc)).scrollIntoView(),
+          view.state.tr
+            .setSelection(TextSelection.atStart(view.state.doc))
+            .setMeta(linkSourceRevealKey, "settle")
+            .scrollIntoView(),
         );
       });
     },
@@ -454,7 +468,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
       editor.action((ctx) => walk(ctx.get(editorViewCtx), direction)),
     clearFind: () => editor.action((ctx) => clearRemove(ctx.get(editorViewCtx))),
     replaceCurrent: (text: string) =>
-      editor.action((ctx) => replaceReplaceCurrent(ctx.get(editorViewCtx), text)),
+      editor.action((ctx) => replaceCurrentMatch(ctx.get(editorViewCtx), text)),
     replaceAll: (text: string) =>
       editor.action((ctx) => replaceAllMatches(ctx.get(editorViewCtx), text)),
 
@@ -469,6 +483,11 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
         const sel = view.state.selection;
+        if (sel instanceof NodeSelection) {
+          const { dom } = view.serializeForClipboard(sel.content());
+          const markdown = ctx.get(serializerCtx)(sel.node).trimEnd();
+          return { text: markdown, html: dom.innerHTML };
+        }
         if (sel.empty) return null;
         const { dom, text } = view.serializeForClipboard(sel.content());
         return { text, html: dom.innerHTML };
@@ -519,7 +538,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
     runCommand: (name: EditorCommand, payload?: CommandPayload) => {
 
 
-      runOneItemCommand(name, payload);
+      executeEditorCommand(name, payload);
 
 
 

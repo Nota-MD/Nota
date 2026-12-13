@@ -1,13 +1,18 @@
 import type { PluginInfo, PluginUpdateInfo, trustRecord } from "@/bridge/ipc";
 import { useT } from "@/i18n";
-import { comeSourceDescription, ableForceName, languageMismatch, languageHint, languageTag } from "@/ui/pluginText";
+import { pluginOriginDescription, ableForceName, languageMismatch, languageHint, languageTag } from "@/ui/pluginText";
 import { pluginApiHintKey } from "@/ui/plugin-api";
 import type { pluginAction } from "@/ui/usePlugins";
-import { ActionButton, Note, SettingRow, SettingsGroup, Value } from "../primitives";
+import {
+  ActionButton,
+  Note,
+  SettingRow,
+  SettingsGroup,
+  Value,
+} from "../primitives";
 
 
-export interface ExpandExtendPageEnterParameter {
-
+export interface ExtensionsPaneProps {
   plugins: PluginInfo[];
 
   messageTask: trustRecord[];
@@ -17,7 +22,12 @@ export interface ExpandExtendPageEnterParameter {
   action: pluginAction;
 }
 
-export function ExtensionsPane({ plugins, messageTask, updates, action }: ExpandExtendPageEnterParameter) {
+export function ExtensionsPane({
+  plugins,
+  messageTask,
+  updates,
+  action,
+}: ExtensionsPaneProps) {
 
 
   const t = useT();
@@ -174,7 +184,7 @@ function ExpandExtendDescription({ p, update }: { p: PluginInfo; update?: Plugin
         {p.id} {p.version} / API {p.api}
 
 
-        <span className="plugin-origin">{comeSourceDescription(p)}</span>
+        <span className="plugin-origin">{pluginOriginDescription(p)}</span>
       </span>
 
       {p.description && <span className="plugin-desc">{p.description}</span>}

@@ -89,6 +89,10 @@ export type LineEnding = "lf" | "crlf";
 
 export type FocusScope = "paragraph" | "sentence";
 
+export type SourceOverflow = "wrap" | "horizontal";
+
+export type CaretBlinkStyle = "step" | "fade" | "steady";
+
 export interface EditorSettings {
 
   default_indent: number;
@@ -105,11 +109,17 @@ export interface EditorSettings {
 
   auto_pair: boolean;
 
+  html_tag_autocomplete: boolean;
+
   keyboard_experience: boolean;
 
   smooth_caret: boolean;
 
+  caret_blink_style: CaretBlinkStyle;
+
   focus_scope: FocusScope;
+
+  source_overflow: SourceOverflow;
 
   emoji_autocomplete: boolean;
   line_ending: LineEnding;
@@ -495,8 +505,6 @@ export interface AppearanceSettings {
 
   menu_renderer: MenuBarRenderer;
 
-  force_nota_menu_when_expanded: boolean;
-
   reading_speed: number;
 
   toolbar: ToolbarMode;
@@ -588,10 +596,7 @@ export interface GeneralSettings {
   element_inspector: boolean;
 
   lua_hot_reload: boolean;
-
-
-
-
+  language_dev_mode: boolean;
   select_ui_text: boolean;
 
   webview_default_shortcuts: boolean;
@@ -623,6 +628,8 @@ export type NotificationPosition = "top-center" | "bottom-right";
 
 export interface UpdateSettings {
 
+  release_channel: ReleaseChannel;
+
   check_on_startup: boolean;
 
   notify_when_available: boolean;
@@ -632,3 +639,5 @@ export interface UpdateSettings {
 
   notification_position: NotificationPosition;
 }
+
+export type ReleaseChannel = "stable" | "prerelease";

@@ -27,7 +27,7 @@
 import { t } from "@/i18n";
 import type { PluginPrompt } from "@/bridge/ipc";
 import { readTick } from "@/ui/chart-ticks";
-import { readHotForceRecordRecord, computeHeatmap } from "@/ui/heatmap";
+import { parseWritingActivityRecords, computeHeatmap } from "@/ui/heatmap";
 
 
 export type PanelTone = "normal" | "muted" | "success" | "warn" | "danger";
@@ -509,16 +509,16 @@ function notice(v: unknown): PluginPrompt | null {
 
   const secondArg = text2(v.secondArg);
   const secondLabel = text2(v.secondLabel);
-  const twoAllGive = Boolean(secondArg && secondLabel);
+  const hasSecondField = Boolean(secondArg && secondLabel);
   return {
     arg,
     label: text2(v.label) || t("Enter a value"),
     placeholder: text2(v.placeholder),
     hint: text2(v.hint),
     secret: v.secret === true,
-    secondArg: twoAllGive ? secondArg : "",
-    secondLabel: twoAllGive ? secondLabel : "",
-    secondPlaceholder: twoAllGive ? text2(v.secondPlaceholder) : "",
+    secondArg: hasSecondField ? secondArg : "",
+    secondLabel: hasSecondField ? secondLabel : "",
+    secondPlaceholder: hasSecondField ? text2(v.secondPlaceholder) : "",
   };
 }
 
@@ -582,7 +582,7 @@ function label(it: Record<string, unknown>): PanelTab {
 
 
 
-function curveLinePoint(v: unknown): number[] {
+function validChartPoints(v: unknown): number[] {
   const original = Array.isArray(v) ? v : [];
   return original.filter((n): n is number => typeof n === "number" && Number.isFinite(n)).slice(-eachBlockLimit);
 }
@@ -591,7 +591,7 @@ function curveLinePoint(v: unknown): number[] {
 
 
 function imageBlock(raw: Record<string, unknown>): PanelChart {
-  const points = curveLinePoint(raw.points);
+  const points = validChartPoints(raw.points);
   return {
     value: text2(raw.value),
     unit: text2(raw.unit),
@@ -616,7 +616,7 @@ function imageBlock(raw: Record<string, unknown>): PanelChart {
 
 
 function shareEnjoyCard(raw: Record<string, unknown>): PanelShare {
-  const points = curveLinePoint(raw.points);
+  const points = validChartPoints(raw.points);
 
   const stats: PanelShareStat[] = [];
   if (Array.isArray(raw.stats)) {
@@ -645,7 +645,7 @@ function shareEnjoyCard(raw: Record<string, unknown>): PanelShare {
     shape: raw.shape === "heat" ? "heat" : "curve",
     heat:
       raw.shape === "heat"
-        ? computeHeatmap(readHotForceRecordRecord(raw.days), text2(raw.to), weekNumber(raw.weeks))
+        ? computeHeatmap(parseWritingActivityRecords(raw.days), text2(raw.to), weekNumber(raw.weeks))
         : null,
     less: text2(raw.less),
     more: text2(raw.more),
@@ -683,7 +683,7 @@ function icon(raw: unknown): PanelCardIcon {
 
 
 
-function recordRecordCardColumnTable(raw: Record<string, unknown>): PanelCards {
+function parsePanelCards(raw: Record<string, unknown>): PanelCards {
   const items: PanelCard[] = [];
   for (const item5 of tableArray(raw.items)) {
     items.push({
@@ -691,7 +691,7 @@ function recordRecordCardColumnTable(raw: Record<string, unknown>): PanelCards {
       value: text2(item5.value),
       unit: text2(item5.unit),
       caption: text2(item5.caption),
-      points: curveLinePoint(item5.points),
+      points: validChartPoints(item5.points),
     });
   }
 
@@ -902,7 +902,7 @@ function oneBlock(raw: Record<string, unknown>): PanelNode {
     case "share":
       return { kind: "share", spec: shareEnjoyCard(raw) };
     case "cards":
-      return { kind: "cards", spec: recordRecordCardColumnTable(raw) };
+      return { kind: "cards", spec: parsePanelCards(raw) };
     case "heatmap":
       return {
         kind: "heatmap",
@@ -911,7 +911,7 @@ function oneBlock(raw: Record<string, unknown>): PanelNode {
           unit: text2(raw.unit),
 
 
-          grid: computeHeatmap(readHotForceRecordRecord(raw.days), text2(raw.to), weekNumber(raw.weeks)),
+          grid: computeHeatmap(parseWritingActivityRecords(raw.days), text2(raw.to), weekNumber(raw.weeks)),
         },
       };
     case "frame":

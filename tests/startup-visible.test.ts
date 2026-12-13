@@ -98,6 +98,15 @@ testCase("编辑器聚焦后才宣告 ready", () => {
   assertValue(ready > editable, "markEditorReady 必须排在聚焦和可编辑面确认之后");
 });
 
+testCase("startup does not restore settings or about windows", () => {
+  const startup = readFileSync(join(process.cwd(), "src/ui/useStartup.ts"), "utf8");
+  assertValue(
+    !startup.includes("session?.windows?.settings") &&
+      !startup.includes("session?.windows?.about"),
+    "startup reopens utility windows and creates duplicate windows",
+  );
+});
+
 testCase("Milkdown 根节点在创建视图前接入文档", () => {
   const source = readFileSync(join(process.cwd(), "src/editor/assemble.ts"), "utf8");
   const attach = source.indexOf("root.replaceChildren(mount)");
@@ -160,7 +169,7 @@ testCase("enabled switches follow the active accent across imported themes", () 
 
   const theme = readFileSync(join(process.cwd(), "src/styles/applyTheme.ts"), "utf8");
   assertValue(
-    theme.includes('root.style.setProperty(changeMeasure, value2, "important")'),
+    theme.includes('root.style.setProperty(property, value, "important")'),
     "user accent variables can be overridden by an imported theme",
   );
 });
@@ -193,11 +202,56 @@ testCase("source mode fills the editor viewport without a lower boundary", () =>
     paneRule.includes("overflow: hidden;"),
     "source mode still scrolls outside CodeMirror",
   );
+  assertValue(paneRule.includes("height: 100%;"), "source pane does not fill the editor column");
   assertValue(rule.includes("flex: 1 1 0;"), "source mount does not consume remaining height");
   assertValue(rule.includes("height: auto;"), "source mount still depends on percentage height");
   assertValue(rule.includes("min-height: 0;"), "source mount cannot shrink inside the pane");
+  assertValue(rule.includes("display: flex;"), "source mount does not establish the CodeMirror height chain");
+  assertValue(
+    rule.includes("flex-direction: column;"),
+    "source mount cannot stretch CodeMirror vertically",
+  );
+  assertValue(editorRule.includes("flex: 1 1 auto;"), "CodeMirror root does not grow inside the mount");
   assertValue(editorRule.includes("height: 100%;"), "CodeMirror root does not fill the source mount");
   assertValue(editorRule.includes("min-height: 0;"), "CodeMirror root cannot shrink inside the mount");
+  const scrollerRule =
+    /\.editor-pane-source\s+\.editor-mount\s+\.cm-scroller\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
+  const contentRule =
+    /\.editor-pane-source\s+\.editor-mount\s+\.cm-content\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
+  assertValue(scrollerRule.includes("height: 100%;"), "source scroller does not fill CodeMirror");
+  assertValue(
+    scrollerRule.includes("overflow-y: auto !important;"),
+    "source CodeMirror cannot scroll to the document end",
+  );
+  assertValue(
+    contentRule.includes("min-height: 100%;"),
+    "short source documents leave an undefined area below the content",
+  );
+  assertValue(
+    contentRule.includes("padding-bottom: max(24px, 10vh) !important;"),
+    "source mode keeps a fixed bottom spacer",
+  );
+  assertValue(
+    contentRule.includes(
+      "max-width: calc(var(--doc-page-width, 1120px) + 112px);",
+    ),
+    "source mode does not use the WYSIWYG paper width",
+  );
+  assertValue(
+    contentRule.includes("margin-inline: auto;"),
+    "the source paper column is not centred",
+  );
+  assertValue(
+    contentRule.includes("padding-right: 56px !important;") &&
+      contentRule.includes("padding-left: 56px !important;"),
+    "source mode does not use the WYSIWYG horizontal gutters",
+  );
+  assertValue(
+    /\.editor-pane-source\s+\.editor-mount\s+\.cm-line\.cm-activeLine\s*\{[^}]*background-color:\s*transparent\s*!important/s.test(
+      css,
+    ),
+    "source mode paints the active-line strip",
+  );
 });
 
 testCase("揭幕动作是显示原生窗口，而不是播放网页动画", () => {

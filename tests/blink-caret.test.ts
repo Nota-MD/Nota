@@ -69,7 +69,7 @@ function document(...blocks: PMNode[]): PMNode {
   return schema.nodes.doc.create(null, blocks);
 }
 
-function paragraph2(text3: string): PMNode {
+function paragraph(text3: string): PMNode {
   return schema.nodes.paragraph.create(null, text3 ? schema.text(text3) : null);
 }
 
@@ -85,7 +85,7 @@ function makeEditorState(doc: PMNode, selection = 1): EditorState {
 console.log("\n[Body blinking caret]");
 
 testCase("a collapsed selection in a paragraph produces a caret", () => {
-  const editorState = makeEditorState(document(paragraph2("正文")));
+  const editorState = makeEditorState(document(paragraph("正文")));
   equal(shouldShowBodyCaret(editorState), true, "a paragraph should show the caret");
 });
 
@@ -125,7 +125,7 @@ testCase("carets at inline-mark boundaries fall back to body coordinates", () =>
 });
 
 testCase("selected text does not draw an extra caret", () => {
-  const doc = document(paragraph2("选中我"));
+  const doc = document(paragraph("选中我"));
   const editorState = makeEditorState(doc);
   const selected = editorState.apply(
     editorState.tr.setSelection(TextSelection.create(doc, 1, 4)),
@@ -191,12 +191,12 @@ testCase("link source nodes still use the body caret layer", () => {
 
 testCase("math-boundary carets use node coordinates instead of theme line-box coordinates", () => {
   const formula = schema.nodes.math_inline.create(null, schema.text("LaTeX"));
-  const paragraph2 = schema.nodes.paragraph.create(
+  const paragraph = schema.nodes.paragraph.create(
     null,
     [schema.text("ABC"), formula],
   );
-  const doc = document(paragraph2);
-  const after3 = 1 + paragraph2.content.size;
+  const doc = document(paragraph);
+  const after3 = 1 + paragraph.content.size;
   const after = EditorState.create({
     doc,
     selection: TextSelection.create(doc, after3),
@@ -303,9 +303,17 @@ testCase("IME composition restores the native caret and pauses the overlay", () 
   );
   assertValue(
     readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
-      'window.addEventListener("scroll", this.schedule, true)',
+      'window.addEventListener("scroll", this.whileScrolling, true)',
     ),
     "CodeMirror caret ignores scrolling from its outer editor",
+  );
+  assertValue(
+    blinkSource.includes("let scrolling = false;") &&
+      blinkSource.includes("if (scrolling)") &&
+      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+        "cancelAnimationFrame(this.frame)",
+      ),
+    "caret refreshes can still animate while momentum scrolling is active",
   );
   assertValue(
     blinkSource.includes("view.composing && attempts < 5"),
@@ -441,6 +449,58 @@ testCase("caret movement follows the smooth-caret setting", () => {
       pane.includes("editor: { ...e, smooth_caret }") &&
       pane.includes("appearance: { ...settings.appearance, smooth_caret }"),
     "the smooth-caret setting has no editor Preferences control",
+  );
+});
+
+testCase("Windows uses the native caret in step mode and the overlay in fade mode", () => {
+  assertValue(
+    css.includes('html[data-platform="windows"] .nota-blink-caret') &&
+      css.includes('html[data-platform="windows"] .editor-mount .ProseMirror') &&
+      css.includes('html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-cursor') &&
+      css.includes(
+        'html[data-platform="windows"][data-caret-blink="fade"] .nota-blink-caret',
+      ) &&
+      css.includes(
+        'html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-cursor',
+      ) &&
+      css.includes(
+        'html[data-platform="windows"][data-caret-blink="steady"] .nota-blink-caret',
+      ) &&
+      css.includes(
+        'html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-cursor',
+      ),
+    "Windows cannot switch between native step blinking, the fade overlay and the steady overlay",
+  );
+  const main = readFileSync(`${process.cwd()}/src/main.tsx`, "utf8");
+  assertValue(
+    main.includes('document.documentElement.dataset.platform = /Windows/i.test(navigator.userAgent)'),
+    "Windows platform marker is missing",
+  );
+});
+
+testCase("caret blinking style is configurable and fades only in macOS mode", () => {
+  const pane = readFileSync(`${process.cwd()}/src/ui/settings/panes/EditorPane.tsx`, "utf8");
+  const settings = readFileSync(`${process.cwd()}/src/styles/applyTheme.ts`, "utf8");
+  assertValue(
+    pane.includes('t("Step (Windows/Linux)")') &&
+      pane.includes('t("Fade (macOS)")') &&
+      pane.includes('t("Steady (no blinking)")') &&
+      pane.includes("caret_blink_style"),
+    "Editor Preferences lacks the caret blinking choices",
+  );
+  assertValue(
+    settings.includes('root.dataset.caretBlink = settings.editor.caret_blink_style ?? "step"'),
+    "the selected caret blinking style is not published",
+  );
+  assertValue(
+    css.includes("--caret-opacity-motion-duration: 160ms") &&
+      css.includes(".nota-blink-caret.nota-blink-caret-on.nota-blink-caret-dim"),
+    "fade mode does not animate the caret opacity",
+  );
+  const overlay = readFileSync(`${process.cwd()}/src/editor/caret-overlay.ts`, "utf8");
+  assertValue(
+    overlay.includes('dataset.caretBlink === "steady"'),
+    "steady mode still starts the blink timer",
   );
 });
 

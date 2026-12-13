@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn extra_arguments_round_trip() {
         let e = Export {
-            pandoc_args: "--reference-doc=\u{6211}\u{7684}\u{6a21}\u{677f}.docx --metadata title=\"\u{6211}\u{7684} \u{4e66}\"".to_string(),
+            pandoc_args: "--reference-doc=我的模板.docx --metadata title=\"我的 书\"".to_string(),
             ..Export::default()
         };
         let text = toml::to_string_pretty(&e).unwrap();

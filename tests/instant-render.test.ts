@@ -13,9 +13,9 @@ let pass = 0;
 let fail = 0;
 const failure: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -50,8 +50,8 @@ const schema = new Schema({
   },
 });
 
-function block(name3: string, attrs: Record<string, unknown> = {}) {
-  return schema.nodes[name3]!.create(attrs as never);
+function block(name: string, attrs: Record<string, unknown> = {}) {
+  return schema.nodes[name]!.create(attrs as never);
 }
 
 console.log("\n【块级标记】");

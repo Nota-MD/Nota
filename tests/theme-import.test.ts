@@ -6,7 +6,10 @@ import {
   scopeDocThemeSelector,
   typoraCompatibilityCss,
 } from "../src/styles/doc-theme";
-import { canSelectCharacterBody, declaredThemeFamilies } from "../src/ui/font-check";
+import {
+  declaredThemeFamilies,
+  selectableFontFamilies,
+} from "../src/ui/font-check";
 
 let pass = 0;
 let fail = 0;
@@ -105,7 +108,7 @@ testCase("Typora 字体声明和字体栈被识别", () => {
     "没有识别 @font-face 家族",
   );
   assertValue(
-    canSelectCharacterBody(css)[0] === "New Computer Modern",
+    selectableFontFamilies(css)[0] === "New Computer Modern",
     "没有识别 Typora --font-family 首选字体",
   );
 });

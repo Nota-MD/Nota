@@ -65,7 +65,7 @@ export function ImageDialog({
     });
   };
 
-  const returnCarOrBackOutput = (e: KeyboardEvent<HTMLInputElement>) => {
+  const handleSubmitKeys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
       raiseHandoff();
@@ -126,7 +126,7 @@ export function ImageDialog({
                 : t("Full path to the file, or a path relative to this document's folder")
             }
             onChange={(e) => setAddress(e.target.value)}
-            onKeyDown={returnCarOrBackOutput}
+            onKeyDown={handleSubmitKeys}
           />
           {comeSource === "path" && (
             <button type="button" className="btn" onClick={() => void browseView()}>
@@ -146,7 +146,7 @@ export function ImageDialog({
           value={replaceRepresentText}
           placeholder={t("Shown when the image cannot be loaded")}
           onChange={(e) => setReplaceRepresentText(e.target.value)}
-          onKeyDown={returnCarOrBackOutput}
+          onKeyDown={handleSubmitKeys}
         />
 
 

@@ -28,15 +28,15 @@
 
 
 import { useEffect } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/bridge/platform";
 import type { RefObject } from "react";
 
-import { DangerousProtocol, NormalizeBrowserUrl } from "@/editor/url-link";
+import { hasDangerousProtocol, NormalizeBrowserUrl } from "@/editor/url-link";
 import type { CommandPayload, EditorCommand } from "@/editor/create";
 import type { Dialogs } from "@/ui/useDialogs";
 import type { Toast } from "@/ui/Toasts";
 import { useT } from "@/i18n";
-import { localLocalImageSliceAbsoluteCorrectPath } from "@/editor/video-view";
+import { resolveLocalImageSourcePath } from "@/editor/video-view";
 import { anchor } from "@/editor/toc";
 
 
@@ -63,7 +63,7 @@ export function findLink(node: Node | null): LinkTarget | null {
 }
 
 
-export function cursorPlaceThatItemLink(): LinkTarget | null {
+export function linkAtSelection(): LinkTarget | null {
   return findLink(typeof window === "undefined" ? null : (window.getSelection()?.anchorNode ?? null));
 }
 
@@ -93,7 +93,7 @@ function openRawHtmlLink(
   t: (source: string, ...parameter: (string | number)[]) => string,
 ): void {
   const address = href.trim();
-  if (!address || DangerousProtocol(address)) return;
+  if (!address || hasDangerousProtocol(address)) return;
   if (address.startsWith("#")) return;
   const browserUrl = NormalizeBrowserUrl(address);
   if (browserUrl) {
@@ -103,8 +103,8 @@ function openRawHtmlLink(
     return;
   }
 
-  const localLocal = localLocalImageSliceAbsoluteCorrectPath(address, documentPath);
-  if (localLocal) void openDocument(localLocal);
+  const localPath = resolveLocalImageSourcePath(address, documentPath);
+  if (localPath) void openDocument(localPath);
 }
 
 
@@ -182,6 +182,9 @@ export function usePointLink({
         if (jumpToInternalAnchor(mainArea.current, chain.href.trim())) return;
       }
       if (element?.closest('[data-type="html-block"]')) {
+        // Plain clicks enter the block's own source editor. Only the explicit
+        // open modifier follows a raw HTML link, matching Markdown links.
+        if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
         openRawHtmlLink(chain.href, documentPath, openDocument, toast, t);
         return;

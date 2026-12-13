@@ -51,9 +51,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -64,8 +64,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -179,8 +179,8 @@ testCase("样本必须**单独立得住**：`\\right` 出来了就得有 `\\left
   //    （第一版这么写，当场把 `\rightarrow` 判成了"有 \right 却没有 \left"）。
   //    命令名的边界在**后面那个字母**上：`\right` 后面跟着字母就是别的命令了。
   //    （同 `tools/doc-sync-check.sh` ⑤ 那条"子串匹配会把自己的说明文字也当命中"。）
-  const has = (source3: string, command: string): boolean =>
-    new RegExp(`\\\\${command}(?![A-Za-z])`).test(source3);
+  const has = (source: string, command: string): boolean =>
+    new RegExp(`\\\\${command}(?![A-Za-z])`).test(source);
   for (const item4 of hasObjectManage) {
     if (!has(item4.sample, "right")) continue;
     assertion(has(item4.sample, "left"), `${item4.command} 的样本里有 \\right 却没有 \\left：${item4.sample}`);
@@ -232,20 +232,20 @@ group("二、找当场（光标是不是停在一个命令里）");
 testCase("`\\fr` 光标在末尾 → 起在 0、词是 `fr`", () => {
   const scene2 = findCurrent("\\fr", 3);
   assertion(scene2, "该有当场");
-  equal(scene2?.start5, 0, "反斜杠的位置");
+  equal(scene2?.start, 0, "反斜杠的位置");
   equal(scene2?.word, "fr", "已敲的字母");
 });
 
 testCase("刚敲下 `\\`（词还空着）也算当场——就是这一下把列表弹出来的", () => {
   const scene2 = findCurrent("\\", 1);
   assertion(scene2, "该有当场");
-  equal(scene2?.start5, 0, "反斜杠的位置");
+  equal(scene2?.start, 0, "反斜杠的位置");
   equal(scene2?.word, "", "词是空串");
 });
 
 testCase("前面有别的字：反斜杠在哪，`起` 就在哪", () => {
   const scene2 = findCurrent("x+y=\\al", 7);
-  equal(scene2?.start5, 4, "反斜杠的位置");
+  equal(scene2?.start, 4, "反斜杠的位置");
   equal(scene2?.word, "al", "已敲的字母");
 });
 
@@ -256,12 +256,12 @@ testCase("⚠️ `\\\\`（矩阵里那个换行）**不是**命令头，不弹",
   // ⚠️ 奇数颗就不一样了：三颗 = 一个换行 ＋ 一个真命令头。
   const scene2 = findCurrent("a\\\\\\fr", 6);
   assertion(scene2, "三颗反斜杠之后该有当场");
-  equal(scene2?.start5, 3, "起在最后那颗反斜杠上");
+  equal(scene2?.start, 3, "起在最后那颗反斜杠上");
   equal(scene2?.word, "fr", "已敲的字母");
 });
 
 testCase("段首那一颗反斜杠照常弹（`起` 可以是 0）", () => {
-  equal(findCurrent("\\frac", 5)?.start5, 0, "段首");
+  equal(findCurrent("\\frac", 5)?.start, 0, "段首");
 });
 
 testCase("光标在命令**后面**（`\\frac{a}{b}|`）→ 不弹", () => {
@@ -283,7 +283,7 @@ testCase("⚠️ 数字与中文不算命令字母", () => {
 
 testCase("光标在词**中间**：词只取到光标为止（右边那几个字要留着，收下时不能吃掉）", () => {
   const scene2 = findCurrent("\\frac", 3);
-  equal(scene2?.start5, 0, "反斜杠的位置");
+  equal(scene2?.start, 0, "反斜杠的位置");
   equal(scene2?.word, "fr", "只取光标左边那几个字母");
 });
 
@@ -352,41 +352,41 @@ testCase("挑出来的是**引用**不是拷贝——列表不会串（`建命�
 group("四、套用（收下之后源码框是什么、光标在哪）");
 
 testCase("`x=\\frac` 收下 `\\frac{}{}`：光标落进**头一个**洞", () => {
-  const result3 = setUse("x=\\frac", 7, { start5: 2, word: "frac" }, get(withoutPhysics, "\\frac") as candidate);
-  equal(result3.source3, "x=\\frac{}{}", "源码");
+  const result3 = setUse("x=\\frac", 7, { start: 2, word: "frac" }, get(withoutPhysics, "\\frac") as candidate);
+  equal(result3.source, "x=\\frac{}{}", "源码");
   // x0 =1 \2 f3 r4 a5 c6 {7 }8 {9 }10 → 光标在 8（第一个 `{}` 里面）
   equal(result3.cursor, 8, "光标");
 });
 
 testCase("没有洞的命令（`\\times`）：光标落在这条命令**后面**", () => {
-  const result3 = setUse("a\\ti", 4, { start5: 1, word: "ti" }, get(withoutPhysics, "\\times") as candidate);
-  equal(result3.source3, "a\\times", "源码");
+  const result3 = setUse("a\\ti", 4, { start: 1, word: "ti" }, get(withoutPhysics, "\\times") as candidate);
+  equal(result3.source, "a\\times", "源码");
   equal(result3.cursor, 1 + "\\times".length, "光标在末尾");
 });
 
 testCase("`\\left` 那种「不留洞但自带括号」的：也落在末尾", () => {
-  const result3 = setUse("\\lef", 4, { start5: 0, word: "lef" }, get(withoutPhysics, "\\left") as candidate);
-  equal(result3.source3, "\\left(\\right)", "源码");
+  const result3 = setUse("\\lef", 4, { start: 0, word: "lef" }, get(withoutPhysics, "\\left") as candidate);
+  equal(result3.source, "\\left(\\right)", "源码");
   equal(result3.cursor, "\\left(\\right)".length, "光标在末尾");
 });
 
 testCase("⚠️ 光标在词中间：右边那几个字母**原样留着**（不许吃掉）", () => {
   // 用户在 `\fra` 后面又按了左键变成 `\f|ra`……这里用"光标在词中间"代表那种情形。
-  const result3 = setUse("\\frac", 3, { start5: 0, word: "fr" }, get(withoutPhysics, "\\frac") as candidate);
-  equal(result3.source3, "\\frac{}{}ac", "左边换掉、右边留着");
+  const result3 = setUse("\\frac", 3, { start: 0, word: "fr" }, get(withoutPhysics, "\\frac") as candidate);
+  equal(result3.source, "\\frac{}{}ac", "左边换掉、右边留着");
 });
 
 testCase("命令在段落中间：前后都原样留着", () => {
   // ⚠️ 光标在 `fr` 之后、`乙` **之前**（4）：右边那个字不该被吃掉。
-  const result3 = setUse("甲\\fr乙", 4, { start5: 1, word: "fr" }, get(withoutPhysics, "\\frac") as candidate);
-  equal(result3.source3, "甲\\frac{}{}乙", "源码");
+  const result3 = setUse("甲\\fr乙", 4, { start: 1, word: "fr" }, get(withoutPhysics, "\\frac") as candidate);
+  equal(result3.source, "甲\\frac{}{}乙", "源码");
   // 甲0 \1 f2 r3 a4 c5 {6 }7 → 光标在 7（第一个 `{}` 里面）。
   equal(result3.cursor, 7, "光标在第一个 `{}` 里");
 });
 
 testCase("收下 physics 那条（开着才在表里）也走同一条路", () => {
-  const result3 = setUse("\\d", 2, { start5: 0, word: "d" }, get(hasObjectManage, "\\dd") as candidate);
-  equal(result3.source3, "\\dd", "零参宏：就是命令本身");
+  const result3 = setUse("\\d", 2, { start: 0, word: "d" }, get(hasObjectManage, "\\dd") as candidate);
+  equal(result3.source, "\\dd", "零参宏：就是命令本身");
   equal(result3.cursor, 3, "光标在末尾");
 });
 

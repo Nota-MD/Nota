@@ -48,13 +48,17 @@ import {
 } from "@/bridge/ipc";
 import { exportHtml, defaultExportName } from "@/editor/export";
 import { htmlToPngBase64 } from "@/ui/export-image";
-import { numberLearnCodeBlockConvertCommonStyle } from "@/editor/math-code";
+import { convertMathCodeBlocks } from "@/editor/math-code";
 import { documentThemeLooksDark } from "@/styles/theme-contrast";
 import type { Dialogs } from "@/ui/useDialogs";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
-import { styleStyleTextItemParameter } from "@/ui/export-templates";
+import { customExportParameter } from "@/ui/export-templates";
 import { openBrowserSystemPrint } from "@/ui/print-browser";
+import {
+  combinePath as joinFilesystemPath,
+  parentDirectory as filesystemParent,
+} from "@/ui/file-path";
 
 
 export interface PandocGate {
@@ -118,9 +122,8 @@ export interface exportApi {
 
 
 
-export function placeAtItemRecord(path: string): string | null {
-  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  return cut <= 0 ? null : path.slice(0, cut);
+export function parentDirectory(path: string): string | null {
+  return filesystemParent(path);
 }
 
 
@@ -136,8 +139,7 @@ export function placeAtItemRecord(path: string): string | null {
 
 
 export function combinePath(dir: string, name: string): string {
-  const sep = dir.includes("\\") && !dir.includes("/") ? "\\" : "/";
-  return dir.endsWith(sep) ? dir + name : dir + sep + name;
+  return joinFilesystemPath(dir, name);
 }
 
 export function useExport(w: exportWiring): exportApi {
@@ -193,7 +195,7 @@ export function useExport(w: exportWiring): exportApi {
 
 
 
-  const canAbleWantFixedPosition = useCallback(
+  const openAfterExport = useCallback(
     async (path: string, override?: boolean) => {
       if (!(override ?? exportSettings.open_after_export)) return;
       try {
@@ -224,7 +226,7 @@ export function useExport(w: exportWiring): exportApi {
 
   const defaultDrop = useCallback(
     (name: string, docPath: string | null): string => {
-      const dir = exportSettings.default_folder || (docPath ? placeAtItemRecord(docPath) : null);
+      const dir = exportSettings.default_folder || (docPath ? parentDirectory(docPath) : null);
       return dir ? combinePath(dir, name) : name;
     },
     [exportSettings.default_folder],
@@ -258,12 +260,12 @@ export function useExport(w: exportWiring): exportApi {
         const written = await api.export.write(picked, html);
 
         toast(t("Exported to {0}", written), "success");
-        await canAbleWantFixedPosition(written);
+        await openAfterExport(written);
       } catch (e) {
         toast(t("Could not export: {0}", String(e)), "error");
       }
     },
-    [activeId, docs, getMarkdown, readThemeCss, toast, defaultDrop, canAbleWantFixedPosition],
+    [activeId, docs, getMarkdown, readThemeCss, toast, defaultDrop, openAfterExport],
   );
 
   const exportImage = useCallback(async () => {
@@ -286,11 +288,11 @@ export function useExport(w: exportWiring): exportApi {
       if (!picked) return;
       const written = await api.export.writeBytes(picked, base64);
       toast(t("Exported to {0}", written), "success");
-      await canAbleWantFixedPosition(written);
+      await openAfterExport(written);
     } catch (e) {
       toast(t("Could not export: {0}", String(e)), "error");
     }
-  }, [activeId, docs, getMarkdown, readThemeCss, toast, defaultDrop, canAbleWantFixedPosition, t]);
+  }, [activeId, docs, getMarkdown, readThemeCss, toast, defaultDrop, openAfterExport, t]);
 
   const print = useCallback(async () => {
     const doc = docs.find((d) => d.id === activeId);
@@ -312,10 +314,10 @@ export function useExport(w: exportWiring): exportApi {
 
 
         const backend = await api.print.backend();
-        if (backend === "pdf") {
+        if (backend === "pdf" || backend === "native-preview") {
           await api.print.system({
             html,
-            baseDir: doc.path ? placeAtItemRecord(doc.path) : null,
+            baseDir: doc.path ? parentDirectory(doc.path) : null,
             paper: "a4",
             landscape: false,
             marginMm: 12,
@@ -360,13 +362,22 @@ export function useExport(w: exportWiring): exportApi {
               title: doc.title,
             })
           : null;
-        if (
-          pdf &&
-          (await api.print.supported()) &&
-          (await api.print.backend()) === "browser"
-        ) {
-          await openBrowserSystemPrint(html!);
-          return;
+        if (pdf && (await api.print.supported())) {
+          const backend = await api.print.backend();
+          if (backend === "native-preview") {
+            await api.print.system({
+              html: html!,
+              baseDir: doc.path ? parentDirectory(doc.path) : null,
+              paper: "a4",
+              landscape: false,
+              marginMm: 12,
+            });
+            return;
+          }
+          if (backend === "browser") {
+            await openBrowserSystemPrint(html!);
+            return;
+          }
         }
         const picked = await saveDialog({
           title: t("Export {0}", format.name),
@@ -375,15 +386,15 @@ export function useExport(w: exportWiring): exportApi {
         });
         if (!picked) return;
 
-        const styleStyleParameter = exporter
-          ? styleStyleTextItemParameter(exporter.format, exporter.style_file)
+        const customArgument = exporter
+          ? customExportParameter(exporter.format, exporter.style_file)
           : "";
         const exportArguments = exporter
-          ? [exportSettings.pandoc_args, exporter.base_args, exporter.args, styleStyleParameter]
+          ? [exportSettings.pandoc_args, exporter.base_args, exporter.args, customArgument]
           : [exportSettings.pandoc_args];
         const result2 = await api.pandoc.export({
           format: format.id,
-          markdown: numberLearnCodeBlockConvertCommonStyle(text),
+          markdown: convertMathCodeBlocks(text),
           target: picked,
           docPath: doc.path,
           html,
@@ -400,7 +411,7 @@ export function useExport(w: exportWiring): exportApi {
 
 
         toast(t("Exported to {0}. {1}", result2.path, result2.note), "success");
-        await canAbleWantFixedPosition(result2.path, exporter?.open_after_export);
+        await openAfterExport(result2.path, exporter?.open_after_export);
       } catch (e) {
         toast(t("Could not export: {0}", String(e)), "error");
       }
@@ -412,7 +423,7 @@ export function useExport(w: exportWiring): exportApi {
       exportSettings.pandoc_args,
       toast,
       defaultDrop,
-      canAbleWantFixedPosition,
+      openAfterExport,
     ],
   );
 

@@ -30,28 +30,28 @@
 import { useT } from "@/i18n";
 import { PanelBody } from "@/ui/PanelBody";
 import type { PanelNode } from "@/ui/panel-nodes";
-import type { ExternalPartCorrectAccording } from "@/ui/useExternalChanges";
+import type { ExternalDiffComparison } from "@/ui/useExternalChanges";
 
 interface Props {
-  correctAccording: ExternalPartCorrectAccording;
+  comparison: ExternalDiffComparison;
 
   onClose: () => void;
 }
 
 
-const onlyHasDifferenceExceptionBlock = (
-  line3: ExternalPartCorrectAccording["line3"],
-): PanelNode[] => [{ kind: "diff", items: line3 }];
+const diffOnlyNodes = (
+  lines: ExternalDiffComparison["lines"],
+): PanelNode[] => [{ kind: "diff", items: lines }];
 
-export function ExternalDiffPane({ correctAccording, onClose }: Props) {
+export function ExternalDiffPane({ comparison, onClose }: Props) {
 
   const t = useT();
 
   return (
     <div className="review-pane external-diff-pane">
       <div className="review-bar">
-        <span className="review-title" title={correctAccording.title}>
-          {t("Changes on disk")} / {correctAccording.title}
+        <span className="review-title" title={comparison.title}>
+          {t("Changes on disk")} / {comparison.title}
         </span>
         <span className="review-spacer" />
         <button
@@ -65,7 +65,7 @@ export function ExternalDiffPane({ correctAccording, onClose }: Props) {
       </div>
 
       <div className="review-body">
-        {correctAccording.line3.length === 0 ? (
+        {comparison.lines.length === 0 ? (
 
 
 
@@ -83,7 +83,7 @@ export function ExternalDiffPane({ correctAccording, onClose }: Props) {
 
 
             plugin=""
-            nodes={onlyHasDifferenceExceptionBlock(correctAccording.line3)}
+            nodes={diffOnlyNodes(comparison.lines)}
             onCall={async () => {}}
             askPrompt={async () => null}
             busy={null}

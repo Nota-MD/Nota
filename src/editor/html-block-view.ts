@@ -19,13 +19,13 @@
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
 import { redo, undo } from "@milkdown/kit/prose/history";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
-import { Plugin } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { $prose, $view } from "@milkdown/kit/utils";
 
-import { t } from "@/i18n";
-import { debugEvent } from "@/ui/debug-log";
+import { coreTranslate as t } from "./core-host";
+import { debugEvent } from "./core-host";
 import type { codeBlockEditor } from "./code-block-cm";
-import { blockHTMLSpec, isNoteRelease } from "./html-block";
+import { blockHTMLSpec, createBlockHtmlTransaction, isNoteRelease } from "./html-block";
 import { shouldHydrateNearViewport } from "./large-doc";
 import {
   type LocalImagePreviewPaths,
@@ -44,6 +44,7 @@ export {
 
 interface BlockAttribute {
   value: string;
+  sourceCaret?: number;
 }
 
 interface PendingReadImageSlice {
@@ -173,7 +174,7 @@ function observeHtmlImage(
 }
 
 
-function removeOutputLocalLocalImageSlice(root: DocumentFragment, documentPath: string | null): PendingReadImageSlice[] {
+function extractLocalImages(root: DocumentFragment, documentPath: string | null): PendingReadImageSlice[] {
   const result2: PendingReadImageSlice[] = [];
   for (const element of Array.from(root.querySelectorAll("img[src]"))) {
     if (!(element instanceof HTMLImageElement)) continue;
@@ -203,6 +204,36 @@ function writeImageSlice(imageSlice: PendingReadImageSlice, afterWrite: () => bo
     });
 }
 
+
+const blockHTMLInputKey = new PluginKey("nota-html-block-input");
+
+/** Convert a typed complete block-level HTML fragment on Enter. */
+export const blockHTMLInput = $prose(
+  () =>
+    new Plugin({
+      key: blockHTMLInputKey,
+      props: {
+        handleKeyDown(view, event) {
+          if (
+            event.key !== "Enter" ||
+            event.shiftKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey ||
+            event.isComposing ||
+            view.composing
+          ) {
+            return false;
+          }
+          const entry = createBlockHtmlTransaction(view.state);
+          if (!entry) return false;
+          event.preventDefault();
+          view.dispatch(entry.transaction.scrollIntoView());
+          return true;
+        },
+      },
+    }),
+);
 
 export function blockHTMLView(documentPath: string | null = null) {
   let alreadyReportNoteBook = false;
@@ -242,13 +273,13 @@ export function blockHTMLView(documentPath: string | null = null) {
           "nota-html-source md-fences ty-contain-cm nota-source-surface nota-code-theme-surface";
         source2.setAttribute("aria-label", t("HTML source"));
 
-        const writeReturnSource = (newValueValue: string): void => {
+        const renderedSource = (updatedValue: string): void => {
           const position2 = getPos();
           if (position2 === undefined) return;
           view.dispatch(
             view.state.tr.setNodeMarkup(position2, undefined, {
               ...current.attrs,
-              value: newValueValue,
+              value: updatedValue,
             }),
           );
         };
@@ -266,7 +297,7 @@ export function blockHTMLView(documentPath: string | null = null) {
                 initialStartText: (current.attrs as BlockAttribute).value,
                 initialStartLanguage: "html",
                 nativeLineNumbers: true,
-                textChangeConvert: writeReturnSource,
+                textChangeConvert: renderedSource,
                 clusterFocus: () => {
                   sourceMode = true;
                   root.classList.add("nota-html-source-mode");
@@ -284,6 +315,12 @@ export function blockHTMLView(documentPath: string | null = null) {
               sourceEditing = editor;
               source2.replaceChildren(editor.view.dom);
               editor.setText((current.attrs as BlockAttribute).value);
+              const requestedCaret = Number(
+                (current.attrs as BlockAttribute).sourceCaret ?? -1,
+              );
+              if (Number.isFinite(requestedCaret) && requestedCaret >= 0) {
+                editor.setSelection(requestedCaret, requestedCaret);
+              }
               if (sourceMode) editor.clusterFocus();
             })
             .catch((error: unknown) => {
@@ -311,7 +348,7 @@ export function blockHTMLView(documentPath: string | null = null) {
           near = true;
           const value2 = (current.attrs as BlockAttribute).value;
           const localCount = ++represent;
-          const activeActive = (): boolean => localCount === represent && root.isConnected;
+          const isViewActive = (): boolean => localCount === represent && root.isConnected;
 
           if (isNoteRelease(value2)) {
             show.textContent = value2;
@@ -324,9 +361,9 @@ export function blockHTMLView(documentPath: string | null = null) {
           sanitizeRuntime ??= import("./html-sanitize");
           void sanitizeRuntime
             .then(({ safeHtmlFragment }) => {
-              if (!activeActive()) return;
+              if (!isViewActive()) return;
               const fragment = safeHtmlFragment(value2);
-              const imageSlice = removeOutputLocalLocalImageSlice(fragment, documentPath);
+              const imageSlice = extractLocalImages(fragment, documentPath);
               rememberRemoteHtmlImages(show);
               restoreRemoteHtmlImages(fragment);
               show.replaceChildren(fragment);
@@ -334,7 +371,7 @@ export function blockHTMLView(documentPath: string | null = null) {
               for (const image of Array.from(show.querySelectorAll("img"))) {
                 if (!(image instanceof HTMLImageElement)) continue;
                 if (image.hasAttribute("data-nota-local-image")) continue;
-                observeHtmlImage(image, activeActive);
+                observeHtmlImage(image, isViewActive);
                 if (remoteHtmlAddress(image)) {
                   image.addEventListener(
                     "load",
@@ -343,10 +380,10 @@ export function blockHTMLView(documentPath: string | null = null) {
                   );
                 }
               }
-              for (const oneImage of imageSlice) writeImageSlice(oneImage, activeActive);
+              for (const oneImage of imageSlice) writeImageSlice(oneImage, isViewActive);
             })
             .catch((error: unknown) => {
-              if (!activeActive()) return;
+              if (!isViewActive()) return;
               show.dataset.state = "error";
               show.textContent = t("The HTML preview could not be loaded.");
               console.error("[nota] HTML sanitizer failed to load", error);
@@ -413,7 +450,9 @@ export function blockHTMLView(documentPath: string | null = null) {
           if (target.closest("button, textarea")) return;
 
 
-          if (target.closest("a[href]")) return;
+          // Ctrl/Cmd-click keeps bubbling so the shared link router can open
+          // the address. A plain click enters source editing instead.
+          if (target.closest("a[href]") && (event.ctrlKey || event.metaKey)) return;
           if (sourceMode) return;
           event.preventDefault();
           event.stopPropagation();
@@ -422,6 +461,11 @@ export function blockHTMLView(documentPath: string | null = null) {
 
         root.append(show, source2, splitReplace);
         writeAttribute(current);
+        if (Number((current.attrs as BlockAttribute).sourceCaret ?? -1) >= 0) {
+          requestAnimationFrame(() => {
+            if (root.isConnected) setSourceMode(true);
+          });
+        }
         if (viewportManaged) {
           show.dataset.state = "deferred";
           stopViewportObserver = observeNearViewport(root, view, (isNear) => {
@@ -442,9 +486,9 @@ export function blockHTMLView(documentPath: string | null = null) {
             current = newValueNode;
             writeAttribute(current);
             if (sourceMode) {
-              const newValueValue = (current.attrs as BlockAttribute).value;
-              if (sourceEditing && sourceEditing.getText() !== newValueValue) {
-                sourceEditing.setText(newValueValue);
+              const updatedValue = (current.attrs as BlockAttribute).value;
+              if (sourceEditing && sourceEditing.getText() !== updatedValue) {
+                sourceEditing.setText(updatedValue);
               }
             } else if (valueChangeDone && near) {
               draw();

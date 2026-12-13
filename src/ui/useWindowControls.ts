@@ -31,9 +31,8 @@
 
 
 import { useCallback, useEffect, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-
 import { api } from "@/bridge/ipc";
+import { getCurrentWindow } from "@/bridge/platform";
 import { useT } from "@/i18n";
 
 export interface windowControlWiring {

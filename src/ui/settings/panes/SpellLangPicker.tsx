@@ -34,7 +34,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { open as selectTextItem } from "@/ui/file-picker";
 
-import { api, type CombineWriteWordDictionary } from "@/bridge/ipc";
+import { api, type SpellcheckDictionary } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import { languageName } from "@/ui/spell-langs";
 
@@ -89,7 +89,7 @@ export function SpellLangPicker({
 
   const [draftDraft, setDraftDraft2] = useState("");
 
-  const [installActive, setInstallActive] = useState<CombineWriteWordDictionary[] | null>(null);
+  const [installActive, setInstallActive] = useState<SpellcheckDictionary[] | null>(null);
 
   const [itemRecord, setItemRecord] = useState("");
 

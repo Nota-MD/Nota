@@ -48,27 +48,33 @@ pub async fn nota_pandoc_export(
         pandoc_args: pandoc_args.unwrap_or_default(),
     };
 
-    let target_3 = target.clone();
-    let directory_2 = doc_dir.clone();
-    let body_2 = markdown.clone();
-    let result_3 = tauri::async_runtime::spawn_blocking(move || {
-        pandoc::export_to(kind, &body_2, &target_3, directory_2.as_deref(), &extras)
+    let export_target = target.clone();
+    let document_directory = doc_dir.clone();
+    let markdown_body = markdown.clone();
+    let export_result = tauri::async_runtime::spawn_blocking(move || {
+        pandoc::export_to(
+            kind,
+            &markdown_body,
+            &export_target,
+            document_directory.as_deref(),
+            &extras,
+        )
     })
     .await
     .map_err(|error| NotaError::other(format!("Could not start the export task: {error}")))?;
 
-    match result_3 {
+    match export_result {
         Ok(warning) => Ok(PandocExport {
             path: target.display().to_string(),
             route: Route::Pandoc,
-            note: pandoc_that_sentence(kind, &warning),
+            note: pandoc_completion_note(kind, &warning),
         }),
 
         Err(e) if kind == Format::Pdf => {
             let Some(html) = html else {
                 return Err(NotaError::other(format!(
                     "Pandoc could not generate a PDF: {}. This request did not include the HTML needed for Nota's built-in layout path.",
-                    message_2(&e)
+                    display_error_message(&e)
                 )));
             };
             let engine = pdf_render::render_2(
@@ -86,7 +92,7 @@ pub async fn nota_pandoc_export(
 
                 note: format!(
                     "This PDF used Nota's built-in layout because Pandoc failed ({}). Engine: {}. Install Pandoc and a layout engine such as XeLaTeX or Tectonic for tables of contents and finer pagination.",
-                    message_2(&e),
+                    display_error_message(&e),
                     engine
                 ),
             })
@@ -95,7 +101,7 @@ pub async fn nota_pandoc_export(
     }
 }
 
-fn pandoc_that_sentence(kind: Format, warning: &str) -> String {
+fn pandoc_completion_note(kind: Format, warning: &str) -> String {
     let mut s = format!(
         "{} was converted by the system Pandoc.",
         kind.display_name()
@@ -121,21 +127,21 @@ fn document_directory(doc_path: Option<&str>) -> Option<PathBuf> {
     Some(dir.to_path_buf())
 }
 
-fn message_2(e: &NotaError) -> String {
+fn display_error_message(e: &NotaError) -> String {
     let text = e.to_string();
     let mut line = text.lines().map(str::trim).filter(|l| !l.is_empty());
-    let first_line_2 = line.next().unwrap_or("");
+    let first_line = line.next().unwrap_or("");
 
-    let line = if ends_with_colon(first_line_2) {
-        line.find(|l| !ends_with_colon(l)).unwrap_or(first_line_2)
+    let line = if ends_with_colon(first_line) {
+        line.find(|l| !ends_with_colon(l)).unwrap_or(first_line)
     } else {
-        first_line_2
+        first_line
     };
-    let segment_2: String = line.chars().take(120).collect();
-    if segment_2.is_empty() {
+    let message_segment: String = line.chars().take(120).collect();
+    if message_segment.is_empty() {
         "Unknown error".to_string()
     } else {
-        segment_2
+        message_segment
     }
 }
 
@@ -148,50 +154,48 @@ mod tests {
     use super::*;
 
     #[test]
-    fn document_directory_only_person_store_passed_parse_document() {
+    fn resolves_document_directory() {
         assert_eq!(
-            document_directory(Some("/home/u/\u{6587}\u{6863}/\u{7b14}\u{8bb0}.md")),
-            Some(PathBuf::from("/home/u/\u{6587}\u{6863}"))
+            document_directory(Some("/home/u/文档/笔记.md")),
+            Some(PathBuf::from("/home/u/文档"))
         );
 
         assert_eq!(document_directory(None), None);
 
-        assert_eq!(document_directory(Some("\u{7b14}\u{8bb0}.md")), None);
+        assert_eq!(document_directory(Some("笔记.md")), None);
     }
 
     #[test]
-    fn summary_only_get_base_one_line_cut_not_return_platform_length() {
-        let e = NotaError::other("\u{7b2c}\u{4e00}\u{884c}\u{662f}\u{91cd}\u{70b9}\n\u{7b2c}\u{4e8c}\u{884c}\u{662f}\u{7ec6}\u{8282}");
-        assert_eq!(
-            message_2(&e),
-            "\u{7b2c}\u{4e00}\u{884c}\u{662f}\u{91cd}\u{70b9}"
-        );
+    fn error_summary_uses_first_line() {
+        let e = NotaError::other("第一行是重点\n第二行是细节");
+        assert_eq!(display_error_message(&e), "第一行是重点");
 
-        let length = NotaError::other(format!(
-            "{}\n\u{540e}\u{9762}\u{8fd8}\u{6709}",
-            "\u{554a}".repeat(300)
-        ));
-        let s = message_2(&length);
+        let length = NotaError::other(format!("{}\n后面还有", "啊".repeat(300)));
+        let s = display_error_message(&length);
         assert_eq!(s.chars().count(), 120);
         assert!(!s.contains('\n'));
     }
 
     #[test]
     fn empty_error_has_message() {
-        assert_eq!(message_2(&NotaError::other("\n  \n")), "Unknown error");
+        assert_eq!(
+            display_error_message(&NotaError::other("\n  \n")),
+            "Unknown error"
+        );
     }
 
     #[test]
-    fn summary_item_passed_only_has_boundary_argument_that_one_line() {
-        let e = NotaError::other("pandoc \u{6ca1}\u{80fd}\u{751f}\u{6210}PDF\u{ff1a}\npdflatex not found. Please select \u{2026}");
-        assert_eq!(message_2(&e), "pdflatex not found. Please select \u{2026}");
+    fn error_summary_uses_last_meaningful_line() {
+        let e = NotaError::other("pandoc 没能生成PDF：\npdflatex not found. Please select …");
+        assert_eq!(
+            display_error_message(&e),
+            "pdflatex not found. Please select …"
+        );
 
         let e = NotaError::other("something failed:\nthe real reason");
-        assert_eq!(message_2(&e), "the real reason");
+        assert_eq!(display_error_message(&e), "the real reason");
 
-        let e = NotaError::other(
-            "\u{53ea}\u{6709}\u{7ed3}\u{8bba}\u{ff1a}\n\u{8fd8}\u{662f}\u{7ed3}\u{8bba}\u{ff1a}",
-        );
-        assert_eq!(message_2(&e), "\u{53ea}\u{6709}\u{7ed3}\u{8bba}\u{ff1a}");
+        let e = NotaError::other("只有结论：\n还是结论：");
+        assert_eq!(display_error_message(&e), "只有结论：");
     }
 }

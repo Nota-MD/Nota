@@ -12,6 +12,7 @@ use crate::error::{NotaError, Result};
 struct ControlState {
     pid: u32,
     port: u16,
+    owner_pid: u32,
 }
 
 pub struct SettingsWindowControl {
@@ -27,8 +28,8 @@ impl Drop for SettingsWindowControl {
     }
 }
 
-fn state_path() -> Result<PathBuf> {
-    Ok(crate::paths::config_dir()?.join("settings-window.state"))
+fn state_path(owner_pid: u32) -> Result<PathBuf> {
+    Ok(crate::paths::config_dir()?.join(format!("settings-window-{owner_pid}.state")))
 }
 
 fn read_state(path: &PathBuf) -> Option<ControlState> {
@@ -44,7 +45,7 @@ fn focus_window(app: &tauri::AppHandle) {
     }
 }
 
-pub fn start(app: tauri::AppHandle) -> Result<SettingsWindowControl> {
+pub fn start(app: tauri::AppHandle, owner_pid: u32) -> Result<SettingsWindowControl> {
     let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
         .map_err(|error| NotaError::other(format!("Could not bind Settings control: {error}")))?;
     let port = listener
@@ -53,7 +54,7 @@ pub fn start(app: tauri::AppHandle) -> Result<SettingsWindowControl> {
             NotaError::other(format!("Could not read Settings control port: {error}"))
         })?
         .port();
-    let path = state_path()?;
+    let path = state_path(owner_pid)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| {
             NotaError::other(format!(
@@ -64,6 +65,7 @@ pub fn start(app: tauri::AppHandle) -> Result<SettingsWindowControl> {
     let state = ControlState {
         pid: std::process::id(),
         port,
+        owner_pid,
     };
     std::fs::write(
         &path,
@@ -73,6 +75,7 @@ pub fn start(app: tauri::AppHandle) -> Result<SettingsWindowControl> {
     )
     .map_err(|error| NotaError::other(format!("Could not write Settings state: {error}")))?;
 
+    let control_app = app.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else {
@@ -84,17 +87,30 @@ pub fn start(app: tauri::AppHandle) -> Result<SettingsWindowControl> {
             if !request[..read].starts_with(b"focus") {
                 continue;
             }
-            focus_window(&app);
+            focus_window(&control_app);
             let _ = write!(stream, "ok {}", std::process::id());
+        }
+    });
+
+    let watcher = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(500));
+        if !crate::editor_window_host::is_alive(owner_pid) {
+            watcher.exit(0);
+            break;
         }
     });
 
     Ok(SettingsWindowControl { state_path: path })
 }
 
-pub fn focus_existing() -> Option<u32> {
-    let path = state_path().ok()?;
+pub fn focus_existing(owner_pid: Option<u32>) -> Option<u32> {
+    let owner_pid = owner_pid?;
+    let path = state_path(owner_pid).ok()?;
     let state = read_state(&path)?;
+    if state.owner_pid != owner_pid {
+        return None;
+    }
     let mut stream = TcpStream::connect_timeout(
         &SocketAddrV4::new(Ipv4Addr::LOCALHOST, state.port).into(),
         Duration::from_millis(350),
@@ -116,10 +132,12 @@ mod tests {
         let state = ControlState {
             pid: 321,
             port: 45678,
+            owner_pid: 99,
         };
         let encoded = serde_json::to_string(&state).unwrap();
         let decoded: ControlState = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded.pid, 321);
         assert_eq!(decoded.port, 45678);
+        assert_eq!(decoded.owner_pid, 99);
     }
 }

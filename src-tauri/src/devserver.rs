@@ -430,17 +430,14 @@ mod tests {
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("nota-devserver-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("\u{5efa}\u{4e34}\u{65f6}\u{76ee}\u{5f55}");
+        std::fs::create_dir_all(&dir).expect("建临时目录");
         dir
     }
 
     fn spec(entry: Option<&str>) -> DevServerSpec {
         DevServerSpec {
             cmd: "npx @slidev/cli".to_owned(),
-            cmd_env: Some(
-                "NOTA_\u{6d4b}\u{8bd5}_\u{7edd}\u{4e0d}\u{5b58}\u{5728}\u{7684}\u{53d8}\u{91cf}"
-                    .to_owned(),
-            ),
+            cmd_env: Some("NOTA_测试_绝不存在的变量".to_owned()),
             args: vec![
                 "{entry}".to_owned(),
                 "--port".to_owned(),
@@ -454,10 +451,10 @@ mod tests {
     }
 
     #[test]
-    fn item_out_incoming_segment_port_two_escape_expand_all_can_help() {
+    fn port_finder_returns_dual_stack_available_port() {
         let mut last = String::new();
         for _ in 0..10 {
-            let port = pick_port().expect("\u{5e94}\u{8be5}\u{6311}\u{5f97}\u{5230}");
+            let port = pick_port().expect("应该挑得到");
             assert!(port > 0);
 
             let v6 = TcpListener::bind((Ipv6Addr::LOCALHOST, port));
@@ -466,89 +463,76 @@ mod tests {
                 return;
             }
             last = format!(
-                "\u{7aef}\u{53e3} {port}\u{ff1a}v6={:?} v4={:?}",
+                "端口 {port}：v6={:?} v4={:?}",
                 v6.as_ref().err(),
                 v4.as_ref().err()
             );
         }
-        panic!("\u{8fde}\u{8bd5} 10 \u{4e2a}\u{7aef}\u{53e3}\u{90fd}\u{6ca1}\u{80fd}\u{540c}\u{65f6}\u{7ed1}\u{4e0a} v6/v4\u{2014}\u{2014}\u{8fd9}\u{5df2}\u{7ecf}\u{4e0d}\u{662f}\u{8d5b}\u{8dd1}\u{4e86}\u{ff1a}{last}");
+        panic!("连试 10 个端口都没能同时绑上 v6/v4——这已经不是赛跑了：{last}");
     }
 
     #[test]
-    fn into_port_write_at_item_target_root_inner() {
+    fn write_entry_uses_configured_root() {
         let dir = temp_dir("entry");
         let path = write_entry(
             &spec(Some(".nota-slidev-{doc}.md")),
             "nota.slidev",
             Some(&dir),
             Some(DocId(7)),
-            "# \u{4e00}\u{9875}\n",
+            "# 一页\n",
         )
-        .expect("\u{5e94}\u{8be5}\u{5199}\u{5f97}\u{8fdb}\u{53bb}")
-        .expect("\u{6709}\u{5165}\u{53e3}");
+        .expect("应该写得进去")
+        .expect("有入口");
         assert_eq!(path.parent(), Some(dir.as_path()));
         assert_eq!(path.file_name().unwrap(), ".nota-slidev-7.md");
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            "# \u{4e00}\u{9875}\n"
-        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "# 一页\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn item_target_root_write_not_enter_get_is_derive_return_data_sentence_directory() {
-        let missing = std::env::temp_dir()
-            .join("nota-devserver-\u{4e0d}\u{5b58}\u{5728}-\u{7684}\u{76ee}\u{5f55}");
+    fn write_entry_uses_fallback_root() {
+        let missing = std::env::temp_dir().join("nota-devserver-不存在-的目录");
         let path = write_entry(
-            &spec(Some("\u{5165}\u{53e3}-{doc}.md")),
-            "nota.\u{6d4b}\u{8bd5}",
+            &spec(Some("入口-{doc}.md")),
+            "nota.测试",
             Some(&missing),
             Some(DocId(8)),
-            "# \u{9000}\u{8def}\n",
+            "# 退路\n",
         )
-        .expect("\u{9000}\u{56de}\u{6570}\u{636e}\u{76ee}\u{5f55}\u{4e5f}\u{8981}\u{6210}")
-        .expect("\u{6709}\u{5165}\u{53e3}");
+        .expect("退回数据目录也要成")
+        .expect("有入口");
         assert!(
             path.starts_with(paths::data_dir().unwrap()),
-            "\u{5e94}\u{8be5}\u{843d}\u{5728}\u{6570}\u{636e}\u{76ee}\u{5f55}\u{4e0b}\u{ff0c}\u{5b9e}\u{9645} {}",
+            "应该落在数据目录下，实际 {}",
             path.display()
         );
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            "# \u{9000}\u{8def}\n"
-        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "# 退路\n");
         let _ = std::fs::remove_file(&path);
     }
 
     #[test]
-    fn each_declaration_into_port_file_is_not_write_file() {
+    fn entry_is_not_written_without_document() {
         let dir = temp_dir("no-entry");
-        let out = write_entry(
-            &spec(None),
-            "nota.\u{6d4b}\u{8bd5}",
-            Some(&dir),
-            Some(DocId(1)),
-            "\u{6b63}\u{6587}",
-        )
-        .unwrap();
+        let out =
+            write_entry(&spec(None), "nota.测试", Some(&dir), Some(DocId(1)), "正文").unwrap();
         assert!(out.is_none());
         assert_eq!(
             std::fs::read_dir(&dir).unwrap().count(),
             0,
-            "\u{4e00}\u{4e2a}\u{6587}\u{4ef6}\u{90fd}\u{4e0d}\u{8be5}\u{5199}"
+            "一个文件都不该写"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn into_port_name_root_document_walk_not_return_call_item_service_change() {
+    fn entry_name_varies_by_document() {
         let s = spec(Some(".nota-preview-{doc}.md"));
         assert_ne!(s.entry_name(1), s.entry_name(2));
         assert!(s.entry_name(1).unwrap().starts_with('.'));
     }
 
     #[test]
-    fn start_dynamic_name_zero_replace_static_edit_two_select_button_has_thread() {
+    fn default_command_is_slidev() {
         let s = spec(None);
         assert_eq!(s.command(), "npx @slidev/cli");
     }
@@ -578,34 +562,31 @@ mod tests {
     }
 
     #[test]
-    fn date_only_replace_only_stream_most_after_record_line() {
+    fn log_keeps_only_tail() {
         let log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         for i in 0..(LOG_TAIL + 10) {
-            push_log(&log, format!("\u{7b2c} {i} \u{884c}"));
+            push_log(&log, format!("第 {i} 行"));
         }
         let v = log.lock().unwrap();
         assert_eq!(v.len(), LOG_TAIL);
-        assert_eq!(
-            v.last().unwrap(),
-            &format!("\u{7b2c} {} \u{884c}", LOG_TAIL + 9)
-        );
-        assert_eq!(v.first().unwrap(), &format!("\u{7b2c} {} \u{884c}", 10));
+        assert_eq!(v.last().unwrap(), &format!("第 {} 行", LOG_TAIL + 9));
+        assert_eq!(v.first().unwrap(), &format!("第 {} 行", 10));
     }
 
     #[test]
-    fn each_at_run_is_after_text_deep_all_is_empty() {
+    fn stop_clears_unknown_server() {
         let state = DevServerState::new();
-        assert!(status(&state, "nota.\u{6d4b}\u{8bd5}").is_none());
-        assert_eq!(log_tail(&state, "nota.\u{6d4b}\u{8bd5}"), "");
+        assert!(status(&state, "nota.测试").is_none());
+        assert_eq!(log_tail(&state, "nota.测试"), "");
 
-        stop(&state, "nota.\u{6d4b}\u{8bd5}");
+        stop(&state, "nota.测试");
     }
 
     #[test]
-    fn document_edit_only_refresh_define_it_that_one_long() {
+    fn refresh_only_updates_matching_document() {
         let dir = temp_dir("refresh");
-        let into_port = dir.join("\u{5165}\u{53e3}.md");
-        std::fs::write(&into_port, "\u{65e7}").unwrap();
+        let into_port = dir.join("入口.md");
+        std::fs::write(&into_port, "旧").unwrap();
 
         let state = DevServerState::new();
         let mut cmd = Command::new("sleep");
@@ -614,16 +595,16 @@ mod tests {
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
         }
-        let child = cmd.spawn().expect("\u{8d77} sleep");
+        let child = cmd.spawn().expect("起 sleep");
         let info = Info {
-            plugin: "nota.\u{6d4b}\u{8bd5}".to_owned(),
+            plugin: "nota.测试".to_owned(),
             port: 1,
             url: "http://localhost:1/".to_owned(),
             entry: Some(into_port.display().to_string()),
             alive: true,
         };
         state.0.lock().unwrap().insert(
-            "nota.\u{6d4b}\u{8bd5}".to_owned(),
+            "nota.测试".to_owned(),
             Server {
                 child,
                 info,
@@ -632,33 +613,27 @@ mod tests {
             },
         );
 
-        refresh(&state, DocId(8), "\u{522b}\u{4eba}\u{7684}\u{6b63}\u{6587}");
-        assert_eq!(std::fs::read_to_string(&into_port).unwrap(), "\u{65e7}");
+        refresh(&state, DocId(8), "别人的正文");
+        assert_eq!(std::fs::read_to_string(&into_port).unwrap(), "旧");
 
-        refresh(&state, DocId(7), "\u{65b0}\u{6b63}\u{6587}");
-        assert_eq!(
-            std::fs::read_to_string(&into_port).unwrap(),
-            "\u{65b0}\u{6b63}\u{6587}"
-        );
+        refresh(&state, DocId(7), "新正文");
+        assert_eq!(std::fs::read_to_string(&into_port).unwrap(), "新正文");
 
         state.stop_all();
-        assert!(
-            !into_port.exists(),
-            "\u{6536}\u{644a}\u{8be5}\u{628a}\u{5165}\u{53e3}\u{6587}\u{4ef6}\u{5220}\u{6389}"
-        );
+        assert!(!into_port.exists(), "收摊该把入口文件删掉");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     #[cfg(unix)]
-    fn receive_probe_only_after_enter_success_real_each() {
+    fn kill_tree_terminates_process() {
         let mut cmd = Command::new("sleep");
         cmd.arg("300").stdout(Stdio::null()).stderr(Stdio::null());
         {
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
         }
-        let mut child = cmd.spawn().expect("\u{8d77} sleep");
+        let mut child = cmd.spawn().expect("起 sleep");
         let pid = child.id();
         kill_tree(&mut child);
 
@@ -669,6 +644,6 @@ mod tests {
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
-        assert!(!alive, "\u{8fdb}\u{7a0b}\u{7ec4}\u{5e94}\u{8be5}\u{5df2}\u{7ecf}\u{88ab}\u{6740}\u{6389}\u{4e86}");
+        assert!(!alive, "进程组应该已经被杀掉了");
     }
 }

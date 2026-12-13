@@ -1,9 +1,9 @@
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@/bridge/platform";
 import type { RefObject } from "react";
 
 import { api, type Document, type Settings } from "@/bridge/ipc";
 import { writeClipboard } from "@/editor/code-block";
-import { localLocalImageSliceAbsoluteCorrectPath } from "@/editor/video-view";
+import { resolveLocalImageSourcePath } from "@/editor/video-view";
 import { t } from "@/i18n";
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 import type { Toast } from "@/ui/Toasts";
@@ -54,7 +54,7 @@ export function createImageCommand({
   return async (id, image) => {
     try {
       const source = image.dataset.notaSource ?? image.getAttribute("src") ?? "";
-      const absolute = localLocalImageSliceAbsoluteCorrectPath(
+      const absolute = resolveLocalImageSourcePath(
         source,
         activeDoc?.path ?? null,
       );

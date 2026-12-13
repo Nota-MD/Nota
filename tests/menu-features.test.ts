@@ -12,7 +12,7 @@ import {
 } from "../src/ui/commands";
 import { buildNativeTree, nativeMenuPayloadKey } from "../src/ui/nativeMenu";
 import { recentItem, recentPath } from "../src/ui/recentMenu";
-import { effectiveMenuRenderer, zenChromeActive } from "../src/ui/useMenus";
+import { zenChromeActive } from "../src/ui/useMenus";
 
 let pass = 0;
 let fail = 0;
@@ -114,7 +114,7 @@ testCase("图片右键复制直接使用命中的图片，并有原生剪贴板�
   const app = read("src/App.tsx");
   const capability = read("src-tauri/capabilities/default.json");
   contains(menu, 'const contextImage = el.closest("img")', "右键图片没有保存命中元素");
-  contains(menu, "copyImage(thisOneDocument.image)", "复制命令仍从 DOM 选区重新猜图片");
+  contains(menu, "copyImage(currentMenuScene.image)", "复制命令仍从 DOM 选区重新猜图片");
   contains(app, "copyImage: cutPasteBoard.copyImageSlice", "右键菜单没有拿到复制图片实现");
   contains(clipboard, "writeImageNative", "没有 Tauri 原生图片剪贴板兜底");
   contains(clipboard, "writeImage(imageResource)", "没有调用原生图片剪贴板写入");
@@ -217,15 +217,11 @@ testCase("identical native menu trees share a stable payload key", () => {
   );
 });
 
-testCase("force Nota menu skips zen chrome but keeps focus zen", () => {
-  assertValue(effectiveMenuRenderer("system", true, true) === "nota", "expanded+force must override system");
-  assertValue(effectiveMenuRenderer("system", true, false) === "system", "windowed system stays system");
-  assertValue(effectiveMenuRenderer("nota", true, true) === "nota", "nota stays nota when expanded");
-  // Default nota users (Windows/Linux): fullscreen still zen — forcingNotaMenu is false.
-  assertValue(zenChromeActive(false, true, false) === true, "plain fullscreen still uses zen");
-  assertValue(zenChromeActive(false, true, true) === false, "forcing Nota menu must not zen-hide the bar");
-  assertValue(zenChromeActive(true, true, true) === true, "focus mode still zens even while forcing");
-  assertValue(zenChromeActive(false, false, false) === false, "windowed non-focus is not zen");
+testCase("full screen and focus mode zen the shell without a menu override", () => {
+  assertValue(zenChromeActive(false, true) === true, "fullscreen must use zen chrome");
+  assertValue(zenChromeActive(true, false) === true, "focus mode must use zen chrome");
+  assertValue(zenChromeActive(true, true) === true, "focus plus fullscreen must use zen chrome");
+  assertValue(zenChromeActive(false, false) === false, "windowed non-focus must not use zen chrome");
 });
 
 console.log(`\n通过 ${pass} 条，失败 ${fail} 条`);

@@ -27,6 +27,37 @@ impl Default for FocusScope {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourceOverflow {
+    Wrap,
+    Horizontal,
+}
+
+impl Default for SourceOverflow {
+    fn default() -> Self {
+        Self::Wrap
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CaretBlinkStyle {
+    Step,
+    Fade,
+    Steady,
+}
+
+impl Default for CaretBlinkStyle {
+    fn default() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::Fade
+        } else {
+            Self::Step
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Editor {
@@ -38,11 +69,17 @@ pub struct Editor {
 
     pub auto_pair: bool,
 
+    pub html_tag_autocomplete: bool,
+
     pub keyboard_experience: bool,
 
     pub smooth_caret: bool,
 
+    pub caret_blink_style: CaretBlinkStyle,
+
     pub focus_scope: FocusScope,
+
+    pub source_overflow: SourceOverflow,
 
     pub emoji_autocomplete: bool,
 
@@ -61,9 +98,12 @@ impl Default for Editor {
             paragraph_indent: false,
             paragraph_indent_chars: 2,
             auto_pair: false,
+            html_tag_autocomplete: true,
             keyboard_experience: false,
             smooth_caret: true,
+            caret_blink_style: CaretBlinkStyle::default(),
             focus_scope: FocusScope::Paragraph,
+            source_overflow: SourceOverflow::Wrap,
             emoji_autocomplete: true,
             line_ending: LineEnding::default(),
             spellcheck: true,
@@ -96,9 +136,27 @@ mod tests {
     #[test]
     fn auto_pair_defaults_off_and_old_settings_fill_it() {
         assert!(!Editor::default().auto_pair);
+        assert!(Editor::default().html_tag_autocomplete);
         let old: Editor = toml::from_str("emoji_autocomplete = false\n").unwrap();
         assert!(!old.auto_pair);
+        assert!(old.html_tag_autocomplete);
         assert!(!old.keyboard_experience);
+    }
+
+    #[test]
+    fn html_tag_autocomplete_defaults_on_and_roundtrips() {
+        assert!(Editor::default().html_tag_autocomplete);
+        let disabled = Editor {
+            html_tag_autocomplete: false,
+            ..Default::default()
+        };
+        let text = toml::to_string_pretty(&disabled).unwrap();
+        assert!(text.contains("html_tag_autocomplete = false"));
+        assert!(
+            !toml::from_str::<Editor>(&text)
+                .unwrap()
+                .html_tag_autocomplete
+        );
     }
 
     #[test]
@@ -131,8 +189,30 @@ mod tests {
             ..Default::default()
         };
         let text = toml::to_string_pretty(&disabled).unwrap();
-        assert!(text.contains("smooth_caret = false"), "unexpected TOML:\n{text}");
+        assert!(
+            text.contains("smooth_caret = false"),
+            "unexpected TOML:\n{text}"
+        );
         assert!(!toml::from_str::<Editor>(&text).unwrap().smooth_caret);
+    }
+
+    #[test]
+    fn caret_blink_style_roundtrips() {
+        for (style, word) in [
+            (CaretBlinkStyle::Fade, "fade"),
+            (CaretBlinkStyle::Steady, "steady"),
+        ] {
+            let editor = Editor {
+                caret_blink_style: style,
+                ..Default::default()
+            };
+            let text = toml::to_string_pretty(&editor).unwrap();
+            assert!(text.contains(&format!(r#"caret_blink_style = "{word}""#)));
+            assert_eq!(
+                toml::from_str::<Editor>(&text).unwrap().caret_blink_style,
+                style
+            );
+        }
     }
 
     #[test]
@@ -143,10 +223,31 @@ mod tests {
             ..Default::default()
         };
         let text = toml::to_string_pretty(&sentence).unwrap();
-        assert!(text.contains(r#"focus_scope = "sentence""#), "unexpected TOML:\n{text}");
+        assert!(
+            text.contains(r#"focus_scope = "sentence""#),
+            "unexpected TOML:\n{text}"
+        );
         assert_eq!(
             toml::from_str::<Editor>(&text).unwrap().focus_scope,
             FocusScope::Sentence
+        );
+    }
+
+    #[test]
+    fn source_mode_defaults_to_wrapping_and_roundtrips_horizontal_overflow() {
+        assert_eq!(SourceOverflow::default(), SourceOverflow::Wrap);
+        let horizontal = Editor {
+            source_overflow: SourceOverflow::Horizontal,
+            ..Default::default()
+        };
+        let text = toml::to_string_pretty(&horizontal).unwrap();
+        assert!(
+            text.contains(r#"source_overflow = "horizontal""#),
+            "unexpected TOML:\n{text}"
+        );
+        assert_eq!(
+            toml::from_str::<Editor>(&text).unwrap().source_overflow,
+            SourceOverflow::Horizontal
         );
     }
 
@@ -157,7 +258,10 @@ mod tests {
             ..Default::default()
         };
         let text = toml::to_string_pretty(&enabled).unwrap();
-        assert!(text.contains("smooth_caret = true"), "unexpected TOML:\n{text}");
+        assert!(
+            text.contains("smooth_caret = true"),
+            "unexpected TOML:\n{text}"
+        );
         assert!(toml::from_str::<Editor>(&text).unwrap().smooth_caret);
     }
 

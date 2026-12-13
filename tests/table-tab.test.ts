@@ -45,11 +45,11 @@ import { EditorState, TextSelection } from "@milkdown/kit/prose/state";
 import { tableNodes } from "@milkdown/kit/prose/tables";
 import {
   createTableTabPlugin,
-  newValueLineStart,
-  firstCellDrop,
+  tableRowInsertionPosition,
+  firstCellPosition,
   tableTab,
   handleTableTab,
-  tableTabKey2,
+  tableTabPluginKey,
   tableTabKey,
 } from "../src/editor/table-tab";
 import { tableEnter, tableEnterKey } from "../src/editor/table-enter";
@@ -58,14 +58,14 @@ let pass = 0;
 let fail = 0;
 const failure: string[] = [];
 
-function assertion(name3: string, actual2: unknown, period: unknown): void {
+function assertion(name: string, actual2: unknown, period: unknown): void {
   const a = JSON.stringify(actual2);
   const b = JSON.stringify(period);
   if (a === b) {
     pass += 1;
   } else {
     fail += 1;
-    failure.push(`${name3}\n    实际 ${a}\n    期望 ${b}`);
+    failure.push(`${name}\n    实际 ${a}\n    期望 ${b}`);
   }
 }
 
@@ -112,11 +112,11 @@ const schema = new Schema({
   marks: {},
 });
 
-const paragraph2 = (t: string): PMNode =>
+const paragraph = (t: string): PMNode =>
   schema.nodes.paragraph.create(null, t ? schema.text(t) : null);
-const cell2 = (t: string): PMNode => schema.nodes.table_cell.create(null, paragraph2(t));
-const headCell = (t: string): PMNode => schema.nodes.table_header.create(null, paragraph2(t));
-const line3 = (...cells: PMNode[]): PMNode => schema.nodes.table_row.create(null, cells);
+const cell = (t: string): PMNode => schema.nodes.table_cell.create(null, paragraph(t));
+const headCell = (t: string): PMNode => schema.nodes.table_header.create(null, paragraph(t));
+const line = (...cells: PMNode[]): PMNode => schema.nodes.table_row.create(null, cells);
 const headLine = (...cells: PMNode[]): PMNode => schema.nodes.table_header_row.create(null, cells);
 const table2 = (...rows: PMNode[]): PMNode => schema.nodes.table.create(null, rows);
 
@@ -172,7 +172,7 @@ function pressTab(state: EditorState, reverseToward = false): { connected: boole
   return { connected, state: newValue };
 }
 
-function pressReturnCar(state: EditorState): { connected: boolean; state: EditorState } {
+function pressEnter(state: EditorState): { connected: boolean; state: EditorState } {
   let newValue = state;
   const connected = tableEnter(state, (tr) => {
     newValue = state.apply(tr);
@@ -184,7 +184,7 @@ function pressReturnCar(state: EditorState): { connected: boolean; state: Editor
 // ⚠️ 真 schema 里**表头行是必需的、且必须第一条**，数据行至少一条
 // （`table` 的内容表达式是 `"table_header_row table_row+"`）——所以下面每张表
 // 都有表头行，"只有表头行的表"那种东西在真 schema 里根本不存在。
-const text4 = (...block: PMNode[]): PMNode => schema.nodes.doc.create(null, block);
+const text = (...block: PMNode[]): PMNode => schema.nodes.doc.create(null, block);
 const twoColumnsTable = (...dataRow: PMNode[]): PMNode => table2(headLine(headCell("h1"), headCell("h2")), ...dataRow);
 const threeColumnsTable = (...dataRow: PMNode[]): PMNode =>
   table2(headLine(headCell("h1"), headCell("h2"), headCell("h3")), ...dataRow);
@@ -194,21 +194,29 @@ const threeColumnsTable = (...dataRow: PMNode[]): PMNode =>
 // `TextSelection.near()` 带容差，落点差一位它会自己挪进最近的那个文字位置
 // （实测把 `+2` 改成 `+1`，第三组照样全绿、只有这一组红）。算术归算术、容差归
 // 容差，两件事分开钉着。
-assertion("新行起点＝表内容起点＋前面各行高", newValueLineStart(10, [5, 7]), 22);
-assertion("前面没有行时就是表内容起点", newValueLineStart(10, []), 10);
-assertion("首格落点＝新行起点＋2（进格、进段）", firstCellDrop(10, [5, 7]), 24);
-assertion("两行高一样时落点只跟序号走", firstCellDrop(0, [3, 3]), 8);
+assertion(
+  "新行起点＝表内容起点＋前面各行高",
+  tableRowInsertionPosition(10, [5, 7]),
+  22,
+);
+assertion("前面没有行时就是表内容起点", tableRowInsertionPosition(10, []), 10);
+assertion(
+  "首格落点＝新行起点＋2（进格、进段）",
+  firstCellPosition(10, [5, 7]),
+  24,
+);
+assertion("两行高一样时落点只跟序号走", firstCellPosition(0, [3, 3]), 8);
 
 // ── 二、中格挪一格 ────────────────────────────────────────────
 {
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "a");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "a");
   const r = pressTab(state);
   assertion("中格按 Tab 接了", r.connected, true);
   assertion("中格按 Tab 落到下一格", placeAtCell(r.state)?.textContent, "b");
   assertion("中格按 Tab 不动文档", r.state.doc.eq(state.doc), true);
 }
 {
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "b");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "b");
   const r = pressTab(state, true);
   assertion("中格按 Shift+Tab 接了", r.connected, true);
   assertion("中格按 Shift+Tab 落到上一格", placeAtCell(r.state)?.textContent, "a");
@@ -216,7 +224,7 @@ assertion("两行高一样时落点只跟序号走", firstCellDrop(0, [3, 3]), 8
 }
 {
   // 跨行：数据行末格按 Tab 该落到**下一行第一格**（不是原地加行）。
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")), line3(cell2("c"), cell2("d")))), "b");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")), line(cell("c"), cell("d")))), "b");
   const r = pressTab(state);
   assertion("行末按 Tab 跨到下一行行首", placeAtCell(r.state)?.textContent, "c");
   assertion("跨行时没多出一行", ordinalOneImageTable(r.state.doc).childCount, 3);
@@ -225,7 +233,7 @@ assertion("两行高一样时落点只跟序号走", firstCellDrop(0, [3, 3]), 8
   // ⚠️ 表头行**最后一格**按 `Tab` 走的是同一条路（下游还有数据行）。
   // 这一格正是"上游 `addRow` 会去抄上面那行"的那种现场，而它在这里**根本走不到**
   // 加行那一支——加行只可能发生在最后一条数据行上。
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "h2");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "h2");
   const r = pressTab(state);
   assertion("表头末格按 Tab 落到数据行第一格", placeAtCell(r.state)?.textContent, "a");
   assertion("表头末格按 Tab 没加行", ordinalOneImageTable(r.state.doc).childCount, 2);
@@ -233,7 +241,7 @@ assertion("两行高一样时落点只跟序号走", firstCellDrop(0, [3, 3]), 8
 
 // ── 三、最后一格（＝最后一条数据行的末格）：加一行 ────────────
 {
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "b");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "b");
   const r = pressTab(state);
   assertion("末格按 Tab 接了", r.connected, true);
   assertion("末格按 Tab 多出一行", ordinalOneImageTable(r.state.doc).childCount, 3);
@@ -254,13 +262,13 @@ assertion("两行高一样时落点只跟序号走", firstCellDrop(0, [3, 3]), 8
 {
   // 三列表：新行也得是三格（要是写成"照抄当前行的格子数"就看不出来，
   // 但写成"永远两格"会当场红）。
-  const state = createState2(text4(threeColumnsTable(line3(cell2("a"), cell2("b"), cell2("c")))), "c");
+  const state = createState2(text(threeColumnsTable(line(cell("a"), cell("b"), cell("c")))), "c");
   const r = pressTab(state);
   assertion("三列表加出来还是三格", ordinalOneImageTable(r.state.doc).lastChild?.childCount, 3);
 }
 {
   // 两条数据行：光标在**最后一条**的末格时，新行加在表尾（不是插到第一条后面）。
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")), line3(cell2("c"), cell2("d")))), "d");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")), line(cell("c"), cell("d")))), "d");
   const r = pressTab(state);
   const newTable = ordinalOneImageTable(r.state.doc);
   assertion("加在表尾", newTable.childCount, 4);
@@ -272,7 +280,7 @@ assertion("两行高一样时落点只跟序号走", firstCellDrop(0, [3, 3]), 8
 // ── 四、第一格 Shift+Tab：吃掉但不许动文档 ────────────────────
 {
   // ⚠️ 真 schema 下的"第一格"就是**表头行第一格**（表头行永远是第一条）。
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "h1");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "h1");
   const r = pressTab(state, true);
   assertion("第一格 Shift+Tab 也要吃掉这颗键（否则焦点飞出编辑器）", r.connected, true);
   assertion("第一格 Shift+Tab 不加行", ordinalOneImageTable(r.state.doc).childCount, 2);
@@ -281,36 +289,36 @@ assertion("两行高一样时落点只跟序号走", firstCellDrop(0, [3, 3]), 8
 }
 {
   // 数据行的第一格按 Shift+Tab 要回到**表头行的最后一格**（跨行回头）。
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "a");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "a");
   const r = pressTab(state, true);
   assertion("数据行行首按 Shift+Tab 回到表头行行尾", placeAtCell(r.state)?.textContent, "h2");
 }
 {
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")), line3(cell2("c"), cell2("d")))), "c");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")), line(cell("c"), cell("d")))), "c");
   const r = pressTab(state, true);
   assertion("第二条数据行行首按 Shift+Tab 回到上一行行尾", placeAtCell(r.state)?.textContent, "b");
 }
 
 // ── 五、表格外一律放行 ────────────────────────────────────────
 {
-  const state = createState2(text4(paragraph2("一段普通的正文")), "一段普通的正文");
+  const state = createState2(text(paragraph("一段普通的正文")), "一段普通的正文");
   assertion("表格外按 Tab 放行", pressTab(state).connected, false);
   assertion("表格外按 Shift+Tab 放行", pressTab(state, true).connected, false);
 }
 {
   // 表**后面**那一段也是"表格外"（`isInTable` 看的是选区所在的祖先链）。
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b"))), paragraph2("表后正文")), "表后正文");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b"))), paragraph("表后正文")), "表后正文");
   assertion("表格后面那一段按 Tab 放行", pressTab(state).connected, false);
 }
 {
   // 表**前面**那一段同理（祖先链里没有 `tableRole: "row"` 的东西）。
-  const state = createState2(text4(paragraph2("表前正文"), twoColumnsTable(line3(cell2("a"), cell2("b")))), "表前正文");
+  const state = createState2(text(paragraph("表前正文"), twoColumnsTable(line(cell("a"), cell("b")))), "表前正文");
   assertion("表格前面那一段按 Tab 放行", pressTab(state).connected, false);
 }
 
 // ── 六、表头行 ────────────────────────────────────────────────
 {
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "h1");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "h1");
   const r = pressTab(state);
   assertion("表头第一格按 Tab 落到表头第二格", placeAtCell(r.state)?.textContent, "h2");
   assertion("表头里按 Tab 没多出行", ordinalOneImageTable(r.state.doc).childCount, 2);
@@ -318,7 +326,7 @@ assertion("两行高一样时落点只跟序号走", firstCellDrop(0, [3, 3]), 8
 
 // ── 七、按键那一道门 与 装配 ──────────────────────────────────
 {
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "a");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "a");
   const key = (
     change2: Partial<{
       key: string;
@@ -369,7 +377,7 @@ assertion("两行高一样时落点只跟序号走", firstCellDrop(0, [3, 3]), 8
 {
   // ⚠️ dry-run（`dispatch` 缺省）时只回答接不接，**一个字节都不改**：
   // ProseMirror 问"这颗键接不接"时会不带 `dispatch` 调一次。
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "b");
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "b");
   const before2 = state.doc;
   assertion("dry-run 也回答接", handleTableTab(state, undefined, false), true);
   assertion("dry-run 没加行", state.doc.child(0).childCount, 2);
@@ -379,30 +387,30 @@ assertion("两行高一样时落点只跟序号走", firstCellDrop(0, [3, 3]), 8
   // 装配：只能证明"插件造得出来、键位是那一个"——真挂进编辑器要靠开窗目检。
   const plugin = createTableTabPlugin();
   assertion("插件造得出来", typeof plugin === "object" && plugin !== null, true);
-  assertion("槽位名对上", plugin.spec.key, tableTabKey2);
+  assertion("槽位名对上", plugin.spec.key, tableTabPluginKey);
   assertion("工厂每次给新的一份", createTableTabPlugin() === plugin, false);
   assertion("`$prose` 那条也造得出来", typeof tableTab(), "function");
 }
 
 // ── 八、普通回车：下一格 / 表尾加行 ───────────────────────────
 {
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "a");
-  const r = pressReturnCar(state);
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "a");
+  const r = pressEnter(state);
   assertion("中格按回车接了", r.connected, true);
   assertion("中格按回车走到下一格", placeAtCell(r.state)?.textContent, "b");
   assertion("中格按回车不动文档", r.state.doc.eq(state.doc), true);
 }
 {
-  const state = createState2(text4(twoColumnsTable(line3(cell2("a"), cell2("b")))), "b");
-  const r = pressReturnCar(state);
+  const state = createState2(text(twoColumnsTable(line(cell("a"), cell("b")))), "b");
+  const r = pressEnter(state);
   assertion("末格按回车接了", r.connected, true);
   assertion("末格按回车加一行", ordinalOneImageTable(r.state.doc).childCount, 3);
   assertion("末格按回车落到新行第一格", placeAtCell(r.state)?.textContent, "");
   assertion("加出来的是数据行", ordinalOneImageTable(r.state.doc).lastChild?.type.name, "table_row");
 }
 {
-  const state = createState2(text4(paragraph2("表格外")), "表格外");
-  assertion("表格外按回车放行", pressReturnCar(state).connected, false);
+  const state = createState2(text(paragraph("表格外")), "表格外");
+  assertion("表格外按回车放行", pressEnter(state).connected, false);
   assertion("回车键位对象造得出来", typeof tableEnterKey, "function");
 }
 

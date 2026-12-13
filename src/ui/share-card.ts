@@ -171,7 +171,8 @@ function profilePart(
   color: cardColor,
   measure: MeasureWidthDevice,
 ): string {
-  const author = identity.name || t("Nota writer");
+  const typedName = identity.name.trim();
+  const author = typedName || t("Nota writer");
   const avatarX = 64;
   const avatarY = 108;
   const avatarSize = 82;
@@ -196,7 +197,7 @@ function profilePart(
       `<clipPath id="avatar-clip"><circle cx="${avatarX + avatarSize / 2}" cy="${avatarY + avatarSize / 2}" r="${avatarSize / 2}"/></clipPath>`,
       `<image href="${convertMeaning(identity.avatar)}" x="${avatarX}" y="${avatarY}" width="${avatarSize}" height="${avatarSize}" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar-clip)"/>`,
     );
-  } else if (!identity.name) {
+  } else if (!typedName) {
     part.push(markRecognize(avatarX + 16, avatarY + 16, 50, "top"));
   } else {
     part.push(
@@ -376,8 +377,8 @@ function curvePart(
 function heatPart(card: PanelShare, color: cardColor, measure: MeasureWidthDevice): string {
   const image = card.heat;
   const part = [chartTitle(color)];
-  if (!image || image.column.length === 0) return part.join("");
-  const columns = image.column;
+  if (!image || image.columns.length === 0) return part.join("");
+  const columns = image.columns;
   const seam = columns.length > 30 ? 3 : 5;
   const availableWidth = chartRight - chartLeft;
   const availableHeight = chartBottom - chartTop - 26;
@@ -399,8 +400,8 @@ function heatPart(card: PanelShare, color: cardColor, measure: MeasureWidthDevic
         lastMonth = month;
       }
     }
-    for (let row = 0; row < column.cell2.length; row++) {
-      const level = column.cell2[row]?.level ?? 0;
+    for (let row = 0; row < column.cells.length; row++) {
+      const level = column.cells[row]?.level ?? 0;
       const x = (left + columnIndex * (cell + seam)).toFixed(1);
       const y = (top + row * (cell + seam)).toFixed(1);
       const fill = level === 0 ? color.line2 : color.main;

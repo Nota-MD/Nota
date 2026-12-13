@@ -7,20 +7,20 @@ import { generateEffectOfDocumentTheme } from "../src/ui/useDocTheme";
 let passed = 0;
 let failure = 0;
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     passed += 1;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (error) {
     failure += 1;
-    console.log(`  ✘ ${name3}`);
+    console.log(`  ✘ ${name}`);
     console.log(`      ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
 function settings(partShare: Record<string, unknown>): Settings {
@@ -97,6 +97,9 @@ testCase("front matter is an inline themed CodeMirror block, not a sticky banner
   };
   const banner = /\.editor-frontmatter\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
   const source = /\.editor-frontmatter-source\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  const scroller =
+    /\.editor-frontmatter-source \.cm-scroller\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ??
+    "";
   const base = readFileSync("src/styles/theme/base.css", "utf8");
   assertValue(component.includes("new EditorView"), "front matter is not a CodeMirror editor");
   assertValue(component.includes("yaml()"), "front matter has no YAML language mode");
@@ -106,17 +109,69 @@ testCase("front matter is an inline themed CodeMirror block, not a sticky banner
     "YAML CodeMirror mode is not declared",
   );
   assertValue(assemble.includes("insertHrInputRule"), "Milkdown still converts three dashes before Enter");
-  assertValue(assemble.includes("blockEnterRule("), "Enter does not share the block rule handler");
+  assertValue(assemble.includes("createFrontMatterEnterRule("), "Enter does not share the block rule handler");
   assertValue(!banner.includes("position: sticky"), "front matter still sticks to the viewport");
   assertValue(banner.includes("position: relative;"), "front matter is not in the document flow");
-  assertValue(banner.includes("color: CanvasText;"), "front matter does not follow the system theme");
   assertValue(
-    source.includes("background: color-mix(in srgb, CanvasText 6%, Canvas);"),
-    "CodeMirror block does not use the system surface",
+    banner.includes("color: var(--doc-fg, CanvasText);"),
+    "front matter does not prefer the active document foreground",
   );
-  assertValue(source.includes("border-radius: max(6px, var(--radius));"), "source block is not themed");
+  assertValue(
+    source.includes(
+      "background: color-mix(in srgb, var(--doc-fg, CanvasText) 6%, var(--doc-bg, Canvas));",
+    ),
+    "CodeMirror block does not use the document surface",
+  );
+  assertValue(
+    component.includes("var(--code-keyword, var(--doc-fg, CanvasText))"),
+    "YAML syntax colors can become unreadable when theme code tokens are absent",
+  );
+  assertValue(
+    source.includes("border-radius: var(--radius);"),
+    "source block does not follow the active theme radius",
+  );
+  assertValue(
+    scroller.includes("max-height: none;") && scroller.includes("overflow: visible;"),
+    "front matter still uses a fixed internal height",
+  );
+  assertValue(
+    !/\.editor-frontmatter-source[^{]*\{[^}]*(?:^|[;{]\s*)(?:height|max-height):\s*(?:\d|min\(|max\()/m.test(
+      css,
+    ),
+    "front matter contains a fixed pixel or viewport height",
+  );
   assertValue(base.includes("color-scheme: light;"), "浅色外壳没有声明 color-scheme");
   assertValue(base.includes("color-scheme: dark;"), "深色外壳没有声明 color-scheme");
+});
+
+testCase("source mode leaves wrapping and horizontal overflow to CodeMirror", () => {
+  const css = readFileSync("src/styles/editor.css", "utf8");
+  const source = readFileSync("src/editor/source.ts", "utf8");
+  const content =
+    /\.editor-pane-source \.editor-mount \.cm-content\s*\{([\s\S]*?)\n\}/.exec(
+      css,
+    )?.[1] ?? "";
+  assertValue(
+    !content.includes("white-space: pre-wrap") &&
+      !content.includes("overflow-wrap: anywhere"),
+    "forced CSS wrapping bypasses CodeMirror's line-wrapping extension",
+  );
+  assertValue(
+    css.includes(".editor-pane-source .editor-mount .cm-content.cm-lineWrapping") &&
+      /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 auto;[^}]*width:\s*100%;[^}]*max-width:\s*calc\(var\(--doc-page-width,\s*1120px\)\s*\+\s*112px\);[^}]*min-width:\s*0;/s.test(
+        css,
+      ),
+    "source content keeps flex-shrink disabled and cannot wrap inside the paper column",
+  );
+  assertValue(
+    source.includes('overflow === "wrap" ? EditorView.lineWrapping : []'),
+    "source wrapping is not controlled by a CodeMirror compartment",
+  );
+  assertValue(
+    css.includes(".cm-editor.nota-source-horizontal .cm-scroller") &&
+      css.includes("overflow-x: auto !important"),
+    "horizontal source mode has no scrollbar surface",
+  );
 });
 
 if (failure > 0) process.exit(1);

@@ -111,7 +111,7 @@ mod tests {
         let lowercase = text.to_lowercase();
         for forbidden in [
             "upload",
-            "\u{56fe}\u{5e8a}",
+            "图床",
             "picgo",
             "smms",
             "imgur",

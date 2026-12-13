@@ -1,7 +1,7 @@
 /** `math` / `latex` / `tex` 围栏的语义与 Pandoc 转换。 */
 
 import {
-  numberLearnCodeBlockConvertCommonStyle,
+  convertMathCodeBlocks,
   isMathCodeLanguage,
   normalizeMathCodeLanguage,
 } from "../src/editor/math-code";
@@ -44,7 +44,7 @@ testCase("new and edited math fences use the canonical math language", () => {
 
 testCase("反引号围栏转成 Pandoc 公式", () => {
   const source = "前文\n\n```math\nE=mc^2\n```\n\n后文";
-  const output = numberLearnCodeBlockConvertCommonStyle(source);
+  const output = convertMathCodeBlocks(source);
   assertValue(output.includes("$$\nE=mc^2\n$$"), "未生成公式块");
   assertValue(output.includes("前文") && output.includes("后文"), "正文丢失");
   assertValue(!output.includes("```math"), "围栏没有被移除");
@@ -52,17 +52,17 @@ testCase("反引号围栏转成 Pandoc 公式", () => {
 
 testCase("波浪线围栏与多行公式", () => {
   const source = "~~~latex\n\\frac{a}{b}\n+ c\n~~~";
-  assertValue(numberLearnCodeBlockConvertCommonStyle(source) === "$$\n\\frac{a}{b}\n+ c\n$$", "多行转换不正确");
+  assertValue(convertMathCodeBlocks(source) === "$$\n\\frac{a}{b}\n+ c\n$$", "多行转换不正确");
 });
 
 testCase("未闭合围栏保持原样，不吞掉后续正文", () => {
   const source = "```tex\nx^2\n\n后面仍然是正文";
-  assertValue(numberLearnCodeBlockConvertCommonStyle(source) === source, "未闭合围栏不应转换");
+  assertValue(convertMathCodeBlocks(source) === source, "未闭合围栏不应转换");
 });
 
 testCase("普通代码围栏不动", () => {
   const source = "```js\nconst x = 1;\n```";
-  assertValue(numberLearnCodeBlockConvertCommonStyle(source) === source, "普通代码块被误改");
+  assertValue(convertMathCodeBlocks(source) === source, "普通代码块被误改");
 });
 
 testCase("数学块只在选区落进本块时保持源码区展开", () => {

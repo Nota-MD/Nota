@@ -230,10 +230,10 @@ export function writingModePlugin(initialStart: WritingMode = defaultWritingMode
               const current2 = writingModeKey.getState(view.state);
               if (!current2) return;
               syncFocusClass(view.state);
-              const before2 = writingModeKey.getState(prevState);
+              const previousMode = writingModeKey.getState(prevState);
               const wantRoll =
                 current2.typewriter &&
-                (!before2?.typewriter ||
+                (!previousMode?.typewriter ||
                   view.state.selection.head !== prevState.selection.head ||
                   view.state.doc !== prevState.doc);
               if (wantRoll) scheduleCurrentLineCenter(view);

@@ -72,8 +72,8 @@
 
 
   --font-doc: "New Computer Modern", "Latin Modern Roman", "Computer Modern",
-    "CMU Serif", "Times New Roman", "Songti SC", "STSong", "SimSun",
-    "Source Han Serif SC", "Noto Serif CJK SC", serif;
+    "CMU Serif", "Times New Roman", "Songti SC", "STSong",
+    "Source Han Serif SC", "Noto Serif CJK SC", "Microsoft YaHei", "SimHei", sans-serif;
   --font-mono: "Nota CMU Typewriter", "CMU Typewriter Text",
     "New Computer Modern Mono", "Latin Modern Mono", "JuliaMono", "Courier New",
     "Noto Sans Mono CJK SC", var(--font-cjk-ui), monospace;

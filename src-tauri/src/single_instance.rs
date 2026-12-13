@@ -242,7 +242,7 @@ mod tests {
     }
 
     #[test]
-    fn one_bad_connection_does_not_affect_the_next() {
+    fn bad_connection_does_not_break_listener() {
         let p = temp_path("bad-then-good");
         let listener = bind(&p);
         send(&p, b"");

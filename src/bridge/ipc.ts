@@ -24,7 +24,7 @@ import type {
   PluginPanel, PluginReview, Settings, ThemeImportReport, TreeNode, TreeOptions, UiStyleInfo, WorkspaceExcerpt,
   trustRecord, exportReport,
   PickerEntry, PickerPlace, PluginUpdateInfo, PluginUpdateResult, UpdateInstallResult, UpdateStatus,
-  MeetingSpeech, PathKindClass, CombineWriteWordDictionary, PrintBackend, PrintEnvironment, PrintPreview,
+  MeetingSpeech, PathKindClass, SpellcheckDictionary, PrintBackend, PrintEnvironment, PrintPreview,
   WindowRegistrySnapshot, WindowTransferRequest,
   DistributionOnboarding,
   DistributionLegal,
@@ -44,6 +44,7 @@ import type {
 
 
 import type { SelectionSnapshot } from "@/editor/caret-snapshot";
+import { languageDevApi, languagePacksApi } from "./ipc-language-dev";
 
 export * from "./types";
 export { events, on } from "./ipc-events";
@@ -240,7 +241,7 @@ export const api = {
 
 
 
-    dictionaries: () => invoke<CombineWriteWordDictionary[]>("nota_spell_dictionaries"),
+    dictionaries: () => invoke<SpellcheckDictionary[]>("nota_spell_dictionaries"),
 
     dictDir: () => invoke<string>("nota_spell_dict_dir"),
 
@@ -302,6 +303,11 @@ export const api = {
 
 
   appLang: () => invoke<AppLang>("nota_app_lang"),
+  appLangFor: (setting: string) =>
+    invoke<AppLang>("nota_app_lang_for", { setting }),
+
+  languageDev: languageDevApi,
+  languagePacks: languagePacksApi,
 
   distribution: {
     onboarding: () => invoke<DistributionOnboarding>("nota_distribution_onboarding"),
@@ -603,6 +609,9 @@ export const api = {
   session: {
 
     get: () => invoke<MeetingSpeech>("nota_session_get"),
+
+    setWindows: (windows: { settings: boolean; about: boolean; debug_log: boolean }) =>
+      invoke<void>("nota_session_set_windows", { windows }),
 
 
 
@@ -928,6 +937,8 @@ export const api = {
   window: {
 
     showMain: () => invoke<void>("nota_window_show_main"),
+    setTitlebarColor: (color: string) =>
+      invoke<void>("nota_window_set_titlebar_color", { color }),
 
     openDevtools: () => invoke<void>("nota_window_open_devtools"),
 
@@ -965,6 +976,7 @@ export const api = {
       invoke<void>("nota_window_ack_transfer", { requestId, ok, error, focus }),
     /** Open Preferences in a dedicated native WebView window. */
     openSettings: () => invoke<void>("nota_window_open_settings"),
+    requestUpdateInstall: () => invoke<void>("nota_window_request_update_install"),
     prepareSettings: () => invoke<void>("nota_window_prepare_settings"),
     hideSettings: () => invoke<void>("nota_window_hide_settings"),
     openAbout: () => invoke<void>("nota_window_open_about"),

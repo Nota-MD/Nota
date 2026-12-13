@@ -35,7 +35,7 @@ import { useCallback, type RefObject } from "react";
 import { useT } from "@/i18n";
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 import type { Dialogs } from "@/ui/useDialogs";
-import { cursorPlaceThatItemLink } from "@/ui/useLinkClick";
+import { linkAtSelection } from "@/ui/useLinkClick";
 import type { CommandPayload, EditorCommand } from "@/editor/create";
 import type { Toast } from "@/ui/Toasts";
 
@@ -82,11 +82,11 @@ export function useEditorCommands(w: commandWiring): commandApi {
 
 
   const insertLink = useCallback(async () => {
-    const current2 = cursorPlaceThatItemLink();
+    const current = linkAtSelection();
     const answer = await askLink({
-      label: current2?.label ?? editorRef.current?.selection()?.text ?? "",
-      href: current2?.href ?? "",
-      editing: current2 !== null,
+      label: current?.label ?? editorRef.current?.selection()?.text ?? "",
+      href: current?.href ?? "",
+      editing: current !== null,
     });
     if (!answer) return;
     if (answer.kind === "remove") handoffCommand("linkRemove");

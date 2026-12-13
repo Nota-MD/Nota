@@ -371,7 +371,7 @@ async function frontmatterScenario(log: string[]): Promise<void> {
     台.remove();
   }
 
-  // 只读那一份（分屏预览 / 导出）：front matter **不该画出来**
+  // 只读的导出版本：front matter **不该画出来**
   const 预览台 = document.createElement("div");
   预览台.setAttribute("style", "position:fixed;left:-99999px;top:0;width:800px");
   document.body.appendChild(预览台);
@@ -614,14 +614,13 @@ const ACCEL_CASES: AccelCase[] = [
   ["Ctrl+B", { code: "KeyB", key: "b", ctrlKey: true }, "fmt.bold"],
   ["Ctrl+Y", { code: "KeyY", key: "y", ctrlKey: true }, "edit.redo"],
   ["Alt+Shift+5（key 是 %）", { code: "Digit5", key: "%", altKey: true, shiftKey: true }, "fmt.strike"],
-  // ── 三种编辑模式（2026-09-23 加的）────────────────────────────────
-  // ⚠️ 这三条是**新键族**，此前一条断言都没有：`Alt+数字` 与 `Ctrl+/`。
+  // ── 两种编辑模式（分屏模式已于 2026-12-11 删除）──────────────────
+  // ⚠️ 这两条是**新键族**，此前一条断言都没有：`Alt+数字` 与 `Ctrl+/`。
   // 之所以要现在补上，是因为"键族不统一"这件事本身就是风险——
-  // `Ctrl+/` 用的是标点（走 `Slash`），`Alt+1/2` 用的是数字，
+  // `Ctrl+/` 用的是标点（走 `Slash`），`Alt+1` 用的是数字，
   // 而数字那半边正是栽过一次的地方（`Digit` 漏映射时 `e.key` 恰好兜住）。
   ["Alt+1（所见即所得）", { code: "Digit1", key: "1", altKey: true }, "view.modeWysiwyg"],
   ["Ctrl+/（源码模式）", { code: "Slash", key: "/", ctrlKey: true }, "view.modeSource"],
-  ["Alt+2（分屏预览）", { code: "Digit2", key: "2", altKey: true }, "view.modeSplit"],
   // ⚠️ 这条是"**不再**被抢走"的证明：Ctrl+Shift+N 归「新建窗口」。
   // 以前那条手链里的 `key === "n"` 不看 Shift，会把它当成「新建」。
   ["Ctrl+Shift+N 归新建窗口", { code: "KeyN", key: "N", ctrlKey: true, shiftKey: true }, "file.newWindow"],
@@ -656,7 +655,7 @@ const ACCEL_CASES: AccelCase[] = [
   ["mac 光按 Control+S 不接", { code: "KeyS", key: "s", ctrlKey: true }, null, true],
   ["mac ⌘⇧S", { code: "KeyS", key: "S", metaKey: true, shiftKey: true }, "file.saveAs", true],
   // ⚠️ `Ctrl+/` 在 macOS 上要变成 ⌘/（muda 那条"Ctrl 一律翻 CmdOrCtrl"的同一回事）。
-  // `Alt+1/2` 在 macOS 上是 ⌥1/⌥2，⌥ 不参与这次翻译，所以只验显示。
+  // `Alt+1` 在 macOS 上是 ⌥1，⌥ 不参与这次翻译，所以只验显示。
   ["mac ⌘/", { code: "Slash", key: "/", metaKey: true }, "view.modeSource", true],
 ];
 
@@ -670,7 +669,6 @@ const FORMAT_CASES: Array<[string, boolean, string]> = [
   ["Ctrl+1", true, "⌘1"],
   ["Ctrl+\\", true, "⌘\\"],
   ["Ctrl+Shift+`", true, "⇧⌘`"],
-  ["Alt+2", true, "⌥2"],
 ];
 
 function accelScenario(log: string[]): void {

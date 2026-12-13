@@ -45,8 +45,6 @@ export interface SentenceHandleWiring {
 
   mainSentenceHandleRef: RefObject<EditorHandle | SourceHandle | null>;
 
-  previewSentenceHandleRef: RefObject<EditorHandle | null>;
-
   mostNewTextLocalRef: RefObject<string>;
 
   cancelPendingSync: () => void;
@@ -55,7 +53,6 @@ export interface SentenceHandleWiring {
 export function useEditorSentenceHandle({
   ref,
   mainSentenceHandleRef,
-  previewSentenceHandleRef,
   mostNewTextLocalRef,
   cancelPendingSync,
 }: SentenceHandleWiring): void {
@@ -67,13 +64,11 @@ export function useEditorSentenceHandle({
       setMarkdown: (markdown: string) => {
         mostNewTextLocalRef.current = markdown;
         mainSentenceHandleRef.current?.setMarkdown(markdown);
-        previewSentenceHandleRef.current?.setMarkdown(markdown);
       },
       setMarkdownFromHost: (markdown: string) => {
         cancelPendingSync();
         mostNewTextLocalRef.current = markdown;
         mainSentenceHandleRef.current?.setMarkdown(markdown);
-        previewSentenceHandleRef.current?.setMarkdown(markdown);
       },
       runCommand: (name: EditorCommand, payload?: CommandPayload) =>
         mainSentenceHandleRef.current?.runCommand(name, payload) ?? false,

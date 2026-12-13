@@ -30,19 +30,25 @@ testCase("restores a textblock pruned by deleteCompositionText", () => {
   }
 });
 
-testCase("clears only the stale WebKit post-composition Enter timestamp", () => {
+testCase("clears the stale WebKit post-composition timestamp for ordinary keys", () => {
   if (!source.includes("compositionEndedAt = -2e8")) {
-    throw new Error("the stale Enter timestamp is not cleared");
+    throw new Error("the stale post-composition timestamp is not cleared");
   }
   if (!source.includes("event.keyCode === 229")) {
     throw new Error("consumed IME keys are not excluded");
+  }
+  if (!source.includes("event.isComposing")) {
+    throw new Error("active IME keyboard events are not excluded");
+  }
+  if (source.includes("linuxWebKit") || !source.includes("webkitImeKeyGuard")) {
+    throw new Error("the post-composition guard is still limited to Linux");
   }
 });
 
 testCase("installs both guards only for editable editors", () => {
   if (
     !assemble.includes(
-      ".use(readOnly ? [] : [compositionPruneGuard, linuxImeEnterGuard])",
+      ".use(readOnly ? [] : [compositionPruneGuard, webkitImeKeyGuard])",
     )
   ) {
     throw new Error("IME guards are missing from the editable editor");

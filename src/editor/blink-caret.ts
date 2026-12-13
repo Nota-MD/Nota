@@ -329,6 +329,7 @@ export function blinkingCaretPlugin(): Plugin {
       let frame = 0;
       let scrollSettleTimer = 0;
       let animateMotion = true;
+      let scrolling = false;
       const refreshNewValue = () => {
         frame = 0;
         if (!view.isDestroyed) {
@@ -336,16 +337,24 @@ export function blinkingCaretPlugin(): Plugin {
         }
       };
       const safeArrange = () => {
+        if (scrolling) {
+          if (frame) cancelAnimationFrame(frame);
+          frame = 0;
+          if (!view.isDestroyed) arrangeCursor(cursor, view, false);
+          return;
+        }
         if (!frame) frame = requestAnimationFrame(refreshNewValue);
       };
       const afterScroll = () => {
+        scrolling = true;
         animateMotion = false;
         if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer);
         scrollSettleTimer = window.setTimeout(() => {
           scrollSettleTimer = 0;
+          scrolling = false;
           animateMotion = true;
           safeArrange();
-        }, 80);
+        }, 140);
         if (frame) cancelAnimationFrame(frame);
         frame = 0;
         if (!view.isDestroyed) arrangeCursor(cursor, view, false);
@@ -402,6 +411,7 @@ export function blinkingCaretPlugin(): Plugin {
         destroy() {
           if (frame) cancelAnimationFrame(frame);
           if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer);
+          scrolling = false;
           view.dom.removeEventListener("focusin", safeArrange);
           view.dom.removeEventListener("focusout", safeArrange);
           view.dom.removeEventListener("compositionstart", beginComposition);

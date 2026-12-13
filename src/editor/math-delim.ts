@@ -158,7 +158,7 @@ export function mathDelimiterText(node: { attrs?: unknown; data?: unknown }, clo
 
 
 
-export function numberOpenHeadDollarDollar(source3: string, start5: number): number {
+export function dollarDelimiterLength(source3: string, start5: number): number {
   let n = 0;
   while (source3[start5 + n] === "$") n++;
   return n >= 2 ? 2 : 1;
@@ -180,7 +180,7 @@ export function readDollarCount(holdHasActor: { attrs?: unknown; data?: unknown 
 
 
 
-type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"dollar delimiter count", undefined>>[1];
+type RemarkPluginFactory = Parameters<typeof $remark<"dollar delimiter count", undefined>>[1];
 
 
 
@@ -208,7 +208,8 @@ type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"dollar delimit
 
 
 
-export const markDollarDollarNumberPlugin: ReturnType<ConvertReplaceDeviceWorkFactory> = () => (tree, textItem) => {
+export const annotateDollarDelimiterPlugin: ReturnType<RemarkPluginFactory> = () =>
+  (tree, textItem) => {
   const source3 = typeof textItem?.value === "string" ? textItem.value : "";
   if (!source3) return;
 
@@ -223,7 +224,7 @@ export const markDollarDollarNumberPlugin: ReturnType<ConvertReplaceDeviceWorkFa
             : "dollar";
         node.data = {
           ...node.data,
-          [dollarCountAttribute]: numberOpenHeadDollarDollar(source3, start5),
+          [dollarCountAttribute]: dollarDelimiterLength(source3, start5),
           [mathDelimiterAttribute]: delimiter,
         };
       }
@@ -237,10 +238,11 @@ export const markDollarDollarNumberPlugin: ReturnType<ConvertReplaceDeviceWorkFa
 };
 
 
-const markDollarDollarNumberWorkFactory: ConvertReplaceDeviceWorkFactory = () => markDollarDollarNumberPlugin;
+const createDollarDelimiterAnnotationPlugin: RemarkPluginFactory = () =>
+  annotateDollarDelimiterPlugin;
 
 
-export const markDollarDollarNumber = $remark("dollar delimiter count", markDollarDollarNumberWorkFactory);
+export const dollarDelimiterAnnotationPlugin = $remark("dollar delimiter count", createDollarDelimiterAnnotationPlugin);
 
 
 
@@ -427,9 +429,9 @@ type StringConvertOption = ReturnType<typeof remarkStringifyOptionsCtx._typeInfo
 type InlinePlaceManageDevice = NonNullable<NonNullable<StringConvertOption["handlers"]>["inlineMath"]>;
 
 
-const upstreamSingleDollarDollar = mathToMarkdown();
+const singleDollarMathToMarkdown = mathToMarkdown();
 
-const upstreamDoubleDollarDollar = mathToMarkdown({ singleDollarTextMath: false });
+const doubleDollarMathToMarkdown = mathToMarkdown({ singleDollarTextMath: false });
 
 const escapedDollarSentinel = "\uE000";
 
@@ -462,7 +464,7 @@ export function inlineMathHandler(): InlinePlaceManageDevice {
     if (delimiter === "paren") return `\\(${value2}\\)`;
     if (delimiter === "bracket") return `\\[${value2}\\]`;
     const single = readDollarCount(node) < 2;
-    const select = single ? upstreamSingleDollarDollar : upstreamDoubleDollarDollar;
+    const select = single ? singleDollarMathToMarkdown : doubleDollarMathToMarkdown;
     const placeManage = select.handlers?.inlineMath;
     if (!placeManage) return "";
     if (!single) return placeManage(node, parent, state, info);
@@ -551,7 +553,7 @@ type textHandler = NonNullable<NonNullable<StringConvertOption["handlers"]>["tex
 type MdastNode = { type: string; value?: string; children?: MdastNode[] };
 
 
-const recognizeObtainOfParent = new Set(["paragraph", "heading", "tableCell"]);
+const parentTypesWithInlineDollars = new Set(["paragraph", "heading", "tableCell"]);
 
 
 
@@ -574,20 +576,20 @@ export function countDollars(item3: unknown): number {
 }
 
 
-const isConvertMeaningOfDollarDollar = /(^|[^\\])\\\$/g;
+const escapedDollarPattern = /(^|[^\\])\\\$/g;
 
 
 
 
 
 
-export function notConvertMeaningDollarDollar(source?: textHandler): textHandler {
+export function preserveEscapedDollar(source?: textHandler): textHandler {
   return (node, parent, state, info) => {
     if (!source) return node.value ?? "";
     const output = source(node, parent, state, info);
     if (!output.includes("\\$")) return output;
     const parentNode = parent as MdastNode | undefined;
-    if (!parentNode || !recognizeObtainOfParent.has(parentNode.type)) return output;
+    if (!parentNode || !parentTypesWithInlineDollars.has(parentNode.type)) return output;
     const children = parentNode.children ?? [];
     const index = children.indexOf(node as MdastNode);
     const previous = index > 0 ? children[index - 1] : undefined;
@@ -598,8 +600,8 @@ export function notConvertMeaningDollarDollar(source?: textHandler): textHandler
       next?.type === "html" &&
       /^<[A-Za-z][^>]*>$/.test(String(previous.value ?? "").trim()) &&
       /^<\//.test(String(next.value ?? "").trim());
-    if (htmlWrappedDollar) return output.replace(isConvertMeaningOfDollarDollar, "$1$");
+    if (htmlWrappedDollar) return output.replace(escapedDollarPattern, "$1$");
     if (countDollars(parentNode.children) !== countDollars((node as MdastNode).value)) return output;
-    return output.replace(isConvertMeaningOfDollarDollar, "$1$");
+    return output.replace(escapedDollarPattern, "$1$");
   };
 }

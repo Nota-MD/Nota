@@ -92,7 +92,7 @@ function stateWithStrong(text: string, caret = 1): EditorState {
 console.log("\n【行内标记：Typora 式语义层】");
 
 testCase("所有 Markdown 行内格式共享一张稳定的定界符表", () => {
-  const symbols = noticeTable.map((item) => `${item.name3}:${item.left}:${item.right}`);
+  const symbols = noticeTable.map((item) => `${item.name}:${item.left}:${item.right}`);
   for (const expected of [
     "strong:**:**",
     "emphasis:*:*",
@@ -104,10 +104,10 @@ testCase("所有 Markdown 行内格式共享一张稳定的定界符表", () => 
 });
 
 testCase("未完成标点保持普通文本，不变成文档节点", () => {
-  equal(JSON.stringify(plainSyntaxRanges("**1")), JSON.stringify([{ from: 0, to2: 2 }]), "bold opener");
+  equal(JSON.stringify(plainSyntaxRanges("**1")), JSON.stringify([{ from: 0, to: 2 }]), "bold opener");
   equal(
     JSON.stringify(plainSyntaxRanges("x==1==")),
-    JSON.stringify([{ from: 1, to2: 3 }, { from: 4, to2: 6 }]),
+    JSON.stringify([{ from: 1, to: 3 }, { from: 4, to: 6 }]),
     "highlight delimiters",
   );
   equal(syntaxTextClass, "nota-syntax-text", "punctuation class");
@@ -117,7 +117,7 @@ testCase("反斜杠转义不参与后续语法配对", () => {
   equal(JSON.stringify(plainSyntaxRanges("\\*")), JSON.stringify([]), "escaped star");
   equal(
     JSON.stringify(plainSyntaxRanges("\\\\*")),
-    JSON.stringify([{ from: 2, to2: 3 }]),
+    JSON.stringify([{ from: 2, to: 3 }]),
     "literal backslash before star",
   );
 });
@@ -127,7 +127,7 @@ testCase("活动粗体只由正文 mark 判定，不依赖星号节点", () => {
   const active = findActiveMarkRange(state.doc, state.selection.from, strong, syntax);
   assertion(active, "strong range was not found");
   equal(active.from, 1, "content start");
-  equal(active.to2, 6, "content end");
+  equal(active.to, 6, "content end");
   equal(active.leftMarker, null, "delimiter must not exist in document");
   equal(active.rightMarker, null, "delimiter must not exist in document");
 });
@@ -146,8 +146,8 @@ testCase("活动标记生成左右两组字符级可见定界符", () => {
   const next = state.apply(tr);
   const markers = listSyntaxMarkers(next.doc, syntax);
   equal(markers.length, 2, "expected one opening and one closing marker group");
-  equal(markers[0]?.text4, "**", "opening marker is not two editable positions");
-  equal(markers[1]?.text4, "**", "closing marker is not two editable positions");
+  equal(markers[0]?.text, "**", "opening marker is not two editable positions");
+  equal(markers[1]?.text, "**", "closing marker is not two editable positions");
 });
 
 testCase("视觉定界符是可选不可编辑的字符级 meta 层", () => {
@@ -159,7 +159,7 @@ testCase("视觉定界符是可选不可编辑的字符级 meta 层", () => {
   assertion(source.includes("inline: true"), "marker is not inline");
   assertion(source.includes("atom: true"), "marker lacks a character-sized atom boundary");
   assertion(source.includes("selectable: false"), "marker incorrectly becomes a whole-node selection");
-  assertion(source.includes("tr.insert(item.position2, Fragment.fromArray(nodes))"), "character markers are not inserted");
+  assertion(source.includes("tr.insert(item.position, Fragment.fromArray(nodes))"), "character markers are not inserted");
 });
 
 testCase("标记 CSS 不产生独立行盒或上下跳动", () => {
@@ -277,7 +277,7 @@ testCase("Right crosses a closing star at the end of the line", () => {
   const transaction = moveInlineCaret(state, syntax, "ArrowRight");
   assertion(transaction, "Right at the closing italic star produced no transaction");
   const next = state.apply(transaction);
-  equal(next.selection.from, right.to2, "Right did not cross the closing italic star");
+  equal(next.selection.from, right.to, "Right did not cross the closing italic star");
   equal(
     next.selection.from,
     next.doc.firstChild!.content.size + 1,
@@ -335,7 +335,7 @@ testCase("反斜杠在两个闭合星之间按当前源码位置插入", () => {
   assertion(right, "closing marker group is missing");
   const between = withMarkers.apply(
     withMarkers.tr.setSelection(
-      TextSelection.create(withMarkers.doc, right.to2 - 1),
+      TextSelection.create(withMarkers.doc, right.to - 1),
     ),
   );
   const tr = inputInlineDelimiter(

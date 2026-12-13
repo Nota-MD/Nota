@@ -40,12 +40,11 @@
 
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-
+import { getCurrentWindow } from "@/bridge/platform";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 
-export interface immersiveWiring {
+export interface ImmersiveWiring {
 
 
 
@@ -61,39 +60,30 @@ export interface immersiveWiring {
   toast: (message: string, level?: Toast["level"], ttlMs?: number) => void;
 }
 
-export interface immersiveApi {
+export interface ImmersiveApi {
 
   immersive: boolean;
   focusMode: boolean;
-  splitReplaceDedicatedNote: () => void;
+  toggleFocusMode: () => void;
   fullscreen: boolean;
-  /** Window is maximized, but not necessarily in native full screen. */
-  maximized: boolean;
   toggleFullscreen: () => void;
 
   exitImmersive: () => void;
 }
 
-export function useImmersive(w: immersiveWiring): immersiveApi {
+export function useImmersive(wiring: ImmersiveWiring): ImmersiveApi {
 
 
   const t = useT();
-  const { hasFloatingLayer, toast } = w;
+  const { hasFloatingLayer, toast } = wiring;
 
   const [focusMode, setFocusMode] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [maximized, setMaximized] = useState(false);
 
 
   const syncWindowState = useCallback(async () => {
     try {
-      const window = getCurrentWindow();
-      const [nextFullscreen, nextMaximized] = await Promise.all([
-        window.isFullscreen(),
-        window.isMaximized(),
-      ]);
-      setFullscreen(nextFullscreen);
-      setMaximized(nextMaximized);
+      setFullscreen(await getCurrentWindow().isFullscreen());
     } catch {
 
 
@@ -129,7 +119,7 @@ export function useImmersive(w: immersiveWiring): immersiveApi {
     }
   }, [toast, syncWindowState]);
 
-  const splitReplaceDedicatedNote = useCallback(() => setFocusMode((v) => !v), []);
+  const toggleFocusMode = useCallback(() => setFocusMode((v) => !v), []);
 
 
 
@@ -197,9 +187,8 @@ export function useImmersive(w: immersiveWiring): immersiveApi {
   return {
     immersive,
     focusMode,
-    splitReplaceDedicatedNote,
+    toggleFocusMode,
     fullscreen,
-    maximized,
     toggleFullscreen,
     exitImmersive,
   };

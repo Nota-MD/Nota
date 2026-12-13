@@ -87,7 +87,7 @@ export const recordRecall: PanelRecordRecall = {
 
 
 
-export function startStartPage(recordObtainOf: page | undefined, keys: readonly string[]): page {
+export function initialPage(recordObtainOf: page | undefined, keys: readonly string[]): page {
   return recordObtainOf !== undefined ? recordObtainOf : (keys[0] ?? null);
 }
 
@@ -115,7 +115,7 @@ export function recordHoldContentTable(table2: Record<string, PanelState>): Reco
 }
 
 
-export interface ShouldDrawWhatWhat {
+export interface DockContent {
 
   nodes: PanelNode[];
 
@@ -138,7 +138,7 @@ export interface ShouldDrawWhatWhat {
 
 
 
-export function thisValuePageDrawWhatWhat(state2: PanelState, actualTime: string): ShouldDrawWhatWhat {
+export function dockContentForState(state2: PanelState, actualTime: string): DockContent {
   if (state2.state === "error") {
     return { nodes: [], notice: null, error: state2.message, busy: state2.busy };
   }

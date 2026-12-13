@@ -164,7 +164,7 @@ export function ApplyKeyOverrides(
 ): readonly MenuSpec[] {
   if (!Object.keys(overrides).length) return menus;
 
-  const stackValueItem = (item: MenuItemSpec): MenuItemSpec => {
+  const applyShortcutOverride = (item: MenuItemSpec): MenuItemSpec => {
     if (!(item.id in overrides)) return item;
     const value2 = overrides[item.id];
     if (value2 === "") {
@@ -175,12 +175,12 @@ export function ApplyKeyOverrides(
     return { ...item, accel: value2 };
   };
 
-  const walkValueLayer = (entries: readonly MenuEntry[]): MenuEntry[] =>
+  const applyMenuOverrides = (entries: readonly MenuEntry[]): MenuEntry[] =>
     entries.map((e) =>
-      e === "sep" ? e : { ...stackValueItem(e), ...(e.submenu ? { submenu: walkValueLayer(e.submenu) } : {}) },
+      e === "sep" ? e : { ...applyShortcutOverride(e), ...(e.submenu ? { submenu: applyMenuOverrides(e.submenu) } : {}) },
     );
 
-  return menus.map((m) => ({ ...m, items: walkValueLayer(m.items) }));
+  return menus.map((m) => ({ ...m, items: applyMenuOverrides(m.items) }));
 }
 
 /** Effective accelerator for one command after user overrides have been applied. */
@@ -649,7 +649,6 @@ export const MENUS: MenuSpec[] = [
 
       { id: "view.modeWysiwyg", label: "WYSIWYG", accel: "Alt+1", checkable: true },
       { id: "view.modeSource", label: "Source Mode", accel: "Ctrl+/", checkable: true },
-      { id: "view.modeSplit", label: "Split Preview", accel: "Alt+2", checkable: true },
       "sep",
       { id: "view.readOnly", label: "Read-Only Mode", checkable: true },
       "sep",

@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="Release" src="https://img.shields.io/badge/release-v0.19.5--beta-e95420?style=flat-square">
+    <img alt="Release" src="https://img.shields.io/badge/release-v0.20.10-e95420?style=flat-square">
   </a>
   <a href="LICENSE">
     <img alt="License" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
@@ -46,7 +46,7 @@ The macOS packages are currently unsigned and not notarized. If Gatekeeper block
 
 ### Arch Linux (AUR)
 
-Arch Linux users can install the prebuilt package from [AUR `nota-md-bin`](https://aur.archlinux.org/packages/nota-md-bin), or build from source with [AUR `nota-md`](https://aur.archlinux.org/packages/nota-md). Install only one of them.
+Arch Linux users can install the prebuilt package from [AUR nota-md-bin](https://aur.archlinux.org/packages/nota-md-bin), or build from source with [AUR nota-md](https://aur.archlinux.org/packages/nota-md). Install only one of them.
 
 ## What Nota is
 
@@ -57,7 +57,7 @@ Nota prioritizes a continuous, fluid writing and editing experience. Performance
 ## Distinctive capabilities
 
 - An editing experience close to Typora. Input handling, editing modes, menus and keyboard shortcuts are designed as one system so you can migrate from an existing workflow.
-- True WYSIWYG editing, with source and split modes still available. What reaches disk is always ordinary, portable Markdown.
+- True WYSIWYG editing, with source mode still available. What reaches disk is always ordinary, portable Markdown.
 - Local-first operation. Documents do not depend on a proprietary format or cloud account, can be read by other editors, and remain reviewable in a Git diff.
 - A Lua extension system. Install only the extensions you need and enable, disable or remove them at any time.
 - Support for [Distribution Profiles](distributions/README.md). Create an organization- or company-specific distribution by editing a configuration file and supplying branding assets.
@@ -113,7 +113,7 @@ Read the [contributing rules](CONTRIBUTING.md) before you begin.
 
 ## Project status
 
-Nota is currently in beta. Feature completeness and defect status are determined by [`docs/10-feature-matrix.md`](docs/10-feature-matrix.md) and [`docs/07-feature-status.md`](docs/07-feature-status.md).
+Nota currently publishes test builds through the unstable channel. Feature completeness and defect status are determined by [`docs/10-feature-matrix.md`](docs/10-feature-matrix.md) and [`docs/07-feature-status.md`](docs/07-feature-status.md).
 
 ## License
 

@@ -46,19 +46,19 @@
  */
 
 import {
-  adoptStyleLimit,
-  mostShortTotalJoinSeconds,
-  recordValueStroke,
-  extractSparse,
-  createTotalJoin,
-  valueObtainTotalJoin,
-  dedicatedNoteRate,
-  sayTimeMoment,
+  MAX_FOCUS_SAMPLES,
+  MIN_SUMMARY_SECONDS,
+  appendFocusSample,
+  downsampleFocusSamples,
+  createFocusSummary,
+  shouldShowFocusSummary,
+  focusRate,
+  formatDateTime,
   textItemTimeMoment,
-  horizontalTick,
-  createShareEnjoyCard,
-  type AdoptStylePoint,
-  type TotalJoin,
+  focusChartTicks,
+  createFocusShareCard,
+  type FocusSample,
+  type FocusSummary,
 } from "../src/ui/focus-summary";
 import { setLanguage } from "../src/i18n";
 import type { FocusState } from "../src/bridge/types";
@@ -69,9 +69,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -82,8 +82,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -114,12 +114,21 @@ function snapshot(change2: Partial<FocusState> = {}): FocusState {
 }
 
 /** 一秒一拍地喂 `n` 秒（余额从 `起` 开始每秒掉 1）——省得手写一串点。 */
-function feed(secondsNumber: number, start4?: AdoptStylePoint[]): AdoptStylePoint[] {
-  let output2 = start4 ?? [];
-  for (let i = 1; i <= secondsNumber; i++) {
-    output2 = recordValueStroke(output2, snapshot({ elapsed_ms: i * 1000, balance_ms: (25 * 60 - i) * 1000 }));
+function feed(
+  seconds: number,
+  initialSamples?: FocusSample[],
+): FocusSample[] {
+  let samples = initialSamples ?? [];
+  for (let i = 1; i <= seconds; i++) {
+    samples = appendFocusSample(
+      samples,
+      snapshot({
+        elapsed_ms: i * 1000,
+        balance_ms: (25 * 60 - i) * 1000,
+      }),
+    );
   }
-  return output2;
+  return samples;
 }
 
 /* ── 主 ─────────────────────────────────────────────────────────────── */
@@ -133,133 +142,196 @@ function main(): void {
   group("记一笔");
 
   testCase("没在跑时不记（原样返回**同一个数组**，不触发重画）", () => {
-    const emptyValue: AdoptStylePoint[] = [];
-    const output2 = recordValueStroke(emptyValue, snapshot({ running: false }));
+    const emptyValue: FocusSample[] = [];
+    const samples = appendFocusSample(emptyValue, snapshot({ running: false }));
     // ⚠️ 断言的是**引用相等**而不是"长度 0"：每秒一次的事件路上，返回新数组
     // 就等于每秒一次 `setState`，而这一条正是"什么都没发生"的那条路。
-    assertion(output2 === emptyValue, "应该是原样的那一个数组");
+    assertion(samples === emptyValue, "应该是原样的那一个数组");
   });
 
   testCase("一轮结束后把序列清空（且给的是新数组）", () => {
     const oldValue = feed(3);
     equal(oldValue.length, 3, "先确认喂进去了");
-    const output2 = recordValueStroke(oldValue, snapshot({ running: false }));
-    equal(output2.length, 0, "结束那一刻要清空");
-    assertion(output2 !== oldValue, "清空要给新数组（旧的那个还在别处被读着）");
+    const samples = appendFocusSample(oldValue, snapshot({ running: false }));
+    equal(samples.length, 0, "结束那一刻要清空");
+    assertion(samples !== oldValue, "清空要给新数组（旧的那个还在别处被读着）");
   });
 
   testCase("正常一秒一拍：逐条追加", () => {
-    const output2 = feed(3);
-    equal(output2.length, 3, "三拍三个点");
-    equal(output2[0]!.seconds, 1, "第一拍的秒数");
-    equal(output2[2]!.seconds, 3, "最后一拍的秒数");
-    equal(output2[0]!.balance, 25 * 60 - 1, "余额按秒记");
+    const samples = feed(3);
+    equal(samples.length, 3, "三拍三个点");
+    equal(samples[0]!.seconds, 1, "第一拍的秒数");
+    equal(samples[2]!.seconds, 3, "最后一拍的秒数");
+    equal(samples[0]!.balance, 25 * 60 - 1, "余额按秒记");
   });
 
   testCase("⚠️ 同一秒来两帧：就地更新，不追加", () => {
-    let output2 = feed(1);
-    output2 = recordValueStroke(output2, snapshot({ elapsed_ms: 1000, balance_ms: 5 * 1000 }));
-    equal(output2.length, 1, "还是那一个点");
-    equal(output2[0]!.balance, 5, "余额换成后到的那一份");
+    let samples = feed(1);
+    samples = appendFocusSample(
+      samples,
+      snapshot({ elapsed_ms: 1000, balance_ms: 5 * 1000 }),
+    );
+    equal(samples.length, 1, "还是那一个点");
+    equal(samples[0]!.balance, 5, "余额换成后到的那一份");
   });
 
   testCase("⚠️ 秒数倒退（乱序到达）也走就地更新，不留一个错位的点", () => {
-    let output2 = feed(5);
-    output2 = recordValueStroke(output2, snapshot({ elapsed_ms: 3000, balance_ms: 7 * 1000 }));
-    equal(output2.length, 5, "不追加");
-    equal(output2[4]!.seconds, 3, "末点的秒数被改写");
-    equal(output2[4]!.balance, 7, "末点的余额被改写");
+    let samples = feed(5);
+    samples = appendFocusSample(
+      samples,
+      snapshot({ elapsed_ms: 3000, balance_ms: 7 * 1000 }),
+    );
+    equal(samples.length, 5, "不追加");
+    equal(samples[4]!.seconds, 3, "末点的秒数被改写");
+    equal(samples[4]!.balance, 7, "末点的余额被改写");
   });
 
   testCase("⚠️ 超过上限就抽稀（而不是丢掉最早那一段）", () => {
-    const output2 = feed(adoptStyleLimit + 1);
-    assertion(output2.length <= adoptStyleLimit, `长度该收在上限内，实际 ${output2.length}`);
-    equal(output2.length, Math.ceil((adoptStyleLimit + 1) / 2), "整对整对合，长度减半");
+    const samples = feed(MAX_FOCUS_SAMPLES + 1);
+    assertion(
+      samples.length <= MAX_FOCUS_SAMPLES,
+      `长度该收在上限内，实际 ${samples.length}`,
+    );
+    equal(
+      samples.length,
+      Math.ceil((MAX_FOCUS_SAMPLES + 1) / 2),
+      "整对整对合，长度减半",
+    );
     // ⚠️ 横轴仍然从第 1 秒起（丢最早那段的话这里会变成几秒之后）。
-    equal(output2[0]!.seconds, 1, "最早那一段还在");
+    equal(samples[0]!.seconds, 1, "最早那一段还在");
   });
 
   /* ── 2. 抽稀 ──────────────────────────────────────────────────────── */
   group("抽稀");
 
   testCase("⚠️ 相邻两点取**余额大的**那个（保住峰）", () => {
-    const output2 = extractSparse([
+    const samples = downsampleFocusSamples([
       { seconds: 1, balance: 10 },
       { seconds: 2, balance: 5 },
     ]);
-    equal(output2.length, 1, "两点合一点");
-    equal(output2[0]!.balance, 10, "取大的那个（取平均会磨掉峰，取后一个会取到掉下来的那个）");
+    equal(samples.length, 1, "两点合一点");
+    equal(
+      samples[0]!.balance,
+      10,
+      "取大的那个（取平均会磨掉峰，取后一个会取到掉下来的那个）",
+    );
   });
 
   testCase("余额升上去的那一对取后一个", () => {
-    const output2 = extractSparse([
+    const samples = downsampleFocusSamples([
       { seconds: 1, balance: 3 },
       { seconds: 2, balance: 9 },
     ]);
-    equal(output2[0]!.balance, 9, "取大的那个");
+    equal(samples[0]!.balance, 9, "取大的那个");
   });
 
   testCase("⚠️ 单数的尾巴原样留着（丢掉的话横轴末尾会缺一小段）", () => {
-    const output2 = extractSparse([
+    const samples = downsampleFocusSamples([
       { seconds: 1, balance: 3 },
       { seconds: 2, balance: 9 },
       { seconds: 3, balance: 4 },
     ]);
-    equal(output2.length, 2, "合一个、留一个");
-    equal(output2[1]!.seconds, 3, "尾巴还是最后一个点");
-    equal(output2[1]!.balance, 4, "原样");
+    equal(samples.length, 2, "合一个、留一个");
+    equal(samples[1]!.seconds, 3, "尾巴还是最后一个点");
+    equal(samples[1]!.balance, 4, "原样");
   });
 
   /* ── 3. 造总结 / 值得总结 / 专注率 ────────────────────────────────── */
   group("总结与专注率");
 
   testCase("⚠️ 时长兜到至少 1 秒（它要当除法的分母）", () => {
-    const total = createTotalJoin(snapshot({ elapsed_ms: 0 }), []);
-    equal(total.timeLengthSeconds, 1, "0 会让专注率变成 NaN");
+    const summary = createFocusSummary(snapshot({ elapsed_ms: 0 }), []);
+    equal(summary.elapsedSeconds, 1, "0 会让专注率变成 NaN");
   });
 
   testCase("负数读数被压成 0（浮点/顺序都可能让它探到负的）", () => {
-    const total = createTotalJoin(snapshot({ focused_ms: -1, away_total_ms: -1 }), []);
-    equal(total.dedicatedNoteSeconds, 0, "专注");
-    equal(total.leaveOpenSeconds, 0, "离开");
+    const summary = createFocusSummary(
+      snapshot({ focused_ms: -1, away_total_ms: -1 }),
+      [],
+    );
+    equal(summary.focusedSeconds, 0, "专注");
+    equal(summary.awaySeconds, 0, "离开");
   });
 
   testCase("毫秒取整成年/秒（四舍五入到最近的那一秒）", () => {
-    const total = createTotalJoin(snapshot({ elapsed_ms: 1499, focused_ms: 1500 }), []);
-    equal(total.timeLengthSeconds, 1, "1499 → 1");
-    equal(total.dedicatedNoteSeconds, 2, "1500 → 2");
+    const summary = createFocusSummary(
+      snapshot({ elapsed_ms: 1499, focused_ms: 1500 }),
+      [],
+    );
+    equal(summary.elapsedSeconds, 1, "1499 → 1");
+    equal(summary.focusedSeconds, 2, "1500 → 2");
   });
 
   testCase("采样原样带进总结（不再复制一份）", () => {
     const point = feed(2);
-    const total = createTotalJoin(snapshot(), point);
-    assertion(total.adoptStyle === point, "同一个数组");
+    const summary = createFocusSummary(snapshot(), point);
+    assertion(summary.samples === point, "同一个数组");
   });
 
-  testCase(`⚠️ 短于 ${mostShortTotalJoinSeconds} 秒不值得弹（点错按钮不该收到一张卡）`, () => {
-    equal(valueObtainTotalJoin(createTotalJoin(snapshot({ elapsed_ms: 4000 }), [])), false, "4 秒");
-    equal(valueObtainTotalJoin(createTotalJoin(snapshot({ elapsed_ms: 5000 }), [])), true, "5 秒");
+  testCase(`⚠️ 短于 ${MIN_SUMMARY_SECONDS} 秒不值得弹（点错按钮不该收到一张卡）`, () => {
+    equal(
+      shouldShowFocusSummary(
+        createFocusSummary(snapshot({ elapsed_ms: 4000 }), []),
+      ),
+      false,
+      "4 秒",
+    );
+    equal(
+      shouldShowFocusSummary(
+        createFocusSummary(snapshot({ elapsed_ms: 5000 }), []),
+      ),
+      true,
+      "5 秒",
+    );
   });
 
   testCase("专注率：专注÷（专注＋离开），取整到百分数", () => {
-    equal(dedicatedNoteRate(createTotalJoin(snapshot({ focused_ms: 60_000, away_total_ms: 40_000 }), [])), 60, "60/100");
+    equal(
+      focusRate(
+        createFocusSummary(
+          snapshot({ focused_ms: 60_000, away_total_ms: 40_000 }),
+          [],
+        ),
+      ),
+      60,
+      "60/100",
+    );
   });
 
   testCase("⚠️ 两个都是 0 时返回 null（画破折号，**不是** 0%）", () => {
-    equal(dedicatedNoteRate(createTotalJoin(snapshot({ focused_ms: 0, away_total_ms: 0 }), [])), null, "没数");
+    equal(
+      focusRate(
+        createFocusSummary(snapshot({ focused_ms: 0, away_total_ms: 0 }), []),
+      ),
+      null,
+      "没数",
+    );
   });
 
   testCase("⚠️ 一次都没专注、但走开过：那是 0%（不是 null）", () => {
-    equal(dedicatedNoteRate(createTotalJoin(snapshot({ focused_ms: 0, away_total_ms: 10_000 }), [])), 0, "真的 0%");
+    equal(
+      focusRate(
+        createFocusSummary(
+          snapshot({ focused_ms: 0, away_total_ms: 10_000 }),
+          [],
+        ),
+      ),
+      0,
+      "真的 0%",
+    );
   });
 
   testCase("⚠️ 分母**不含**警报冻住的那一段", () => {
     // 专注 100 秒、离开 0 秒，但这一轮总共 200 秒（另外 100 秒在警报里冻着）。
-    const total = createTotalJoin(
+    const summary = createFocusSummary(
       snapshot({ elapsed_ms: 200_000, focused_ms: 100_000, away_total_ms: 0 }),
       [],
     );
-    equal(dedicatedNoteRate(total), 100, "警报响着那段既不算专注也不算离开，不该拉低它");
+    equal(
+      focusRate(summary),
+      100,
+      "警报响着那段既不算专注也不算离开，不该拉低它",
+    );
   });
 
   /* ── 4. 说时刻 / 文件时刻 ────────────────────────────────────────── */
@@ -268,20 +340,20 @@ function main(): void {
   const timeMoment = new Date(2026, 8, 27, 22, 7, 3);
 
   testCase("中文那一条是「2026年9月27日 22:07」（月日不补零，时分补）", () => {
-    equal(sayTimeMoment(timeMoment), "2026年9月27日 22:07", "中文格式");
+    equal(formatDateTime(timeMoment), "2026年9月27日 22:07", "中文格式");
   });
 
   testCase("文件名里的时刻是纯 ASCII 的 20260927-2207", () => {
-    const name3 = textItemTimeMoment(timeMoment);
-    equal(name3, "20260927-2207", "形状");
+    const name = textItemTimeMoment(timeMoment);
+    equal(name, "20260927-2207", "形状");
     // ⚠️ 它要进文件系统：一个非 ASCII 字符就可能在某些文件系统上出问题。
-    assertion(/^[\x20-\x7e]+$/.test(name3), "必须全是可打印 ASCII");
+    assertion(/^[\x20-\x7e]+$/.test(name), "必须全是可打印 ASCII");
   });
 
   testCase("⚠️ 英文那条走的是**同一条格式串**，只是排布不同（ISO）", () => {
     setLanguage("en");
     try {
-      equal(sayTimeMoment(timeMoment), "2026-9-27 22:07", "英文格式");
+      equal(formatDateTime(timeMoment), "2026-9-27 22:07", "英文格式");
     } finally {
       // ⚠️ 一定要还原：下面的用例里还有断言中文文案的。
       setLanguage("zh-CN");
@@ -292,12 +364,12 @@ function main(): void {
   group("横刻度");
 
   testCase("一个点（或没有点）不给刻度——摆三档等于摆三个一样的数", () => {
-    equal(horizontalTick([]).length, 0, "空序列");
-    equal(horizontalTick([{ seconds: 1, balance: 3 }]).length, 0, "一个点");
+    equal(focusChartTicks([]).length, 0, "空序列");
+    equal(focusChartTicks([{ seconds: 1, balance: 3 }]).length, 0, "一个点");
   });
 
   testCase("两个点以上给三档：起、中、末，标签是时长不是序号", () => {
-    const moment = horizontalTick([
+    const moment = focusChartTicks([
       { seconds: 1, balance: 3 },
       { seconds: 30, balance: 2 },
       { seconds: 60, balance: 1 },
@@ -315,8 +387,8 @@ function main(): void {
   group("造分享卡");
 
   /** 一份"标准"总结：总共 100 秒、专注 60、离开 40、响 2 次警报。 */
-  function markAccurateTotalJoin(): TotalJoin {
-    return createTotalJoin(
+  function createStandardSummary(): FocusSummary {
+    return createFocusSummary(
       snapshot({
         elapsed_ms: 100_000,
         focused_ms: 60_000,
@@ -327,7 +399,7 @@ function main(): void {
     );
   }
 
-  const card = createShareEnjoyCard(markAccurateTotalJoin(), timeMoment);
+  const card = createFocusShareCard(createStandardSummary(), timeMoment);
 
   testCase("⚠️ 大数字是**专注时长**，不是这一轮的总时长（那张卡要能拿去给人看）", () => {
     equal(card.value, "1:00", "专注 60 秒");
@@ -349,8 +421,8 @@ function main(): void {
   });
 
   testCase("⚠️ 三格的抬头都是四字（并列的三格，长短不一看着像没对齐）", () => {
-    for (const cell2 of card.stats) {
-      equal(cell2.k.length, 4, `${cell2.k} 该是四字`);
+    for (const cell of card.stats) {
+      equal(cell.k.length, 4, `${cell.k} 该是四字`);
     }
   });
 
@@ -382,15 +454,20 @@ function main(): void {
   });
 
   testCase("⚠️ 采样为空时兜成一条平线（一个点画不出曲线）", () => {
-    const emptyCard = createShareEnjoyCard(createTotalJoin(snapshot({ focused_ms: 1000 }), []), timeMoment);
+    const emptyCard = createFocusShareCard(
+      createFocusSummary(snapshot({ focused_ms: 1000 }), []),
+      timeMoment,
+    );
     equal(emptyCard.points.length, 2, "补成两个点");
     equal(emptyCard.points[0], 0, "值是 0");
     equal(emptyCard.points[1], 0, "两个点一样（平线）");
   });
 
   testCase("⚠️ 采样只有一个点时也兜成两个点（否则刻度与纵轴范围一起退化）", () => {
-    const valueCard = createShareEnjoyCard(
-      createTotalJoin(snapshot({ focused_ms: 1000 }), [{ seconds: 1, balance: 42 }]),
+    const valueCard = createFocusShareCard(
+      createFocusSummary(snapshot({ focused_ms: 1000 }), [
+        { seconds: 1, balance: 42 },
+      ]),
       timeMoment,
     );
     equal(valueCard.points.length, 2, "补成两个点");
@@ -400,7 +477,10 @@ function main(): void {
 
   testCase("⚠️ 专注率为 null 时那一格**留空**，不是写一个 0", () => {
     // 专注 0、离开 0：这一格没数。大数字仍需为正（时长兜到 1 秒）。
-    const missingCount = createShareEnjoyCard(createTotalJoin(snapshot({ elapsed_ms: 6000 }), []), timeMoment);
+    const missingCount = createFocusShareCard(
+      createFocusSummary(snapshot({ elapsed_ms: 6000 }), []),
+      timeMoment,
+    );
     equal(missingCount.stats[1]!.v, "", "空着");
     equal(missingCount.stats[1]!.small, "", "单位也空着");
   });

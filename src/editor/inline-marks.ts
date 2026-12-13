@@ -267,7 +267,7 @@ type StringConvertOption = ReturnType<typeof remarkStringifyOptionsCtx._typeInfo
 
 type PlaceManageDevice = NonNullable<NonNullable<StringConvertOption["handlers"]>["text"]>;
 
-type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"inline marks", undefined>>[1];
+type RemarkPluginFactory = Parameters<typeof $remark<"inline marks", undefined>>[1];
 
 
 
@@ -417,7 +417,7 @@ const blockLevelNode: ReadonlySet<string> = new Set([
   "yaml",
 ]);
 
-function andBelowDrawLine(child: MarkdownNode[]): MarkdownNode[] {
+function mergeInlineHtmlPairs(child: MarkdownNode[]): MarkdownNode[] {
   const output2: MarkdownNode[] = [];
   let i = 0;
   while (i < child.length) {
@@ -483,7 +483,7 @@ function heavyWrite(child: MarkdownNode[], want: ReadonlySet<MarkNodeName>): Mar
     if (isContainer(child2)) child2.children = heavyWrite(child2.children, want);
     output2.push(child2);
   }
-  return andBelowDrawLine(output2);
+  return mergeInlineHtmlPairs(output2);
 }
 
 
@@ -521,15 +521,15 @@ export function inlineMarkParse(flag: InlineExtensionFlags) {
 
 
 
-  const convertReplaceDevicePlugin: ReturnType<ConvertReplaceDeviceWorkFactory> = () => (tree, file) => {
+  const remarkPlugin: ReturnType<RemarkPluginFactory> = () => (tree, file) => {
     void file;
     // CommonMark/GFM already applied the standard left/right-flanking
     // delimiter-run algorithm while parsing. Keep that tree intact instead of
     // replacing it with an editor-specific nearest-delimiter interpretation.
     inlineMarkTransformer(flag)(tree as MarkdownNode);
   };
-  const workFactory: ConvertReplaceDeviceWorkFactory = () => convertReplaceDevicePlugin;
-  return $remark("inline marks", workFactory);
+  const pluginFactory: RemarkPluginFactory = () => remarkPlugin;
+  return $remark("inline marks", pluginFactory);
 }
 
 
@@ -632,7 +632,7 @@ export const commandNameTable: Record<string, string> = {
 
 
 
-export function inlineMarkInputRuleRule(flag: InlineExtensionFlags) {
+export function inlineMarkInputRules(flag: InlineExtensionFlags) {
   return markTable
     .filter((value) => value.settingKey === null || flag[value.settingKey])
     .map((value) =>
@@ -717,7 +717,7 @@ type textHandler = NonNullable<NonNullable<StringConvertOption["handlers"]>["tex
 
 
 
-const isConvertMeaningOfLineFirstEqualNumber = /(^|\n)\\(==(?=\S)[^=\n]*?\S==)/g;
+const escapedHighlightDelimiter = /(^|\n)\\(==(?=\S)[^=\n]*?\S==)/g;
 
 
 
@@ -750,10 +750,13 @@ const isConvertMeaningOfLineFirstEqualNumber = /(^|\n)\\(==(?=\S)[^=\n]*?\S==)/g
 
 
 
-export function notConvertMeaningLineFirstEqualNumber(source?: textHandler): textHandler {
+export function preserveEscapedHighlightDelimiters(source?: textHandler): textHandler {
   return (node, parent, state, info) => {
     if (!source) return node.value ?? "";
-    return source(node, parent, state, info).replace(isConvertMeaningOfLineFirstEqualNumber, "$1$2");
+    return source(node, parent, state, info).replace(
+      escapedHighlightDelimiter,
+      "$1$2",
+    );
   };
 }
 
@@ -835,7 +838,7 @@ export const gFMOption = { singleTilde: false };
 
 
 
-export function closeSingleWaveWaveNumberRemoveRemoveLine(ctx: Ctx): void {
+export function enableGfmStrikethrough(ctx: Ctx): void {
 
 
   ctx.update(remarkGFMPlugin.options.key, (prev) => ({ ...(prev ?? {}), ...gFMOption }));
@@ -850,7 +853,7 @@ export function closeSingleWaveWaveNumberRemoveRemoveLine(ctx: Ctx): void {
 const belowMarkLanguageMethod = new RegExp(markTable[2]!.correctRule.source);
 
 
-function pasteEdgeHasWaveWaveNumberFixedBoundarySymbol(parent: unknown, node: MarkdownNode, getPrevious: boolean): boolean {
+function neighborIsStrikethroughMark(parent: unknown, node: MarkdownNode, getPrevious: boolean): boolean {
   const children = (parent as HasChild | undefined)?.children;
   if (!Array.isArray(children)) return false;
   const i = children.indexOf(node);
@@ -860,7 +863,7 @@ function pasteEdgeHasWaveWaveNumberFixedBoundarySymbol(parent: unknown, node: Ma
 }
 
 
-function parentIsWaveWaveNumberMark(parent: unknown): boolean {
+function parentIsStrikethroughMark(parent: unknown): boolean {
   return (parent as MarkdownNode | undefined)?.type === markTable[2]!.mdast;
 }
 
@@ -919,16 +922,16 @@ function parentIsWaveWaveNumberMark(parent: unknown): boolean {
 
 
 
-export function notConvertMeaningIsolatedStandaloneWaveWaveNumber(source?: textHandler): textHandler {
+export function preserveIsolatedStrikethroughTildes(source?: textHandler): textHandler {
   return (node, parent, state, info) => {
     if (!source) return node.value ?? "";
     const output2 = source(node, parent, state, info);
     if (!output2.includes("\\~")) return output2;
     const withoutConvertMeaning = output2.replace(/\\~/g, "~");
     if (withoutConvertMeaning.includes("~~") || belowMarkLanguageMethod.test(withoutConvertMeaning)) return output2;
-    const twoHeadOtherHasFixedBoundarySymbol = parentIsWaveWaveNumberMark(parent);
-    if (withoutConvertMeaning.startsWith("~") && (twoHeadOtherHasFixedBoundarySymbol || pasteEdgeHasWaveWaveNumberFixedBoundarySymbol(parent, node, true))) return output2;
-    if (withoutConvertMeaning.endsWith("~") && (twoHeadOtherHasFixedBoundarySymbol || pasteEdgeHasWaveWaveNumberFixedBoundarySymbol(parent, node, false))) return output2;
+    const parentOrAdjacentIsStrikethroughMark = parentIsStrikethroughMark(parent);
+    if (withoutConvertMeaning.startsWith("~") && (parentOrAdjacentIsStrikethroughMark || neighborIsStrikethroughMark(parent, node, true))) return output2;
+    if (withoutConvertMeaning.endsWith("~") && (parentOrAdjacentIsStrikethroughMark || neighborIsStrikethroughMark(parent, node, false))) return output2;
     return withoutConvertMeaning;
   };
 }

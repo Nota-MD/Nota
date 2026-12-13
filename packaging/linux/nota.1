@@ -1,0 +1,42 @@
+.TH NOTA 1 "December 2026" "Nota 0.20" "User Commands"
+.SH NAME
+nota \- local-first WYSIWYG Markdown editor
+.SH SYNOPSIS
+.B nota
+.RI [ options ]
+.RI [ file ]
+.SH DESCRIPTION
+.B Nota
+is a local-first Markdown editor that displays live formatting while keeping
+documents as ordinary Markdown files. It supports GFM tables, code blocks,
+math, Mermaid diagrams, themes and Lua extensions.
+.SH OPTIONS
+.TP
+.BI \-\-new-window
+Start an independent editor process instead of forwarding to an existing
+instance.
+.TP
+.BI \-\-standalone-settings
+Run a standalone Settings utility window.
+.TP
+.BI \-\-about
+Run the About utility window.
+.TP
+.BI \-\-debug-log
+Run the log viewer utility window.
+.TP
+.B \-\-help
+Show command-line help.
+.TP
+.B \-\-version
+Show the application version.
+.SH FILES
+.TP
+.I ~/.config/nota/
+Settings, imported themes, extension settings and application state.
+.TP
+.I ~/.local/share/nota/
+Application data, extension data and diagnostic logs.
+.SH SEE ALSO
+.BR nota-gtk4-dialogs (1),
+.BR pandoc (1)

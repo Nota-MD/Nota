@@ -1,31 +1,31 @@
-# CDE 菜单像素级还原：源码对照与边界
+# CDE Menu Pixel-Level Restoration: Source Comparison and Boundaries
 
-最后同步：2026-10-19
+Last synced: 2026-10-19
 
-本文回答两个问题：
+This article answers two questions:
 
-1. Nota 的 CDE 菜单为什么可以做到**可测量的像素级还原**，而不是照着截图猜？
-2. 哪些层可以做到像素级，哪些层只能做到视觉等价？
+1. Why can Nota's CDE menu achieve **measurable pixel-level restoration** instead of guessing from screenshots?
+2. Which layers can achieve pixel-level fidelity, and which layers can only achieve visual equivalence?
 
-结论先说清楚：Nota 没有复刻 X/Motif 的渲染器，也不可能让 WebView 与 X11
-在任意 DPI、任意字体回退下产生逐字节相同的帧。能做到的是**菜单控件的整数几何
-模型一致**：框线、内外边距、行高、选中状态、快捷键留白、子菜单锚点和字体栅格。
-这些恰好决定了 CDE 菜单最主要的视觉身份，而且全部有源码或真机像素作证据。
+The conclusion first: Nota does not replicate the X/Motif renderer, nor can it make WebView and X11
+produce byte-identical frames at arbitrary DPI and arbitrary font fallback. What can be achieved is **consistent integer geometry
+models for menu controls**: frame lines, inner and outer margins, row height, selected state, accelerator padding, submenu anchors, and font rasterization.
+These precisely determine the main visual identity of the CDE menu, and all have source code or real-machine pixels as evidence.
 
-参考基准：
+Reference baselines:
 
 - CDE 2.5.3：`programs/dtpad/dtpad.c`
-- CDE 系统资源：`programs/dtsession/sys.resources.src`
+- CDE system resources: `programs/dtsession/sys.resources.src`
 - Motif 2.3.8：`lib/Xm/RowColumn.c`、`LabelG.c`、`CascadeBG.c`、`PushBG.c`、
   `Display.c`
-- 真机截图：[`cde-expected.png`](cde-expected.png)
-- Nota 实现：`Nota-themes/ui/cde/cde.css`、`src/ui/MenuBar.tsx`、
+- Real-machine screenshot: [`cde-expected.png`](cde-expected.png)
+- Nota implementation: `Nota-themes/ui/cde/cde.css`, `src/ui/MenuBar.tsx`,
   `src/ui/MenuPopup.tsx`
 
-## 1. 先还原控件树，而不是先画皮
+## 1. Restore the control tree first, not paint the skin first
 
-CDE `dtpad` 的菜单不是一整块“自己画的 HTML”。它先建菜单栏，再为每一栏建
-pulldown，再往里面放 cascade 与 push button：
+The menu of CDE `dtpad` is not a single block of "self-drawn HTML". It first builds the menu bar, then builds a
+pulldown for each column, and then places cascade and push buttons inside:
 
 ```c
 /* programs/dtpad/dtpad.c::CreateFileMenu */
@@ -35,7 +35,7 @@ WidgList[count++] = XmCreatePushButtonGadget(file_pane, "new", al, ac);
 WidgList[count++] = XmCreatePushButtonGadget(file_pane, "open", al, ac);
 ```
 
-Nota 的 DOM 保持了同样的三层关系：
+Nota's DOM maintains the same three-layer relationship:
 
 ```tsx
 // ui/MenuBar.tsx
@@ -51,21 +51,21 @@ Nota 的 DOM 保持了同样的三层关系：
 </div>
 ```
 
-| Motif / CDE | Nota | 保留的语义 |
+| Motif / CDE | Nota | Preserved semantics |
 |---|---|---|
-| `XmCreateMenuBar` | `.menubar` | 单选的顶层菜单带 |
-| `XmCreateCascadeButtonGadget` | `.menu-title` | 打开某一栏 |
-| `XmCreatePulldownMenu` | `.menu-popup` | 一栏自己的弹层 |
-| `XmCreatePushButtonGadget` | `.menu-item` | 一条可执行命令 |
-| `XmCreateSeparatorGadget` | `.menu-sep` | 分组线 |
-| label + accelerator text | `.menu-label` + `.menu-accel` | 左侧命令、右侧快捷键 |
+| `XmCreateMenuBar` | `.menubar` | Single-select top-level menu bar |
+| `XmCreateCascadeButtonGadget` | `.menu-title` | Open a certain column |
+| `XmCreatePulldownMenu` | `.menu-popup` | A column's own popup layer |
+| `XmCreatePushButtonGadget` | `.menu-item` | An executable command |
+| `XmCreateSeparatorGadget` | `.menu-sep` | Separator line |
+| label + accelerator text | `.menu-label` + `.menu-accel` | Command on the left, accelerator on the right |
 
-这层映射很重要：后面所有像素值都有明确落点。若只画一个带文字的矩形，就无法独立
-控制 Motif 的 frame、label margin、accelerator pad 和 armed 状态。
+This layer of mapping is important: every subsequent pixel value has a clear landing point. If only a rectangle with text is drawn, it is impossible to independently
+control Motif's frame, label margin, accelerator pad, and armed state.
 
-## 2. 菜单的外框不是现代卡片
+## 2. The menu's outer frame is not a modern card
 
-Motif 的 `XmRowColumn` 给普通容器补 3px 边距，但 pulldown 和 popup 是例外：
+Motif's `XmRowColumn` adds 3px margin to ordinary containers, but pulldown and popup are exceptions:
 
 ```c
 /* lib/Xm/RowColumn.c::Initialize */
@@ -78,7 +78,7 @@ if (IsPulldown(m) || IsPopup(m)) {
 }
 ```
 
-CDE 又打开了细线模式：
+CDE also enables thin-line mode:
 
 ```text
 ! programs/dtsession/sys.resources.src
@@ -86,7 +86,7 @@ CDE 又打开了细线模式：
 *enableEtchedInMenu: True
 ```
 
-Motif 的解释器直接给出了 `1px`：
+Motif's interpreter directly gives `1px`:
 
 ```c
 /* lib/Xm/Display.c::_XmSetThickness */
@@ -96,8 +96,8 @@ else
     thickness = 2;
 ```
 
-所以 CDE 弹层是 **0px 容器内边距 + 1px 硬边**，没有圆角、柔光和多层外投影。
-Nota 对应覆盖是：
+So the CDE popup layer is **0px container padding + 1px hard edge**, with no rounded corners, soft glow, or multi-layer outer shadow.
+The corresponding override in Nota is:
 
 ```css
 [data-ui-style="cde"] .menu-popup {
@@ -108,12 +108,12 @@ Nota 对应覆盖是：
 }
 ```
 
-这里不能只把现代菜单改成方角：现代菜单通常还有 `padding: 5px`、`min-width: 224px`
-和浮层阴影。三者一起存在时，即使颜色正确，轮廓也会明显露出“网页卡片”的特征。
+Here it is not enough to just change the modern menu to square corners: modern menus usually also have `padding: 5px`, `min-width: 224px`
+and floating-layer shadows. When all three exist together, even if the colors are correct, the outline will clearly reveal the characteristics of a "web card".
 
-## 3. 行高是整数约束，不是审美选择
+## 3. Row height is an integer constraint, not an aesthetic choice
 
-Motif label 的缺省上下边距各 2px：
+The default top and bottom margins of a Motif label are 2px each:
 
 ```c
 /* lib/Xm/LabelG.c */
@@ -121,7 +121,7 @@ Motif label 的缺省上下边距各 2px：
 { XmNmarginHeight, ..., 2 },
 ```
 
-厚度为 1px 时，一条菜单项的可见高度近似为：
+When the thickness is 1px, the visible height of a menu item is approximately:
 
 ```text
 max(label glyph height, accelerator glyph height)
@@ -129,8 +129,8 @@ max(label glyph height, accelerator glyph height)
 + 2 * (shadow thickness + highlight thickness)
 ```
 
-16px 点阵字模、1px 阴影与真机截图的扫描结果落在同一个 20px 网格。Nota 因此把
-CDE 菜单项固定为：
+The 16px bitmap font, 1px shadow, and the scan results of the real-machine screenshot all land on the same 20px grid. Nota therefore fixes
+the CDE menu item to:
 
 ```css
 [data-ui-style="cde"] .menu-item {
@@ -139,15 +139,15 @@ CDE 菜单项固定为：
 }
 ```
 
-这不是把 22px 随手改成 20px。22px 是 Nota 通用菜单的值，而 CDE 的 20px 来自
-Motif margin 与 1px thin-thickness 的组合，再与真机行边界逐像素核对。
+This is not casually changing 22px to 20px. 22px is the value of Nota's general menu, while CDE's 20px comes from
+the combination of Motif margin and 1px thin-thickness, and is then checked pixel by pixel against the real-machine row boundaries.
 
-## 4. 空白图标列是 Motif 没有的东西
+## 4. The blank icon column is something Motif does not have
 
-Nota 的通用菜单有固定勾选列，好处是勾选前后文字不位移。CDE 的
-`XmPushButtonGadget` 没有现代菜单那种常驻图标槽；普通命令直接从左边距起排。
+Nota's general menu has a fixed check column, whose advantage is that text does not shift before and after checking. CDE's
+`XmPushButtonGadget` does not have the permanent icon slot of modern menus; ordinary commands start directly from the left margin.
 
-所以 CDE 主题只隐藏**空**的检查列和箭头列：
+So the CDE theme only hides the **empty** check column and arrow column:
 
 ```css
 [data-ui-style="cde"] .menu-check:empty,
@@ -156,20 +156,20 @@ Nota 的通用菜单有固定勾选列，好处是勾选前后文字不位移。
 }
 ```
 
-有勾选或子菜单时仍保留对应标记。这里改的是主题 CSS，不是给 CDE 增加 Rust 分支；
-任意主题都可以使用同一选择器完成自己的菜单规格。
+When there is a check mark or submenu, the corresponding marker is still retained. What is changed here is the theme CSS, not adding a Rust branch for CDE;
+any theme can use the same selectors to complete its own menu specification.
 
-## 5. 快捷键右对齐来自 `LABELG_ACC_PAD`
+## 5. Right-aligned accelerators come from `LABELG_ACC_PAD`
 
-Motif 不会把快捷键紧贴在命令文字后面。`LabelG.c` 在测量时确保右侧留出
-accelerator 宽度加 `LABELG_ACC_PAD`；这个常量在 `LabelGP.h` 中是 15px：
+Motif does not place the accelerator tightly after the command text. `LabelG.c` ensures during measurement that the right side leaves
+accelerator width plus `LABELG_ACC_PAD`; this constant is 15px in `LabelGP.h`:
 
 ```c
 #define LABELG_ACC_PAD 15
 ```
 
-Nota 用 flex 把 `.menu-label` 推到左边、把 `.menu-accel` 推到右边，并复现 15px
-最小间隔：
+Nota uses flex to push `.menu-label` to the left and `.menu-accel` to the right, and reproduces the 15px
+minimum gap:
 
 ```css
 [data-ui-style="cde"] .menu-accel {
@@ -178,13 +178,13 @@ Nota 用 flex 把 `.menu-label` 推到左边、把 `.menu-accel` 推到右边，
 }
 ```
 
-`font-size: 1em` 也是必需项。通用菜单为了现代感把快捷键缩到 `0.8rem`；CDE 真机
-的快捷键与菜单正文字形来自同一套 16px 点阵，缩小后会同时出现字形偏小和基线不齐。
+`font-size: 1em` is also required. The general menu shrinks the accelerator to `0.8rem` for a modern feel; on the real CDE machine
+the accelerator and the menu body glyphs come from the same 16px bitmap, and shrinking them causes both smaller glyphs and misaligned baselines.
 
-## 6. 弹层宽度由内容决定
+## 6. Popup layer width is determined by content
 
-Motif pulldown 的宽度来自每个 label 的文本宽度、左右 margin、accelerator 留白
-和 1px 边界，不会强制一个现代菜单的 224px 最小宽度。
+The width of a Motif pulldown comes from each label's text width, left and right margins, accelerator padding,
+and 1px border, and does not force a modern menu's 224px minimum width.
 
 ```css
 [data-ui-style="cde"] .menu-popup {
@@ -193,20 +193,20 @@ Motif pulldown 的宽度来自每个 label 的文本宽度、左右 margin、acc
 }
 ```
 
-同一父栏内的条目由 flex 拉成等宽，所以最长标签决定整栏宽度。这样既保留 Motif
-的“自然定宽”，也不会让每一条各自长短不齐。
+Items within the same parent column are stretched to equal width by flex, so the longest label determines the width of the entire column. This preserves Motif's
+"natural fixed width" while also preventing each item from having uneven lengths.
 
-## 7. 选中/armed 状态是反相 3D，不是换一个圆角底色
+## 7. The selected/armed state is an inverted 3D effect, not a different rounded background color
 
-CDE 设置了 `enableEtchedInMenu: True`。Motif 在菜单里 arm 条目时使用 etched-in
-绘制，并调用 `XmSHADOW_IN`：
+CDE sets `enableEtchedInMenu: True`. When Motif arms an item in a menu, it uses etched-in
+drawing and calls `XmSHADOW_IN`:
 
 ```c
 /* lib/Xm/PushBG.c，语义摘要 */
 XmeDrawShadows(..., etched_in ? XmSHADOW_IN : XmSHADOW_OUT);
 ```
 
-翻成 CSS 就是：
+Translated into CSS, this is:
 
 ```css
 [data-ui-style="cde"] .menu-item:hover:not(:disabled),
@@ -216,46 +216,46 @@ XmeDrawShadows(..., etched_in ? XmSHADOW_IN : XmSHADOW_OUT);
 }
 ```
 
-`--bevel-sunken` 只有两条 1px 边：左上暗、右下亮。它形成的是 CDE 那种持续凹陷，
-不是现代按钮的柔和渐变。鼠标离开后状态消失；复选框或持续开启的按钮则使用各自的
-持久标记，不把“悬停”和“已开启”混成一个状态。
+`--bevel-sunken` has only two 1px edges: dark on the top left, bright on the bottom right. It forms the persistent depression characteristic of CDE,
+not the soft gradient of modern buttons. The state disappears after the mouse leaves; checkboxes or buttons that remain on use their own
+persistent markers, and "hover" and "already on" are not mixed into one state.
 
-## 8. 为什么字体可以做到真正的点阵感
+## 8. Why fonts can achieve a true bitmap feel
 
-CDE 的资源使用 Xft 之前的位图字体别名：
+CDE's resources use pre-Xft bitmap font aliases:
 
 ```text
 *labelFontList: -dt-interface system-medium-r-normal-m*-*-*-*-*-*-*-*-*
 *buttonFontList: -dt-interface system-medium-r-normal-m*-*-*-*-*-*-*-*-*
 ```
 
-Nota 不复刻 X Logical Font Description，而是把同一类 16×16 字模嵌入 TTF 的
-EBDT/EBLC 位图表。浏览器拿到的是 **1-bit bitmap strike**，不是“矢量轮廓再做像素
-风”的字体；配合 `font-synthesis: none` 和外层统一 400 字重，避免浏览器合成粗体
-后把点阵边缘重新抹平。
+Nota does not replicate the X Logical Font Description, but embeds the same kind of 16×16 glyphs into the TTF's
+EBDT/EBLC bitmap tables. What the browser receives is a **1-bit bitmap strike**, not a font that "draws vector outlines and then applies a pixel
+style"; together with `font-synthesis: none` and a uniform outer 400 weight, this avoids the browser synthesizing bold
+and then smoothing the bitmap edges again.
 
-主题目前同时保留两种容器：
+The theme currently retains two containers at the same time:
 
-- `.ttf`：可编辑源文件，完整 ASCII/CJK cmap 与 EBDT/EBLC；
-- `.woff2`：同一字体的无损容器转换，约 653KB，CSS 运行时加载这一份。
+- `.ttf`: editable source file, complete ASCII/CJK cmap and EBDT/EBLC;
+- `.woff2`: lossless container conversion of the same font, about 653KB, loaded by CSS at runtime.
 
-WOFF2 只影响传输与解析成本，不改变字模。实测冷启动因此缩短，菜单字形仍是同一套
-16px 位图。
+WOFF2 only affects transfer and parsing cost, not the glyphs. Measured cold start is therefore shortened, and the menu glyphs are still the same set of
+16px bitmaps.
 
-## 9. 状态和锚点也是像素模型的一部分
+## 9. State and anchors are also part of the pixel model
 
-菜单的像素位置不只在静态 CSS 里：
+The pixel positions of the menu are not only in static CSS:
 
-- 顶层菜单栏条目占满整条 30px bar；
-- pulldown 从 bar 的底边开始，不再额外留现代菜单的 5px 空白；
-- 顶层切换必须点击，鼠标跨过另一栏只移动指针，不替换当前打开的菜单；
-- `F10` 进入菜单栏；菜单栏里 `←` / `→` 换栏，`↓` / Enter / Space 打开当前栏；
-- 指针离开弹层、落到灰项或分隔线上时立即解除 armed；
-- 子菜单里 `Esc` 只收当前一层（Motif `popdownOne`），再按一次才收父菜单；
-- 子菜单从父项右边沿展开，保留一个像素的重叠，避免鼠标穿越“无人归属”的缝隙；
-- 状态栏菜单仍然向上弹，不能套用菜单栏向下弹的 `top: 100%`。
+- Top-level menu bar items fill the entire 30px bar;
+- The pulldown starts from the bottom edge of the bar, with no additional 5px blank space of modern menus;
+- Top-level switching must be done by clicking; moving the mouse across another column only moves the pointer and does not replace the currently open menu;
+- `F10` enters the menu bar; in the menu bar, `←` / `→` switch columns, and `↓` / Enter / Space opens the current column;
+- When the pointer leaves the popup layer and lands on a grayed item or separator line, armed is immediately released;
+- In a submenu, `Esc` only closes the current level (Motif `popdownOne`), and pressing it again closes the parent menu;
+- The submenu expands from the right edge of the parent item, retaining a one-pixel overlap to prevent the mouse from crossing a "no-man's-land" gap;
+- The status bar menu still pops upward, and cannot apply the `top: 100%` of the menu bar popping downward.
 
-其中两条交互也有 Motif 源码直接作证：
+Two of these interactions are also directly evidenced by Motif source code:
 
 ```c
 /* lib/Xm/RowColumn.c::MenuBarInitialize，菜单栏默认 accelerator */
@@ -266,58 +266,58 @@ if (!(RC_MenuAccelerator(bar) = GetRealKey(bar, "osfMenuBar")))
 menu_shell_class.popdownOne(w, event, NULL, NULL);
 ```
 
-所以 Nota 的 F10 只负责把焦点送进菜单栏，方向键或 Enter 才打开当前栏；子菜单的
-Esc 先收子菜单并把焦点还给父项，第二次 Esc 才收父菜单。
+So Nota's F10 is only responsible for sending focus into the menu bar; the arrow keys or Enter open the current column; for submenus,
+Esc first closes the submenu and returns focus to the parent item, and the second Esc closes the parent menu.
 
-这些规则全部是通用的菜单/navigation 行为，由组件和主题变量表达；Nota 二进制里
-没有 `if ui_style === "cde"` 这样的主题分支。
+These rules are all general menu/navigation behaviors, expressed by components and theme variables; in the Nota binary
+there is no theme branch such as `if ui_style === "cde"`.
 
-## 10. 可复现的证据链
+## 10. Reproducible evidence chain
 
-每次调整按同一顺序验收：
+Each adjustment is accepted in the same order:
 
-1. **源码证据**：先找 Motif 资源默认值或 CDE 资源覆盖，写出几何含义；
-2. **真机像素**：在 1× 截图里量边界，记录外框、行高、选中行和文字起点；
-3. **DOM/CSS 对齐**：把值落到 `.menu-title`、`.menu-popup`、`.menu-item`
-   或 `.menu-accel`，不放进程序号的硬编码；
-4. **开窗截图**：当前窗口裁切到同一区域，用 ImageMagick 并排对比；
-5. **交互实测**：点击、悬停跨栏、子菜单、键盘、状态栏向上弹都必须重走；
-6. **自动闸门**：TypeScript、前端用例、Rust 用例、文档同步与生产构建全绿。
+1. **Source evidence**: first find Motif resource defaults or CDE resource overrides, and write out the geometric meaning;
+2. **Real-machine pixels**: measure boundaries in a 1× screenshot, and record the outer frame, row height, selected row, and text starting point;
+3. **DOM/CSS alignment**: land the values in `.menu-title`, `.menu-popup`, `.menu-item`
+or `.menu-accel`, not in hardcoding in the program code;
+4. **Windowed screenshot**: crop the current window to the same region, and compare side by side with ImageMagick;
+5. **Interaction testing**: clicking, hovering across columns, submenus, keyboard, and status bar popping upward must all be re-run;
+6. **Automated gates**: TypeScript, frontend test cases, Rust test cases, documentation sync, and production build all green.
 
-这套链条让“像素级”有可验证含义：不是凭印象说像，而是每个像素差都能追溯到某个
-Motif 资源、某个 Web 盒模型属性，或某个浏览器栅格限制。
+This chain gives "pixel-level" a verifiable meaning: it is not saying it looks alike based on impression, but every pixel difference can be traced to a certain
+Motif resource, a certain Web box model property, or a certain browser rasterization limitation.
 
-## 11. 启动为什么也可以一起缩短
+## 11. Why startup can also be shortened together
 
-此前启动链有两处硬等待：
+Previously the startup chain had two hard waits:
 
-1. `useBootReveal` 等 `document.fonts.ready`，最坏再等 2 秒；
-2. 2.1MB TTF 被 base64 内联后，WebView 每次冷启动都要解析更大的 CSS 与字体。
+1. `useBootReveal` waits for `document.fonts.ready`, and at worst waits another 2 seconds;
+2. After the 2.1MB TTF is inlined as base64, WebView must parse larger CSS and fonts on every cold start.
 
-现在：
+Now:
 
-- 主题 CSS 注入后只等两个 `requestAnimationFrame` 就揭幕，不再把整套字体解析
-  放进窗口首帧的必经链；
-- 设置先到先应用，主题目录/工作区/命令行文件继续并行；
-- 字体运行时容器从 2.1MB TTF 换成约 653KB WOFF2。
+- After the theme CSS is injected, it only waits for two `requestAnimationFrame` before revealing, and no longer puts the entire font parsing
+into the mandatory chain for the window's first frame;
+- Settings are applied as soon as they arrive, while the theme directory/workspace/command-line files continue in parallel;
+- The font runtime container is changed from a 2.1MB TTF to about 653KB WOFF2.
 
-在开发态 Xvfb、CDE 主题、四个拓展都加载的条件下，实测进程到主题首帧从约 3.6 秒
-降到约 2.5 秒；其中窗口创建本身约 1.8 秒。发布构建不包含 dev server 和 debug
-符号，通常会更快。
+Under the development conditions of Xvfb, CDE theme, and all four extensions loaded, the measured time from process to theme first frame dropped from about 3.6 seconds
+to about 2.5 seconds; of which window creation itself is about 1.8 seconds. Release builds do not include the dev server and debug
+symbols, and are usually faster.
 
-## 12. 能做到什么，不能声称什么
+## 12. What can be done, what cannot be claimed
 
-可以做到：
+Can be done:
 
-- 菜单的整数边框、行高、内边距、快捷键留白、选中凹陷与字体栅格一致；
-- 相同窗口缩放和相同字体环境下，菜单区域的结构性像素关系稳定；
-- 差异可以用截图和源码逐项解释。
+- The menu's integer borders, row height, padding, accelerator padding, selected depression, and font rasterization are consistent;
+- Under the same window scaling and the same font environment, the structural pixel relationships of the menu area are stable;
+- Differences can be explained item by item using screenshots and source code.
 
-不能声称：
+Cannot claim:
 
-- 任意 DPI、任意字体回退、任意 WebKit/WebView2 版本都得到位图完全相同的帧；
-- 浏览器抗锯齿、系统亚像素定位与 X11 扫描转换的行为完全相同；
-- 操作系统的原生标题栏、窗口管理器边框也属于主题像素模型。
+- That arbitrary DPI, arbitrary font fallback, and arbitrary WebKit/WebView2 versions all produce bit-identical frames;
+- That browser anti-aliasing, system subpixel positioning, and X11 scan conversion behave exactly the same;
+- That the operating system's native title bar and window manager borders also belong to the theme pixel model.
 
-因此这里的“像素级还原”是一个工程判据：**可控部件的几何与状态可测、可复现、
-可解释**；不是“整个桌面环境逐字节相同”。
+Therefore "pixel-level restoration" here is an engineering criterion: **the geometry and state of controllable components are measurable, reproducible,
+and explainable**; it is not "the entire desktop environment is byte-identical".

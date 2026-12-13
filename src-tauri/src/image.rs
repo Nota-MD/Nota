@@ -13,7 +13,7 @@ pub use address::{
     encode_markdown_address, is_network_address, prefix_relative_path, relative_path,
     resolve_local_file, rule_applies,
 };
-pub use plan::{compute_record_render, land_base, place};
+pub use plan::{land_base, place, resolve_placement_path};
 pub use target::{define_name, target_directory};
 
 pub const RECOGNIZED_EXTENSIONS: [&str; 8] =
@@ -33,7 +33,7 @@ impl ImageSource {
         matches!(self, ImageSource::NetworkAddress(_))
     }
 
-    pub fn must_required_land_parse(&self) -> bool {
+    pub fn requires_placement(&self) -> bool {
         matches!(self, ImageSource::Clipboard { .. })
     }
 
@@ -77,7 +77,7 @@ impl InsertionRule {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlacementPlan {
     KeepInPlace {
-        address_2: String,
+        source_address: String,
     },
 
     Copy {
@@ -86,14 +86,14 @@ pub enum PlacementPlan {
     },
 
     Download {
-        address_2: String,
+        source_address: String,
         to: PathBuf,
     },
 
     WriteToDisk {
         bytes: Vec<u8>,
         to: PathBuf,
-        name_2: String,
+        destination_name: String,
     },
 }
 
@@ -120,5 +120,5 @@ pub struct PlacementOutcome {
     pub src: String,
 
     pub saved_to: Option<String>,
-    pub operation_2: PlacementOperation,
+    pub operation: PlacementOperation,
 }

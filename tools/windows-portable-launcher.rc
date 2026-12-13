@@ -1,13 +1,28 @@
 #include <windows.h>
 
+#ifndef NOTA_VERSION_MAJOR
+#define NOTA_VERSION_MAJOR 0
+#endif
+#ifndef NOTA_VERSION_MINOR
+#define NOTA_VERSION_MINOR 0
+#endif
+#ifndef NOTA_VERSION_PATCH
+#define NOTA_VERSION_PATCH 0
+#endif
+#ifndef NOTA_VERSION_TEXT
+#define NOTA_VERSION_TEXT 0.0.0
+#endif
+#define NOTA_TEXT_(value) #value
+#define NOTA_TEXT(value) NOTA_TEXT_(value)
+
 101 ICON "src-tauri/icons/icon.ico"
 102 RCDATA "payload.7z"
 103 RCDATA "7zr.exe"
 1 24 "tools/windows-portable-launcher.manifest"
 
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION NOTA_VERSION_MAJOR,NOTA_VERSION_MINOR,NOTA_VERSION_PATCH,0
+PRODUCTVERSION NOTA_VERSION_MAJOR,NOTA_VERSION_MINOR,NOTA_VERSION_PATCH,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -20,11 +35,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Nota"
       VALUE "FileDescription", "Nota Portable"
-      VALUE "FileVersion", "1.0.0.0"
+      VALUE "FileVersion", NOTA_TEXT(NOTA_VERSION_TEXT)
       VALUE "InternalName", "NotaPortable"
       VALUE "OriginalFilename", "NotaPortable.exe"
       VALUE "ProductName", "Nota"
-      VALUE "ProductVersion", "1.0.0.0"
+      VALUE "ProductVersion", NOTA_TEXT(NOTA_VERSION_TEXT)
     END
   END
   BLOCK "VarFileInfo"

@@ -252,13 +252,13 @@ mod tests {
 
     #[test]
     fn linux_distribution_uses_stable_english_components() {
-        let text = "NAME=\"Fedora Linux\"\nVERSION_ID=44\nPRETTY_NAME=\"\u{672c}\u{5730}\u{5316}\u{540d}\u{79f0}\"\n";
+        let text = "NAME=\"Fedora Linux\"\nVERSION_ID=44\nPRETTY_NAME=\"本地化名称\"\n";
         assert_eq!(linux_distribution(text), "Fedora Linux 44");
     }
 
     #[test]
     fn localized_windows_version_normalizes_to_english_name_and_version() {
-        let text = "Microsoft Windows [\u{7248}\u{672c} 10.0.26100.3915]";
+        let text = "Microsoft Windows [版本 10.0.26100.3915]";
         assert_eq!(windows_distribution(text), "Windows 10.0.26100.3915");
         assert_eq!(windows_kernel(text), "10.0.26100.3915");
     }
@@ -266,12 +266,9 @@ mod tests {
     #[test]
     fn unparsable_windows_output_does_not_leak_localized_text() {
         assert_eq!(
-            windows_distribution("Microsoft Windows [\u{7248}\u{672c} \u{672a}\u{77e5}]"),
+            windows_distribution("Microsoft Windows [版本 未知]"),
             "Windows"
         );
-        assert_eq!(
-            windows_kernel("Microsoft Windows [\u{7248}\u{672c} \u{672a}\u{77e5}]"),
-            ""
-        );
+        assert_eq!(windows_kernel("Microsoft Windows [版本 未知]"), "");
     }
 }

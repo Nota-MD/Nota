@@ -1,0 +1,178 @@
+.nota-language-dev-ui {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.nota-language-dev-hold {
+  position: fixed;
+  z-index: 10000;
+  height: 2px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  opacity: 0;
+  animation: nota-language-dev-reveal 70ms 120ms linear forwards;
+  pointer-events: none;
+}
+
+.nota-language-dev-hold span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: nota-language-dev-hold linear forwards;
+}
+
+@keyframes nota-language-dev-hold {
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes nota-language-dev-reveal {
+  to {
+    opacity: 1;
+  }
+}
+
+.nota-language-dev-panel {
+  position: fixed;
+  z-index: 421;
+  display: grid;
+  gap: 7px;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--fg);
+  box-shadow: var(--popup-shadow);
+}
+
+.nota-language-dev-panel[data-active="false"] .nota-language-dev-input {
+  opacity: 1;
+  -webkit-text-fill-color: var(--fg);
+}
+
+.nota-language-dev-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: var(--fg-muted);
+  font-size: 0.78em;
+}
+
+.nota-language-dev-meta code {
+  overflow: visible;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: pre-wrap;
+}
+
+.nota-language-dev-pair {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: baseline;
+  color: var(--fg-faint);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.nota-language-dev-pair code {
+  min-width: 0;
+  flex: 1 1 12em;
+}
+
+.nota-language-dev-pair > span {
+  flex: none;
+}
+
+.nota-language-dev-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  max-height: 240px;
+  padding: 4px 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  outline: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  resize: none;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.nota-language-dev-input:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.nota-language-dev-source {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.82em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.nota-language-dev-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nota-language-dev-actions > span {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-faint);
+  font-size: 0.75em;
+}
+
+.nota-language-dev-actions button {
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--btn-bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.nota-language-dev-actions button.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nota-language-dev-hold {
+    animation: none;
+    opacity: 1;
+  }
+  .nota-language-dev-hold span {
+    animation: none;
+    width: 100%;
+  }
+}

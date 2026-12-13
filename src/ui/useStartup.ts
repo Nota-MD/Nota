@@ -56,7 +56,7 @@
 import { useEffect } from "react";
 
 import { api, type DocThemeInfo, type Settings, type StartupAction } from "@/bridge/ipc";
-import { setLanguage, t } from "@/i18n";
+import { applyLanguage, t } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 import { markStartupReady } from "@/ui/useBootReveal";
 import { debugError, debugEvent } from "@/ui/debug-log";
@@ -90,14 +90,25 @@ export interface StartActionWiring {
 
 
 
-  connectAboveMeetingSpeech: (startActionTextItem: string | null, startActionLevel: StartupAction) => Promise<void>;
+  restoreSession: (
+    startupPath: string | null,
+    startupAction: StartupAction,
+  ) => Promise<void>;
   toast: (message: string, level?: Toast["level"], ttlMs?: number) => void;
   /** Show the compact first-run guide after the native window is visible. */
   showFirstRun: () => void;
 }
 
-export function useStartup(w: StartActionWiring): void {
-  const { setSettings, setWorkspace, setThemes, openPath, connectAboveMeetingSpeech, toast, showFirstRun } = w;
+export function useStartup(wiring: StartActionWiring): void {
+  const {
+    setSettings,
+    setWorkspace,
+    setThemes,
+    openPath,
+    restoreSession,
+    toast,
+    showFirstRun,
+  } = wiring;
 
   useEffect(() => {
     let alive = true;
@@ -117,7 +128,7 @@ export function useStartup(w: StartActionWiring): void {
 
 
 
-        const workWorkAreaTaskTask = api.workspace.get();
+        const workspaceRequest = api.workspace.get();
 
 
         const themeTask = api.theme.list();
@@ -127,7 +138,7 @@ export function useStartup(w: StartActionWiring): void {
 
 
 
-        const startActionTextItemTaskTask = api.startupFile().catch((e) => {
+        const startupFileRequest = api.startupFile().catch((e) => {
           debugError("startup", "command-line file lookup failed", e);
           toast(t("Could not open the file from the command line: {0}", String(e)), "error");
           return null;
@@ -142,7 +153,7 @@ export function useStartup(w: StartActionWiring): void {
         ]);
         if (!alive) return;
 
-        if (uiLanguage) setLanguage(uiLanguage.effective);
+        if (uiLanguage) applyLanguage(uiLanguage.effective, uiLanguage.entries);
         setSettings(s);
         if (!s.general.onboarding_seen) {
           const show = () => showFirstRun();
@@ -156,7 +167,7 @@ export function useStartup(w: StartActionWiring): void {
           document_theme: s.document_theme,
           startup: s.files?.startup ?? "new-file",
         });
-        void workWorkAreaTaskTask
+        void workspaceRequest
           .then((ws) => {
             if (alive) {
               setWorkspace(ws);
@@ -182,7 +193,7 @@ export function useStartup(w: StartActionWiring): void {
             }
           });
 
-        const startActionTextItem = await startActionTextItemTaskTask;
+        const startActionTextItem = await startupFileRequest;
         if (!alive) return;
         debugEvent("startup", "command-line file resolved", {
           present: Boolean(startActionTextItem),
@@ -194,10 +205,12 @@ export function useStartup(w: StartActionWiring): void {
         const startActionLevel: StartupAction = s.files?.startup ?? "new-file";
 
 
-        const alreadyEnableActionTextItem = startActionTextItem ? await openPath(startActionTextItem) : false;
+        const openedStartupFile = startActionTextItem
+          ? await openPath(startActionTextItem)
+          : false;
         if (startActionTextItem) {
           debugEvent("startup", "command-line file open finished", {
-            opened: Boolean(alreadyEnableActionTextItem),
+            opened: Boolean(openedStartupFile),
           });
         }
 
@@ -213,7 +226,10 @@ export function useStartup(w: StartActionWiring): void {
 
 
 
-        await connectAboveMeetingSpeech(alreadyEnableActionTextItem ? startActionTextItem : null, startActionLevel);
+        await restoreSession(
+          openedStartupFile ? startActionTextItem : null,
+          startActionLevel,
+        );
         debugEvent("startup", "session restore finished");
         markStartupReady();
       } catch (e) {
@@ -236,5 +252,13 @@ export function useStartup(w: StartActionWiring): void {
 
 
 
-  }, [toast, openPath, connectAboveMeetingSpeech, setSettings, setWorkspace, setThemes, showFirstRun]);
+  }, [
+    toast,
+    openPath,
+    restoreSession,
+    setSettings,
+    setWorkspace,
+    setThemes,
+    showFirstRun,
+  ]);
 }

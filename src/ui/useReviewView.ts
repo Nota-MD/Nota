@@ -28,7 +28,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { previewMode } from "@/editor/review";
 import type { PluginReview, PluginReviewDiff, PluginReviewPanel } from "@/bridge/types";
 
-export interface PreviewModeWiring {
+export interface ReviewViewWiring {
 
   preview: PluginReview | null;
 
@@ -40,7 +40,7 @@ export interface PreviewModeWiring {
   receivePreview: () => void;
 }
 
-export interface PreviewModeOutputMouth {
+export interface ReviewViewOutput {
 
 
 
@@ -56,11 +56,11 @@ export interface PreviewModeOutputMouth {
   viewMode: previewMode;
   setViewMode: (v: previewMode) => void;
 
-  backOutputPreview: () => void;
+  dismissPreview: () => void;
 }
 
-export function useReviewView(w: PreviewModeWiring): PreviewModeOutputMouth {
-  const { preview, invokePlugin, receivePreview } = w;
+export function useReviewView(wiring: ReviewViewWiring): ReviewViewOutput {
+  const { preview, invokePlugin, receivePreview } = wiring;
 
 
   const activeJumpPreview = preview?.kind === "diff" ? preview : null;
@@ -69,7 +69,7 @@ export function useReviewView(w: PreviewModeWiring): PreviewModeOutputMouth {
   const [viewMode, setViewMode] = useState<previewMode>("diff");
 
 
-  const changeActionText = activeJumpPreview?.text ?? null;
+  const previewText = activeJumpPreview?.text ?? null;
   useEffect(() => {
 
 
@@ -78,9 +78,9 @@ export function useReviewView(w: PreviewModeWiring): PreviewModeOutputMouth {
 
 
     setViewMode("diff");
-  }, [changeActionText]);
+  }, [previewText]);
 
-  const backOutputPreview = useCallback(() => {
+  const dismissPreview = useCallback(() => {
     const releaseDiscard = activeJumpPreview?.reject;
     if (releaseDiscard && activeJumpPreview) {
       void invokePlugin(activeJumpPreview.plugin, releaseDiscard.command).then((succeeded) => {
@@ -90,5 +90,11 @@ export function useReviewView(w: PreviewModeWiring): PreviewModeOutputMouth {
     else void receivePreview();
   }, [activeJumpPreview, invokePlugin, receivePreview]);
 
-  return { activeJumpPreview, panelPreview, viewMode, setViewMode, backOutputPreview };
+  return {
+    activeJumpPreview,
+    panelPreview,
+    viewMode,
+    setViewMode,
+    dismissPreview,
+  };
 }

@@ -81,7 +81,7 @@ export function recentItem(recent: readonly string[]): MenuEntry[] {
 
 
 
-export function noteEnterRecentTextItem(
+export function insertRecentItems(
   menus: readonly MenuSpec[],
   recent: readonly string[],
 ): MenuSpec[] {

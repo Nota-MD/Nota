@@ -65,6 +65,8 @@ import {
 
 import { tags } from "@lezer/highlight";
 
+export type SourceOverflow = "wrap" | "horizontal";
+
 
 
 
@@ -117,7 +119,16 @@ import { removeViewMode, setViewMode2, type changePreview, type previewMode } fr
 import { previewExtensionExtendCollection, previewEffectResult } from "@/editor/review-source";
 
 
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
+import {
+  sourceTrailingLine,
+  sourceWithTrailingLine,
+  sourceWithoutTrailingLine,
+} from "@/editor/trailing-line";
+import {
+  completeHtmlTagInput,
+  insideMarkdownFence,
+} from "@/editor/html-tag-complete";
 
 
 export interface SourceHandle {
@@ -139,6 +150,8 @@ export interface SourceHandle {
   focusAtStart: () => void;
 
   setWritingModes: (mode2: WritingMode) => void;
+
+  setSourceOverflow: (overflow: SourceOverflow) => void;
 
 
 
@@ -211,6 +224,8 @@ export interface CreateSourceOptions {
 
   writingModes?: WritingMode;
 
+  sourceOverflow?: SourceOverflow;
+
 
 
 
@@ -249,6 +264,7 @@ export interface CreateSourceOptions {
 
 
   plainText?: boolean;
+  htmlTagAutocomplete?: boolean;
 }
 
 
@@ -419,7 +435,9 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
     strict = false,
     onFindStatus,
     plainText = false,
+    htmlTagAutocomplete = true,
     writingModes = defaultWritingModes,
+    sourceOverflow = "wrap",
     review = null,
     onReviewEscape,
   } = options;
@@ -461,22 +479,52 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
 
 
 
-  const onlyReadCabin = new Compartment();
-  const onlyReadExtensionExtend = (lock: boolean): Extension[] => [
+  const readOnlyCompartment = new Compartment();
+  const sourceOverflowCompartment = new Compartment();
+  const readOnlyExtensions = (lock: boolean): Extension[] => [
     EditorState.readOnly.of(lock),
     EditorView.editable.of(!lock),
   ];
+  const sourceOverflowExtensions = (overflow: SourceOverflow): Extension =>
+    overflow === "wrap" ? EditorView.lineWrapping : [];
 
   const extensions: Extension[] = [
     history(),
     drawSelection(),
     highlightActiveLine(),
+    sourceTrailingLine(),
     sharedCodeMirrorCaret(),
-    EditorView.lineWrapping,
+    sourceOverflowCompartment.of(sourceOverflowExtensions(sourceOverflow)),
 
 
 
     ...(plainText ? [] : [markdown(), syntaxHighlighting(notaHighlight)]),
+    ...(!readOnly && htmlTagAutocomplete && !plainText
+      ? [
+          EditorView.inputHandler.of((target, from, to, text) => {
+            if (
+              (text !== ">" && text !== "/") ||
+              insideMarkdownFence(target.state.doc.toString(), from)
+            ) {
+              return false;
+            }
+            const completion = completeHtmlTagInput(
+              target.state.doc.toString(),
+              from,
+              to,
+              text,
+            );
+            if (!completion) return false;
+            target.dispatch({
+              changes: completion,
+              selection: { anchor: completion.selection },
+              scrollIntoView: true,
+              userEvent: "input.complete",
+            });
+            return true;
+          }),
+        ]
+      : []),
     notaTheme,
 
 
@@ -533,10 +581,10 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
 
 
       if (onDocumentActivity) onDocumentActivity();
-      else onChange?.(u.state.doc.toString());
+      else onChange?.(sourceWithoutTrailingLine(u.state.doc.toString()));
     }),
 
-    onlyReadCabin.of(onlyReadExtensionExtend(readOnly)),
+    readOnlyCompartment.of(readOnlyExtensions(readOnly)),
   ];
   if (!readOnly) extensions.push(placeholder(t("Write your Markdown here…")));
 
@@ -551,7 +599,10 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
   if (!readOnly) extensions.push(...previewExtensionExtend);
 
   const view = new EditorView({
-    state: EditorState.create({ doc: initialMarkdown, extensions }),
+    state: EditorState.create({
+      doc: sourceWithTrailingLine(initialMarkdown),
+      extensions,
+    }),
     parent: root,
   });
   view.dom.classList.toggle(dedicatedNoteClass, writingModes.focus);
@@ -559,17 +610,18 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
     focusSentenceModeClass,
     writingModes.focus && writingModes.focusScope === "sentence",
   );
+  view.dom.classList.toggle("nota-source-horizontal", sourceOverflow === "horizontal");
+  view.dom.classList.toggle("nota-source-wrap", sourceOverflow === "wrap");
 
   return {
-    getMarkdown: () => view.state.doc.toString(),
+    getMarkdown: () =>
+      sourceWithoutTrailingLine(view.state.doc.toString()),
 
     setMarkdown: (md: string) => {
-
-
-
-      if (md === view.state.doc.toString()) return;
+      const next = sourceWithTrailingLine(md);
+      if (next === view.state.doc.toString()) return;
       view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: md },
+        changes: { from: 0, to: view.state.doc.length, insert: next },
 
 
         selection: { anchor: 0 },
@@ -592,7 +644,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
             previewEffectResult.of(preview),
 
 
-            onlyReadCabin.reconfigure(onlyReadExtensionExtend(readOnly || preview !== null)),
+            readOnlyCompartment.reconfigure(readOnlyExtensions(readOnly || preview !== null)),
           ],
         });
       }
@@ -609,6 +661,13 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
       if (mode2.typewriter) {
         scheduleTypewriterCenter(view);
       }
+    },
+    setSourceOverflow: (overflow: SourceOverflow) => {
+      view.dispatch({
+        effects: sourceOverflowCompartment.reconfigure(sourceOverflowExtensions(overflow)),
+      });
+      view.dom.classList.toggle("nota-source-horizontal", overflow === "horizontal");
+      view.dom.classList.toggle("nota-source-wrap", overflow === "wrap");
     },
     runCommand: (name: EditorCommand, payload?: CommandPayload) =>
       applyCommand(view, name, strict, payload),

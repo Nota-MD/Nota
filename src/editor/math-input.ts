@@ -102,10 +102,10 @@ import {
 
 
 
-export const singleDollarDollar = /(?:\$)([^$]+)(?:\$)$/;
+export const singleDollarPattern = /(?:\$)([^$]+)(?:\$)$/;
 
 
-export const doubleDollarDollar = /\$\$([^$]+)\$\$$/;
+export const doubleDollarPattern = /\$\$([^$]+)\$\$$/;
 
 
 export const latexParenMath = /\\\(([\s\S]*?)\\\)$/;
@@ -122,8 +122,8 @@ export const latexBracketMath = /\\\[([\s\S]*?)\\\]$/;
 
 
 
-export function shouldChangeCommonStyle(before2: string): boolean {
-  return before2 !== "$";
+export function shouldChangeCommonStyle(textBeforeCaret: string): boolean {
+  return textBeforeCaret !== "$";
 }
 
 export interface MathAroundCursor {
@@ -235,7 +235,7 @@ function previousChar(state: EditorState, start: number): string {
 
 
 
-function replaceBecomeCommonStyle(
+function replaceWithMathNode(
   spec: NodeType,
   state: EditorState,
   start5: number,
@@ -272,23 +272,23 @@ function replaceBecomeCommonStyle(
 export const commonStyleInput = [
   $inputRule((ctx) =>
     new InputRule(latexBracketMath, (state, match, start, end) =>
-      replaceBecomeCommonStyle(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "bracket"),
+      replaceWithMathNode(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "bracket"),
     ),
   ),
   $inputRule((ctx) =>
     new InputRule(latexParenMath, (state, match, start, end) =>
-      replaceBecomeCommonStyle(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "paren"),
+      replaceWithMathNode(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "paren"),
     ),
   ),
   $inputRule((ctx) =>
-    new InputRule(doubleDollarDollar, (state, match, start, end) =>
-      replaceBecomeCommonStyle(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 2, "dollar"),
+    new InputRule(doubleDollarPattern, (state, match, start, end) =>
+      replaceWithMathNode(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 2, "dollar"),
     ),
   ),
   $inputRule((ctx) =>
-    new InputRule(singleDollarDollar, (state, match, start, end) =>
+    new InputRule(singleDollarPattern, (state, match, start, end) =>
       shouldChangeCommonStyle(previousChar(state, start))
-        ? replaceBecomeCommonStyle(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "dollar")
+        ? replaceWithMathNode(mathInlineSchema.type(ctx), state, start, end, match[1] ?? "", 1, "dollar")
         : null,
     ),
   ),
@@ -308,15 +308,20 @@ export function completeInlineMathAtCursor(state: EditorState, spec: NodeType): 
     if ($from.node(depth).type.spec.code) return null;
   }
 
-  const before2 = $from.parent.textBetween(0, $from.parentOffset, "\n", "\n");
+  const textBeforeCaret = $from.parent.textBetween(
+    0,
+    $from.parentOffset,
+    "\n",
+    "\n",
+  );
   let source3 = "";
   let dollars = 0;
   let delimiter: MathDelimiter = "dollar";
   let startInParagraph = -1;
 
-  const latexBracket = latexBracketMath.exec(before2);
-  const latexParen = latexParenMath.exec(before2);
-  const double = doubleDollarDollar.exec(before2);
+  const latexBracket = latexBracketMath.exec(textBeforeCaret);
+  const latexParen = latexParenMath.exec(textBeforeCaret);
+  const double = doubleDollarPattern.exec(textBeforeCaret);
   if (latexBracket?.index !== undefined) {
     source3 = latexBracket[1] ?? "";
     dollars = 1;
@@ -333,10 +338,14 @@ export function completeInlineMathAtCursor(state: EditorState, spec: NodeType): 
     delimiter = "dollar";
     startInParagraph = double.index;
   } else {
-    const single = singleDollarDollar.exec(before2);
+    const single = singleDollarPattern.exec(textBeforeCaret);
     if (
       single?.index !== undefined &&
-      shouldChangeCommonStyle(startInParagraph === 0 ? "" : before2[single.index - 1] ?? "")
+      shouldChangeCommonStyle(
+        startInParagraph === 0
+          ? ""
+          : textBeforeCaret[single.index - 1] ?? "",
+      )
     ) {
       source3 = single[1] ?? "";
       dollars = 1;
@@ -353,7 +362,7 @@ export function completeInlineMathAtCursor(state: EditorState, spec: NodeType): 
     );
     const around = mathSourceAroundCursor(whole, $from.parentOffset);
     if (!around) return null;
-    return replaceBecomeCommonStyle(
+    return replaceWithMathNode(
       spec,
       state,
       $from.start() + around.start,
@@ -367,7 +376,7 @@ export function completeInlineMathAtCursor(state: EditorState, spec: NodeType): 
 
   const start5 = $from.start() + startInParagraph;
   const end = $from.start() + $from.parentOffset;
-  return replaceBecomeCommonStyle(spec, state, start5, end, source3, dollars, delimiter);
+  return replaceWithMathNode(spec, state, start5, end, source3, dollars, delimiter);
 }
 
 export const commonStyleCommit = $prose(
@@ -421,35 +430,38 @@ export const emptyBlockHeader = /^\$\$\s*$/;
 
 
 
-export function returnCarBecomeCommonStyleBlock(view: EditorView, blockType: NodeType): boolean {
+export function replaceEmptyMathBlockOnEnter(
+  view: EditorView,
+  blockType: NodeType,
+): boolean {
   if (!view.editable) return false;
 
   const { state } = view;
   const { $from, empty } = state.selection;
   if (!empty) return false;
 
-  const paragraph2 = $from.parent;
-  if (paragraph2.type.name !== "paragraph") return false;
+  const paragraph = $from.parent;
+  if (paragraph.type.name !== "paragraph") return false;
 
   for (let d = $from.depth - 1; d > 0; d--) {
-    const name3 = $from.node(d).type.name;
-    if (name3 === "table_cell" || name3 === "table_header") return false;
+    const nodeName = $from.node(d).type.name;
+    if (nodeName === "table_cell" || nodeName === "table_header") return false;
   }
 
-  if (!emptyBlockHeader.test(paragraph2.textContent)) return false;
+  if (!emptyBlockHeader.test(paragraph.textContent)) return false;
 
 
-  const atEnd = $from.parentOffset === paragraph2.content.size;
+  const atEnd = $from.parentOffset === paragraph.content.size;
   const betweenDoubleDollar =
-    paragraph2.textContent === "$$" && $from.parentOffset === 1;
+    paragraph.textContent === "$$" && $from.parentOffset === 1;
   if (!atEnd && !betweenDoubleDollar) return false;
 
   const emptyBlock = blockType.createAndFill({ value: "" });
   if (!emptyBlock) return false;
 
-  const start5 = $from.before($from.depth);
-  const tr = state.tr.replaceWith(start5, start5 + paragraph2.nodeSize, emptyBlock);
-  tr.setSelection(NodeSelection.create(tr.doc, start5));
+  const start = $from.before($from.depth);
+  const tr = state.tr.replaceWith(start, start + paragraph.nodeSize, emptyBlock);
+  tr.setSelection(NodeSelection.create(tr.doc, start));
   tr.scrollIntoView();
   view.dispatch(tr);
   return true;
@@ -471,7 +483,7 @@ export function returnCarBecomeCommonStyleBlock(view: EditorView, blockType: Nod
 
 
 
-export const commonStyleBlockReturnCar = $prose(
+export const mathBlockOnEnter = $prose(
   (ctx) =>
     new Plugin({
       key: new PluginKey("nota-math-block-on-enter"),
@@ -487,7 +499,7 @@ export const commonStyleBlockReturnCar = $prose(
           ) {
             return false;
           }
-          return returnCarBecomeCommonStyleBlock(view, mathBlockSchema.type(ctx));
+          return replaceEmptyMathBlockOnEnter(view, mathBlockSchema.type(ctx));
         },
       },
     }),

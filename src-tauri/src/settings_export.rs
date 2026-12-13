@@ -437,7 +437,7 @@ fn program_source(id: &str) -> Option<ExportSource> {
         "image-upload" => paths::image_upload_file().ok()?,
         "themes" => paths::user_themes_dir().ok()?,
         "ui-styles" => paths::user_ui_styles_dir().ok()?,
-        "dictionaries" => crate::spell::store::use_call_word_point_directory().ok()?,
+        "dictionaries" => crate::spell::store::dictionaries_directory().ok()?,
         _ => return None,
     };
     let (kind_2, archive_prefix, sensitive) = match id {

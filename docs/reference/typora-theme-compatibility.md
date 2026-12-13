@@ -1,20 +1,20 @@
-# Typora 主题兼容实测：LaTeXTypora 2.1.4
+# Typora Theme Compatibility Test: LaTeXTypora 2.1.4
 
-最后同步：2026-11-04
+Last synced: 2026-11-04
 
-测试主题：
+Test theme:
 
-- 项目：`shamsghi/LatexTypora`
-- 版本：`v2.1.4`
-- 主题入口：`latex.css`
-- 字体入口：`latex_fonts/embedded-fonts.css`
-- 主题许可证：Apache-2.0
+- Project: `shamsghi/LatexTypora`
+- Version: `v2.1.4`
+- Theme entry: `latex.css`
+- Font entry: `latex_fonts/embedded-fonts.css`
+- Theme license: Apache-2.0
 
-第三方主题只用于本机兼容测试，不进入 Nota 仓库或安装包。
+Third-party themes are used only for local compatibility testing and do not enter the Nota repository or installation package.
 
-## 测试包
+## Test package
 
-Nota 安装后的主题集合目录：
+Theme collection directory after Nota installation:
 
 ```text
 themes/typora-latextypora-214/
@@ -25,19 +25,19 @@ themes/typora-latextypora-214/
 └── LICENSE
 ```
 
-源 CSS 和资源保持原字节，不做合并。`@import` 只在加载主题时展开，字体和图片在
-同一阶段内联；`.nota-themes.json` 只登记根 CSS 入口。
+Source CSS and assets retain their original bytes and are not merged. `@import` is expanded only when loading the theme; fonts and images are inlined at
+the same stage; `.nota-themes.json` registers only the root CSS entry.
 
-## 已映射
+## Mapped
 
 | Typora | Nota |
 |---|---|
 | `#write` | `.editor-pane .ProseMirror` |
-| `#write h1` | 正文标题规则 |
-| `html` / `body` / `:root` | 编辑区根 |
-| `pre.md-fences` | 代码块 `pre` 上的兼容 class |
-| `pre.md-fences .CodeMirror-*` | 代码块内 CodeMirror |
-| `ul.task-list` | 含任务项的列表 |
+| `#write h1` | Body heading rules |
+| `html` / `body` / `:root` | Editor root |
+| `pre.md-fences` | Compatibility class on code block `pre` |
+| `pre.md-fences .CodeMirror-*` | CodeMirror inside code blocks |
+| `ul.task-list` | Lists containing task items |
 | `li.task-list-item` | `li[data-item-type="task"]` |
 | `li.task-list-item.task-list-done` | `li[data-checked="true"]` |
 | `.md-math-block` / `.mathjax-block` | `.nota-math-block` |
@@ -46,106 +46,106 @@ themes/typora-latextypora-214/
 | `thead` / `thead > tr` | `tr[data-is-header]` |
 | `.md-table-wrap` | ProseMirror `.tableWrapper` |
 | `li.md-task-list-item` | `li[data-item-type="task"]` |
-| `.md-alert` 及其后缀 | `.nota-github-alert` 及对应后缀 |
+| `.md-alert` and its suffixes | `.nota-github-alert` and corresponding suffixes |
 | `.md-htmlblock` | `.nota-html-block` |
 | `.md-rawblock-container` | `.nota-html-render` |
-| `#write.first-line-indent` | `#write` 的行为别名；结构仍落到 Nota 正文根 |
+| `#write.first-line-indent` | Behavioral alias of `#write`; structure still lands on the Nota body root |
 | `figure:has(> table)` / `figure > table` | ProseMirror `.tableWrapper` |
 | Typora `--bg-color` / `--text-color` | Nota `--doc-bg` / `--doc-fg` / `--fg` |
 | Typora `--code-bg-color` / `--syntax-*-color` | Nota `--bg-subtle` / `--code-*` |
 | Typora `--font-family` / `--monospace` | Nota `--font-doc` / `--font-mono` |
 | Typora CodeMirror `.cm-*` | Nota Prism `.token.*` |
-| `@font-face` | 支持；相对字体和图片在加载时内联，WOFF2 优先 |
-| `@import` | 支持本地相对 import，运行时递归展开；缺失的可选 import 按浏览器语义忽略 |
-| `*.user.css` | 作为 Typora 的用户旁路覆盖保留，不列为独立主题 |
-| `@media print` | 支持，导出也沿用文档主题 |
+| `@font-face` | Supported; relative fonts and images are inlined at load time, WOFF2 preferred |
+| `@import` | Supports local relative imports, recursively expanded at runtime; missing optional imports are ignored per browser semantics |
+| `*.user.css` | Retained as a Typora user bypass override, not listed as an independent topic |
+| `@media print` | Supported; export also follows the document theme |
 
-## 2026-11-01 排印与字体对照
+## 2026-11-01 Typography and Font Comparison
 
-用同一份包含标题、粗体、斜体、代码块、引用、列表、表格、行内公式与块公式的
-文档，分别加载 Typora 当前安装的 `latex.css` 和 Nota 内置
-`src/styles/themes/latex.css`。Nota 侧吸收的是可验证的排印尺度，不是复制
-Typora 的应用外壳或整份 CSS：
+Using the same document containing headings, bold, italics, code blocks, quotes, lists, tables, inline formulas, and block formulas,
+load the currently installed Typora `latex.css` and Nota's built-in
+`src/styles/themes/latex.css` respectively. What the Nota side absorbs is the verifiable typographic scale, not a copy of
+Typora's application shell or the entire CSS:
 
-- 正文版心从铺满编辑区改为 `32em` 居中；
-- h1 从 1.7em/700 改为 1.55em/400，h2–h6 保留粗体；
-- 段落使用 1.55em 首行缩进与两端对齐；
-- quote 去掉灰色背景和左边线，只保留左右 2.5em 缩进；
-- 表格改为自然宽度居中，只保留 booktabs 的顶部、表头、底部横线；
-- 代码块使用暖白底、2px 小圆角和 CM Unicode 原版 `cmuntt.ttf`
-  （`CMU Typewriter Text`），行内代码同步改暖白底；
-- 链接改用 `hyperref` 风格的群青蓝。
+- The body text block is changed from filling the editing area to `32em` centered;
+- h1 is changed from 1.7em/700 to 1.55em/400, while h2–h6 remain bold;
+- Paragraphs use a 1.55em first-line indent and are justified;
+- quote removes the gray background and left border, keeping only 2.5em left and right indentation;
+- Tables are changed to natural width and centered, keeping only the booktabs top, header, and bottom rules;
+- Code blocks use a warm white background, 2px small rounded corners, and the original CM Unicode `cmuntt.ttf`
+(`CMU Typewriter Text`); inline code is also changed to a warm white background;
+- Links are changed to a `hyperref`-style ultramarine blue.
 
-开窗检查时，标题层级、正文宽度、引用、列表、代码块、表格、行内公式和块公式
-均正常；Nota 外壳未受影响。直接导入 LaTeXTypora 时，主题携带的 New Computer
-Modern 正文字体会被加载，正文使用衬线体而不是系统无衬线回退。
+When checked in an open window, heading levels, body width, quotes, lists, code blocks, tables, inline formulas, and block formulas
+are all normal; the Nota shell is unaffected. When LaTeXTypora is imported directly, the New Computer
+Modern body font carried by the theme is loaded, and the body uses a serif font instead of the system sans-serif fallback.
 
-## 实测结果
+## Test Results
 
-在隔离配置、Nota `0.8.1-beta` 开发构建中打开一份包含标题、段落、粗体、斜体、
-行内代码、链接、引用、列表、围栏代码、表格与块公式的文档：
+In an isolated configuration, Nota `0.8.1-beta` development build, open a document containing headings, paragraphs, bold, italics,
+inline code, links, quotes, lists, fenced code, tables, and block formulas:
 
-- 主题成功发现并被选中；
-- 正文纸张、标题层级、引用缩进、列表和表格规则生效；
-- 主题字体面被识别，正文显示为 LaTeX 风格衬线；
-- 代码块规则在结构 class 映射后生效；
-- 公式保持可编辑，并继承主题正文排版；
-- 外壳、菜单和侧栏没有被文档主题污染。
+- The theme is successfully discovered and selected;
+- The body paper, heading levels, quote indentation, list, and table rules take effect;
+- The theme font face is recognized, and the body is displayed in a LaTeX-style serif;
+- Code block rules take effect after the structural class mapping;
+- Formulas remain editable and inherit the theme's body typography;
+- The shell, menus, and sidebar are not polluted by the document theme.
 
-## 2026-11-02 颜色与字号修复
+## 2026-11-02 Color and Font Size Fixes
 
-上一版只映射了选择器，没有映射 Typora 的变量名。深色界面下，主题自己的白色
-`--bg-color` 无法成为 Mermaid 判断纸面明暗的 `--doc-bg`，代码块语法色也会继承
-Nota 界面主题的深色配色；导入主题的 `html { font-size: 11pt }` 还会压过
-「外观 → 自定义字号」。
+The previous version only mapped selectors and did not map Typora's variable names. Under the dark interface, the theme's own white
+`--bg-color` cannot become the `--doc-bg` that Mermaid uses to determine whether the paper is light or dark, and code block syntax colors also inherit
+the dark color scheme of the Nota interface theme; the imported theme's `html { font-size: 11pt }` also overrides
+"Appearance → Custom Font Size".
 
-现在运行期在文档作用域内增加一层变量桥：
+Now, at runtime, a variable bridge layer is added within the document scope:
 
-- 纸面与文字：`--bg-color` / `--text-color` → `--doc-bg` / `--doc-fg`；
-- 代码表面：`--code-bg-color` → `--bg-subtle`；
-- 语法色：`--syntax-*-color` → `--code-*`；
-- 字体：`--font-family` / `--monospace` → `--font-doc` / `--font-mono`；
-- `.cm-*` token 选择器映射到 Nota 的 `.token.*`；
-- 自定义编辑区字号显式接管 `.editor-pane` 的基准字号，自动档仍让主题决定。
+- Paper and text: `--bg-color` / `--text-color` → `--doc-bg` / `--doc-fg`;
+- Code surface: `--code-bg-color` → `--bg-subtle`;
+- Syntax colors: `--syntax-*-color` → `--code-*`;
+- Fonts: `--font-family` / `--monospace` → `--font-doc` / `--font-mono`;
+- `.cm-*` token selectors are mapped to Nota's `.token.*`;
+- A custom editor font size explicitly takes over the base font size of `.editor-pane`, while the automatic setting still lets the theme decide.
 
-桥接规则只在源 CSS 确实声明 Typora 变量时生成，并仍限定在 `.editor-pane` 内，
-不会影响应用外壳或 Nota 内置主题。
+Bridge rules are generated only when the source CSS actually declares Typora variables, and they remain scoped within `.editor-pane`,
+so they do not affect the application shell or Nota's built-in themes.
 
-## 已知差异
+## Known Differences
 
-- Typora 的源码模式、侧栏、megamenu、quick-open 属于 Typora 应用外壳；Nota
-  文档主题不会接收这些规则，对应外观由界面主题负责。
-- Typora 的 `#write.first-line-indent` 是应用写入的辅助 class；Nota 没有该状态，
-  与首行缩进相关的条件规则不会自动触发。
-- Typora 内部 NodeView 的 `.md-htmlblock`、`.md-rawblock-*`、`.typora-export`
-  等私有结构没有完全同名实现。对应规则会被限域保留，但不保证命中。
-- Typora 主题的 Mermaid 专用 DOM 与 Nota 的 Mermaid 容器不同；图表颜色应按
-  映射后的 `.nota-diagram` 结构补充规则。
-- Typora 独有的编辑器 DOM 和外壳控件仍只能命中已映射的语义结构。
+- Typora's source mode, sidebar, megamenu, and quick-open belong to the Typora application shell; Nota
+document themes do not receive these rules, and the corresponding appearance is handled by the interface theme.
+- Typora's `#write.first-line-indent` is an auxiliary class written by the application; Nota does not have this state,
+so conditional rules related to first-line indentation are not triggered automatically.
+- Typora's internal NodeView private structures such as `.md-htmlblock`, `.md-rawblock-*`, and `.typora-export`
+are not implemented with exactly the same names. The corresponding rules are retained with scoping, but matches are not guaranteed.
+- The Mermaid-specific DOM of Typora themes differs from Nota's Mermaid container; chart colors should be supplemented with rules according to
+the mapped `.nota-diagram` structure.
+- Typora-exclusive editor DOM and shell controls can still only match mapped semantic structures.
 
-## 结论
+## Conclusion
 
-这个主题可以直接作为 Nota 文档主题包运行，主要排版与随包字体效果可用。兼容目标是
-**Typora 的文档根、正文语义和资源模型**，不是 Typora 整个应用私有 DOM。
+This theme can run directly as a Nota document theme package, and the main typography and bundled font effects are usable. The compatibility target is
+**Typora's document root, body semantics, and resource model**, not Typora's entire application-private DOM.
 
-## 2026-11-04 结构兼容补强
+## 2026-11-04 Structural Compatibility Reinforcement
 
-参考 Textus 的低改写策略，新增的兼容规则仍只做稳定结构名映射，不按主题名写分支：
+Following Textus's low-rewrite strategy, the newly added compatibility rules still only perform stable structural name mapping and do not branch by theme name:
 
-- GFM 表头行在 `<tbody>` 内，使用 `data-is-header`；导入主题中的 `thead` 在限域前
-  改写为该属性，修复 booktabs 等表头规则不命中的问题；
+- GFM header rows are within `<tbody>` and use `data-is-header`; `thead` in imported themes is, before scoping,
+rewritten to this attribute, fixing the issue where header rules such as booktabs do not match;
 - `.md-inline-math`、`.md-table-wrap`、`.md-task-list-item`、`.md-alert*`、
-  `.md-htmlblock` 与 `.md-rawblock-container` 映射到 Nota 现有的公式、表格包装、
-  任务列表、GitHub Alert 和 HTML 块结构；
-- Typora HTML 导出中的 `#write.first-line-indent`、`figure` 表格包装与
-  `md-fences-with-lineno` / `md-fences-adv-panel` 结构也已纳入兼容；
-- Typora 主题中的正文块对齐会追加 `text-align: start` 兜底：一级等主题指定的
-  标题继续居中，段落、列表项、引用和表格单元格不会被误居中；
-- `.ProseMirror` 作为 flex 子项显式 `width: 100%`。否则 Typora 主题常见的
-  `#write { margin: 0 auto; max-width: … }` 会让正文根按内容收缩，空文档的
-  光标落到窗口中央；现在主题仍可居中内容列，但段落从列左边开始；
-- Typora 的 `.md-diagram-panel` 常把整块内容设成居中。Nota 保留渲染预览的
-  居中，但代码、LaTeX、Mermaid、HTML 的 `.nota-source-surface` 源码面统一
-  强制左对齐；
-- 这些映射先执行，再由 `doc-theme.ts` 统一收进 `.editor-pane`，因此不会把 Typora
-  的应用外壳规则泄漏到 Nota UI。
+`.md-htmlblock` and `.md-rawblock-container` are mapped to Nota's existing formula, table wrapper,
+task list, GitHub Alert, and HTML block structures;
+- The `#write.first-line-indent` and `figure` table wrappers in Typora HTML export and
+the `md-fences-with-lineno` / `md-fences-adv-panel` structures have also been included in compatibility;
+- Body block alignment in Typora themes appends a `text-align: start` fallback: headings specified by themes, such as level-one headings,
+continue to be centered, while paragraphs, list items, blockquotes, and table cells are not mistakenly centered;
+- `.ProseMirror` is explicitly `width: 100%` as a flex child. Otherwise, the `#write { margin: 0 auto; max-width: … }` common in Typora themes
+would cause the body root to shrink to its content, and in an empty document the
+cursor would land in the center of the window; now the theme can still center the content column, but paragraphs start from the left edge of the column;
+- Typora's `.md-diagram-panel` often centers the entire block of content. Nota preserves centering for rendered previews,
+but the `.nota-source-surface` source surfaces of code, LaTeX, Mermaid, and HTML are uniformly
+forced to left alignment;
+- These mappings are executed first and then uniformly collected into `.editor-pane` by `doc-theme.ts`, so Typora's
+application shell rules do not leak into the Nota UI.

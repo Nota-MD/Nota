@@ -64,7 +64,7 @@ pub(crate) fn parse_2(command: &str) -> Option<ProbeTarget> {
 
     for candidates_2 in candidates_directory() {
         let full = candidates_2.dir.join(&program_2);
-        if can_only_line_file(&full) {
+        if is_executable_file(&full) {
             return Some(ProbeTarget {
                 program: full.display().to_string(),
                 args,
@@ -124,7 +124,7 @@ pub(crate) fn candidates_directory() -> Vec<ProbeCandidate> {
             out.push(ProbeCandidate {
                 dir,
                 source_2: format!("host-provided {directory_2}"),
-                env: speed_main_point_piece(),
+                env: probe_candidate(),
             });
         }
     }
@@ -149,10 +149,10 @@ impl ProbeCandidate {
     }
 }
 
-pub(crate) fn speed_main_point_piece() -> Vec<(String, String)> {
+pub(crate) fn probe_candidate() -> Vec<(String, String)> {
     let mut out = Vec::new();
 
-    let store = speed_main_store_directory();
+    let store = host_pandoc_library_directories();
     if !store.is_empty() {
         out.push(("LD_LIBRARY_PATH".to_string(), store.join(":")));
     }
@@ -177,7 +177,7 @@ pub(crate) fn speed_main_point_piece() -> Vec<(String, String)> {
     out
 }
 
-fn speed_main_store_directory() -> Vec<String> {
+fn host_pandoc_library_directories() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for service in ["/run/host/usr/lib", "/run/host/lib"] {
         let service = Path::new(service);
@@ -373,7 +373,7 @@ pub(crate) fn find_engine() -> Option<String> {
     let directory_2: Vec<PathBuf> = candidates_directory().into_iter().map(|c| c.dir).collect();
     for name in ENGINES {
         for dir in &directory_2 {
-            if can_only_line_file(&dir.join(name)) {
+            if is_executable_file(&dir.join(name)) {
                 return Some((*name).to_string());
             }
         }
@@ -388,7 +388,7 @@ pub(crate) fn find_in_path(names: &[&str], path: &OsString) -> Option<String> {
             if dir.as_os_str().is_empty() {
                 continue;
             }
-            if can_only_line_file(&dir.join(name)) {
+            if is_executable_file(&dir.join(name)) {
                 return Some((*name).to_string());
             }
         }
@@ -397,7 +397,7 @@ pub(crate) fn find_in_path(names: &[&str], path: &OsString) -> Option<String> {
 }
 
 #[cfg(unix)]
-pub(crate) fn can_only_line_file(path: &Path) -> bool {
+pub(crate) fn is_executable_file(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path)
         .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -405,7 +405,7 @@ pub(crate) fn can_only_line_file(path: &Path) -> bool {
 }
 
 #[cfg(windows)]
-pub(crate) fn can_only_line_file(path: &Path) -> bool {
+pub(crate) fn is_executable_file(path: &Path) -> bool {
     path.is_file()
         && path
             .extension()

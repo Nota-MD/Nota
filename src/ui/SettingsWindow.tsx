@@ -8,12 +8,13 @@ import {
   type Settings,
   type trustRecord,
 } from "@/bridge/ipc";
-import { setLanguage, useT } from "@/i18n";
+import { applyLanguage, useT } from "@/i18n";
 import { MENUS } from "@/ui/commands";
 import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { SettingsDialog } from "@/ui/settings/SettingsDialog";
 import { Toasts } from "@/ui/Toasts";
 import { useAppearance } from "@/ui/useAppearance";
+import { useNativeTitlebarColor } from "@/ui/useNativeTitlebarColor";
 import { useDocThemeInventory } from "@/ui/useDocThemeInventory";
 import { useMenuTable } from "@/ui/useMenuTable";
 import type { pluginAction } from "@/ui/usePlugins";
@@ -24,6 +25,8 @@ import { ConfirmDialog } from "@/ui/ConfirmDialog";
 import type { ConfirmAnswer, ConfirmRequest } from "@/ui/useDialogs";
 import { ElementInspector } from "@/ui/element-inspector";
 import { useSelectableUiText } from "@/ui/useSelectableUiText";
+import { LanguageDevLayer } from "@/ui/LanguageDevLayer";
+import { useLanguagePackFiles } from "@/ui/useLanguagePackFiles";
 
 export function SettingsWindow() {
   const t = useT();
@@ -45,7 +48,7 @@ export function SettingsWindow() {
     void (async () => {
       try {
         const language = await api.appLang().catch(() => null);
-        if (language) setLanguage(language.effective);
+        if (language) applyLanguage(language.effective, language.entries);
         const current = await api.settings.get();
         if (!alive) return;
         setSettings(current);
@@ -66,7 +69,7 @@ export function SettingsWindow() {
     if (!settings) return;
     void api
       .appLang()
-      .then((language) => setLanguage(language.effective))
+      .then((language) => applyLanguage(language.effective, language.entries))
       .catch(() => {});
   }, [settings?.general.language]);
 
@@ -88,11 +91,15 @@ export function SettingsWindow() {
   );
 
   useAppearance(settings, updateSettings);
+  useNativeTitlebarColor(
+    "ui",
+    `${settings?.ui_style ?? ""}|${settings?.ui_mode ?? ""}|${settings?.appearance.accent ?? ""}`,
+  );
 
   const menu = useMenuTable({
     allMenus: MENUS,
     recent: [],
-    coverCover: settings?.keys?.overrides,
+    keyOverrides: settings?.keys?.overrides,
     exporter: settings?.export.custom_exporters ?? [],
   });
 
@@ -116,6 +123,10 @@ export function SettingsWindow() {
     confirmResolver.current = null;
     setConfirmRequest(null);
   }, []);
+  const { importLanguagePack, exportLanguagePack } = useLanguagePackFiles({
+    askConfirm,
+    toast,
+  });
 
   const refreshPlugins = useCallback(async () => {
     if (!extensionsEnabled) {
@@ -284,7 +295,7 @@ export function SettingsWindow() {
       <SettingsDialog
         standalone
         settings={settings}
-        onChange={(patch) => void updateSettings(patch)}
+        onChange={(patch) => updateSettings(patch)}
         onClose={() => void api.window.hideSettings()}
         docThemes={themes}
         onOpenThemesDir={() => void api.theme.openDir()}
@@ -332,6 +343,8 @@ export function SettingsWindow() {
         pluginTrust={pluginTrust}
         pluginUpdate={pluginUpdate}
         pluginAction={pluginAction}
+        onImportLanguagePack={() => void importLanguagePack()}
+        onExportLanguagePack={() => void exportLanguagePack()}
         debugMode={settings.general.debug_mode}
         initialSection="appearance"
       />
@@ -353,6 +366,10 @@ export function SettingsWindow() {
           (settings.general.debug_mode ?? false) &&
           (settings.general.element_inspector ?? false)
         }
+      />
+      <LanguageDevLayer
+        settings={settings}
+        reportError={(message) => toast(message, "error")}
       />
     </ErrorBoundary>
   );

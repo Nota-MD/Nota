@@ -3,11 +3,14 @@ import ReactDOM from "react-dom/client";
 
 import App from "./App";
 import { api } from "./bridge/ipc";
-import { t, setLanguage } from "./i18n";
+import { applyLanguage, t } from "./i18n";
 import { installErrorHooks } from "./ui/ErrorBoundary";
 import { FocusAlarmWindow } from "./ui/FocusAlarmWindow";
 import { ZoomHud } from "./ui/ZoomHud";
 import adwaitaFontLicense from "./assets/fonts/adwaita/LICENSE.txt?url";
+import "katex/dist/katex.min.css";
+import katexCss from "katex/dist/katex.min.css?inline";
+import { replaceInlineStyle } from "./styles/inline-style";
 
 import "./styles/theme.css";
 import "./styles/theme/adwaita-fonts.css";
@@ -35,6 +38,7 @@ import "./styles/overlay.css";
 import "./styles/dialog-close.css";
 import "./styles/window-id.css";
 import "./styles/element-inspector.css";
+import "./styles/language-dev.css";
 import "./styles/file-picker.css";
 import "./styles/update-debug.css";
 
@@ -155,16 +159,17 @@ import "./styles/focus.css";
 //
 
 
-import "katex/dist/katex.min.css";
-
-
-
-
 import "@milkdown/kit/prose/tables/style/tables.css";
 
 
 
 installErrorHooks();
+document.documentElement.dataset.platform = /Windows/i.test(navigator.userAgent)
+  ? "windows"
+  : /Macintosh|Mac OS X/i.test(navigator.userAgent)
+    ? "macos"
+    : "";
+replaceInlineStyle("nota-katex-runtime-style", katexCss);
 
 // Keep the licence next to the bundled Adwaita font assets without listing font
 // acknowledgements in the user-facing About window.
@@ -233,7 +238,7 @@ const isWarnReportWindow = windowEntry === "focus-alarm" || location.hash === "#
 if (isWarnReportWindow) {
   document.documentElement.dataset.booted = "true";
   api.appLang()
-    .then((language) => setLanguage(language.effective))
+    .then((language) => applyLanguage(language.effective, language.entries))
     .catch(() => {});
 }
 

@@ -37,9 +37,8 @@
 
 
 import { useEffect } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-
 import { distributionName } from "@/distribution";
+import { getCurrentWindow } from "@/bridge/platform";
 
 export const shouldUseName = distributionName();
 

@@ -8,9 +8,9 @@ import { join } from "node:path";
 let pass = 0;
 let fail = 0;
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -20,12 +20,12 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
-function read(...paragraph2: string[]): string {
-  return readFileSync(join(...paragraph2), "utf8");
+function read(...paragraph: string[]): string {
+  return readFileSync(join(...paragraph), "utf8");
 }
 
 console.log("\n【更新器契约】");
@@ -33,21 +33,29 @@ console.log("\n【更新器契约】");
 testCase("应用清单覆盖五种安装包，开发构建走重建命令", () => {
   const manifest = JSON.parse(read("update", "latest.json")) as {
     schema: number;
-    version: string;
-    packages: Record<string, { url: string; sha256: string; file: string }>;
+    channel: string;
+    channels: Record<string, {
+      version: string;
+      release_url: string;
+      packages: Record<string, { url: string; sha256: string; file: string }>;
+    } | null>;
    };
   const currentVersionLocal = (
     JSON.parse(read("src-tauri", "tauri.conf.json")) as { version: string }
   ).version;
-  assertValue(manifest.schema === 1, "schema 不是 1");
+  assertValue(manifest.schema === 2, "schema 不是 2");
+  assertValue(manifest.channel === "unstable", "默认清单渠道不是 unstable");
+  assertValue("stable" in manifest.channels && "unstable" in manifest.channels, "缺少 stable/unstable 渠道映射");
+  const unstable = manifest.channels.unstable;
+  assertValue(unstable, "缺少 unstable 清单");
   assertValue(
-    manifest.release_url.endsWith(`/v${manifest.version}`),
+    unstable.release_url.endsWith(`/v${unstable.version}`),
     `清单版本 ${manifest.version} 与 release_url 不一致；当前包版本为 ${currentVersionLocal}`,
   );
   for (const kind of ["deb", "rpm", "appimage", "exe", "exeinstall"]) {
-    assertValue(manifest.packages[`${kind}-x86_64`], `缺少 ${kind}-x86_64`);
+    assertValue(unstable.packages[`${kind}-x86_64`], `缺少 ${kind}-x86_64`);
   }
-  for (const [kind, asset] of Object.entries(manifest.packages)) {
+  for (const [kind, asset] of Object.entries(unstable.packages)) {
     assertValue(
       asset.url.startsWith("https://github.com/Nota-MD/Nota/releases/download/"),
       `${kind} 指向了非官方地址`,
@@ -66,6 +74,15 @@ testCase("宿主固定清单地址且不信任前端 URL", () => {
   assertValue(source.includes("Sha256::digest"), "SHA-256 校验缺失");
   const bridge = read("src", "bridge", "ipc.ts");
   assertValue(!bridge.includes('invoke<UpdateStatus>("nota_update_check", { url'), "前端仍可传 URL");
+  assertValue(
+    source.includes("ReleaseChannel::Stable") && source.includes("ReleaseChannel::Prerelease"),
+    "updater does not separate stable and prerelease releases",
+  );
+  const commands = read("src-tauri", "src", "commands", "update.rs");
+  assertValue(
+    commands.includes("s.updates.release_channel"),
+    "update commands do not read the saved release channel",
+  );
 });
 
 testCase("应用更新可终止，并在安装后自动重启", () => {
@@ -73,12 +90,22 @@ testCase("应用更新可终止，并在安装后自动重启", () => {
   const commands = read("src-tauri", "src", "commands", "update.rs");
   const bridge = read("src", "bridge", "ipc.ts");
   const pane = read("src", "ui", "SoftwareUpdatePane.tsx");
+  const quitGuard = read("src", "ui", "useQuitGuard.ts");
   const remote = read("src-tauri", "src", "remote.rs");
   assertValue(remote.includes("fetch_with_progress_cancellable"), "下载循环没有取消检查");
   assertValue(commands.includes("nota_update_cancel"), "缺少取消命令");
   assertValue(bridge.includes('cancel: () => invoke<void>("nota_update_cancel")'), "前端取消桥缺失");
   assertValue(pane.includes('t("Cancel Download")'), "更新页没有终止下载按钮");
-  assertValue(pane.includes("api.window.quit()"), "安装后没有退出整个应用进程");
+  assertValue(
+    pane.includes("api.window.requestUpdateInstall()"),
+    "the update does not enter the editor-owned install path",
+  );
+  assertValue(
+    quitGuard.includes("await api.update.install()") &&
+      quitGuard.includes("await confirmUnsaved("),
+    "the editor does not confirm unsaved content before installing",
+  );
+  assertValue(quitGuard.includes("await api.window.quit()"), "the editor does not quit after installing");
   assertValue(!pane.includes("getCurrentWindow().close()"), "安装后仍只关闭主窗口");
   assertValue(source.includes("ShellExecuteW"), "Windows 安装器没有走原生 ShellExecuteW");
   assertValue(source.includes('"/P /UPDATE /R"'), "Windows 安装器没有用被动进度、覆盖和重启参数");
@@ -117,6 +144,7 @@ testCase("主题没有接入自动更新命令", () => {
 testCase("Release 资产按平台分组，latest.json 最后上传", () => {
   const workflow = read(".github", "workflows", "release.yml");
   const order = read("tools", "order-release-assets.sh");
+  const normalizer = read("tools", "normalize-linux-packages.sh");
   assertValue(workflow.includes("order-release-assets.sh"), "Release 工作流没有调用排序脚本");
   const win = order.indexOf('upload_group "${win_x64[@]}"');
   const linux = order.indexOf('upload_group "${linux_x64[@]}"');
@@ -134,6 +162,51 @@ testCase("Release 资产按平台分组，latest.json 最后上传", () => {
   assertValue(
     workflow.includes('"$(basename "$file")"'),
     "校验清单仍使用 CI 内部的目录路径，下载后无法直接校验",
+  );
+  assertValue(workflow.includes("package-lint:"), "the release workflow lacks Linux package validation");
+  assertValue(
+    workflow.includes("lintian --fail-on error,warning"),
+    "lintian does not block publication on warnings",
+  );
+  assertValue(
+    workflow.includes('docker exec "$rpm_lint_container" rpmlint'),
+    "the release workflow does not run rpmlint",
+  );
+  assertValue(
+    workflow.includes("needs: package-lint"),
+    "checksums do not depend on Linux package validation",
+  );
+  assertValue(
+    workflow.includes("## Package metadata validation") &&
+      workflow.includes("gh release edit"),
+    "validated tool versions are not written to the Release notes",
+  );
+  assertValue(
+    order.includes("package-lint-report.txt"),
+    "the package validation report is not published",
+  );
+  assertValue(
+    workflow.includes("fedora:44") && workflow.includes("rpmlint"),
+    "RPM linting does not run under Fedora's packaging policy",
+  );
+  assertValue(
+    normalizer.includes("changelog.Debian.gz"),
+    "the DEB normalizer does not use Debian's changelog filename",
+  );
+  assertValue(
+    normalizer.includes("rpm2archive -n"),
+    "the RPM normalizer is not portable to Ubuntu build hosts",
+  );
+  const aur = read(".github", "workflows", "aur.yml");
+  assertValue(
+    aur.includes("startsWith(github.event.release.tag_name, 'v')"),
+    "the AUR workflow still runs for non-version placeholder releases",
+  );
+  const verify = read(".github", "workflows", "verify.yml");
+  assertValue(
+    verify.includes("repository: Nota-MD/Nota-plugins") &&
+      verify.includes("ref: main"),
+    "cross-repository metadata checkout can fall back to the stale default branch",
   );
 });
 

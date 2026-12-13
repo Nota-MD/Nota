@@ -41,6 +41,7 @@ testCase("统一封装使用 CREATE_NO_WINDOW", () => {
   assertValue(proc.includes("0x0800_0000"), "CREATE_NO_WINDOW 数值不对");
   assertValue(proc.includes("hide_console_window(command)"), "spawn_retrying 没有兜底无窗设置");
   assertValue(proc.includes("pub fn console_command"), "缺少显式诊断控制台构造器");
+  assertValue(proc.includes("pub(crate) fn visible_command"), "缺少显式可见 GUI 构造器");
 });
 
 testCase("Git 与直接 spawn 的运行期路径都走统一封装", () => {
@@ -66,6 +67,10 @@ testCase("运行期源码不得重新引入裸 Command::new", () => {
       }
     });
   }
+  assertValue(
+    read("src-tauri/src/print_preview.rs").includes("crate::proc::visible_command(browser)"),
+    "Edge print preview does not use the visible-command wrapper",
+  );
   assertValue(violations.length === 0, `运行期存在绕过 background_command 的启动点：\n${violations.join("\n")}`);
 });
 

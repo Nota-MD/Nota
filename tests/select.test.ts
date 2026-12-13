@@ -49,9 +49,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -62,8 +62,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function equal(actual: unknown, expected: unknown, description: string): void {
@@ -82,8 +82,8 @@ function shape2(area: { from: number; to: number } | null): string {
 }
 
 /** 把一段文字切片出来（"选中的到底是哪几个字"）。 */
-function split(text2: string, area: { from: number; to: number } | null): string | null {
-  return area ? text2.slice(area.from, area.to) : null;
+function split(text: string, area: { from: number; to: number } | null): string | null {
+  return area ? text.slice(area.from, area.to) : null;
 }
 
 /* ── 第一组：选词 ─────────────────────────────────────────────────────── */
@@ -138,11 +138,11 @@ testCase("数字串与小数点不分家（`3.14` 是一个词）", () => {
 });
 
 testCase("中文：选的区间**包含**那个字，且落在同一个词里（不钉几个字——那是 ICU 的事）", () => {
-  const text4 = "你好世界";
-  const area = wordRange(text4, 1);
+  const text = "你好世界";
+  const area = wordRange(text, 1);
   assertValue(area !== null, "中文该选得出词来");
   assertValue(area!.from <= 1 && area!.to > 1, "要包含光标那一个字");
-  assertValue(area!.from >= 0 && area!.to <= text4.length, "不能越界");
+  assertValue(area!.from >= 0 && area!.to <= text.length, "不能越界");
 });
 
 testCase("下划线连成一个词（`snake_case`）", () => {
@@ -182,12 +182,12 @@ testCase("小数点不算句读（`3.14` 不许在中间断开）", () => {
 });
 
 testCase("换行算句读，但**不跟着选进去**（`\\n` 不留在区间里）", () => {
-  const text4 = "第一行\n第二行";
-  const two = sentenceRange(text4, 5);
-  equal(split(text4, two), "第二行", "第二行（不含前面那个换行）");
+  const text = "第一行\n第二行";
+  const two = sentenceRange(text, 5);
+  equal(split(text, two), "第二行", "第二行（不含前面那个换行）");
   // 光标贴着换行后面 → 收刚过去那一行（同样不带那个换行）。
-  const value = sentenceRange(text4, 4);
-  equal(split(text4, value), "第一行", "刚过换行 → 上一行");
+  const value = sentenceRange(text, 4);
+  equal(split(text, value), "第一行", "刚过换行 → 上一行");
 });
 
 testCase("全是空白 / 空文 → 没有句子", () => {
@@ -196,9 +196,9 @@ testCase("全是空白 / 空文 → 没有句子", () => {
 });
 
 testCase("两头的空白切干净（区间不含首尾空白）", () => {
-  const text4 = "  你好。  ";
-  const area = sentenceRange(text4, 3);
-  equal(split(text4, area), "你好。", "首尾的空白都不进区间");
+  const text = "  你好。  ";
+  const area = sentenceRange(text, 3);
+  equal(split(text, area), "你好。", "首尾的空白都不进区间");
 });
 
 /* ── 第三组：ProseMirror 层的换算 ─────────────────────────────────────── */
@@ -246,16 +246,16 @@ function flattenFlat(doc: PMNode): string {
  * 唯一一件事。
  */
 function splitParagraph(doc: PMNode, area: { from: number; to: number } | null): string | null {
-  const text4 = flattenFlat(doc);
-  return area ? text4.slice(area.from - 1, area.to - 1) : null;
+  const text = flattenFlat(doc);
+  return area ? text.slice(area.from - 1, area.to - 1) : null;
 }
 
 testCase("段落里：行区间是整段（不含两头）", () => {
   const doc = oneParagraph("hello world");
   // ⚠️ 段落的**内容**从位置 1 开始（doc 起点 0、段落开括号占 1、内容长度 11）。
   equal(shape2(lineRange(doc, 3)), "1-12", "整段文字");
-  const text4 = doc.textBetween(1, 12, undefined, () => "");
-  equal(text4, "hello world", "切出来正好是那段文字");
+  const text = doc.textBetween(1, 12, undefined, () => "");
+  equal(text, "hello world", "切出来正好是那段文字");
 });
 
 testCase("段落里：词 / 句区间都跟着走", () => {

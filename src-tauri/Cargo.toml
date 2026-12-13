@@ -1,12 +1,12 @@
 [package]
 name = "nota"
-version = "0.19.5-beta"
+version = "0.20.11"
 edition = "2021"
 rust-version = "1.85"
 description = "Nota - a WYSIWYG Markdown editor with Lua extensions"
-authors = ["Leo Lee"]
+authors = ["Leo Lee <lqy306@users.noreply.github.com>"]
 license = "BSD-2-Clause"
-repository = "https://github.com/nota/nota"
+repository = "https://github.com/Nota-MD/Nota"
 default-run = "nota"
 
 [features]
@@ -15,7 +15,9 @@ diagnostic-console = []
 [lib]
 # Keep application logic in the library so additional binaries can reuse it.
 name = "nota_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop binaries consume the Rust library directly. Mobile library artifacts
+# are not part of this project and cdylib linking overflows GNU PE exports.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

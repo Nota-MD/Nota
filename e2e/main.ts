@@ -1,11 +1,15 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { EditorView } from "@codemirror/view";
-import { createElement, createRef } from "react";
+import type { EditorView } from "@milkdown/kit/prose/view";
+import { TextSelection } from "@milkdown/kit/prose/state";
+import { EditorView as CodeMirrorView } from "@codemirror/view";
+import { createElement, createRef, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
 import type { Document as NotaDocument } from "@/bridge/ipc";
+import type { Settings } from "@/bridge/types";
 import { createEditor, type EditorHandle } from "@/editor/create";
+import type { NotaCoreHost } from "@/editor/core-host";
 import { createSourceEditor } from "@/editor/source";
 import { applyDocTheme } from "@/styles/doc-theme";
 import { imageOnlyFromClipboardHtml } from "@/ui/useImageInsert";
@@ -13,6 +17,9 @@ import { PanelMarkdown } from "@/ui/panel-markdown";
 import { TableToolbar } from "@/ui/TableToolbar";
 import { TabBar } from "@/ui/TabBar";
 import { ZoomHud } from "@/ui/ZoomHud";
+import { ErrorBoundary } from "@/ui/ErrorBoundary";
+import { LanguageDevLayer } from "@/ui/LanguageDevLayer";
+import { useT } from "@/i18n";
 import {
   FrontMatterBanner,
   type FrontMatterBannerHandle,
@@ -67,6 +74,16 @@ Object.assign(window, {
 });
 
 let editor: EditorHandle | null = null;
+let editorView: EditorView | null = null;
+const e2eCoreHost: NotaCoreHost = {
+  translate: (source) => source,
+  spellCheck: async () => [],
+  imageDataUrl: async (path) => {
+    imagePreviewReads.push(path);
+    if (path.includes("%20")) throw new Error("escaped path is absent");
+    return imagePreviewDataUrl;
+  },
+};
 mockIPC((command, arguments2) => {
   if (command === "nota_spell_check") return [];
   if (command === "nota_debug_log_write") return undefined;
@@ -122,14 +139,19 @@ async function mount(
   } = {},
 ): Promise<HTMLElement> {
   editor?.destroy();
+  editorView = null;
   editorHost.replaceChildren();
   editor = await createEditor({
     root: editorHost,
+    host: e2eCoreHost,
     initialMarkdown: markdown,
     autoLinks: options.autoLinks ?? true,
     autoPair: options.autoPair ?? false,
     defaultIndent: options.defaultIndent ?? 2,
     emoji: true,
+    onViewReady: (view) => {
+      editorView = view;
+    },
     onCommandState: () => undefined,
     selfActionMoreCorrect: true,
     keyboardExperience: options.keyboardExperience ?? false,
@@ -311,6 +333,47 @@ function readableWhitespace(value: string): string {
 }
 
 const tests: Array<{ name: string; run: () => Promise<void> }> = [
+  {
+    name: "inactive developer language does not create nested React updates",
+    async run() {
+      const host = document.createElement("div");
+      document.body.append(host);
+      const root = createRoot(host);
+
+      function Probe() {
+        useT();
+        const [tick, setTick] = useState(0);
+        useEffect(() => {
+          if (tick >= 60) return undefined;
+          const frame = requestAnimationFrame(() => setTick((value) => value + 1));
+          return () => cancelAnimationFrame(frame);
+        }, [tick]);
+        const settings = {
+          general: {
+            debug_mode: true,
+            language_dev_mode: true,
+            language: "auto",
+          },
+        } as unknown as Settings;
+        return createElement(LanguageDevLayer, {
+          settings,
+          reportError: () => undefined,
+        });
+      }
+
+      flushSync(() => {
+        root.render(
+          createElement(ErrorBoundary, null, createElement(Probe)),
+        );
+      });
+      await sleep(300);
+      root.unmount();
+      host.remove();
+      if (document.querySelector(".crash")) {
+        throw new Error("developer language layer triggered the React error boundary");
+      }
+    },
+  },
   {
     name: "zoom HUD appears in the top right with both directions and reset",
     async run() {
@@ -834,6 +897,43 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "tap into another paragraph promotes the complete literal pair it leaves",
+    async run() {
+      await mount("Target paragraph");
+      const view = editorView;
+      assert(view, "editor view is unavailable");
+      const paragraph = view.state.schema.nodes.paragraph;
+      assert(paragraph, "paragraph node is unavailable");
+      const literal = paragraph.create(
+        null,
+        view.state.schema.text("**1**"),
+      );
+      const insert = view.state.tr.insert(0, literal);
+      insert.setSelection(TextSelection.create(insert.doc, 5));
+      insert.setMeta("nota-mark-hint-literal", true);
+      view.dispatch(insert);
+
+      const target = [...document.querySelectorAll<HTMLElement>(".ProseMirror p")]
+        .find((element) => element.textContent === "Target paragraph");
+      assert(target, "target paragraph is missing");
+      const rect = target.getBoundingClientRect();
+      await requestNativePointer(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      assertEqual(
+        document.querySelector(".ProseMirror strong")?.textContent,
+        "1",
+        "literal bold source did not promote after the caret left its paragraph",
+      );
+      assertEqual(
+        serialized(),
+        "**1**\n\nTarget paragraph",
+        "touch promotion changed unrelated Markdown source",
+      );
+    },
+  },
+  {
     name: "Backspace before a bold closing marker deletes text, not the marker group",
     async run() {
       await mount("**abc**");
@@ -1041,6 +1141,26 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "inserting an empty HTML comment focuses its editable body",
+    async run() {
+      await mount("");
+      assert(editor!.runCommand("comment"), "comment command was rejected");
+      const content = await waitFor<HTMLElement>(".nota-html-source .cm-content");
+      await nextFrames();
+      assert(
+        content.closest(".nota-html-block")?.contains(document.activeElement),
+        "the inserted comment did not enter source editing",
+      );
+      await typeText("note");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "<!-- note -->",
+        "typing did not begin inside the HTML comment",
+      );
+    },
+  },
+  {
     name: "HTML source editor keeps its code beside the line-number gutter",
     async run() {
       const previousLineNumbers =
@@ -1134,6 +1254,63 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         document.querySelectorAll(".nota-html-render img:not([hidden])").length,
         0,
         "broken HTML image glyphs remained visible behind the labels",
+      );
+    },
+  },
+  {
+    name: "extended inline HTML tags survive block sanitization",
+    async run() {
+      await mount(
+        `<p><bdo dir="rtl">abc</bdo> <cite>cite</cite> <dfn>dfn</dfn> ` +
+          `<ruby>漢<rp>(</rp><rt>kan</rt><rp>)</rp></ruby> ` +
+          `<strike>strike</strike> <time datetime="2026-12-12">today</time> ` +
+          `<tt>tt</tt> one<wbr>two</p>`,
+      );
+      const render = await waitFor<HTMLElement>('.nota-html-render[data-state="ready"]');
+      for (const tag of [
+        "bdo",
+        "cite",
+        "dfn",
+        "rp",
+        "rt",
+        "ruby",
+        "strike",
+        "time",
+        "tt",
+        "wbr",
+      ]) {
+        assert(render.querySelector(tag), `sanitized HTML dropped <${tag}>`);
+      }
+      assertEqual(
+        render.querySelector("bdo")?.getAttribute("dir"),
+        "rtl",
+        "bdo direction was dropped",
+      );
+      assertEqual(
+        render.querySelector("time")?.getAttribute("datetime"),
+        "2026-12-12",
+        "time datetime was dropped",
+      );
+    },
+  },
+  {
+    name: "typed block HTML renders after Enter",
+    async run() {
+      const prose = await mount("");
+      await typeText("<div>hello html</div>");
+      press(prose, "Enter");
+      await nextFrames(8);
+      const render = await waitFor<HTMLElement>('.nota-html-render[data-state="ready"]');
+      assertEqual(render.textContent?.trim(), "hello html", "typed HTML did not render its content");
+      assertEqual(
+        serialized(),
+        "<div>hello html</div>",
+        `typed HTML changed its source: ${JSON.stringify(serialized())}`,
+      );
+      const active = document.activeElement;
+      assert(
+        active?.closest(".nota-html-block") === null,
+        "the caret stayed inside the HTML block instead of the paragraph after it",
       );
     },
   },
@@ -3543,7 +3720,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       );
       await nextFrames();
       const view =
-        content.matches(".cm-content") ? EditorView.findFromDOM(content) : null;
+        content.matches(".cm-content") ? CodeMirrorView.findFromDOM(content) : null;
       if (view) {
         view.dispatch({
           changes: { from: 0, insert: "x^2+y^2=z^2" },
@@ -3727,7 +3904,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           );
         }
         const content = await waitFor<HTMLElement>(editorSelector, 10000);
-        const codeView = EditorView.findFromDOM(content);
+        const codeView = CodeMirrorView.findFromDOM(content);
         assert(codeView, `could not find the ${language} CodeMirror view`);
         const enterSourceEditor = async () => {
           if (language === "mermaid") {
@@ -3835,7 +4012,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           );
         }
         const content = await waitFor<HTMLElement>(editorSelector, 10000);
-        const codeView = EditorView.findFromDOM(content);
+        const codeView = CodeMirrorView.findFromDOM(content);
         assert(codeView, `${language} CodeMirror view is missing`);
         const enterSourceEditor = async () => {
           if (language === "mermaid") {
@@ -3921,7 +4098,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
 
       await selectFormula();
       const content = await waitFor<HTMLElement>(".nota-math-source-shell .cm-content", 10000);
-      const codeView = EditorView.findFromDOM(content);
+      const codeView = CodeMirrorView.findFromDOM(content);
       assert(codeView, "double-dollar formula CodeMirror view is missing");
       const before = serialized();
       const focusAt = (position: number) => {
@@ -3982,7 +4159,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         ".nota-math-source-shell .cm-content",
         10000,
       );
-      const view = EditorView.findFromDOM(content);
+      const view = CodeMirrorView.findFromDOM(content);
       assert(view, "math fence CodeMirror view is missing");
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: "\\f" },
@@ -4869,10 +5046,34 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         const lineBox = line.getBoundingClientRect();
         const placeholderBox = placeholder.getBoundingClientRect();
         assert(lineBox.height >= placeholderBox.height, `empty source line collapsed: ${lineBox.height}px`);
+        const activeLine = await waitFor<HTMLElement>(
+          ".cm-line.cm-activeLine",
+        );
+        const activeStyle = getComputedStyle(activeLine);
+        assert(
+          activeStyle.backgroundColor === "rgba(0, 0, 0, 0)" ||
+            activeStyle.backgroundColor === "transparent",
+          `empty source mode paints the active line: ${activeStyle.backgroundColor}`,
+        );
+        const contentStyle = getComputedStyle(content);
+        assert(
+          parseFloat(contentStyle.paddingTop) >= 40,
+          `source mode lost its top paper margin: ${contentStyle.paddingTop}`,
+        );
+        const editorStyle = getComputedStyle(content.closest<HTMLElement>(".cm-editor")!);
+        assert(
+          editorStyle.outlineStyle === "none" || editorStyle.outlineWidth === "0px",
+          `source mode paints a focus frame: ${editorStyle.outlineStyle} ${editorStyle.outlineWidth}`,
+        );
         assertEqual(
-          document.querySelector(".cm-activeLine"),
-          null,
-          "empty source mode still tags an active line",
+          activeStyle.borderBottomWidth,
+          "0px",
+          "empty source active line has a border",
+        );
+        assertEqual(
+          activeStyle.boxShadow,
+          "none",
+          "empty source active line has a shadow",
         );
         const placeholderStyle = getComputedStyle(placeholder);
         assertEqual(placeholderStyle.borderBottomWidth, "0px", "source placeholder has a border");
@@ -4880,10 +5081,72 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         source.setMarkdown("# Nota\n\nThis is a test.");
         source.focusAtStart();
         await nextFrames(3);
-        assertEqual(
-          document.querySelector(".cm-activeLine"),
-          null,
-          "non-empty source mode still paints an active-line strip",
+        const nonEmptyActive = await waitFor<HTMLElement>(
+          ".cm-line.cm-activeLine",
+        );
+        const nonEmptyStyle = getComputedStyle(nonEmptyActive);
+        assert(
+          nonEmptyStyle.backgroundColor === "rgba(0, 0, 0, 0)" ||
+            nonEmptyStyle.backgroundColor === "transparent",
+          `non-empty source mode paints the active line: ${nonEmptyStyle.backgroundColor}`,
+        );
+      } finally {
+        source.destroy();
+        editorHost.replaceChildren();
+      }
+    },
+  },
+  {
+    name: "source mode wraps long lines and can switch to horizontal scrolling",
+    async run() {
+      editor?.destroy();
+      editor = null;
+      editorHost.replaceChildren();
+      const pane = document.createElement("div");
+      pane.className = "editor-pane editor-pane-source";
+      pane.style.width = "520px";
+      const root = document.createElement("div");
+      root.className = "editor-mount";
+      pane.append(root);
+      editorHost.append(pane);
+      const source = createSourceEditor({
+        root,
+        initialMarkdown: `## ${"很长的一行源码".repeat(180)}`,
+        sourceOverflow: "wrap",
+      });
+      try {
+        source.focusAtStart();
+        await nextFrames(4);
+        const content = await waitFor<HTMLElement>(".cm-content");
+        const line = await waitFor<HTMLElement>(".cm-line");
+        const scroller = await waitFor<HTMLElement>(".cm-scroller");
+        assert(
+          content.classList.contains("cm-lineWrapping"),
+          `source wrapping is disabled: class=${content.className}`,
+        );
+        const wrappedHeight = line.getBoundingClientRect().height;
+        assert(
+          wrappedHeight > parseFloat(getComputedStyle(line).lineHeight) * 2,
+          `long source line did not wrap: height=${wrappedHeight}`,
+        );
+        assert(
+          content.getBoundingClientRect().width > scroller.clientWidth * 0.8,
+          `source content collapsed to a narrow column: ${content.getBoundingClientRect().width} vs ${scroller.clientWidth}`,
+        );
+        assert(
+          scroller.scrollWidth <= scroller.clientWidth + 1,
+          `wrapped source still overflows horizontally: ${scroller.scrollWidth} > ${scroller.clientWidth}`,
+        );
+
+        source.setSourceOverflow("horizontal");
+        await nextFrames(4);
+        assert(
+          !content.classList.contains("cm-lineWrapping"),
+          "horizontal source mode still has CodeMirror line wrapping",
+        );
+        assert(
+          scroller.scrollWidth > scroller.clientWidth + 1,
+          `horizontal source mode has no sideways overflow: ${scroller.scrollWidth} <= ${scroller.clientWidth}`,
         );
       } finally {
         source.destroy();
@@ -5552,6 +5815,93 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "empty code block paints no focus frame",
+    async run() {
+      await mount("```\n\n```");
+      await nextFrames(6);
+      const wrap = await waitFor<HTMLElement>(".nota-code-wrap");
+      const pre = wrap.querySelector<HTMLElement>("pre");
+      const cm = wrap.querySelector<HTMLElement>(".cm-editor");
+      const content = wrap.querySelector<HTMLElement>(".cm-content");
+      const pane = document.querySelector<HTMLElement>(".editor-pane");
+      assert(pre && cm && content && pane, "the empty code block is incomplete");
+      const detail = {
+        wrap: getComputedStyle(wrap).border,
+        pre: getComputedStyle(pre).border,
+        preOutline: getComputedStyle(pre).outline,
+        cm: getComputedStyle(cm).border,
+        cmOutline: getComputedStyle(cm).outline,
+        content: getComputedStyle(content).border,
+        contentOutline: getComputedStyle(content).outline,
+        pane: getComputedStyle(pane).border,
+        paneOutline: getComputedStyle(pane).outline,
+        wrapWidth: wrap.getBoundingClientRect().width,
+        paneWidth: pane.getBoundingClientRect().width,
+        cmWidth: cm.getBoundingClientRect().width,
+      };
+      for (const [key, value] of Object.entries(detail)) {
+        if (typeof value === "string" && /rgb\(0, 0, 0\)|#000|dotted/.test(value)) {
+          throw new Error(`black frame on ${key}: ${JSON.stringify(detail)}`);
+        }
+      }
+    },
+  },
+  {
+    name: "Backspace from below enters a code block after its final character",
+    async run() {
+      const prose = await mount("```js\ncode\n```");
+      await nextFrames(6);
+      editor!.restoreSelection({ anchor: 7, head: 7 });
+      await nextFrames();
+      press(prose, "Backspace");
+      await nextFrames(8);
+      const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content");
+      await nextFrames(2);
+      assertEqual(
+        document.activeElement,
+        content,
+        `Backspace below a code block did not focus its source editor; selection=${JSON.stringify(
+          editor!.selectionRange(),
+        )}`,
+      );
+      await typeText("|");
+      assertEqual(
+        serialized(),
+        "```js\ncode|\n```",
+        "Backspace below a code block put the caret before its final character",
+      );
+    },
+  },
+  {
+    name: "bare fence Enter focuses the new code block",
+    async run() {
+      const prose = await mount("");
+      await typeText("```");
+      const beforeEnter = serialized();
+      press(prose, "Enter");
+      await nextFrames(6);
+      const afterEnter = serialized();
+      const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content");
+      await nextFrames(2);
+      await typeText("x");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "```\nx\n```",
+        `bare fence Enter left the caret outside the block; before=${JSON.stringify(
+          beforeEnter,
+        )}; after=${JSON.stringify(afterEnter)}; active=${
+          document.activeElement?.className || document.activeElement?.tagName
+        }; html=${JSON.stringify(prose.innerHTML)}`,
+      );
+      assertEqual(
+        document.activeElement,
+        content,
+        "the embedded code editor did not receive focus after a bare fence",
+      );
+    },
+  },
+  {
     name: "code block language picker is flush with the painted bottom edge across browser zooms",
     async run() {
       for (const zoom of [1, 1.25, 1.5]) {
@@ -5997,6 +6347,32 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "pending heading renders after the caret leaves the paragraph",
+    async run() {
+      await mount("下载代理\n\n正文");
+      editor!.restoreSelection({ anchor: 1, head: 1 });
+      await typeText("# ");
+      editor!.restoreSelection({ anchor: 3, head: 3 });
+      await nextFrames(2);
+      assert(
+        document.querySelector(".nota-heading-pending") !== null &&
+          document.querySelector(".nota-heading-rendered-block") === null,
+        "pending heading was not in its editing state while focused",
+      );
+
+      editor!.restoreSelection({ anchor: 9, head: 9 });
+      await nextFrames(2);
+      assert(
+        document.querySelector(".nota-heading-rendered-block") !== null,
+        "pending heading did not render after the caret left",
+      );
+      assert(
+        document.querySelector(".nota-heading-pending") === null,
+        "pending heading retained inline editing styling after the caret left",
+      );
+    },
+  },
+  {
     name: "link source collapses after clicking outside the editor",
     async run() {
       await mount("Before\n\n[Nota](https://example.com) after", { keyboardExperience: true });
@@ -6121,11 +6497,28 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
   let frontMatterRoot: ReturnType<typeof createRoot> | null = null;
   let frontMatterHost: HTMLElement | null = null;
   let frontMatterBody = "";
+  let webkitSource: ReturnType<typeof createSourceEditor> | null = null;
   Object.assign(window, {
     __notaWebkitProbe: {
       async mount(markdown = "", options: Parameters<typeof mount>[1] = {}) {
         await mount(markdown, options);
         return serialized();
+      },
+      async prepareLiteralParagraphForPointerPromotion() {
+        await mount("Target paragraph");
+        const view = editorView;
+        if (!view) throw new Error("editor view is unavailable");
+        const paragraph = view.state.schema.nodes.paragraph;
+        if (!paragraph) throw new Error("paragraph node is unavailable");
+        const literal = paragraph.create(
+          null,
+          view.state.schema.text("**1**"),
+        );
+        const insert = view.state.tr.insert(0, literal);
+        insert.setSelection(TextSelection.create(insert.doc, 5));
+        insert.setMeta("nota-mark-hint-literal", true);
+        view.dispatch(insert);
+        return true;
       },
       markdown: serialized,
       html: () => document.querySelector(".ProseMirror")?.innerHTML ?? "",
@@ -6147,6 +6540,49 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
       setMarkdown: (markdown: string) => editor?.setMarkdown(markdown),
       focus: () => editor?.focus(),
       destroy: () => editor?.destroy(),
+      mountSource(markdown: string) {
+        webkitSource?.destroy();
+        webkitSource = null;
+        editor?.destroy();
+        editor = null;
+        editorHost.replaceChildren();
+        const pane = document.createElement("div");
+        pane.className = "editor-pane editor-pane-source";
+        pane.style.width = "520px";
+        const root = document.createElement("div");
+        root.className = "editor-mount";
+        pane.append(root);
+        editorHost.append(pane);
+        webkitSource = createSourceEditor({
+          root,
+          initialMarkdown: markdown,
+          sourceOverflow: "wrap",
+        });
+        webkitSource.focusAtStart();
+        return true;
+      },
+      sourceState() {
+        const content = document.querySelector<HTMLElement>(".cm-content");
+        const line = document.querySelector<HTMLElement>(".cm-line");
+        const scroller = document.querySelector<HTMLElement>(".cm-scroller");
+        return {
+          lineWrapping: content?.classList.contains("cm-lineWrapping") ?? false,
+          lineHeight: line ? Number.parseFloat(getComputedStyle(line).lineHeight) : 0,
+          lineBoxHeight: line?.getBoundingClientRect().height ?? 0,
+          contentWidth: content?.getBoundingClientRect().width ?? 0,
+          scrollWidth: scroller?.scrollWidth ?? 0,
+          clientWidth: scroller?.clientWidth ?? 0,
+        };
+      },
+      setSourceOverflow(overflow: "wrap" | "horizontal") {
+        webkitSource?.setSourceOverflow(overflow);
+        return true;
+      },
+      destroySource() {
+        webkitSource?.destroy();
+        webkitSource = null;
+        editorHost.replaceChildren();
+      },
       resetImagePreviewReads: () => {
         imagePreviewReads.length = 0;
       },

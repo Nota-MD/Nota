@@ -51,7 +51,7 @@ import type { Transaction } from "@milkdown/kit/prose/state";
 
 import { insertCommonStyleBlock } from "../src/editor/insert";
 import { readSource } from "../src/editor/math-view";
-import { notConvertMeaningLineFirstHashNumber } from "../src/editor/lax-heading";
+import { preserveEscapedHeadingPrefixes } from "../src/editor/lax-heading";
 import { fakeDocumentBody, fakeElement, find, number2, type FakeEvent } from "./fake-dom";
 import { saveToDiskValueStroke, block, blockPosition, inline, inlinePosition, create, ctx, schema, paragraph } from "./math-fixture";
 
@@ -61,9 +61,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-async function testCase(name: string, body3: () => void | Promise<void>): Promise<void> {
+async function testCase(name: string, body: () => void | Promise<void>): Promise<void> {
   try {
-    await body3();
+    await body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -74,8 +74,8 @@ async function testCase(name: string, body3: () => void | Promise<void>): Promis
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -118,7 +118,7 @@ function runInsertCommonStyleBlock(document: PMNode, cursor: number) {
   const invoke: string[] = [];
   ctx.set(editorViewCtx, view as never);
   // `Editor` 那一层只用得上 `action`（它就是把 ctx 交回调）。
-  insertCommonStyleBlock({ action: (body3: (c: unknown) => void) => body3(ctx) } as never);
+  insertCommonStyleBlock({ action: (body: (c: unknown) => void) => body(ctx) } as never);
   return { state: view.state, invoke };
 }
 
@@ -158,7 +158,7 @@ await testCase("嵌套的空段落里（引用块内）→ 只插一块，**外�
 
 await testCase("插进去那块是**真能存盘**的（走插件自己那份 toMarkdown）", () => {
   const { state: changed2 } = runInsertCommonStyleBlock(schema.topNodeType.create(null, [paragraph()]), 1);
-  equal(JSON.stringify(saveToDiskValueStroke(changed2.doc.child(0))), JSON.stringify([{ name3: "math", value2: "" }]), "存盘读 attrs.value，落成一条 math");
+  equal(JSON.stringify(saveToDiskValueStroke(changed2.doc.child(0))), JSON.stringify([{ name: "math", value: "" }]), "存盘读 attrs.value，落成一条 math");
 });
 
 await testCase("**先聚焦、再派事务**（从菜单点下来时源码框才抢得到焦点）", () => {
@@ -188,19 +188,19 @@ await testCase("**先聚焦、再派事务**（从菜单点下来时源码框才
  *
  * ⚠️ 只做这一件事，因为 `被转义的行首井号` 这条正则只认这一个形状。
  */
-function fakeConvertMeaning(value2: string): string {
-  return value2.replace(/^(#{1,6})/, "\\$1");
+function fakeConvertMeaning(value: string): string {
+  return value.replace(/^(#{1,6})/, "\\$1");
 }
 
 /** 拿一个"原文处理器"：`脱` 是假的，用来验脱得对不对。 */
-function fakeSource(value2: string) {
-  return (() => fakeConvertMeaning(value2)) as never;
+function fakeSource(value: string) {
+  return (() => fakeConvertMeaning(value)) as never;
 }
 
 /** 跑一遍：拿真函数包住假原文，喂一个假的 mdast 文本节点。 */
-function stringConvert(value2: string): string {
-  const placeManage = notConvertMeaningLineFirstHashNumber(fakeSource(value2));
-  return placeManage({ value: value2 } as never, null as never, null as never, null as never);
+function stringConvert(value: string): string {
+  const placeManage = preserveEscapedHeadingPrefixes(fakeSource(value));
+  return placeManage({ value: value } as never, null as never, null as never, null as never);
 }
 
 group("七、序列化不给行首井号加反斜杠（`lax-heading.ts`）");
@@ -231,7 +231,7 @@ await testCase("多行文本：每一行的行首都算（`(^|\n)` 那一段）"
 await testCase("没有原文处理器时**原样返回**，不自己造一条", () => {
   // `create.ts` 传的是 `prev.handlers?.text`，它可能没有——那时宁可什么都不做，
   // 也不能在这里自己拼一份转义规则出来（序列化器是核心路径）。
-  const placeManage = notConvertMeaningLineFirstHashNumber(undefined);
+  const placeManage = preserveEscapedHeadingPrefixes(undefined);
   equal(placeManage({ value: "#标签" } as never, null as never, null as never, null as never), "#标签");
 });
 
@@ -243,11 +243,11 @@ group("八、命令补全弹窗的**接线**（`math-suggest.ts` 那一层自己
  * ⚠️ 这一串正是**浏览器**会做的事（`math-view.ts` 听的就是 `input`），
  * 而不是直接喊内部函数——所以"接线断了"这种事测得出来。
  */
-function typeEnter(dom: fakeElement, source3: string): fakeElement {
+function typeEnter(dom: fakeElement, source: string): fakeElement {
   const box2 = find(dom, "nota-math-source");
   if (!box2) throw new Error("没找到源码框");
-  box2.value = source3;
-  box2.setSelectionRange(source3.length, source3.length);
+  box2.value = source;
+  box2.setSelectionRange(source.length, source.length);
   box2.dispatch("input");
   return box2;
 }
@@ -351,9 +351,9 @@ await testCase("点一条候选：收下它（走的是同一个「写进源码�
 
   const box2 = typeEnter(dom, "\\i");
   const popup2 = find(dom, "nota-math-suggest") as fakeElement;
-  const line3 = (popup2 as unknown as { childNodes: fakeElement[] }).childNodes;
-  assertion(line3.length >= 2, "`\\i` 该挑出不止一条");
-  const thinkWant = line3[1] as fakeElement;
+  const line = (popup2 as unknown as { childNodes: fakeElement[] }).childNodes;
+  assertion(line.length >= 2, "`\\i` 该挑出不止一条");
+  const thinkWant = line[1] as fakeElement;
   const name2 = thinkWant.childNodes.find((c) =>
     c.classList.contains("nota-math-suggest-name"),
   )?.textContent;
@@ -401,8 +401,8 @@ await testCase("⚠️ 丢焦点：弹窗收起来（面板归**选区**管，�
 
 /** 断言弹窗第一条候选的名字是哪一个。 */
 function equalPendingName(popup2: fakeElement, expected: string): void {
-  const line3 = (popup2 as unknown as { childNodes: fakeElement[] }).childNodes[0];
-  const name2 = line3?.childNodes.find((c) => c.classList.contains("nota-math-suggest-name"));
+  const line = (popup2 as unknown as { childNodes: fakeElement[] }).childNodes[0];
+  const name2 = line?.childNodes.find((c) => c.classList.contains("nota-math-suggest-name"));
   equal(name2?.textContent, expected, "第一条候选的名字");
 }
 

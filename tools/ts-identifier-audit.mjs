@@ -66,6 +66,7 @@ function declarationKind(identifier) {
 
 const totals = {
   files: 0,
+  filesScanned: 0,
   declarations: 0,
   occurrences: 0,
   uniqueDeclarations: new Set(),
@@ -78,6 +79,7 @@ for (const root of roots) {
   let rootDeclarations = 0;
   let rootOccurrences = 0;
   for (const filePath of collectFiles(root)) {
+    totals.filesScanned += 1;
     const source = fs.readFileSync(filePath, "utf8");
     const scriptKind = filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
     const sourceFile = ts.createSourceFile(
@@ -121,6 +123,8 @@ for (const root of roots) {
   console.log(
     JSON.stringify({
       scope: root,
+      filesScanned: collectFiles(root).length,
+      offenders: offenders.filter((entry) => entry.file.startsWith(root)).length,
       declarations: rootDeclarations,
       occurrences: rootOccurrences,
     }),
@@ -128,7 +132,9 @@ for (const root of roots) {
 }
 
 const summary = {
-  files: totals.files,
+  scope: roots,
+  filesScanned: totals.filesScanned,
+  offenders: totals.files,
   declarations: totals.declarations,
   occurrences: totals.occurrences,
   uniqueDeclarations: totals.uniqueDeclarations.size,

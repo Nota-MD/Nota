@@ -65,7 +65,7 @@ import {
   replaceFrontMatter,
   frontMatterLineCount,
   newFrontMatterTemplate,
-  blockEnterAction,
+  frontMatterEnterAction,
 } from "../src/editor/front-matter";
 
 /* ── 一支极小的测试工装（与 `list-indent.test.ts` 同一套长相）── */
@@ -74,13 +74,13 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function group(name3: string): void {
-  console.log(`\n${name3}`);
+function group(name: string): void {
+  console.log(`\n${name}`);
 }
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -97,8 +97,8 @@ function equal(actual: unknown, expected: unknown, description: string): void {
   if (a !== b) throw new Error(`${description}\n      实际：${a}\n      期望：${b}`);
 }
 
-function assertValue(value2: unknown, description: string): void {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): void {
+  if (!value) throw new Error(description);
 }
 
 /* ── 组一：`拆前置块` 的判据是保守的（三条同时满足才认）────────────── */
@@ -293,15 +293,15 @@ testCase("没带闭栏换行的那一份也数得对（切片末尾按换行切�
 group("Enter turns a completed marker into the right block");
 
 testCase("`---` at the start creates front matter only before one exists", () => {
-  equal(blockEnterAction("---", true, false), "front-matter", "first block");
-  equal(blockEnterAction("---", true, true), "horizontal-rule", "existing front matter");
-  equal(blockEnterAction("---", false, false), "horizontal-rule", "body block");
+  equal(frontMatterEnterAction("---", true, false), "front-matter", "first block");
+  equal(frontMatterEnterAction("---", true, true), "horizontal-rule", "existing front matter");
+  equal(frontMatterEnterAction("---", false, false), "horizontal-rule", "body block");
 });
 
 testCase("other horizontal-rule markers wait for Enter and never become front matter", () => {
-  equal(blockEnterAction("___", true, false), "horizontal-rule", "underscores");
-  equal(blockEnterAction("***", true, false), "horizontal-rule", "stars");
-  equal(blockEnterAction("--", true, false), null, "two dashes");
+  equal(frontMatterEnterAction("___", true, false), "horizontal-rule", "underscores");
+  equal(frontMatterEnterAction("***", true, false), "horizontal-rule", "stars");
+  equal(frontMatterEnterAction("--", true, false), null, "two dashes");
 });
 
 /* ── 收尾 ─────────────────────────────────────────────────────────── */
@@ -309,6 +309,6 @@ testCase("other horizontal-rule markers wait for Enter and never become front ma
 console.log(`\n过 ${pass}，败 ${fail}`);
 if (fail > 0) {
   console.log("没过的：");
-  for (const name3 of failed) console.log(`  · ${name3}`);
+  for (const name of failed) console.log(`  · ${name}`);
   process.exit(1);
 }

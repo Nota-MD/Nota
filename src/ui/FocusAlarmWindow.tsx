@@ -55,7 +55,7 @@ export function FocusAlarmWindow() {
 
 
 
-  const ordinalHowManyCount = state?.alarms ?? 0;
+  const alarmNumber = state?.alarms ?? 0;
 
   return (
     <div className="alarm-root">
@@ -66,8 +66,8 @@ export function FocusAlarmWindow() {
         <h1 className="alarm-title">{t("Back to Writing")}</h1>
 
         <p className="alarm-sub">
-          {ordinalHowManyCount > 1
-            ? t("This is alarm {0} of this session.", ordinalHowManyCount)
+          {alarmNumber > 1
+            ? t("This is alarm {0} of this session.", alarmNumber)
             : t("The account balance has been charged to zero.")}
         </p>
 

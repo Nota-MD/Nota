@@ -40,19 +40,16 @@ testCase("浏览器打印 HTML 注入纸张、方向、边距与颜色调整", (
   assertValue(clamped.startsWith("<style data-nota-browser-print>"), "没有 head 时样式应放最前面");
 });
 
-testCase("Ctrl+P 直接进入两端系统打印，不再打开自绘框", () => {
+testCase("Ctrl+P enters native system printing without an in-app dialog", () => {
   const exportSource = read("src/ui/useExport.ts");
-  const browser = read("src/ui/print-browser.ts");
   contains(exportSource, "await api.print.backend()", "没有读取原生打印后端");
   contains(exportSource, "await api.print.system({", "Linux 没有调用 GTK 系统打印");
-  contains(exportSource, "await openBrowserSystemPrint(html)", "Windows 没有调用 WebView2 原生打印");
-  contains(exportSource, "backend === \"pdf\"", "没有区分 Linux 原生后端");
+  contains(exportSource, 'backend === "native-preview"', "Windows 没有进入原生预览后端");
+  contains(exportSource, 'backend === "pdf" || backend === "native-preview"', "原生后端分流不完整");
   assertValue(!exportSource.includes("openPrint("), "打印入口仍在打开自绘打印框");
-  contains(browser, "popup.print()", "WebView2 iframe 没有调用系统打印");
-  contains(browser, "addEventListener(\"afterprint\"", "打印 iframe 未等原生对话框结束");
 });
 
-testCase("Windows 使用 WebView2 原生打印，不再落回旧系统 HTML 查看器", () => {
+testCase("Windows opens Edge print preview in a new window", () => {
   const exportSource = read("src/ui/useExport.ts");
   contains(exportSource, "if (await api.print.supported())", "打印入口没有检查后端");
   const realExport = exportSource.slice(
@@ -61,20 +58,27 @@ testCase("Windows 使用 WebView2 原生打印，不再落回旧系统 HTML 查�
   );
   contains(
     realExport,
-    'await api.print.backend()) === "browser"',
-    "PDF export ignores the Windows WebView2 print backend",
+    'backend === "native-preview"',
+    "PDF export ignores the Windows native preview backend",
   );
   contains(
     realExport,
-    "await openBrowserSystemPrint(html!)",
-    "PDF export still requires an external Edge or Chrome binary",
+    "await api.print.system({",
+    "PDF export does not request native Windows printing",
   );
   const bridge = read("src/bridge/ipc.ts");
   contains(bridge, 'invoke<PrintBackend>("nota_print_backend")', "IPC 没有后端查询");
   const rust = read("src-tauri/src/commands/print.rs");
-  contains(rust, 'cfg!(target_os = "linux") || cfg!(target_os = "windows")', "Windows 未标记支持");
+  contains(rust, 'cfg!(target_os = "linux")', "Linux 未标记支持");
+  contains(rust, 'cfg!(target_os = "windows")', "Windows 未标记支持");
+  contains(rust, 'cfg!(target_os = "macos")', "macOS 未标记支持");
   contains(rust, "pub fn nota_print_backend()", "缺少后端命令");
-  contains(rust, '"browser"', "Windows 后端不是 browser");
+  contains(rust, '"native-preview"', "Windows 后端不是 native-preview");
+  const preview = read("src-tauri/src/print_preview.rs");
+  contains(preview, "msedge.exe", "没有调用 Windows 自带的 Edge");
+  contains(preview, "--new-window", "打印预览没有新开窗口");
+  contains(preview, "window.print()", "预览页没有直接打开原生打印");
+  contains(preview, "window.addEventListener('load'", "打印触发没有等待页面加载");
 });
 
 console.log(`\n通过 ${pass} 条，失败 ${fail} 条`);

@@ -26,7 +26,7 @@ pub struct FullDocument {
 }
 
 pub trait Host: Send + Sync {
-    fn app_half_current(&self) -> String;
+    fn app_version(&self) -> String;
 
     fn overview_list(&self) -> Vec<HostOverview>;
 
@@ -34,7 +34,7 @@ pub trait Host: Send + Sync {
 
     fn write_2(&self, id: Option<u64>, body_2: &str) -> Result<(u64, u64), String>;
 
-    fn request_request_open(&self, path_3: &str) -> Result<(), String>;
+    fn request_open_document(&self, path_3: &str) -> Result<(), String>;
 }
 
 pub struct AppHost {
@@ -65,7 +65,7 @@ fn probe(d: &crate::document::Document, active_dynamic: Option<u64>) -> HostOver
 }
 
 impl Host for AppHost {
-    fn app_half_current(&self) -> String {
+    fn app_version(&self) -> String {
         env!("CARGO_PKG_VERSION").to_string()
     }
 
@@ -113,7 +113,7 @@ impl Host for AppHost {
 
     fn write_2(&self, id: Option<u64>, body_2: &str) -> Result<(u64, u64), String> {
         let status_2 = self.status_2()?;
-        let (document_number, half_current) = {
+        let (document_number, revision) = {
             let mut store = status_2.documents.lock().unwrap();
             let need = match id {
                 Some(need) => crate::document::DocId(need),
@@ -121,20 +121,20 @@ impl Host for AppHost {
                     .active_id()
                     .ok_or_else(|| "Nota has no open documents".to_string())?,
             };
-            let half_current = store
+            let revision = store
                 .sync(need, body_2.to_string())
                 .map_err(|e| e.to_string())?;
-            (need.0, half_current)
+            (need.0, revision)
         };
 
         let _ = self.app.emit(
             "nota:document-changed",
             json!({ "id": document_number, "text": body_2, "origin": "mcp" }),
         );
-        Ok((document_number, half_current))
+        Ok((document_number, revision))
     }
 
-    fn request_request_open(&self, path_3: &str) -> Result<(), String> {
+    fn request_open_document(&self, path_3: &str) -> Result<(), String> {
         let target_2 = PathBuf::from(path_3);
         if !target_2.exists() {
             return Err(format!("Path does not exist: {path_3}"));

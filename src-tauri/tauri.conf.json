@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Nota",
-  "version": "0.19.5-beta",
+  "version": "0.20.11",
   "identifier": "io.github.nota.Nota",
   "build": {
     "frontendDist": "../dist",
@@ -31,7 +31,12 @@
       "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob: https: http:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost data: blob: https: http:; frame-src http://localhost:* http://127.0.0.1:*",
       "assetProtocol": {
         "enable": true,
-        "scope": ["$HOME/**", "$DOCUMENT/**", "$DESKTOP/**", "$DOWNLOAD/**"]
+        "scope": [
+          "$HOME/**",
+          "$DOCUMENT/**",
+          "$DESKTOP/**",
+          "$DOWNLOAD/**"
+        ]
       }
     },
     "withGlobalTauri": false
@@ -39,6 +44,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Leo Lee",
+    "homepage": "https://nota-md.github.io/",
+    "copyright": "Copyright (c) 2026, Leo Lee",
+    "license": "BSD-2-Clause",
+    "licenseFile": "../LICENSE",
     "resources": {},
     "icon": [
       "icons/32x32.png",
@@ -49,13 +59,16 @@
       "icons/icon.icns"
     ],
     "category": "Productivity",
-    "shortDescription": "A WYSIWYG Markdown editor",
+    "shortDescription": "WYSIWYG Markdown editor with Lua extensions",
     "longDescription": "Nota is a WYSIWYG Markdown editor with Lua extensions.",
     "windows": {
       "nsis": {
-        "languages": ["SimpChinese", "English"],
+        "languages": [
+          "SimpChinese",
+          "English"
+        ],
         "displayLanguageSelector": true,
-        "installMode": "currentUser"
+        "installMode": "both"
       }
     },
     "macOS": {
@@ -63,10 +76,32 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"]
+        "depends": [
+          "libc6"
+        ],
+        "section": "editors",
+        "priority": "optional",
+        "changelog": "../packaging/linux/changelog",
+        "files": {
+          "/usr/share/doc/nota/README.md": "../README.md",
+          "/usr/share/doc/nota/THIRD-PARTY.md": "../THIRD-PARTY.md",
+          "/usr/share/doc/nota/copyright": "../packaging/linux/copyright",
+          "/usr/share/man/man1/nota.1": "../packaging/linux/nota.1",
+          "/usr/share/man/man1/nota-gtk4-dialogs.1": "../packaging/linux/nota-gtk4-dialogs.1"
+        }
       },
       "rpm": {
-        "depends": ["webkit2gtk4.1", "gtk3"]
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3"
+        ],
+        "files": {
+          "/usr/share/doc/nota/README.md": "../README.md",
+          "/usr/share/doc/nota/THIRD-PARTY.md": "../THIRD-PARTY.md",
+          "/usr/share/doc/nota/copyright": "../packaging/linux/copyright",
+          "/usr/share/man/man1/nota.1": "../packaging/linux/nota.1",
+          "/usr/share/man/man1/nota-gtk4-dialogs.1": "../packaging/linux/nota-gtk4-dialogs.1"
+        }
       }
     }
   }

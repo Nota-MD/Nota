@@ -49,14 +49,13 @@ export const settingsTable: Record<string, string> = {
   "Zoom": "缩放",
   "Automatic (Recommended)": "自动（推荐）",
   "Font size": "字体大小",
-  "Use the scroll wheel while holding Ctrl": "按住 Ctrl 时用滚轮",
-  "What the wheel changes": "滚轮改什么",
+  "Enable Ctrl+wheel": "启用 Ctrl+滚轮",
+  "Ctrl+wheel behavior": "Ctrl+滚轮作用",
+  "Native macOS spacing, controls and menu behavior": "macOS 原生间距、控件与菜单行为",
+  "Fluent controls and Windows desktop spacing": "Fluent 控件与 Windows 桌面间距",
   "Whole interface zoom": "整体缩放",
   "Menu bar rendering": "菜单栏样式",
   "Use Nota's built-in menu on every platform, or the native system menu. On macOS, the system menu appears at the top of the screen.": "使用 Nota 跨平台一致的自绘菜单，或交给系统原生菜单。macOS 中系统菜单位于屏幕顶部。",
-  "Force Nota menu when maximized or full screen": "最大化或全屏时强制使用 Nota 菜单",
-  "Keep the menu reachable when a window manager or macOS full-screen mode hides the system menu. The saved menu style returns after leaving maximized or full-screen mode.":
-    "当窗口管理器或 macOS 全屏模式隐藏系统菜单时，仍保留可访问的 Nota 菜单；退出最大化或全屏后恢复原本保存的菜单样式。",
   "Nota (self-drawn)": "Nota 自绘",
   "System native": "系统原生",
   "Show status bar": "显示状态栏",
@@ -107,8 +106,6 @@ export const settingsTable: Record<string, string> = {
   "(Unrecognized: {0} — falling back to following the style)": "（认不出「{0}」，按跟随风格处理）",
   "Go back to the accent that the current style ships with.": "回到当前风格自带的强调色。",
   "GNOME native — flat, depth from shadows": "GNOME 原生，扁平、层级靠阴影",
-  "Writing-first desktop chrome — compact controls and a quiet canvas":
-    "写作优先的桌面外壳：紧凑控件与安静的画布",
   // ⚠️ 这里原来还有「Yaru Blue」那两条译文。2026-10-07 用户说「只需要 Yaru，
   // 不需要 Yaru Blue 了」，那一档连 id 一起从内置清单里删了——译文留着就是
   // 废键（`tools/i18n-check.sh` ③ 会 FAIL），所以同批删掉。
@@ -241,8 +238,15 @@ export const settingsTable: Record<string, string> = {
   "Interface language": "界面语言",
   "Language": "语言",
   "Automatic (follow the system)": "自动（跟系统走）",
-  "In use right now: {0} (this cell stores the setting, which may be “Automatic”)": "当前实际使用：{0}（此设置项保存的值可能为“自动”）",
-  "Reading available languages…": "正在读可选语言…",
+  "Language pack sources": "语言包来源",
+  "Choose a Nota language pack": "选择 Nota 语言包",
+  "Open language pack folder…": "打开语言包文件夹…",
+  "Language pack": "语言包",
+  "Language pack error": "语言包错误",
+  "Language pack problems": "语言包问题",
+  "{0} (language pack not found — using English)": "{0}（找不到语言包，暂用英文）",
+  "Imported “{0}”. Select it above to use it now.":
+    "已导入“{0}”。在上方选择后即可使用。",
   "Developer Mode": "开发者模式",
   "Developer mode is enabled": "开发者模式已启用",
   "Enabled": "已开启",
@@ -269,8 +273,8 @@ export const settingsTable: Record<string, string> = {
   "Check for updates now": "立即检查更新",
   "Checks the fixed official release manifest and shows the package selected for this installation.":
     "检查固定的官方发布清单，并显示为当前安装类型选择的安装包。",
-  "One rule per line, using original prefix => replacement prefix. Example: github.com/ => gh-proxy.net/github.com/. Rules apply to application and extension update downloads; the rewritten address must still use HTTPS.":
-    "每行一条规则，格式为“原前缀 => 替换前缀”，例如 github.com/ => gh-proxy.net/github.com/。规则用于应用与拓展更新下载；替换后的地址仍必须使用 HTTPS。",
+  "One rule per line: prefix => replacement. Use /pattern/flags => replacement for regex; g replaces all. Resulting URLs must use HTTPS.":
+    "每行一条规则：前缀 => 替换文本。正则使用 /表达式/flags => 替换文本，g 表示全部替换；结果必须为 HTTPS。",
   "Extension Management": "拓展管理",
   "Extension Settings": "插件设置",
   "Download replacement rules": "下载替换规则",
@@ -355,6 +359,17 @@ export const settingsTable: Record<string, string> = {
   "Auto-correct misspelled English words": "自动更正英文错拼",
   "Show line numbers": "显示行号",
   "Word wrap": "自动换行",
+  "Source mode": "源码模式",
+  "Wrap long lines downward": "向下自动换行",
+  "Allow horizontal scrolling": "允许横向滑动",
+  "Wrap long source lines at the editor width, or keep each line on one row and scroll sideways.":
+    "长行按编辑区宽度向下自动换行，或保持单行并横向滑动。",
+  "Caret blinking": "光标闪烁",
+  "Step (Windows/Linux)": "阶跃式（Windows/Linux）",
+  "Fade (macOS)": "淡入淡出（macOS）",
+  "Steady (no blinking)": "不闪烁（常亮）",
+  "Step switches the caret between visible and hidden. Fade uses the smooth macOS-style breathing transition. Steady keeps the caret always visible.":
+    "阶跃式在显示与隐藏之间直接切换；淡入淡出使用 macOS 风格的平滑呼吸过渡；不闪烁保持光标常亮。",
   "Show language picker": "显示语言选择框",
   "Use Shift+Tab to indent selected code": "用 Shift+Tab 调整所选代码的缩进",
   "Indent width": "缩进宽度",
@@ -414,6 +429,11 @@ export const settingsTable: Record<string, string> = {
     "自动档采用推荐的编辑区字号 {0}px；拖动滑杆会切换到自定义。",
   "Pair brackets, quotes and Markdown markers while typing":
     "输入时补全括号、引号和 Markdown 符号",
+  "Complete HTML tags while typing": "输入时补全 HTML 结束标签",
+  "Typing > after an opening tag adds its closing tag. Void elements stay self-contained, and block containers receive an indented empty body.":
+    "输入开始标签后键入 > 会自动补上结束标签。空元素保持自闭合，块级容器会生成带缩进的空白正文。",
+  "Could not finish placing the image; the original address is still in the document: {0}":
+    "图片未能完成落盘处理；文档中仍保留原地址：{0}",
   "Developer bridge": "开发者桥接",
   "Expose the authenticated Host Control API to Nota DevKit. Access is protected by a password, a five-step confirmation and an IP whitelist.":
     "向 Nota DevKit 开放经过认证的宿主控制接口；访问受调试密码、五步确认和 IP 白名单保护。",
@@ -453,4 +473,24 @@ export const settingsTable: Record<string, string> = {
     "IP 白名单不是身份认证，调试密码仍然必需。",
   "I will connect only trusted Nota DevKit clients.":
     "我只会连接可信的 Nota DevKit 客户端。",
+  "Language pack development": "语言包开发",
+  "Language pack development mode": "语言包开发模式",
+  "Creates a writable dev language pack from the current interface language. If dev already exists, its contents are loaded unchanged. Hold interface text for 0.7 seconds to edit it.":
+    "从当前界面语言创建可编辑的 dev 语言包。如果 dev 已存在，则原样加载，不覆盖其内容。按住界面文字 0.7 秒即可编辑。",
+  "When Nota uses the native system menu, menu labels are drawn by the operating system outside the WebView and cannot be translated with the in-place language editor. Switch the menu style to Nota to edit menu text.":
+    "当 Nota 使用系统原生菜单栏时，菜单文字由操作系统在 WebView 之外绘制，无法通过原位语言编辑器翻译。若要编辑菜单文字，请将菜单样式切换为 Nota。",
+  "Language pack file": "语言包文件",
+  "Import…": "导入…",
+  "Export…": "导出…",
+  "Import dev language pack": "导入 dev 语言包",
+  "Export dev language pack": "导出 dev 语言包",
+  "Nota language pack": "Nota 语言包",
+  "Replace the dev language pack?": "替换 dev 语言包？",
+  "The imported file will replace the current dev pack. A backup of the previous pack is kept.":
+    "导入文件将替换当前的 dev 语言包，并保留上一份语言包的备份。",
+  "Import and replace": "导入并替换",
+  "The dev language pack was imported.": "dev 语言包已导入。",
+  "The dev language pack was exported.": "dev 语言包已导出。",
+  "Could not import the language pack: {0}": "无法导入语言包：{0}",
+  "Could not export the language pack: {0}": "无法导出语言包：{0}",
 };

@@ -32,7 +32,7 @@ fn create_temp_directory() -> Result<TempDirectory> {
     Ok(TempDirectory(root))
 }
 
-fn page_surface_sample_is(layout_2: PdfLayout) -> String {
+fn page_geometry_style(layout_2: PdfLayout) -> String {
     let (width, height) = if layout_2.horizontal_item {
         (layout_2.height_number_mi, layout_2.width_number_mi)
     } else {
@@ -47,20 +47,20 @@ fn page_surface_sample_is(layout_2: PdfLayout) -> String {
     )
 }
 
-fn main_into_page_surface_sample_is(html: &str, layout_2: PdfLayout) -> String {
-    let sample_is = page_surface_sample_is(layout_2);
+fn inject_page_geometry_style(html: &str, layout_2: PdfLayout) -> String {
+    let page_style = page_geometry_style(layout_2);
     if let Some(index) = html.to_ascii_lowercase().rfind("</head>") {
-        let mut out = String::with_capacity(html.len() + sample_is.len());
+        let mut out = String::with_capacity(html.len() + page_style.len());
         out.push_str(&html[..index]);
-        out.push_str(&sample_is);
+        out.push_str(&page_style);
         out.push_str(&html[index..]);
         out
     } else {
-        format!("{sample_is}{html}")
+        format!("{page_style}{html}")
     }
 }
 
-fn main_into_record_ready(html: String, base_dir: Option<&Path>) -> String {
+fn inject_document_base(html: String, base_dir: Option<&Path>) -> String {
     let Some(dir) = base_dir else {
         return html;
     };
@@ -171,8 +171,7 @@ fn wai_not_render_start(
     let temp_root_2 = create_temp_directory()?;
     let directory_2 = &temp_root_2.0;
     let temp_2 = directory_2.join("document.html");
-    let page_surface =
-        main_into_record_ready(main_into_page_surface_sample_is(html, layout_2), base_dir);
+    let page_surface = inject_document_base(inject_page_geometry_style(html, layout_2), base_dir);
     std::fs::write(&temp_2, page_surface)
         .map_err(|e| NotaError::other(format!("Could not write print HTML: {e}")))?;
     let file_address = tauri::Url::from_file_path(&temp_2)
@@ -272,10 +271,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn page_surface_sample_is_write_enter_head_cut_horizontal_data_hold_store_return_call_replace()
-    {
+    fn injects_page_geometry_style() {
         let html = "<html><head><title>x</title></head><body>x</body></html>";
-        let data_out = main_into_page_surface_sample_is(
+        let data_out = inject_page_geometry_style(
             html,
             PdfLayout {
                 width_number_mi: 210.0,
@@ -294,19 +292,19 @@ mod tests {
     }
 
     #[test]
-    fn each_has_head_is_sample_is_method_at_most_before_surface() {
-        let data_out = main_into_page_surface_sample_is("<p>x</p>", PdfLayout::default());
+    fn injects_page_style_before_head_end() {
+        let data_out = inject_page_geometry_style("<p>x</p>", PdfLayout::default());
         assert!(data_out.starts_with("<style data-nota-print-page>"));
     }
 
     #[test]
-    fn render_boundary_data_return_delete_drop_validate_temp_directory() {
+    fn temporary_render_directory_is_removed() {
         let directory_2 = create_temp_directory().unwrap();
         let path_3 = directory_2.0.clone();
         std::fs::write(path_3.join("document.html"), "x").unwrap();
         assert!(path_3.is_dir());
         drop(directory_2);
-        assert!(!path_3.exists(), "\u{4e34}\u{65f6} HTML \u{4e0e}\u{6d4f}\u{89c8}\u{5668} profile \u{90fd}\u{5fc5}\u{987b}\u{6e05}\u{6389}");
+        assert!(!path_3.exists(), "临时 HTML 与浏览器 profile 都必须清掉");
     }
 
     #[cfg(target_os = "linux")]

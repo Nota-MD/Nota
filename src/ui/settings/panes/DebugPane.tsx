@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/bridge/ipc";
 import type { DevBridgeStatus } from "@/bridge/types";
-import { useT } from "@/i18n";
+import { useLanguage, useT } from "@/i18n";
 import {
   DeveloperBridgeDialog,
   DeveloperBridgeStatusRow,
@@ -18,8 +18,15 @@ import {
 import { ActionButton, SettingRow, SettingsGroup, Toggle, Value } from "../primitives";
 import type { PaneProps } from "./props";
 
-export function DebugPane({ settings, onChange, onOpenConfigDir }: PaneProps) {
+export function DebugPane({
+  settings,
+  onChange,
+  onOpenConfigDir,
+  onImportLanguagePack,
+  onExportLanguagePack,
+}: PaneProps) {
   const t = useT();
+  const activeBaseLanguage = useLanguage();
   const [bridgeStatus, setBridgeStatus] = useState<DevBridgeStatus | null>(null);
   const [bridgeOpen, setBridgeOpen] = useState(false);
 
@@ -99,6 +106,52 @@ export function DebugPane({ settings, onChange, onOpenConfigDir }: PaneProps) {
             }
           />
         </SettingRow>
+        <SettingsGroup
+          title={t("Language pack development")}
+          help={t(
+            "When Nota uses the native system menu, menu labels are drawn by the operating system outside the WebView and cannot be translated with the in-place language editor. Switch the menu style to Nota to edit menu text.",
+          )}
+        >
+          <SettingRow
+            label={t("Language pack development mode")}
+            description={t(
+              "Creates a writable dev language pack from the current interface language. If dev already exists, its contents are loaded unchanged. Hold interface text for 0.7 seconds to edit it.",
+            )}
+          >
+            <Toggle
+              checked={settings.general.language_dev_mode}
+              onChange={(language_dev_mode) =>
+                onChange({
+                  general: {
+                    ...settings.general,
+                    language_dev_mode,
+                    language: language_dev_mode
+                      ? "dev"
+                      : settings.general.language === "dev"
+                        ? activeBaseLanguage
+                        : settings.general.language,
+                  },
+                })
+              }
+            />
+          </SettingRow>
+          <SettingRow label={t("Language pack file")}>
+            <div className="stg-inline">
+              <ActionButton
+                disabled={!settings.general.language_dev_mode}
+                onClick={onImportLanguagePack}
+              >
+                {t("Import…")}
+              </ActionButton>
+              <ActionButton
+                disabled={!settings.general.language_dev_mode}
+                onClick={onExportLanguagePack}
+              >
+                {t("Export…")}
+              </ActionButton>
+            </div>
+          </SettingRow>
+        </SettingsGroup>
         <SettingRow
           label={t("Enable WebView default shortcuts")}
           description={t(
@@ -145,6 +198,7 @@ export function DebugPane({ settings, onChange, onOpenConfigDir }: PaneProps) {
                   ...settings.general,
                   debug_mode: false,
                   lua_hot_reload: false,
+                  language_dev_mode: false,
                   dev_bridge_enabled: false,
                   webview_default_shortcuts: false,
                 },

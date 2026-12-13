@@ -71,6 +71,7 @@ jobs:
             librsvg2-dev \
             patchelf \
             libxdo-dev \
+            rpm \
             build-essential \
             curl wget file xdg-utils
 
@@ -94,6 +95,7 @@ jobs:
       - name: Load release notes
         if: startsWith(github.ref, 'refs/tags/')
         id: release_notes
+        shell: bash
         run: |
           notes="release-notes/${GITHUB_REF_NAME}.md"
           test -f "$notes"
@@ -108,6 +110,15 @@ jobs:
             echo "NOTA_RELEASE_NOTES"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Configure reproducible build metadata
+        shell: bash
+        run: |
+          epoch=$(git show -s --format=%ct "$GITHUB_SHA")
+          printf 'SOURCE_DATE_EPOCH=%s\n' "$epoch" >> "$GITHUB_ENV"
+          printf 'NOTA_BUILD_HOST=github-actions\n' >> "$GITHUB_ENV"
+          printf 'NOTA_BUILD_PLATFORM=%s\n' "${{ matrix.target }}" >> "$GITHUB_ENV"
+          printf 'TZ=UTC\n' >> "$GITHUB_ENV"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           # tauri-action expects the token even for unsigned package builds.
@@ -119,8 +130,7 @@ jobs:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Nota {0}', github.ref_name) || '' }}
           releaseDraft: true
-          # GitHub `releases/latest` excludes prereleases. Update clients read
-          # `releases/latest/download/latest.json`, so this must stay false.
+          # Stable version tags publish directly to the normal release channel.
           prerelease: false
           releaseBody: ${{ startsWith(github.ref, 'refs/tags/') && steps.release_notes.outputs.body || '' }}
 
@@ -133,33 +143,74 @@ jobs:
             "src-tauri/target/${{ matrix.target }}/release/bundle/appimage" \
             -maxdepth 1 -type f -name '*.AppImage' -print -quit)
           test -n "$image"
-          bash tools/repair-linux-appimage.sh "$image" "${{ matrix.target }}"
+          # The repair helper extracts into a 0700 temporary AppDir. Patch a
+          # temporary copy of the helper so permissions are normalized after
+          # extraction and before appimagetool rebuilds the image.
+          repair_script=$(mktemp)
+          python3 - "$repair_script" <<'PY'
+          from pathlib import Path
+          import sys
+          source = Path("tools/repair-linux-appimage.sh").read_text()
+          source = source.replace(
+              'repo=$(cd "$(dirname "$0")/.." && pwd)',
+              'repo="${GITHUB_WORKSPACE}"',
+              1,
+          )
+          marker = 'node "$repo/tools/patch-linuxdeploy-gtk-hook.mjs"'
+          source = source.replace(
+              marker,
+              'chmod -R a+rX "$work/squashfs-root"\n\n' + marker,
+              1,
+          )
+          Path(sys.argv[1]).write_text(source)
+          PY
+          bash "$repair_script" "$image" "${{ matrix.target }}"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             gh release upload "$GITHUB_REF_NAME" "$image" --clobber
           fi
 
-      - name: Create Windows portable ZIP
+      - name: Normalize Linux package metadata
+        if: startsWith(matrix.platform, 'ubuntu')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          mapfile -d '' stale_rpms < <(find "$bundle/rpm" -maxdepth 1 -type f -name '*.rpm' -print0)
+          bash tools/normalize-linux-packages.sh "$bundle" "$version"
+
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            existing=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+            for stale in "${stale_rpms[@]}"; do
+              stale=$(basename "$stale")
+              if grep -Fxq "$stale" <<<"$existing"; then
+                gh release delete-asset "$GITHUB_REF_NAME" "$stale" \
+                  --repo "$GITHUB_REPOSITORY" --yes
+              fi
+            done
+            mapfile -d '' packages < <(
+              find "$bundle" -type f \( -name '*.deb' -o -name '*.rpm' \) -print0
+            )
+            gh release upload "$GITHUB_REF_NAME" "${packages[@]}" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          fi
+
+      - name: Create Windows portable EXE
         if: startsWith(matrix.platform, 'windows')
         shell: pwsh
         run: |
           $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
           $arch = if ("${{ matrix.target }}".StartsWith("aarch64")) { "arm64" } else { "x64" }
           $releaseDir = "src-tauri/target/${{ matrix.target }}/release"
-          $stageRoot = Join-Path $releaseDir "nota-portable"
-          $stageDir = Join-Path $stageRoot "Nota"
-          Remove-Item $stageRoot -Recurse -Force -ErrorAction SilentlyContinue
-          $zipPath = Join-Path $releaseDir "bundle/Nota_${version}_${arch}-portable.zip"
-          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
-          Copy-Item "$releaseDir/nota.exe" $stageDir
-          # Windows uses WebView2 (Chromium), not WebKitGTK. The only runtime
-          # loader that may sit beside nota.exe is WebView2Loader.dll.
-          Get-ChildItem $releaseDir -Filter *.dll -File | Copy-Item -Destination $stageDir
-          Copy-Item README.md,README.zh-CN.md,LICENSE,THIRD-PARTY.md $stageDir
-          Set-Content -LiteralPath (Join-Path $stageDir "nota-portable.marker") -Value "portable" -NoNewline
-          New-Item -ItemType Directory -Force -Path (Split-Path $zipPath) | Out-Null
-          Compress-Archive -Path $stageDir -DestinationPath $zipPath -Force
+          $exePath = Join-Path $releaseDir "bundle/Nota_${version}_${arch}-portable.exe"
+          New-Item -ItemType Directory -Force -Path (Split-Path $exePath) | Out-Null
+          # The MSVC build statically links WebView2Loader, so nota.exe is
+          # itself the complete single-file portable application. The file
+          # name marks portable mode for update delivery.
+          Copy-Item "$releaseDir/nota.exe" $exePath -Force
 
-      - name: Upload Windows portable ZIP
+      - name: Upload Windows portable EXE
         if: startsWith(matrix.platform, 'windows') && startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
@@ -167,8 +218,8 @@ jobs:
         run: |
           $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
           $arch = if ("${{ matrix.target }}".StartsWith("aarch64")) { "arm64" } else { "x64" }
-          $zipPath = "src-tauri/target/${{ matrix.target }}/release/bundle/Nota_${version}_${arch}-portable.zip"
-          gh release upload $env:GITHUB_REF_NAME $zipPath --clobber
+          $exePath = "src-tauri/target/${{ matrix.target }}/release/bundle/Nota_${version}_${arch}-portable.exe"
+          gh release upload $env:GITHUB_REF_NAME $exePath --clobber
 
       # Collect packages from the target-specific bundle directory.
       - uses: actions/upload-artifact@v4
@@ -183,9 +234,110 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.zip
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
 
+  package-lint:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install package validators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lintian rpm
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Validate DEB and RPM metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          debs=(dist/**/*.deb)
+          rpms=(dist/**/*.rpm)
+          [[ ${#debs[@]} -eq 2 ]] || {
+            echo "expected two DEB packages, found ${#debs[@]}" >&2
+            exit 1
+          }
+          [[ ${#rpms[@]} -eq 2 ]] || {
+            echo "expected two RPM packages, found ${#rpms[@]}" >&2
+            exit 1
+          }
+
+          for package in "${debs[@]}"; do
+            lintian --fail-on error,warning "$package"
+          done
+
+          rpm_lint_container=nota-rpm-lint
+          docker rm -f "$rpm_lint_container" >/dev/null 2>&1 || true
+          docker run -d --name "$rpm_lint_container" \
+            -v "$PWD/dist:/dist:ro" \
+            fedora:44 sleep infinity >/dev/null
+          trap 'docker rm -f "$rpm_lint_container" >/dev/null 2>&1 || true' EXIT
+          docker exec "$rpm_lint_container" \
+            dnf install -y -q rpmlint
+
+          rpm_paths=()
+          for package in "${rpms[@]}"; do
+            rpm_paths+=("/dist/${package#dist/}")
+          done
+          docker exec "$rpm_lint_container" rpmlint "${rpm_paths[@]}"
+
+          lintian_version=$(lintian --version)
+          rpmlint_version=$(
+            docker exec "$rpm_lint_container" rpmlint --version 2>&1 \
+              | awk '/^rpmlint: / { print; exit }'
+          )
+          deb_archs=$(
+            for package in "${debs[@]}"; do
+              dpkg-deb -f "$package" Architecture
+            done | sort -u | paste -sd, -
+          )
+          rpm_archs=$(
+            for package in "${rpms[@]}"; do
+              rpm -qp --qf '%{ARCH}\n' "$package"
+            done | sort -u | paste -sd, -
+          )
+
+          {
+            echo "- ${lintian_version}: 0 errors and 0 warnings for ${deb_archs} DEB packages."
+            echo "- ${rpmlint_version}: 0 errors and 0 warnings for ${rpm_archs} RPM packages."
+          } | tee dist/package-lint-report.txt
+          {
+            echo "## Package metadata validation"
+            echo
+            cat dist/package-lint-report.txt
+          } >>"$GITHUB_STEP_SUMMARY"
+
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            body_file=$(mktemp)
+            normalized_body=$(mktemp)
+            gh release view "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --json body --jq .body >"$body_file"
+            sed '/^## Package metadata validation$/,$d' \
+              "$body_file" >"$normalized_body"
+            printf '\n\n## Package metadata validation\n\n' >>"$normalized_body"
+            cat dist/package-lint-report.txt >>"$normalized_body"
+            gh release edit "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes-file "$normalized_body"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-lint-report
+          if-no-files-found: error
+          path: dist/package-lint-report.txt
+
   checksums:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    needs: package-lint
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -251,4 +403,5 @@ jobs:
           gh release edit "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --draft=false \
-            --prerelease=false
+            --prerelease=false \
+            --latest

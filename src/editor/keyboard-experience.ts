@@ -269,6 +269,14 @@ function renderSourceContents(source: HTMLElement, textContent: string): void {
   );
 }
 
+function renderedLinkColor(view: EditorView, link: keyboardLinkSource): string {
+  const node = view.nodeDOM(link.from);
+  const element =
+    node instanceof Element ? node : node?.parentElement ?? null;
+  const anchor = element?.closest<HTMLAnchorElement>("a[href]");
+  return anchor ? getComputedStyle(anchor).color : "";
+}
+
 export function keyboardExperience(enabled = true) {
   if (!enabled) return [];
   return $prose(
@@ -393,6 +401,11 @@ export function keyboardExperience(enabled = true) {
         }
         const box = document.createElement("span");
         box.className = "nota-keyboard-link-source-wrap";
+        const syncColor = () => {
+          const color = activeView ? renderedLinkColor(activeView, link) : "";
+          if (color) box.style.setProperty("--nota-inline-link-color", color);
+        };
+        syncColor();
         const mirror = document.createElement("span");
         mirror.className = "nota-keyboard-link-source-mirror";
         mirror.setAttribute("aria-hidden", "true");
@@ -493,6 +506,7 @@ export function keyboardExperience(enabled = true) {
           stopEvent: (event) =>
             event.target instanceof Node && box.contains(event.target),
           sync: (nextLink) => {
+            syncColor();
             if (document.activeElement === input) return;
             input.value = keyboardLinkSourceText(nextLink);
             renderSourceContents(mirror, input.value);
@@ -626,6 +640,7 @@ export function keyboardExperience(enabled = true) {
             if (!keyboardExperienceKey.getState(view.state)?.active) {
               pendingDirection = direction;
               view.dispatch(view.state.tr.setMeta(keyboardExperienceKey, true));
+              focusLatestWhenReady(view, direction);
               return true;
             }
             if (!latest || latest.done) return false;

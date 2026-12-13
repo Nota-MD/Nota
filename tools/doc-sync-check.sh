@@ -15,19 +15,15 @@
 #   ⑦ 风格 id 一致 内置界面风格的 id 三份抄本必须一致（⑦ 的来历见那一段注释）
 #   ⑧ 样式可解析  src/styles 下每份 .css 都要过一遍 PostCSS（⑧ 的来历见那一段注释）
 #
-# 为什么用 mtime 而不是 git diff：原先是「本仓库不是 git 仓库」——**那句话已过期**
-# （2026-09-24 起仓库有提交了，`git status` 正常）。暂时仍用 mtime，理由与换法写在
-# docs/09-doc-sync-policy.md §3 的「② 用 mtime 而不是 git」那一节，**改这里之前先改那里**。
-# mtime 是近似，拉取/检出/touch 都会让它误报——
-# 误报了别改脚本消掉，要么真去更新文档，要么往 docs/07 §4 记一笔。
+# Document freshness uses the real Git change set. mtime remains only as a
+# fallback outside Git because checkout and formatting order create false alarms.
 #
 # 退出码：0 = 全过；1 = 有 FAIL；0 但打 WARN = 过但有可疑项。
 
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD
-# CI 模式：② 不用 mtime，而是拿 `DOC_SYNC_BASE...HEAD` 的 git diff 判
-# “源文件改了、映射文档没改”。干净 checkout 上没有可靠的 mtime。
+# CI mode uses `DOC_SYNC_BASE...HEAD`; local Git mode uses HEAD plus untracked files.
 CI_MODE=0
 if [ "${1:-}" = "--ci" ]; then
   CI_MODE=1
@@ -59,6 +55,7 @@ PAIRS=(
   "src-tauri/src/error.rs                         02,03"
   "src-tauri/src/log.rs                           01,02,06"
   "src-tauri/src/lang.rs                          01,03,11"
+  "src-tauri/src/language_dev.rs                   02,03,07A"
   "src-tauri/src/paths.rs                         02,03"
   "src-tauri/src/state.rs                         01,03"
   "src-tauri/src/settings/mod.rs                    03,04,10"
@@ -76,6 +73,7 @@ PAIRS=(
   "src-tauri/src/commands/document.rs             02,04,10"
   "src-tauri/src/commands/workspace.rs            02,04"
   "src-tauri/src/commands/settings.rs             02,04"
+  "src-tauri/src/commands/language_dev.rs         02,04,07A"
   "src-tauri/src/commands/plugin.rs               02,04"
   "src-tauri/src/commands/menu.rs                 02,04"
   "src-tauri/src/commands/theme.rs                02,04,10"
@@ -149,6 +147,8 @@ PAIRS=(
   "src-tauri/src/dev_bridge/security.rs            02,03,07"
   "src-tauri/src/commands/dev_bridge.rs            02,04,07"
   "src/ui/DeveloperBridgeDialog.tsx                02,04,07"
+  "src/ui/LanguageDevLayer.tsx 02,04,07A" "src/ui/useLanguageDev.ts 02,04" "src/ui/useLanguagePackFiles.ts 02,04" "src/styles/language-dev.css 04" "tests/language-dev.test.ts 02,06" "src/bridge/ipc-language-dev.ts 02,05" "src/bridge/types-language-dev.ts 02,05" "tests/extension-theme.test.ts 02,06"
+  "tools/ui-hardcode-audit.mjs 02,06,09" "tools/architecture-audit.mjs 01,02,06,09" "src/bridge/platform.ts 01,02,06" "src/bridge/debug-log.ts 01,02" "tools/build-dist.mjs 06,14" "tools/distribution-profile.mjs 06,14" "tools/harden-frontend.mjs 06,14" "tests/frontend-hardening.test.ts 06,14" "distributions/official/distribution.json 06,14" "distributions/example-university/distribution.json 06,14"
   "src/ui/useDevBridgeHost.ts                      02,05"
   "src/styles/developer-bridge.css                 04"
   "src-tauri/src/mcp/mod.rs                        01,02,07"
@@ -204,6 +204,7 @@ PAIRS=(
   "src/editor/fence-lang.ts                       05,04,02,10"
   "src/editor/diagram-size.ts                     05,02"
   "src/editor/code-vim.ts 05,02,06" "src-tauri/src/theme_import/typora/tests.rs 06,02"
+  "src-tauri/src/theme_watch.rs 02,03"
   "src/editor/find.ts                             05,04"
   "src/editor/scroll-into-view.ts                 05,04,10"
   "src/editor/writing-modes.ts                    05,04"
@@ -368,12 +369,12 @@ PAIRS=(
   "src/ui/useTablistKeys.ts 04"
   "src/editor/diagram-node.ts 10"
   # 2026-10-04（右键菜单那批）：整个接管 WebKitGTK 那份英文原生菜单。
-  # ⚠️ 三份都要列——少列一份就是那一份**从此不进任何闸门**（本仓反复踩过的坑）。
-  # `context-menu.ts` 多一份 `06`：它的单测与目检配方都在那。
+  # ⚠️ 三份都要列；`context-menu.ts` 多一份 `06`，它的单测与目检配方都在那。
   "src/ui/context-menu.ts 02,04,06"
   "src/ui/ContextMenu.tsx 02,04"
   "src/ui/useMenuTable.ts 02,04"
-  "src/ui/useExport.ts 02,04,10"
+  "src/ui/useExport.ts                            02,04,10"
+  "src/ui/file-path.ts                            04,06"
   "src/ui/print-browser.ts 04,06"
   "src/ui/useDocTheme.ts 02,04,10"
   "src/ui/useUiStyles.ts 02,04,08"
@@ -717,13 +718,23 @@ done < <(find src-tauri/src src tools tests -type f \
 # ── ② 文档新鲜度 ─────────────────────────────────────────────────────────
 head_ "② 文档新鲜度（源改了、映射到的文档没跟）"
 
-# 容差 120 秒：刚批量创建/生成时源与文档的 mtime 会差几秒到几十秒，
-# 那是构建顺序不是漂移。真漂移（改了代码没动文档）间隔远大于此。
 TOL=120
 STALE=0
 BASE=${DOC_SYNC_BASE:-}
-if [ "$CI_MODE" -eq 1 ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-  CHANGED=$(git diff --name-only "$BASE...HEAD" 2>/dev/null || true)
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if [ "$CI_MODE" -eq 1 ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+    CHANGED=$(git diff --name-only "$BASE...HEAD" 2>/dev/null || true)
+  else
+    CHANGED=$(
+      {
+        git diff --name-only HEAD 2>/dev/null || true
+        git ls-files --others --exclude-standard 2>/dev/null || true
+      } | sort -u
+    )
+  fi
+  if [ -z "$CHANGED" ]; then
+    ok "the working set has no changed mapped source files"
+  fi
   while IFS= read -r row; do
     src=${row%% *}
     docs_part=${row##* }
@@ -739,8 +750,10 @@ if [ "$CI_MODE" -eq 1 ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>
       STALE=$((STALE + 1))
     fi
   done < <(printf '%s\n' "${PAIRS[@]}")
-  [ "$STALE" -eq 0 ] && ok "all changed source files have matching document updates in git diff"
+  [ -n "$CHANGED" ] && [ "$STALE" -eq 0 ] && \
+    ok "all changed source files have matching document updates in git diff"
 else
+  warn "not a Git checkout; falling back to mtime-based document freshness"
   for row in "${PAIRS[@]}"; do
     src=${row%% *}
     docs_part=${row##* }

@@ -70,7 +70,7 @@
   display: inline;
   font-family: var(--font-mono);
   font-size: inherit;
-  color: var(--doc-muted);
+  color: var(--github-alert-color);
   background: transparent;
   box-shadow: none;
   border-radius: 0;
@@ -81,6 +81,30 @@
   padding: 0;
   box-decoration-break: slice;
   -webkit-box-decoration-break: slice;
+}
+
+.editor-mount .ProseMirror .nota-github-alert-editing-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45em;
+  margin-inline-end: 0.55em;
+  color: var(--github-alert-color);
+  font-family: var(--font-ui);
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
+
+.editor-mount .ProseMirror .nota-github-alert-editing-label-icon {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.editor-mount .ProseMirror .nota-github-alert-editing-label-title {
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .editor-mount .ProseMirror .nota-github-alert-editing-title .nota-github-alert-marker::before {

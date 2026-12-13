@@ -167,13 +167,13 @@ export const encloseBarLanguageFillAll = $prose(
           popup = null;
           candidate = [];
           paragraph = null;
-          document.removeEventListener("pointerdown", pointExternalSurface, true);
+          document.removeEventListener("pointerdown", closeOnOutsidePointer, true);
           window.removeEventListener("blur", close);
           window.removeEventListener("resize", close);
           window.removeEventListener("scroll", rollActionDone, true);
         };
 
-        const pointExternalSurface = (e: Event) => {
+        const closeOnOutsidePointer = (e: Event) => {
           if (e.target instanceof Node && popup?.contains(e.target)) return;
           close();
         };
@@ -198,7 +198,7 @@ export const encloseBarLanguageFillAll = $prose(
               : `${Math.max(8, r.top - height - 6)}px`;
         };
 
-        const replaceBecomeCodeBlock = (language: string) => {
+        const convertToCodeBlock = (language: string) => {
           const { state } = view;
           const { $from } = state.selection;
           const darkDegree = $from.depth;
@@ -272,13 +272,13 @@ export const encloseBarLanguageFillAll = $prose(
               currentItem = i;
               activeColor();
             });
-            item5.addEventListener("click", () => replaceBecomeCodeBlock(language));
+            item5.addEventListener("click", () => convertToCodeBlock(language));
             popup.appendChild(item5);
           }
           activeColor();
           fixedPosition();
 
-          document.addEventListener("pointerdown", pointExternalSurface, true);
+          document.addEventListener("pointerdown", closeOnOutsidePointer, true);
           window.addEventListener("blur", close);
           window.addEventListener("resize", close);
           window.addEventListener("scroll", rollActionDone, true);
@@ -299,7 +299,7 @@ export const encloseBarLanguageFillAll = $prose(
           } else {
             const language = candidate[currentItem];
             if (!language) return;
-            replaceBecomeCodeBlock(language);
+            convertToCodeBlock(language);
           }
           event.preventDefault();
           event.stopPropagation();

@@ -27,7 +27,7 @@ function parseArguments(argv) {
 
 export function archVersion(version) {
   const normalized = version.replace(
-    /-(alpha|beta|rc)(?:[.-]?([0-9]+))?/gi,
+    /-(alpha|beta|rc|unstable)(?:[.-]?([0-9]+))?/gi,
     (_match, label, number) => `${label.toLowerCase()}${number ?? ""}`,
   );
   if (!/^[0-9A-Za-z][0-9A-Za-z._+]*$/.test(normalized)) {

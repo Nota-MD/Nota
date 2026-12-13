@@ -58,10 +58,15 @@ import { api, type DocId, type ImageSourceArg } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import type { Dialogs } from "@/ui/useDialogs";
 import type { CommandPayload, EditorCommand } from "@/editor/create";
-import { imageAddressOfPastedText, imageExtensionFromMime } from "@/editor/image-kind";
-import { localLocalImageSliceAbsoluteCorrectPath } from "@/editor/video-view";
+import {
+  automaticImageName,
+  imageAddressOfPastedText,
+  imageExtensionFromMime,
+} from "@/editor/image-kind";
+import { resolveLocalImageSourcePath } from "@/editor/video-view";
+import { provisionalImageSource } from "@/editor/image-insert-policy";
 import type { Toast } from "@/ui/Toasts";
-import { readImage } from "@tauri-apps/plugin-clipboard-manager";
+import { readImage } from "@/bridge/platform";
 
 export interface InsertImageWiring {
 
@@ -182,9 +187,20 @@ export function useImageInsert(w: InsertImageWiring): InsertImageOutputMouth {
           toast(t("Upload failed — inserting as usual: {0}", String(e)), "error");
         }
       }
+      const provisional = wantAbovePass ? null : provisionalImageSource(source);
+      if (provisional) {
+        run("image", {
+          src: provisional,
+          alt: alt || automaticImageName(provisional),
+        });
+      }
       try {
         const r = await api.image.place(docId, source);
-        run("image", { src: r.src, alt });
+        if (!provisional) {
+          run("image", { src: r.src, alt });
+        } else if (r.src !== provisional) {
+          run("imageSourceSet", { oldSrc: provisional, src: r.src });
+        }
 
 
 
@@ -222,6 +238,16 @@ export function useImageInsert(w: InsertImageWiring): InsertImageOutputMouth {
           );
         }
       } catch (e) {
+        if (provisional) {
+          toast(
+            t(
+              "Could not finish placing the image; the original address is still in the document: {0}",
+              String(e),
+            ),
+            "error",
+          );
+          return;
+        }
         toast(t("Could not insert the image: {0}", String(e)), "error");
       }
     },
@@ -253,12 +279,20 @@ export function useImageInsert(w: InsertImageWiring): InsertImageOutputMouth {
       event: Event,
     ): boolean => {
       const item5 = Array.from(data?.items ?? []);
+      const imageFiles = item5
+        .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+        .map((item) => item.getAsFile())
+        .filter((file): file is File => file !== null);
       const imageItem = item5.find((i) => i.kind === "file" && i.type.startsWith("image/"));
-      const blob = imageItem?.getAsFile();
-      if (blob) {
+      if (imageFiles.length) {
         event.preventDefault();
         event.stopPropagation();
-        void receiveBelowCutPasteBoard(blob);
+        void (async () => {
+          for (const [index, file] of imageFiles.entries()) {
+            if (index > 0) run("insertText", { text: "\n\n" });
+            await receiveBelowCutPasteBoard(file, automaticImageName(file.name));
+          }
+        })();
         return true;
       }
       if (imageItem) {
@@ -297,7 +331,7 @@ export function useImageInsert(w: InsertImageWiring): InsertImageOutputMouth {
       }
       event.preventDefault();
       event.stopPropagation();
-      const localPath = localLocalImageSliceAbsoluteCorrectPath(imageOnly.src, null);
+      const localPath = resolveLocalImageSourcePath(imageOnly.src, null);
       const alt =
         imageOnly.alt.trim() &&
         !/^(?:file:|[A-Za-z]:[\\/]|\/)/i.test(imageOnly.alt.trim())

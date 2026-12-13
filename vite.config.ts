@@ -53,6 +53,9 @@ export default defineConfig({
     target: "es2021",
     minify: process.env.TAURI_ENV_DEBUG ? false : "esbuild",
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    manifest:
+      !!process.env.NOTA_HARDENING &&
+      process.env.NOTA_HARDENING !== "none",
     // Settings and KaTeX are lazy modules. Avoid Vite's modulepreload wrapper,
     // which can fail under the Windows custom protocol. Native dynamic import
     // already loads dependencies in parallel.

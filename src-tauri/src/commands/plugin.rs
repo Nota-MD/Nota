@@ -156,7 +156,7 @@ pub fn nota_plugin_setting_set(
     };
 
     let receive_3 = declaration_2.receive_value(&value)?;
-    crate::lua::api::settings::host_write_one(&plugin, &key, receive_3)?;
+    crate::lua::api::settings::write_plugin_setting(&plugin, &key, receive_3)?;
 
     if !declaration_2.change_command.is_empty() {
         let state = app.state::<AppState>();

@@ -11,6 +11,7 @@ pub mod distribution_bootstrap;
 pub mod distribution_profile;
 pub mod document;
 pub mod draft;
+pub mod editor_window_host;
 pub mod error;
 pub mod file_move;
 pub mod focus;
@@ -20,6 +21,8 @@ pub mod gtk4_dialogs;
 pub mod heartbeat;
 pub mod image;
 pub mod lang;
+pub mod language_dev;
+pub mod language_packs;
 pub mod log;
 pub mod lua;
 mod mcp;
@@ -33,6 +36,8 @@ pub mod pdf_print;
 pub mod pdf_render;
 pub mod plugin;
 pub mod print_job;
+pub mod print_native;
+pub mod print_preview;
 pub mod proc;
 pub mod remote;
 pub mod session;
@@ -48,6 +53,7 @@ pub mod table_width;
 pub mod text_encoding;
 pub mod theme_assets;
 pub mod theme_import;
+pub mod theme_watch;
 pub mod themes;
 pub mod ui_styles;
 pub mod update;
@@ -66,20 +72,20 @@ use settings::Settings;
 use state::AppState;
 use tauri::{Emitter, Manager};
 
-fn match_only_webkit_render_start() {
+fn configure_webkit_rendering() {
     if !cfg!(target_os = "linux") {
         return;
     }
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some() {
         return;
     }
-    let by_full_return_derive = std::env::var("NOTA_SAFE_RENDERING").is_ok_and(|v| {
+    let safe_rendering = std::env::var("NOTA_SAFE_RENDERING").is_ok_and(|value| {
         matches!(
-            v.trim().to_ascii_lowercase().as_str(),
+            value.trim().to_ascii_lowercase().as_str(),
             "1" | "true" | "yes" | "on"
         )
     });
-    if !by_full_return_derive {
+    if !safe_rendering {
         crate::debug_log!("[nota] WebKitGTK using default DMA-BUF/GPU rendering");
         return;
     }
@@ -113,7 +119,7 @@ fn record_path_linux_display_backend() {
 }
 
 #[cfg(target_os = "linux")]
-fn match_only_webview_replace_store(app: &tauri::AppHandle) {
+fn configure_webkit_cache_model(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -153,7 +159,7 @@ fn apply_bundled_window_icon(app: &tauri::AppHandle) {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn match_only_webview_replace_store(_app: &tauri::AppHandle) {}
+fn configure_webkit_cache_model(_app: &tauri::AppHandle) {}
 
 pub fn run() {
     let window_role = window_host::current_role();
@@ -161,16 +167,27 @@ pub fn run() {
     let standalone_settings_window = window_role == Some(window_host::WindowRole::Settings);
     let standalone_about_window = window_role == Some(window_host::WindowRole::About);
     let utility_window = window_role.is_some_and(window_host::WindowRole::utility);
+    let settings_owner_pid = window_host::owner_pid();
 
     if standalone_settings_window {
-        if let Some(pid) = settings_window_host::focus_existing() {
+        let Some(owner_pid) = settings_owner_pid else {
+            crate::debug_log!("[nota] rejected Settings window without an owning editor");
+            return;
+        };
+        if !editor_window_host::is_alive(owner_pid) {
+            crate::debug_log!(
+                "[nota] rejected Settings window because editor pid={owner_pid} is unavailable"
+            );
+            return;
+        }
+        if let Some(pid) = settings_window_host::focus_existing(Some(owner_pid)) {
             crate::debug_log!("[nota] focused existing Settings window pid={pid}");
             return;
         }
     }
 
     crate::debug_log!("[nota] debug mode enabled (NOTA_DEBUG); log output is normally suppressed");
-    match_only_webkit_render_start();
+    configure_webkit_rendering();
     record_path_linux_display_backend();
 
     if cli::wants_debug_log(std::env::args_os()) {
@@ -311,7 +328,38 @@ pub fn run() {
                     .lock()
                     .map(|s| s.general.language.clone())
                     .unwrap_or_else(|_| crate::lang::AUTO.to_owned());
-                crate::lang::effective_language(&set_define, crate::lang::system_language())
+                let languages_root = crate::paths::languages_dir();
+                let external = languages_root
+                    .as_ref()
+                    .map(|root| crate::language_packs::discover(root))
+                    .unwrap_or_default();
+                for problem in &external.problems {
+                    crate::debug_log!("[nota] language pack ignored: {problem}");
+                }
+                let mut candidates = crate::lang::SUPPORTED_LANGUAGES
+                    .iter()
+                    .map(|language| (*language).to_owned())
+                    .collect::<Vec<_>>();
+                candidates.extend(external.packs.into_iter().map(|pack| pack.id));
+                let requested_language = if set_define == crate::language_dev::DEV_ID {
+                    languages_root
+                        .as_ref()
+                        .ok()
+                        .and_then(|root| {
+                            crate::language_dev::load_dev_pack(root)
+                                .ok()
+                                .flatten()
+                        })
+                        .map(|pack| pack.base)
+                        .unwrap_or(set_define)
+                } else {
+                    set_define
+                };
+                crate::lang::effective_language_from_candidates(
+                    &requested_language,
+                    crate::lang::system_language(),
+                    &candidates,
+                )
             };
             crate::debug_log!("[nota] interface language: {application_language}");
 
@@ -349,7 +397,10 @@ pub fn run() {
 
             if standalone_settings_window || standalone_about_window {
                 if standalone_settings_window {
-                    match settings_window_host::start(app.handle().clone()) {
+                    match settings_window_host::start(
+                        app.handle().clone(),
+                        settings_owner_pid.expect("Settings owner was validated"),
+                    ) {
                         Ok(control) => {
                             app.manage(control);
                         }
@@ -389,6 +440,7 @@ pub fn run() {
 
             app.manage(watch::FileWatcher::new(app.handle().clone()));
             app.manage(settings_watch::SettingsWatch::start(app.handle().clone()));
+            app.manage(theme_watch::ThemeWatch::start(app.handle().clone()));
 
 
 
@@ -403,7 +455,7 @@ pub fn run() {
 
 
             app.manage(focus::FocusState::default());
-            focus::start(app.handle().clone());
+            focus::spawn_tick_loop(app.handle().clone());
             app.manage(window_registry::WindowRegistry::register());
 
 
@@ -413,14 +465,22 @@ pub fn run() {
             if let Some(listener) = single_instance_claim {
                 single_instance::start(app.handle().clone(), listener);
             }
+            match editor_window_host::start(app.handle().clone()) {
+                Ok(control) => {
+                    app.manage(control);
+                }
+                Err(error) => {
+                    crate::debug_log!("[nota] editor control unavailable: {error}");
+                }
+            }
             app.manage(plugin::DeferredDiscovery::new(resource_dir, base));
-            match_only_webview_replace_store(app.handle());
+            configure_webkit_cache_model(app.handle());
 
 
 
 
             if distribution_profile::is_official() {
-                url_scheme::main_side();
+                url_scheme::install_url_scheme_handler();
             }
 
 
@@ -475,6 +535,7 @@ pub fn run() {
 
             commands::session::nota_session_get,
             commands::session::nota_session_set_open,
+            commands::session::nota_session_set_windows,
             commands::session::nota_session_set_scroll,
             commands::session::nota_session_forget_recent,
             commands::session::nota_session_clear,
@@ -516,6 +577,7 @@ pub fn run() {
             commands::window::nota_window_open_devtools,
             commands::window::nota_window_open_debug_log,
             commands::window::nota_window_show_main,
+            commands::window::nota_window_set_titlebar_color,
             commands::window::nota_quit,
             commands::window::nota_window_open_new,
             commands::window_registry::nota_window_registry_snapshot,
@@ -524,6 +586,7 @@ pub fn run() {
             commands::window_registry::nota_window_take_transfer,
             commands::window_registry::nota_window_ack_transfer,
             commands::window::nota_window_open_settings,
+            commands::window::nota_window_request_update_install,
             commands::window::nota_window_prepare_settings,
             commands::window::nota_window_hide_settings,
             commands::window::nota_window_open_about,
@@ -552,6 +615,16 @@ pub fn run() {
             commands::settings::nota_settings_open_dir,
             commands::settings::nota_settings_problem,
             commands::settings::nota_app_language,
+            commands::settings::nota_app_language_for,
+            commands::language_dev::nota_language_dev_ensure,
+            commands::language_dev::nota_language_dev_load,
+            commands::language_dev::nota_language_dev_set,
+            commands::language_dev::nota_language_dev_import,
+            commands::language_dev::nota_language_dev_export,
+            commands::language_packs::nota_language_packs_list,
+            commands::language_packs::nota_language_pack_import,
+            commands::language_packs::nota_language_pack_entries,
+            commands::language_packs::nota_language_packs_open_dir,
             commands::settings::nota_settings_reset,
             commands::settings::nota_settings_export_inventory,
             commands::settings::nota_settings_export,
@@ -641,7 +714,7 @@ pub fn run() {
                     let _ = window.hide();
                     return;
                 }
-                if window.label() == "main" && close_window_before_need_text(window) {
+                if window.label() == "main" && should_prompt_before_close(window) {
                     api.prevent_close();
                     let _ = window.app_handle().emit("nota:close-requested", ());
                 }
@@ -662,7 +735,7 @@ pub fn run() {
             if let tauri::WindowEvent::Focused(has_call_point) = event {
                 if window.label() == "main" {
                     if let Some(status_2) = window.try_state::<focus::FocusState>() {
-                        focus::window_port_call_point(&status_2, *has_call_point);
+                        focus::update_window_focus(&status_2, *has_call_point);
                     }
                 }
             }
@@ -707,7 +780,7 @@ pub fn run() {
 
                     l if l == focus::alarm::ALARM_LABEL => {
                         if let Some(status_2) = window.try_state::<focus::FocusState>() {
-                            focus::confirm(&status_2);
+                            focus::acknowledge_alarm(&status_2);
                         }
                     }
 
@@ -865,18 +938,10 @@ pub fn run() {
         })
 }
 
-fn close_window_before_need_text(window: &tauri::Window) -> bool {
+fn should_prompt_before_close(window: &tauri::Window) -> bool {
     let Some(state) = window.try_state::<AppState>() else {
         return false;
     };
-    let has_position_save = state
-        .documents
-        .lock()
-        .map(|docs| docs.has_unsaved())
-        .unwrap_or(false);
-    if !has_position_save {
-        return false;
-    }
     state
         .settings
         .lock()

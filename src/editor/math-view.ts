@@ -11,11 +11,11 @@ import type {
 import { Decoration } from "@milkdown/kit/prose/view";
 import type { KatexOptions } from "katex";
 
-import { t } from "@/i18n";
-import { debugEvent } from "@/ui/debug-log";
+import { coreTranslate as t } from "./core-host";
+import { debugEvent } from "./core-host";
 import type { codeBlockEditor } from "./code-block-cm";
 import { createCommandTable, type ReceiveBelow } from "./math-commands";
-import { createCreateProposalBox, useOptionDrawPreview } from "./math-suggest";
+import { createProposalBox, useOptionDrawPreview } from "./math-suggest";
 import { mathDelimiterText } from "./math-delim";
 import { fitMathSourceSize, redrawAfterMount, watchFontMetrics } from "./math-inline-measure";
 import { mountInlinePreview, type InlinePreviewController } from "./math-inline-preview";
@@ -42,7 +42,7 @@ import {
   recognizeNode,
 } from "./math-current";
 import { exactTextSelection } from "./inline-caret";
-import { drawUpstream, readSource, writeEnterSource } from "./math-view-source";
+import { drawUpstream, readSource, writeMathSource } from "./math-view-source";
 import { preserveInlineMathSourceFocus, scheduleInlineMathFocus } from "./math-inline-focus";
 import { createCodeBlockExitNavigator } from "./code-block-boundary";
 import {
@@ -61,7 +61,7 @@ import {
 } from "./viewport-visibility";
 
 export { commonStyleCurrent, computeDecorations, recognizeNode, returnPositionSelection } from "./math-current";
-export { readSource, writeEnterSource } from "./math-view-source";
+export { readSource, writeMathSource } from "./math-view-source";
 
 function createFullCommonStyleView(
   kindClass: "inline" | "block",
@@ -114,14 +114,14 @@ function createFullCommonStyleView(
       if (cursor !== undefined && !blockCodeEditor) input.setSelectionRange(cursor, cursor);
     };
 
-    function shouldUseCreateProposal(result3: ReceiveBelow): void {
-      replaceEditingSource(result3.source3, result3.cursor);
-      blockCodeEditor?.setSelection(result3.cursor, result3.cursor);
-      followSourceChangeRulerInch();
-      dispatch(result3.source3);
+    function applyCommandProposal(proposal: ReceiveBelow): void {
+      replaceEditingSource(proposal.source, proposal.cursor);
+      blockCodeEditor?.setSelection(proposal.cursor, proposal.cursor);
+      updateMathSourceLayout();
+      dispatch(proposal.source);
     }
 
-    const createProposal = createCreateProposalBox({
+    const createProposal = createProposalBox({
       table2,
       inline,
       position: inline
@@ -143,7 +143,7 @@ function createFullCommonStyleView(
         : undefined,
 
       drawPreview: useOptionDrawPreview(option),
-      receiveBelowAfter: shouldUseCreateProposal,
+      receiveBelowAfter: applyCommandProposal,
       reportActivity: (id) => {
 
         const activeTarget = blockCodeEditor?.view.contentDOM ?? input;
@@ -181,12 +181,12 @@ function createFullCommonStyleView(
 
     let mostAfterDispatch = readSource(initialStart); let decorationCurrent = readDecoration(decorations);
 
-    let nodeSelected = view.state.selection instanceof NodeSelection; let boxInsideHasFocusPoint = false;
+    let nodeSelected = view.state.selection instanceof NodeSelection; let boxContainsFocus = false;
     let virtualized = false;
     let stopViewportObserver: (() => void) | null = null;
 
     function panelShouldOpen(): boolean {
-      return view.editable && (decorationCurrent || boxInsideHasFocusPoint);
+      return view.editable && (decorationCurrent || boxContainsFocus);
     }
 
     const createOccupyPosition = (): HTMLElement =>
@@ -231,7 +231,8 @@ function createFullCommonStyleView(
 
     function heavyDraw(): void {
       if (!view.editable) {
-        render.replaceChildren(); preview.replaceChildren();
+        render.replaceChildren();
+        clearLatestMath(preview);
         render.dataset.state = ""; preview.dataset.state = "";
         delete render.dataset.source; delete preview.dataset.source;
         const upstream = drawUpstream(current);
@@ -247,11 +248,13 @@ function createFullCommonStyleView(
 
         if (emptyValue) {
           if (inline) {
-            preview.replaceChildren(); preview.dataset.state = "";
+            clearLatestMath(preview);
+            preview.dataset.state = "";
             preview.dataset.source = source2;
             inlinePreview?.setVisible(false);
           } else if (preview.dataset.source !== source2 || preview.dataset.state !== "empty") {
-            preview.replaceChildren(createOccupyPosition());
+            clearLatestMath(preview);
+            preview.append(createOccupyPosition());
             preview.dataset.state = "empty";
             preview.dataset.source = source2;
           }
@@ -262,7 +265,7 @@ function createFullCommonStyleView(
         return;
       }
 
-      preview.replaceChildren();
+      clearLatestMath(preview);
       preview.dataset.state = "";
       delete preview.dataset.source;
       if (emptyValue) {
@@ -277,7 +280,7 @@ function createFullCommonStyleView(
       void drawEnter(render, source2);
     }
 
-    function followSourceChangeRulerInch(): void {
+    function updateMathSourceLayout(): void {
       fitMathSourceSize(
         input,
         ruler,
@@ -290,7 +293,7 @@ function createFullCommonStyleView(
     }
 
     const remeasureInlineAfterFonts = () => {
-      if (dom.isConnected) followSourceChangeRulerInch();
+      if (dom.isConnected) updateMathSourceLayout();
     };
     const stopWatchingFonts = inline
       ? watchFontMetrics(remeasureInlineAfterFonts)
@@ -323,7 +326,7 @@ function createFullCommonStyleView(
             nativeLineNumbers: true,
             textChangeConvert: (newText) => {
               input.value = newText;
-              followSourceChangeRulerInch();
+              updateMathSourceLayout();
               dispatch(newText);
               createProposal.feed(newText, editor.getCursor());
             },
@@ -331,7 +334,7 @@ function createFullCommonStyleView(
               markMathSourceFocused();
             },
             loseFocus: () => {
-              boxInsideHasFocusPoint = false;
+              boxContainsFocus = false;
               createProposal.close4();
               sameStepPanel(false);
             },
@@ -359,12 +362,12 @@ function createFullCommonStyleView(
             }
             if (event.key === "Escape") {
               event.preventDefault();
-              backOutputEditEdit();
+              exitMathEditing();
               return;
             }
             if (event.key === "Backspace" && editor.getText() === "") {
               event.preventDefault();
-              removeRemoveSelfSelf();
+              removeMathNode();
             }
           }, true);
           if (panelShouldOpen()) {
@@ -380,7 +383,7 @@ function createFullCommonStyleView(
     }
 
     function markMathSourceFocused(): void {
-      boxInsideHasFocusPoint = true;
+      boxContainsFocus = true;
       sameStepPanel(false);
     }
 
@@ -391,11 +394,11 @@ function createFullCommonStyleView(
       }
       const open2 = panelShouldOpen();
       dom.classList.toggle("nota-math-editing", open2);
-      if (inline) setInlineMathEditing(view.dom, open2 && boxInsideHasFocusPoint);
+      if (inline) setInlineMathEditing(view.dom, open2 && boxContainsFocus);
       inlinePreview?.setVisible(open2);
       if (open2) {
         if (!inline) ensureBlockCodeEditor();
-        followSourceChangeRulerInch();
+        updateMathSourceLayout();
         if (inline && editingSource().trim() === "") inlinePreview?.setVisible(false);
         if (inline) globalThis.requestAnimationFrame?.(remeasureInlineAfterFonts);
         if (wantToFocusPoint && (inline ? view.state.selection instanceof NodeSelection : view.hasFocus())) {
@@ -425,11 +428,11 @@ function createFullCommonStyleView(
       mostAfterDispatch = newValueSource;
 
       const tr = view.state.tr;
-      if (!writeEnterSource(tr, position2, node, newValueSource)) return;
+      if (!writeMathSource(tr, position2, node, newValueSource)) return;
       view.dispatch(tr);
     }
 
-    function backOutputEditEdit(side: "before" | "after" = "after"): void {
+    function exitMathEditing(side: "before" | "after" = "after"): void {
       const position2 = getPos();
       if (typeof position2 !== "number") return;
       const node = view.state.doc.nodeAt(position2);
@@ -460,7 +463,7 @@ function createFullCommonStyleView(
       view.focus();
     }
 
-    function removeRemoveSelfSelf(): void {
+    function removeMathNode(): void {
       const position2 = getPos();
       if (typeof position2 !== "number") return;
       const node = view.state.doc.nodeAt(position2);
@@ -484,7 +487,7 @@ function createFullCommonStyleView(
         const control = input as HTMLInputElement;
         const cursor = insertBackslashAtSelection(control);
         refreshInlineEdge();
-        followSourceChangeRulerInch();
+        updateMathSourceLayout();
         dispatch(control.value);
         createProposal.feed(control.value, cursor);
         preserveInlineMathSourceFocus(control, cursor, () => {
@@ -493,7 +496,7 @@ function createFullCommonStyleView(
         return true;
       }
       if (command.type === "escape") {
-        backOutputEditEdit();
+        exitMathEditing();
         return true;
       }
       if (
@@ -527,19 +530,19 @@ function createFullCommonStyleView(
           command.key === "ArrowLeft" &&
           inlineMathInputAtEdge(input as HTMLInputElement, "start")
         ) {
-          backOutputEditEdit("before");
+          exitMathEditing("before");
           return true;
         }
         if (
           command.key === "ArrowRight" &&
           inlineMathInputAtEdge(input as HTMLInputElement, "end")
         ) {
-          backOutputEditEdit("after");
+          exitMathEditing("after");
           return true;
         }
       }
       if (command.type === "commit" && inline) {
-        backOutputEditEdit();
+        exitMathEditing();
         return true;
       }
       if (
@@ -547,7 +550,7 @@ function createFullCommonStyleView(
         command.key === "Backspace" &&
         input.value === ""
       ) {
-        removeRemoveSelfSelf();
+        removeMathNode();
         return true;
       }
       return false;
@@ -556,7 +559,7 @@ function createFullCommonStyleView(
     const unbindInlineMathSource = bindInlineMathSourceEvents(input, {
       updateLayout: () => {
         refreshInlineEdge();
-        followSourceChangeRulerInch();
+        updateMathSourceLayout();
       },
       dispatchSource: (value) => {
         debugEvent("editor", "inline source dispatch", {
@@ -577,13 +580,13 @@ function createFullCommonStyleView(
     });
 
     input.addEventListener("focus", () => {
-      boxInsideHasFocusPoint = true;
+      boxContainsFocus = true;
       if (inline) setInlineMathInputFocus(view.dom, true);
       sameStepPanel(false);
     });
 
     input.addEventListener("blur", () => {
-      boxInsideHasFocusPoint = false;
+      boxContainsFocus = false;
       if (inline) setInlineMathInputFocus(view.dom, false);
 
       createProposal.close4();
@@ -626,7 +629,7 @@ function createFullCommonStyleView(
       e.preventDefault();
       e.stopPropagation();
       if (panelShouldOpen()) {
-        backOutputEditEdit();
+        exitMathEditing();
         return;
       }
       const position2 = getPos();
@@ -684,7 +687,7 @@ function createFullCommonStyleView(
     preview.addEventListener("mouseup", containInlineFollowupPointer, true);
     preview.addEventListener("click", containInlineFollowupPointer, true);
 
-    const isSelfOfAttachItem = (target: EventTarget | null): boolean => {
+    const isOwnedTarget = (target: EventTarget | null): boolean => {
       if (!(target instanceof Node)) return false;
       if (panel.contains(target)) return true;
       if (!inline && numberLabel.contains(target)) return true;
@@ -722,7 +725,7 @@ function createFullCommonStyleView(
     }
 
     redrawAfterMount(() => dom.isConnected, () => {
-      if (blockCodeEditor?.view.hasFocus || document.activeElement === input) boxInsideHasFocusPoint = true;
+      if (blockCodeEditor?.view.hasFocus || document.activeElement === input) boxContainsFocus = true;
       sameStepPanel(false);
       inlinePreview?.reposition();
     });
@@ -733,34 +736,34 @@ function createFullCommonStyleView(
       update: (afterUpdate, newDecorations) => {
         const newValueSource = readSource(afterUpdate);
 
-        const externalSurfaceChangeOf = newValueSource !== mostAfterDispatch; current = afterUpdate;
+        const sourceChanged = newValueSource !== mostAfterDispatch; current = afterUpdate;
         blockCodeEditor?.setVimInput(vimInputConfig(view.state));
 
-        if (externalSurfaceChangeOf) {
+        if (sourceChanged) {
           mostAfterDispatch = newValueSource;
           if (editingSource() !== newValueSource) replaceEditingSource(newValueSource);
             if (virtualized) drawVirtualPlaceholder();
         }
 
-        const newValueDecorationCurrent = readDecoration(newDecorations); const nextNodeSelected = view.state.selection instanceof NodeSelection;
-        const justChangeCurrent =
-          (newValueDecorationCurrent && !decorationCurrent) ||
+        const nextCurrentDecoration = readDecoration(newDecorations); const nextNodeSelected = view.state.selection instanceof NodeSelection;
+        const currentDecorationChanged =
+          (nextCurrentDecoration && !decorationCurrent) ||
           (inline && nextNodeSelected && !nodeSelected);
         nodeSelected = nextNodeSelected;
-        decorationCurrent = newValueDecorationCurrent;
+        decorationCurrent = nextCurrentDecoration;
 
         if (
           virtualized &&
-          !newValueDecorationCurrent &&
+          !nextCurrentDecoration &&
           !(inline && nextNodeSelected)
         ) {
           return true;
         }
-        sameStepPanel(justChangeCurrent);
+        sameStepPanel(currentDecorationChanged);
         return true;
       },
 
-      stopEvent: (e) => isSelfOfAttachItem(e.target),
+      stopEvent: (e) => isOwnedTarget(e.target),
 
       ignoreMutation: () => true,
 
@@ -769,7 +772,7 @@ function createFullCommonStyleView(
 
       destroy: () => {
 
-        boxInsideHasFocusPoint = false;
+        boxContainsFocus = false;
         if (inline) setInlineMathInputFocus(view.dom, false);
         if (inline) setInlineMathEditing(view.dom, false);
         unbindInlineMathSource();

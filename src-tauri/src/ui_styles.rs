@@ -7,7 +7,7 @@ use crate::themes::{check_id, check_size, css_scope_root, resolve_user_css, scan
 
 const MAX_CSS_BYTES: u64 = 2 * 1024 * 1024;
 
-pub const BUILTIN_IDS: &[&str] = &["adwaita", "typora"];
+pub const BUILTIN_IDS: &[&str] = &["adwaita", "macos", "windows"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct UiStyleInfo {
@@ -56,11 +56,29 @@ pub fn css_of(id: &str) -> Result<String> {
         path: path.clone(),
         source,
     })?;
+    let css = hoist_icon_variables(&css);
     Ok(crate::theme_assets::inline(
         &css,
         &path,
         &css_scope_root(&root, &path),
     ))
+}
+
+/// A UI theme that embeds large fonts can produce a multi-megabyte stylesheet.
+/// Icon overrides sit near the end of those files, where a renderer may drop
+/// them while parsing the oversized sheet. Copying the `--icon-nota-*`
+/// declarations to the front keeps the theme's icons alive; the original
+/// scoped declarations still win when they are parsed.
+fn hoist_icon_variables(css: &str) -> String {
+    let declarations: Vec<&str> = css
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("--icon-nota-") && line.ends_with(';'))
+        .collect();
+    if declarations.is_empty() {
+        return css.to_owned();
+    }
+    format!(":root {{\n  {}\n}}\n{}", declarations.join("\n  "), css)
 }
 
 fn user_ids() -> Vec<String> {
@@ -95,18 +113,18 @@ mod tests {
 
     #[test]
     fn builtin_ids_are_explicitly_pinned() {
-        assert_eq!(BUILTIN_IDS, &["adwaita", "typora"]);
+        assert_eq!(BUILTIN_IDS, &["adwaita", "macos", "windows"]);
     }
 
     #[test]
-    fn ui_style_ids_use_the_same_contract_as_document_themes() {
+    fn ui_styles_use_theme_contract() {
         for bad in [
             "",
             "..",
             "../../etc/passwd",
             "a/b",
             "a\\b",
-            "\u{6211}\u{7684}\u{98ce}\u{683c}",
+            "我的风格",
             ".hidden",
         ] {
             assert!(check_id(bad).is_err(), "invalid id was accepted: {bad}");
@@ -125,6 +143,16 @@ mod tests {
                 "built-in style {id} is missing from discovery"
             );
         }
+    }
+
+    #[test]
+    fn theme_icon_variables_are_hoisted_before_large_font_rules() {
+        let css = "@font-face { src: url(\"big.woff2\"); }\n[data-ui-style=\"x\"] {\n  --icon-nota-document-open-symbolic: url(\"./icons/open.svg\");\n}\n";
+        let hoisted = hoist_icon_variables(css);
+        assert!(hoisted.starts_with(":root {"));
+        assert!(hoisted.contains("--icon-nota-document-open-symbolic"));
+        assert!(hoisted.find("--icon-nota-").unwrap() < hoisted.find("@font-face").unwrap());
+        assert!(hoisted.contains("[data-ui-style=\"x\"]"));
     }
 
     #[test]

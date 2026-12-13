@@ -54,9 +54,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -67,8 +67,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 function assertion(condition: unknown, description: string): void {
@@ -144,12 +144,12 @@ function readOutputFactoryOfAccentCorrect(): { accent: string; fg: string }[] {
   // `.mjs` 再跑**（见文件头的跑法），`__dirname` 在 ESM 里根本不存在。
   // 所以**必须在仓库根目录跑**，同 `atom-space.test.ts` 那条。
   const path = resolve(process.cwd(), "src/styles/theme/color.css");
-  const line3 = readFileSync(path, "utf8").split("\n");
+  const line = readFileSync(path, "utf8").split("\n");
   const correct: { accent: string; fg: string }[] = [];
-  for (let i = 0; i < line3.length; i++) {
-    const a = line3[i].match(/--accent:\s*(#[0-9a-fA-F]{3,6})/);
+  for (let i = 0; i < line.length; i++) {
+    const a = line[i].match(/--accent:\s*(#[0-9a-fA-F]{3,6})/);
     if (!a) continue;
-    const f = line3[i + 1]?.match(/--accent-fg:\s*(#[0-9a-fA-F]{3,6})/);
+    const f = line[i + 1]?.match(/--accent-fg:\s*(#[0-9a-fA-F]{3,6})/);
     if (f) correct.push({ accent: a[1].toLowerCase(), fg: f[1].toLowerCase() });
   }
   return correct;
@@ -326,8 +326,8 @@ testCase("用户挑的颜色在另一种底色上会被挪到看得清的那一�
 testCase("返回值一定是能认的 `#rrggbb`（它要写进 SVG 的 fill / stroke）", () => {
   for (const color of ["#2f63d8", "#ffd400", "#000000", "#ffffff", "#0a0a0a"]) {
     for (const dark2 of [true, false]) {
-      const output2 = cardAccent(color, dark2);
-      assertion(parseAccent(output2) !== null, `${color} 深底=${dark2} → ${output2} 该是合法颜色`);
+      const output = cardAccent(color, dark2);
+      assertion(parseAccent(output) !== null, `${color} 深底=${dark2} → ${output} 该是合法颜色`);
     }
   }
 });

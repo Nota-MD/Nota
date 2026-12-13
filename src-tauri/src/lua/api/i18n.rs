@@ -160,42 +160,49 @@ mod tests {
     }
 
     #[test]
-    fn not_declaration_langs_old_not_write_upper_page_not_question_is() {
-        let dir = temp_directory("\u{6ca1}\u{58f0}\u{660e}");
+    fn undeclared_language_support_is_optional() {
+        let dir = temp_directory("没声明");
         let package = install_2(&manifest_2(dir.clone(), &[]), "zh-CN");
         assert!(!package.declaration_2);
         assert_eq!(package.language, None);
-        assert!(package.ok, "\u{6ca1}\u{58f0}\u{660e} `langs` \u{7684}\u{62d3}\u{5c55}\u{4e0d}\u{8be5}\u{88ab}\u{5224}\u{6210}\u{300c}\u{4e0d}\u{652f}\u{6301}\u{4f60}\u{7684}\u{8bed}\u{8a00}\u{300d}");
+        assert!(
+            package.ok,
+            "没声明 `langs` 的拓展不该被判成「不支持你的语言」"
+        );
         assert!(package.table_2.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn name_middle_language_use_that_one_part_each_name_middle_old_use_should_and_and_say_one_sentence(
-    ) {
-        let dir = temp_directory("\u{547d}\u{4e2d}");
-        check(&dir, "zh-CN", "name = \"\u{4e2d}\u{6587}\u{540d}\"\ndescription = \"\u{4e2d}\u{6587}\u{7b80}\u{4ecb}\"\nhint = \"\u{4f60}\u{597d}\"\n");
+    fn selects_declared_language_pack() {
+        let dir = temp_directory("命中");
+        check(
+            &dir,
+            "zh-CN",
+            "name = \"中文名\"\ndescription = \"中文简介\"\nhint = \"你好\"\n",
+        );
         check(&dir, "en", "name = \"English name\"\nhint = \"hi\"\n");
 
         let middle_text = install_2(&manifest_2(dir.clone(), &["zh-CN", "en"]), "zh-CN");
         assert!(middle_text.ok);
         assert_eq!(middle_text.language.as_deref(), Some("zh-CN"));
-        assert_eq!(middle_text.name_2(), Some("\u{4e2d}\u{6587}\u{540d}"));
-        assert_eq!(
-            middle_text.description_data(),
-            Some("\u{4e2d}\u{6587}\u{7b80}\u{4ecb}")
-        );
-        assert_eq!(middle_text.get_2("hint"), Some("\u{4f60}\u{597d}"));
+        assert_eq!(middle_text.name_2(), Some("中文名"));
+        assert_eq!(middle_text.description_data(), Some("中文简介"));
+        assert_eq!(middle_text.get_2("hint"), Some("你好"));
 
         let should_text = install_2(&manifest_2(dir.clone(), &["zh-CN", "en"]), "ja-JP");
-        assert!(!should_text.ok, "\u{65e5}\u{8bed}\u{4e0d}\u{5728} langs \u{91cc} \u{2192} \u{8bf4}\u{300c}\u{4e0d}\u{652f}\u{6301}\u{4f60}\u{7684}\u{8bed}\u{8a00}\u{300d}");
+        assert!(!should_text.ok, "日语不在 langs 里 → 说「不支持你的语言」");
         assert_eq!(should_text.language.as_deref(), Some("en"));
         assert_eq!(should_text.name_2(), Some("English name"));
 
-        assert_eq!(should_text.description_data(), None, "\u{8868}\u{91cc}\u{6ca1}\u{5199}\u{5c31}\u{9000}\u{56de}\u{6e05}\u{5355}\u{ff0c}\u{522b}\u{51ed}\u{7a7a}\u{9020}\u{4e00}\u{53e5}");
+        assert_eq!(
+            should_text.description_data(),
+            None,
+            "表里没写就退回清单，别凭空造一句"
+        );
 
-        let dir2 = temp_directory("\u{524d}\u{7f00}");
-        check(&dir2, "zh", "name = \"\u{4e2d}\u{6587}\"\n");
+        let dir2 = temp_directory("前缀");
+        check(&dir2, "zh", "name = \"中文\"\n");
         check(&dir2, "en", "name = \"English\"\n");
         let cu = install_2(&manifest_2(dir2.clone(), &["zh", "en"]), "zh-CN");
         assert!(cu.ok);
@@ -206,16 +213,19 @@ mod tests {
     }
 
     #[test]
-    fn missing_file_only_derive_return_source_text_not_handle_render_say_passed_header() {
-        let dir = temp_directory("\u{7f3a}\u{6587}\u{4ef6}");
+    fn missing_translation_file_uses_source_fallback() {
+        let dir = temp_directory("缺文件");
         let package = install_2(&manifest_2(dir.clone(), &["zh-CN", "en"]), "zh-CN");
-        assert!(package.ok, "\u{6e05}\u{5355}\u{91cc}\u{6709} zh-CN\u{ff0c}\u{5c31}\u{4e0d}\u{8be5}\u{8bf4}\u{300c}\u{4e0d}\u{652f}\u{6301}\u{4f60}\u{7684}\u{8bed}\u{8a00}\u{300d}");
+        assert!(package.ok, "清单里有 zh-CN，就不该说「不支持你的语言」");
         assert_eq!(package.language.as_deref(), Some("zh-CN"));
-        assert!(package.table_2.is_empty(), "\u{8868}\u{7a7a}\u{4e86}\u{ff0c}\u{4ea4}\u{7ed9}\u{62d3}\u{5c55}\u{7684} `or \u{539f}\u{6587}` \u{515c}\u{5e95}");
+        assert!(
+            package.table_2.is_empty(),
+            "表空了，交给拓展的 `or 原文` 兜底"
+        );
         assert_eq!(package.name_2(), None);
 
         let should = install_2(&manifest_2(dir.clone(), &["en"]), "zh-CN");
-        assert!(!should.ok, "zh-CN \u{4e0d}\u{5728}\u{5b83}\u{7684}\u{5217}\u{8868}\u{91cc} \u{2192} \u{8bf4}\u{8fd9}\u{53e5}\u{ff0c}\u{7528} en");
+        assert!(!should.ok, "zh-CN 不在它的列表里 → 说这句，用 en");
         assert_eq!(should.language.as_deref(), Some("en"));
         assert!(should.table_2.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
@@ -232,9 +242,9 @@ mod tests {
     }
 
     #[test]
-    fn table_inner_each_has_that_item_check_is_text_give_nil() {
-        let dir = temp_directory("\u{7f3a}\u{952e}");
-        check(&dir, "en", "a = \"\u{7532}\"\n");
+    fn missing_keys_return_nil() {
+        let dir = temp_directory("缺键");
+        check(&dir, "en", "a = \"甲\"\n");
         let package = install_2(&manifest_2(dir.clone(), &["en"]), "en");
 
         let lua = Lua::new();
@@ -251,20 +261,16 @@ mod tests {
         let text: mlua::Function = t.get("text").unwrap();
         assert_eq!(
             text.call::<Option<String>>("a").unwrap().as_deref(),
-            Some("\u{7532}")
+            Some("甲")
         );
 
-        assert_eq!(
-            text.call::<Option<String>>("\u{6ca1}\u{6709}\u{8fd9}\u{6761}")
-                .unwrap(),
-            None
-        );
+        assert_eq!(text.call::<Option<String>>("没有这条").unwrap(), None);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn each_declaration_langs_is_language_is_nil_two_app_language_still_at() {
+    fn language_support_is_independent_of_translation_file() {
         let dir = temp_directory("nil");
         let package = install_2(&manifest_2(dir.clone(), &[]), "zh-CN");
         let lua = Lua::new();
@@ -273,25 +279,18 @@ mod tests {
         assert_eq!(
             t.get::<Option<String>>("app_lang").unwrap().as_deref(),
             Some("zh-CN"),
-            "\u{5e94}\u{7528}\u{5728}\u{8bf4}\u{54ea}\u{79cd}\u{8bed}\u{8a00}\u{ff0c}\u{62d3}\u{5c55}\u{6c38}\u{8fdc}\u{8bfb}\u{5f97}\u{5230}"
+            "应用在说哪种语言，拓展永远读得到"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn filename_by_normalize_reverse_write_method_find() {
-        let dir = temp_directory("\u{89c4}\u{8303}");
-        check(
-            &dir,
-            "zh-CN",
-            "hint = \"\u{4e0b}\u{5212}\u{7ebf}\u{4e5f}\u{8ba4}\"\n",
-        );
+        let dir = temp_directory("规范");
+        check(&dir, "zh-CN", "hint = \"下划线也认\"\n");
         let package = install_2(&manifest_2(dir.clone(), &["zh_CN", "en"]), "zh-CN");
-        assert!(package.ok, "\u{6e05}\u{5355}\u{91cc}\u{7684}\u{4e0b}\u{5212}\u{7ebf}\u{5199}\u{6cd5}\u{8981}\u{80fd}\u{88ab}\u{5f52}\u{4e00}\u{5316}");
-        assert_eq!(
-            package.get_2("hint"),
-            Some("\u{4e0b}\u{5212}\u{7ebf}\u{4e5f}\u{8ba4}")
-        );
+        assert!(package.ok, "清单里的下划线写法要能被归一化");
+        assert_eq!(package.get_2("hint"), Some("下划线也认"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

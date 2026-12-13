@@ -32,16 +32,18 @@
 
 import {
   shareColor,
-  returnCarContinueLine,
-  computeMostSmallChangeAction,
+  continueLineAfterEnter,
+  smallestReplacement,
   wholeLineCutPaste,
   lineBoundary,
-  needWantDelayDelayActiveColor,
+  shouldDebounceHighlight,
 } from "../src/editor/code-block-cm";
 import {
   bootstrapCodeBlockExit,
+  clampCodeBlockSelectionOffset,
   codeBlockExitTransaction,
   codeBlockSourceEdge,
+  createBareFenceBlock,
   moveBootstrapCodeBlockCaret,
 } from "../src/editor/code-block-boundary";
 import { Schema } from "@milkdown/kit/prose/model";
@@ -54,9 +56,9 @@ let pass = 0;
 let fail = 0;
 const failed: string[] = [];
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -67,8 +69,8 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function group(name3: string): void {
-  console.log(`\n【${name3}】`);
+function group(name: string): void {
+  console.log(`\n【${name}】`);
 }
 
 /**
@@ -91,7 +93,7 @@ function assertValue(condition: unknown, description: string): void {
 
 /** 照 `算最小改动` 的结果把旧文变成新文——**这一条是所有用例的总判据**。 */
 function heavyRelease(oldText: string, newText: string): string {
-  const { deleteStart, deleteEnd, insert } = computeMostSmallChangeAction(oldText, newText);
+  const { deleteStart, deleteEnd, insert } = smallestReplacement(oldText, newText);
   return oldText.slice(0, deleteStart) + insert + oldText.slice(deleteEnd);
 }
 
@@ -100,40 +102,40 @@ function heavyRelease(oldText: string, newText: string): string {
 group("一、算最小改动：朴素的四种");
 
 testCase("两版一样 → 空改动（删起＝删到＝长度）", () => {
-  const r = computeMostSmallChangeAction("abc", "abc");
+  const r = smallestReplacement("abc", "abc");
   equal(r.deleteStart, 3, "删起");
   equal(r.deleteEnd, 3, "删到");
   equal(r.insert, "", "插入");
 });
 
 testCase("尾巴上加字", () => {
-  const r = computeMostSmallChangeAction("ab", "abc");
+  const r = smallestReplacement("ab", "abc");
   equal(r.deleteStart, 2, "删起");
   equal(r.deleteEnd, 2, "删到");
   equal(r.insert, "c", "插入");
 });
 
 testCase("中间换一个字", () => {
-  const r = computeMostSmallChangeAction("abc", "aXc");
+  const r = smallestReplacement("abc", "aXc");
   equal(r.deleteStart, 1, "删起");
   equal(r.deleteEnd, 2, "删到");
   equal(r.insert, "X", "插入");
 });
 
 testCase("整段换掉", () => {
-  const r = computeMostSmallChangeAction("abc", "xyz");
+  const r = smallestReplacement("abc", "xyz");
   equal(r.deleteStart, 0, "删起");
   equal(r.deleteEnd, 3, "删到");
   equal(r.insert, "xyz", "插入");
 });
 
 testCase("空 ↔ 非空", () => {
-  const add = computeMostSmallChangeAction("", "x");
+  const add = smallestReplacement("", "x");
   equal(add.deleteStart, 0, "加：删起");
   equal(add.deleteEnd, 0, "加：删到");
   equal(add.insert, "x", "加：插入");
 
-  const reduce = computeMostSmallChangeAction("x", "");
+  const reduce = smallestReplacement("x", "");
   equal(reduce.deleteStart, 0, "减：删起");
   equal(reduce.deleteEnd, 1, "减：删到");
   equal(reduce.insert, "", "减：插入");
@@ -142,7 +144,7 @@ testCase("空 ↔ 非空", () => {
 group("二、算最小改动：字符边界（**错了只会偶尔出一个怪字**）");
 
 testCase("换一个 emoji：不许切在高低位中间", () => {
-  const r = computeMostSmallChangeAction("😀", "😁");
+  const r = smallestReplacement("😀", "😁");
   equal(r.deleteStart, 0, "删起（要退到完整字符上）");
   equal(r.deleteEnd, 2, "删到（两码元一起换）");
   equal(r.insert, "😁", "插入");
@@ -154,7 +156,7 @@ testCase("同一个 emoji 后面再加一个：前缀停在中间也要退回来
   // **两边都合法的字符边界**（第一个 emoji 之后），改动是"在那儿插一个 emoji"。
   // 判据落在两个地方：重放要回新文、插入的那一段必须是一个**完整**的 emoji。
   equal(heavyRelease("😀B", "😀😀B"), "😀😀B", "重放");
-  const r = computeMostSmallChangeAction("😀B", "😀😀B");
+  const r = smallestReplacement("😀B", "😀😀B");
   equal(r.deleteStart, 2, "删起（第一个 emoji 之后，两边都合法）");
   equal(r.deleteEnd, 2, "删到（不删任何东西）");
   equal(r.insert, "😀", "插入");
@@ -162,7 +164,7 @@ testCase("同一个 emoji 后面再加一个：前缀停在中间也要退回来
 
 testCase("末尾同一个 emoji 再补一个", () => {
   equal(heavyRelease("a😀", "a😀😀"), "a😀😀", "重放");
-  const r = computeMostSmallChangeAction("a😀", "a😀😀");
+  const r = smallestReplacement("a😀", "a😀😀");
   equal(r.deleteStart, 3, "删起");
   equal(r.deleteEnd, 3, "删到");
   equal(r.insert, "😀", "插入");
@@ -206,19 +208,19 @@ testCase("空文、没给语言、不认识的语言 → 一个区间都没有�
 });
 
 testCase("javascript：区间拼回去要逐字等于原文", () => {
-  const text4 = "const a = 1; // 注释\nfunction f(x) { return \"s\"; }";
-  const range = shareColor(text4, "javascript");
+  const text = "const a = 1; // 注释\nfunction f(x) { return \"s\"; }";
+  const range = shareColor(text, "javascript");
   assertValue(range.length > 0, "至少要分出几个区间来");
   let combine2 = "";
   let aboveTo = 0;
   for (const block of range) {
     assertValue(block.from >= aboveTo, `区间不许重叠/倒序：${JSON.stringify(block)} 跟在 ${aboveTo} 后面`);
-    combine2 += text4.slice(aboveTo, block.from);
-    combine2 += text4.slice(block.from, block.to2);
+    combine2 += text.slice(aboveTo, block.from);
+    combine2 += text.slice(block.from, block.to2);
     aboveTo = block.to2;
   }
-  combine2 += text4.slice(aboveTo);
-  equal(combine2, text4, "拼回去");
+  combine2 += text.slice(aboveTo);
+  equal(combine2, text, "拼回去");
 });
 
 testCase("类名是 prism 那一套（`token` 打头），CSS 才认得", () => {
@@ -234,49 +236,49 @@ testCase("截断的代码也不许抛", () => {
 group("四、回车续行：缩进 / 再进一级 / 空括号展开");
 
 testCase("上一行没有缩进 → 新行也没有", () => {
-  const r = returnCarContinueLine("abc", "", "    ");
+  const r = continueLineAfterEnter("abc", "", "    ");
   equal(r.insert, "\n", "插入");
   equal(r.cursor, 1, "光标");
   equal(r.removeManyLess, 0, "删多少");
 });
 
 testCase("延续上一行的缩进", () => {
-  const r = returnCarContinueLine("    abc", "", "    ");
+  const r = continueLineAfterEnter("    abc", "", "    ");
   equal(r.insert, "\n    ", "插入");
   equal(r.cursor, 5, "光标");
 });
 
 testCase("上一行以 `{` / `(` / `[` 结尾 → 再进一级", () => {
   for (const open2 of ["{", "(", "["]) {
-    const r = returnCarContinueLine(`    if x ${open2}`, "", "    ");
+    const r = continueLineAfterEnter(`    if x ${open2}`, "", "    ");
     equal(r.insert, "\n        ", `${open2}：插入`);
     equal(r.cursor, 9, `${open2}：光标`);
   }
 });
 
 testCase("上一行以别的字符结尾 → **不**多进一级（`a +` 这种）", () => {
-  const r = returnCarContinueLine("    let x = a +", "", "    ");
+  const r = continueLineAfterEnter("    let x = a +", "", "    ");
   equal(r.insert, "\n    ", "插入");
 });
 
 testCase("光标正好夹在一对空括号中间 → 展开成三行", () => {
-  const r = returnCarContinueLine("  f(", ")", "    ");
+  const r = continueLineAfterEnter("  f(", ")", "    ");
   equal(r.insert, "\n      \n  ", "插入（中间那行再进一级）");
   equal(r.cursor, 7, "光标（落在中间那一行）");
 });
 
 testCase("后括号前面有空白也算夹在中间", () => {
-  const r = returnCarContinueLine("f(", "   )", "    ");
+  const r = continueLineAfterEnter("f(", "   )", "    ");
   equal(r.insert, "\n    \n", "插入");
 });
 
 testCase("括号不配对就不展开（`f(` 后面跟的是别的字）", () => {
-  const r = returnCarContinueLine("  f(", "x", "    ");
+  const r = continueLineAfterEnter("  f(", "x", "    ");
   equal(r.insert, "\n      ", "插入（还是进了那一级，但不展开）");
 });
 
 testCase("停在纯空白后面 → 那截空白并进新行（上一行不留尾随空白）", () => {
-  const r = returnCarContinueLine("    ", "", "    ");
+  const r = continueLineAfterEnter("    ", "", "    ");
   equal(r.removeManyLess, 4, "删多少（把旧行那截空白删掉）");
   equal(r.insert, "\n    ", "插入");
   equal(r.cursor, 5, "光标");
@@ -289,26 +291,26 @@ group("五、行界：一行的边界（不含换行符）");
 const threeRows = "aa\nbb\ncc";
 
 testCase("行中间的格子 → 整行，`出` 不含换行", () => {
-  const { enter, output2 } = lineBoundary(threeRows, 4);
+  const { enter, output } = lineBoundary(threeRows, 4);
   equal(enter, 3, "入（`bb` 的开头）");
-  equal(output2, 5, "出（`bb` 的后面那个换行**不算**）");
-  equal(threeRows.slice(enter, output2), "bb", "切出来就是这一行");
+  equal(output, 5, "出（`bb` 的后面那个换行**不算**）");
+  equal(threeRows.slice(enter, output), "bb", "切出来就是这一行");
 });
 
 testCase("光标**正好落在换行符上** → 还是它自己那一行", () => {
-  equal(lineBoundary(threeRows, 2), { enter: 0, output2: 2 }, "`aa` 和换行之间");
+  equal(lineBoundary(threeRows, 2), { enter: 0, output: 2 }, "`aa` 和换行之间");
 });
 
 testCase("⚠️ 光标贴着换行**后面**（行首）→ 算**下一行**的开头", () => {
   // `lastIndexOf` 的起点是 `位 - 1`，正好捡到光标前面那个 `\n`。反过来的话，
   // 光标停在行首按 Ctrl+C 会拿到**上面**那一行——用户完全看不懂。
-  equal(lineBoundary(threeRows, 3), { enter: 3, output2: 5 }, "`bb` 那一行");
+  equal(lineBoundary(threeRows, 3), { enter: 3, output: 5 }, "`bb` 那一行");
 });
 
 testCase("最后一行 / 位置越界都夹回两端", () => {
-  equal(lineBoundary(threeRows, 7), { enter: 6, output2: 8 }, "最后一行");
-  equal(lineBoundary(threeRows, 999), { enter: 6, output2: 8 }, "超出长度");
-  equal(lineBoundary(threeRows, -5), { enter: 0, output2: 2 }, "负数");
+  equal(lineBoundary(threeRows, 7), { enter: 6, output: 8 }, "最后一行");
+  equal(lineBoundary(threeRows, 999), { enter: 6, output: 8 }, "超出长度");
+  equal(lineBoundary(threeRows, -5), { enter: 0, output: 2 }, "负数");
 });
 
 group("五之二、整行剪贴：中间的行带换行，末尾那一行不带");
@@ -316,18 +318,18 @@ group("五之二、整行剪贴：中间的行带换行，末尾那一行不带"
 testCase("复制**中间**那一行 → 文本连换行一起带走（粘到别处还是一行）", () => {
   const r = wholeLineCutPaste(threeRows, 4, false)!;
   assertValue(r !== null, "该算得出来");
-  equal(r.text2, "bb\n", "带走的那一段");
+  equal(r.text, "bb\n", "带走的那一段");
   equal(r.remove, null, "复制不删东西");
   equal(r.cursor, 3, "什么都不做时光标不动（这里给的是行首）");
 });
 
 testCase("复制**末尾**那一行 → 不带换行（凭空补一个会让粘贴处多出空行）", () => {
-  equal(wholeLineCutPaste(threeRows, 7, false)!.text2, "cc", "最后一行没有换行可带");
+  equal(wholeLineCutPaste(threeRows, 7, false)!.text, "cc", "最后一行没有换行可带");
 });
 
 testCase("剪切中间那一行 → 连它后面那个换行一起删", () => {
   const r = wholeLineCutPaste(threeRows, 4, true)!;
-  equal(r.text2, "bb\n", "复制走的那一段");
+  equal(r.text, "bb\n", "复制走的那一段");
   equal(r.remove, { from: 3, to: 6 }, "删 `bb` ＋ 它后面的换行");
   equal(threeRows.slice(0, r.remove!.from) + threeRows.slice(r.remove!.to), "aa\ncc", "删完剩两行");
   equal(r.cursor, 3, "光标落在原来那一行的行首");
@@ -355,16 +357,23 @@ testCase("空文 → null（交回 CodeMirror 自己那份默认行为）", () =
 group("六、长代码块着色：短块即时、长块攒帧");
 
 testCase("2,000 字符以内仍即时重算", () => {
-  equal(needWantDelayDelayActiveColor(0), false, "空块");
-  equal(needWantDelayDelayActiveColor(2_000), false, "边界仍即时");
+  equal(shouldDebounceHighlight(0), false, "空块");
+  equal(shouldDebounceHighlight(2_000), false, "边界仍即时");
 });
 
 testCase("超过 2,000 字符才进入 80ms 合并", () => {
-  equal(needWantDelayDelayActiveColor(2_001), true, "刚过长块线");
-  equal(needWantDelayDelayActiveColor(100_000), true, "超长块");
+  equal(shouldDebounceHighlight(2_001), true, "刚过长块线");
+  equal(shouldDebounceHighlight(100_000), true, "超长块");
 });
 
 group("七、代码块首尾方向键显式退出");
+
+testCase("CodeMirror 选区保留代码块内容末尾而不是最后一个字符前", () => {
+  equal(clampCodeBlockSelectionOffset(4, 4), 4, "末尾偏移被截到最后一个字符前");
+  equal(clampCodeBlockSelectionOffset(4, 3), 3, "普通末尾内侧偏移被改变");
+  equal(clampCodeBlockSelectionOffset(4, 9), 4, "越界偏移没有截到内容末尾");
+  equal(clampCodeBlockSelectionOffset(4, -2), 0, "负偏移没有截到内容开头");
+});
 
 testCase("按源码绝对首尾判断：只有偏移 0 和末尾退出", () => {
   const empty = { length: 0 };
@@ -498,6 +507,35 @@ testCase("代码块是首块或末块时创建一个空段落作为真实退出�
   equal(atTail.doc.childCount, 2, "末块退出没有创建落点段落");
   equal(atTail.doc.child(1).type.name, "paragraph", "末块后面没有空段落");
   equal(atTail.selection.from, code.nodeSize + 1, "末块退出后光标不在新段落里");
+});
+
+testCase("只输入围栏再回车时，段落变成代码块且光标落在块内", () => {
+  for (const fence of ["```", "````", "~~~"]) {
+    const paragraph = boundarySchema.node("paragraph", null, boundarySchema.text(fence));
+    const document = boundaryDocument([paragraph]);
+    const state = EditorState.create({
+      schema: boundarySchema,
+      doc: document,
+      selection: TextSelection.create(document, fence.length + 1),
+    });
+    const entry = createBareFenceBlock(state);
+    assertValue(entry, `${fence} 没有生成代码块`);
+    const next = state.apply(entry.transaction);
+    equal(next.doc.childCount, 1, `${fence} 留下了多余段落`);
+    equal(next.doc.child(0).type.name, "code_block", `${fence} 没有转成代码块`);
+    equal(next.doc.child(0).content.size, 0, `${fence} 代码块不是空的`);
+    equal(next.selection.$from.parent.type.name, "code_block", `${fence} 光标不在代码块里`);
+    equal(next.selection.from, 1, `${fence} 光标不在代码块首行`);
+  }
+
+  const prose = boundarySchema.node("paragraph", null, boundarySchema.text("```js"));
+  const document = boundaryDocument([prose]);
+  const state = EditorState.create({
+    schema: boundarySchema,
+    doc: document,
+    selection: TextSelection.create(document, 6),
+  });
+  equal(createBareFenceBlock(state), null, "带语言的围栏被当成了裸围栏");
 });
 
 testCase("代码块配色区分预处理、类型、命名空间与转义", () => {

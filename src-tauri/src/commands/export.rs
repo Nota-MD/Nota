@@ -136,19 +136,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn print_target_uses_the_document_directory() {
-        let p = print_target(Some("/home/u/docs/\u{7b14}\u{8bb0}.md"), "\u{7b14}\u{8bb0}");
+    fn print_target_prefers_document_folder() {
+        let p = print_target(Some("/home/u/docs/笔记.md"), "笔记");
         assert_eq!(p, PathBuf::from("/home/u/docs").join(PRINT_FILE));
     }
 
     #[test]
-    fn missing_document_path_uses_the_system_temp_directory() {
-        let p = print_target(None, "\u{65b0}\u{5efa}\u{6587}\u{6863}");
+    fn print_target_uses_temp_folder() {
+        let p = print_target(None, "新建文档");
         assert_eq!(p.parent(), Some(std::env::temp_dir().as_path()));
 
-        assert!(p
-            .to_string_lossy()
-            .contains("\u{65b0}\u{5efa}\u{6587}\u{6863}"));
+        assert!(p.to_string_lossy().contains("新建文档"));
     }
 
     #[test]
@@ -160,14 +158,11 @@ mod tests {
     }
 
     #[test]
-    fn empty_or_slash_only_titles_leave_no_untracked_or_hidden_file() {
+    fn empty_titles_use_untitled_name() {
         for source in ["", "   ", "///"] {
             let p = print_target(None, source);
             let name = p.file_name().unwrap().to_string_lossy().to_string();
-            assert!(
-                name.contains("Untitled"),
-                "\u{300c}{source}\u{300d}\u{2192} {name}"
-            );
+            assert!(name.contains("Untitled"), "「{source}」→ {name}");
         }
     }
 
@@ -177,7 +172,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("out.html");
 
-        let body = "<p>\u{4f60}\u{597d} \u{1f389}</p>\n";
+        let body = "<p>你好 🎉</p>\n";
         nota_export_write(target.to_string_lossy().to_string(), body.to_string()).unwrap();
         let back = std::fs::read_to_string(&target).unwrap();
         assert_eq!(back, body);
@@ -185,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn base64_write_out_incoming_character_boundary_and_encoding_before_one_suffix_one_sample() {
+    fn writes_base64_payload_to_exact_bytes() {
         let dir = std::env::temp_dir().join("nota-export-bytes-test");
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("out.png");
@@ -201,7 +196,7 @@ mod tests {
     }
 
     #[test]
-    fn broken_drop_base64_package_error_two_cut_not_stream_lower_half_file() {
+    fn invalid_base64_does_not_create_output() {
         let dir = std::env::temp_dir().join("nota-export-bad-b64-test");
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("out.png");
@@ -209,7 +204,7 @@ mod tests {
         let r = nota_export_write_bytes(target.to_string_lossy().to_string(), "!!!!".into());
         assert!(r.is_err(), "{r:?}");
 
-        assert!(!target.exists(), "\u{89e3}\u{4e0d}\u{5f00}\u{7684}\u{65f6}\u{5019}\u{4e0d}\u{8be5}\u{5199}\u{51fa}\u{6587}\u{4ef6}");
+        assert!(!target.exists(), "解不开的时候不该写出文件");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

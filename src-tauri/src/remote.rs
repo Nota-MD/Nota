@@ -62,7 +62,9 @@ pub(crate) fn fetch_with_progress_cancellable(
         .map_err(|error| NotaError::other(format!("Invalid update request: {error}")))?;
     let mut response = ureq::Agent::new_with_config(config)
         .run(request)
-        .map_err(|error| NotaError::other(format!("Update request failed: {error}")))?;
+        .map_err(|error| {
+            NotaError::other(format!("Update request failed for {address}: {error}"))
+        })?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
         return Err(NotaError::other(format!(

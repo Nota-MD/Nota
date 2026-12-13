@@ -1,4 +1,4 @@
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 import { createInlineMathHitZones } from "./math-inline-boundary";
 import { mathDelimiterText } from "./math-delim";
 

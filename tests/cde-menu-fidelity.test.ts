@@ -11,9 +11,9 @@ import { readFileSync } from "node:fs";
 let pass = 0;
 let fail = 0;
 
-function testCase(name: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass++;
     console.log(`  ✔ ${name}`);
   } catch (e) {
@@ -23,12 +23,12 @@ function testCase(name: string, body3: () => void): void {
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
-function contains(text4: string, slice: string, description: string): void {
-  assertValue(text4.includes(slice), `${description}：缺少 ${JSON.stringify(slice)}`);
+function contains(text: string, slice: string, description: string): void {
+  assertValue(text.includes(slice), `${description}：缺少 ${JSON.stringify(slice)}`);
 }
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -119,9 +119,9 @@ testCase("启动揭幕不再把整套字体加载放进必经链", () => {
 });
 
 testCase("启动设置先应用，主题目录等任务继续并行", () => {
-  contains(startup, "const workWorkAreaTaskTask", "工作区任务先启动");
+  contains(startup, "const workspaceRequest", "工作区任务先启动");
   contains(startup, "const themeTask", "主题任务先启动");
-  contains(startup, "const startActionTextItemTaskTask", "启动文件任务先启动");
+  contains(startup, "const startupFileRequest", "启动文件任务先启动");
   contains(startup, "setSettings(s);", "设置一到立即应用");
 });
 

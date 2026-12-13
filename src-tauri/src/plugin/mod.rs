@@ -26,7 +26,7 @@ use tauri::Manager;
 use crate::error::{NotaError, Result};
 use crate::lua::api::i18n::LanguagePack;
 use crate::lua::{HostContext, LuaPlugin, PluginState};
-use install::at_use_call_directory_inner;
+use install::is_inside_user_plugin_directory;
 use installed::{InstallSource, Installed, Signature};
 use manifest::{find_manifests, Manifest, NOTA_PLUGIN_API_VERSION};
 
@@ -288,7 +288,7 @@ impl PluginHost {
                     langs: m.langs.clone(),
                     language: p.language_2.language.clone(),
                     language_ok: p.language_2.ok,
-                    origin: if at_use_call_directory_inner(&p.manifest.dir) {
+                    origin: if is_inside_user_plugin_directory(&p.manifest.dir) {
                         "user"
                     } else {
                         "builtin"
@@ -474,7 +474,7 @@ impl PluginHost {
         }
     }
 
-    fn can_drop_use(&self, plugin_id: &str) -> Result<&LuaPlugin> {
+    fn loaded_plugin_for_command(&self, plugin_id: &str) -> Result<&LuaPlugin> {
         let plugin = self
             .get(plugin_id)
             .ok_or_else(|| NotaError::other(format!("Extension not found: {plugin_id}")))?;
@@ -499,12 +499,13 @@ impl PluginHost {
         command: &str,
         args: mlua::Value,
     ) -> Result<mlua::Value> {
-        self.can_drop_use(plugin_id)?.call_command(command, args)
+        self.loaded_plugin_for_command(plugin_id)?
+            .call_command(command, args)
     }
 
     pub fn panel_content(&self, plugin_id: &str, panel_id: &str) -> Result<serde_json::Value> {
-        let plugin = self.can_drop_use(plugin_id)?;
-        crate::lua::api::ui::surface_half_content(&plugin.lua, plugin_id, panel_id)
+        let plugin = self.loaded_plugin_for_command(plugin_id)?;
+        crate::lua::api::ui::render_panel_content(&plugin.lua, plugin_id, panel_id)
     }
 
     fn generate_small(&self) -> impl Iterator<Item = &LuaPlugin> {
@@ -526,7 +527,7 @@ impl PluginHost {
 
     pub fn panels(&self) -> Vec<PluginPanel> {
         self.generate_small()
-            .flat_map(|p| read_surface_half(&p.lua, &p.manifest.meta.id))
+            .flat_map(|p| read_panels(&p.lua, &p.manifest.meta.id))
             .collect()
     }
 
@@ -534,7 +535,7 @@ impl PluginHost {
         self.generate_small()
             .flat_map(|p| {
                 let id = p.manifest.meta.id.clone();
-                read_surface_half(&p.lua, &id)
+                read_panels(&p.lua, &id)
                     .into_iter()
                     .filter(|panel| panel.live)
                     .map(|panel| (id.clone(), panel.id))
@@ -545,7 +546,7 @@ impl PluginHost {
 
     pub fn menus(&self) -> Vec<PluginMenuItem> {
         self.generate_small()
-            .flat_map(|p| read_extract_single(&p.lua, &p.manifest.meta.id))
+            .flat_map(|p| read_registered_menu_items(&p.lua, &p.manifest.meta.id))
             .collect()
     }
 
@@ -559,7 +560,7 @@ impl PluginHost {
         }
     }
 
-    fn spell_to_passive_expand(&self, id: &str) -> Option<String> {
+    fn expand_prompt(&self, id: &str) -> Option<String> {
         let my = manifest::channel_id(id);
         self.plugins
             .iter()
@@ -581,7 +582,7 @@ fn settings(plugin: &LuaPlugin, language_2: &LanguagePack) -> Vec<PluginSetting>
         return Vec::new();
     }
 
-    let file_inner = crate::lua::api::settings::read_full_not(&manifest.meta.id);
+    let file_inner = crate::lua::api::settings::read_all_plugin_settings(&manifest.meta.id);
 
     manifest
         .settings
@@ -675,7 +676,7 @@ fn value_3(language_2: &LanguagePack, source_text: &str) -> String {
         .to_owned()
 }
 
-pub(crate) fn read_surface_half(lua: &Lua, plugin_id: &str) -> Vec<PluginPanel> {
+pub(crate) fn read_panels(lua: &Lua, plugin_id: &str) -> Vec<PluginPanel> {
     declaration(lua, REG_PANELS)
         .into_iter()
         .map(|s| PluginPanel {
@@ -701,7 +702,7 @@ pub(crate) fn read_surface_half(lua: &Lua, plugin_id: &str) -> Vec<PluginPanel> 
         .collect()
 }
 
-pub(crate) fn read_extract_single(lua: &Lua, plugin_id: &str) -> Vec<PluginMenuItem> {
+pub(crate) fn read_registered_menu_items(lua: &Lua, plugin_id: &str) -> Vec<PluginMenuItem> {
     declaration(lua, REG_MENUS)
         .into_iter()
         .map(|s| PluginMenuItem {
@@ -714,12 +715,12 @@ pub(crate) fn read_extract_single(lua: &Lua, plugin_id: &str) -> Vec<PluginMenuI
             prompt: s
                 .get::<mlua::Table>("prompt")
                 .ok()
-                .and_then(|p| read_question_is(&p)),
+                .and_then(|p| read_prompt(&p)),
         })
         .collect()
 }
 
-fn read_question_is(t: &mlua::Table) -> Option<PluginPrompt> {
+fn read_prompt(t: &mlua::Table) -> Option<PluginPrompt> {
     let arg: String = t.get("arg").ok()?;
     if arg.is_empty() {
         return None;
@@ -727,7 +728,7 @@ fn read_question_is(t: &mlua::Table) -> Option<PluginPrompt> {
 
     let second_arg = t.get::<String>("secondArg").unwrap_or_default();
     let second_label = t.get::<String>("secondLabel").unwrap_or_default();
-    let two_all_give = !second_arg.is_empty() && !second_label.is_empty();
+    let has_second_field = !second_arg.is_empty() && !second_label.is_empty();
     Some(PluginPrompt {
         arg,
         label: t
@@ -738,17 +739,17 @@ fn read_question_is(t: &mlua::Table) -> Option<PluginPrompt> {
         placeholder: t.get::<String>("placeholder").unwrap_or_default(),
         hint: t.get::<String>("hint").unwrap_or_default(),
         secret: t.get::<bool>("secret").unwrap_or(false),
-        second_arg: if two_all_give {
+        second_arg: if has_second_field {
             second_arg
         } else {
             String::new()
         },
-        second_label: if two_all_give {
+        second_label: if has_second_field {
             second_label
         } else {
             String::new()
         },
-        second_placeholder: if two_all_give {
+        second_placeholder: if has_second_field {
             t.get::<String>("secondPlaceholder").unwrap_or_default()
         } else {
             String::new()

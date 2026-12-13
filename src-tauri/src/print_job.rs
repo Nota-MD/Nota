@@ -49,17 +49,17 @@ pub struct PrintPreview {
 }
 
 #[cfg(target_os = "linux")]
-const AND_PANEL_UPPER_THREAD: usize = 40;
+const MAX_PREVIEW_PAGES: usize = 40;
 
 #[cfg(target_os = "linux")]
-const AND_PANEL_PART_EDIT_LV: &str = "72";
+const PREVIEW_DPI: &str = "72";
 
 #[cfg(target_os = "linux")]
-fn work_left_directory() -> Result<PathBuf> {
-    let root_2 = crate::paths::cache_dir()?.join("print");
-    crate::paths::ensure_dir(&root_2)?;
+fn create_preview_directory() -> Result<PathBuf> {
+    let cache_root = crate::paths::cache_dir()?.join("print");
+    crate::paths::ensure_dir(&cache_root)?;
 
-    request_old(&root_2);
+    request_old(&cache_root);
     let name = format!(
         "{}",
         std::time::SystemTime::now()
@@ -67,9 +67,9 @@ fn work_left_directory() -> Result<PathBuf> {
             .map(|d| d.as_millis())
             .unwrap_or(0)
     );
-    let directory_2 = root_2.join(name);
-    crate::paths::ensure_dir(&directory_2)?;
-    Ok(directory_2)
+    let preview_directory = cache_root.join(name);
+    crate::paths::ensure_dir(&preview_directory)?;
+    Ok(preview_directory)
 }
 
 #[cfg(target_os = "linux")]
@@ -86,7 +86,7 @@ fn request_old(root_2: &Path) {
     }
 }
 
-fn only_length_hold_store(name_2: &str) -> (f64, f64) {
+fn resolve_paper_size(name_2: &str) -> (f64, f64) {
     match name_2.trim().to_ascii_lowercase().as_str() {
         "a5" => (148.0, 210.0),
         "b5" => (176.0, 250.0),
@@ -101,10 +101,10 @@ pub fn list_printers() -> PrintEnvironment {
     {
         let result_3 = crate::cups::list_printers();
         PrintEnvironment {
-            cups_available: result_3.service_none_available,
-            problem: result_3.text_question,
+            cups_available: result_3.available,
+            problem: result_3.error_message,
             printers: result_3
-                .print_record
+                .printers
                 .into_iter()
                 .map(|p| PrinterInfo {
                     name: p.name,
@@ -132,9 +132,9 @@ pub fn ready_passive(
 ) -> Result<PrintPreview> {
     #[cfg(target_os = "linux")]
     {
-        let (width, height) = only_length_hold_store(&layout_2.paper);
-        let directory_2 = work_left_directory()?;
-        let pdf = directory_2.join("print.pdf");
+        let (width, height) = resolve_paper_size(&layout_2.paper);
+        let preview_directory = create_preview_directory()?;
+        let pdf = preview_directory.join("print.pdf");
         let engine = crate::pdf_render::render_2(
             app,
             html,
@@ -149,7 +149,7 @@ pub fn ready_passive(
         )?;
 
         let page_data = data_page(&pdf)?;
-        let (pages, truncated) = out_lock_ignore_image(&pdf, &directory_2, page_data)?;
+        let (pages, truncated) = out_lock_ignore_image(&pdf, &preview_directory, page_data)?;
 
         Ok(PrintPreview {
             pdf: pdf.to_string_lossy().to_string(),
@@ -193,18 +193,33 @@ pub fn system_print(
     base_dir: Option<&Path>,
     layout_2: LayoutRequest,
 ) -> Result<()> {
-    let (width, height) = only_length_hold_store(&layout_2.paper);
-    crate::pdf_print::print_html_dialog_with(
-        app,
-        html,
-        base_dir,
-        crate::pdf_print::PdfLayout {
-            width_number_mi: width,
-            height_number_mi: height,
-            horizontal_item: layout_2.landscape,
-            edit_sentence_number_mi: layout_2.margin_mm,
-        },
-    )
+    let (width, height) = resolve_paper_size(&layout_2.paper);
+    let layout = crate::pdf_print::PdfLayout {
+        width_number_mi: width,
+        height_number_mi: height,
+        horizontal_item: layout_2.landscape,
+        edit_sentence_number_mi: layout_2.margin_mm,
+    };
+    #[cfg(target_os = "windows")]
+    {
+        let _ = app;
+        return crate::print_preview::open(html, base_dir, layout);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        return crate::pdf_print::print_html_dialog_with(app, html, base_dir, layout);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return crate::print_native::open(app, html, base_dir, layout);
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    {
+        let _ = (app, html, base_dir, layout);
+        Err(NotaError::other(
+            "System printing is unavailable on this platform",
+        ))
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -243,15 +258,15 @@ fn data_page(pdf: &Path) -> Result<usize> {
 #[cfg(target_os = "linux")]
 fn out_lock_ignore_image(
     pdf: &Path,
-    directory_2: &Path,
+    preview_directory: &Path,
     page_data: usize,
 ) -> Result<(Vec<String>, bool)> {
-    let need_out = page_data.min(AND_PANEL_UPPER_THREAD);
-    let before_append = directory_2.join("page");
+    let need_out = page_data.min(MAX_PREVIEW_PAGES);
+    let before_append = preview_directory.join("page");
     let arguments_value = vec![
         "-png".to_string(),
         "-r".to_string(),
-        AND_PANEL_PART_EDIT_LV.to_string(),
+        PREVIEW_DPI.to_string(),
         "-f".to_string(),
         "1".to_string(),
         "-l".to_string(),
@@ -286,7 +301,7 @@ fn out_lock_ignore_image(
         Ran::Failed(e) => return Err(NotaError::other(format!("Could not start pdftoppm: {e}"))),
     }
 
-    let mut file_3: Vec<(usize, PathBuf)> = std::fs::read_dir(directory_2)
+    let mut file_3: Vec<(usize, PathBuf)> = std::fs::read_dir(preview_directory)
         .map_err(|e| NotaError::other(format!("Could not read the preview directory: {e}")))?
         .flatten()
         .filter_map(|item| {
@@ -333,29 +348,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_length_name_person_record_long_use() {
-        assert_eq!(only_length_hold_store("A4"), (210.0, 297.0));
-        assert_eq!(only_length_hold_store(" a5 "), (148.0, 210.0));
-        assert_eq!(only_length_hold_store("Letter"), (215.9, 279.4));
+    fn resolves_named_paper_sizes() {
+        assert_eq!(resolve_paper_size("A4"), (210.0, 297.0));
+        assert_eq!(resolve_paper_size(" a5 "), (148.0, 210.0));
+        assert_eq!(resolve_paper_size("Letter"), (215.9, 279.4));
 
-        assert_eq!(only_length_hold_store("babylon"), (210.0, 297.0));
+        assert_eq!(resolve_paper_size("babylon"), (210.0, 297.0));
     }
 
     #[test]
-    fn request_old_only_touch_pure_data_character_directory() {
+    fn cleanup_only_removes_numeric_print_directories() {
         let root_2 = std::env::temp_dir().join(format!("nota-print-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root_2);
         std::fs::create_dir_all(root_2.join("1712345678")).unwrap();
-        std::fs::create_dir_all(root_2.join("\u{522b}\u{52a8}\u{6211}")).unwrap();
+        std::fs::create_dir_all(root_2.join("别动我")).unwrap();
         request_old(&root_2);
-        assert!(
-            !root_2.join("1712345678").exists(),
-            "\u{7eaf}\u{6570}\u{5b57}\u{76ee}\u{5f55}\u{8be5}\u{88ab}\u{6e05}\u{6389}"
-        );
-        assert!(
-            root_2.join("\u{522b}\u{52a8}\u{6211}").exists(),
-            "\u{522b}\u{7684}\u{540d}\u{5b57}\u{4e0d}\u{8bb8}\u{78b0}"
-        );
+        assert!(!root_2.join("1712345678").exists(), "纯数字目录该被清掉");
+        assert!(root_2.join("别动我").exists(), "别的名字不许碰");
         let _ = std::fs::remove_dir_all(&root_2);
     }
 }

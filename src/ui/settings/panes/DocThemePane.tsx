@@ -73,7 +73,7 @@ export function DocThemePane({
 
   const mode = useUiMode(settings.ui_mode);
   const generateEffectid = generateEffectOfDocumentTheme(settings, mode);
-  const darkThatValueSetAtGenerateEffect = darkDedicatedUseAtGenerateEffect(settings, mode);
+  const darkDedicatedTheme = darkDedicatedUseAtGenerateEffect(settings, mode);
 
 
 
@@ -102,7 +102,7 @@ export function DocThemePane({
   ];
 
   const chooseTheme = (id: string) => {
-    if (darkThatValueSetAtGenerateEffect) {
+    if (darkDedicatedTheme) {
       onChange({
         appearance: {
           ...settings.appearance,
@@ -238,7 +238,7 @@ export function DocThemePane({
       </SettingRow>
     </SettingsGroup>
 
-    {darkThatValueSetAtGenerateEffect && (
+    {darkDedicatedTheme && (
       <SettingsGroup title={t("Dark mode uses a separate set of settings")}>
         {
 

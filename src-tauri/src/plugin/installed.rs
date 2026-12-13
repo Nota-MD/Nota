@@ -15,7 +15,7 @@ pub enum Signature {
 }
 
 impl Signature {
-    pub fn say_name(self) -> &'static str {
+    pub fn display_name(self) -> &'static str {
         match self {
             Self::Verified => "Verified",
             Self::Unknown => "Unknown signer",
@@ -56,7 +56,7 @@ pub struct InstallSource {
 }
 
 impl InstallSource {
-    pub fn each_before() -> Self {
+    pub fn unsigned() -> Self {
         Self {
             boundary: Signature::Unsigned,
             key_id: None,
@@ -78,7 +78,7 @@ pub struct Installed {
 }
 
 impl Installed {
-    pub fn unrecorded_is_start_not_start() -> bool {
+    pub fn default_enabled_when_unrecorded() -> bool {
         cfg!(debug_assertions)
     }
 
@@ -90,8 +90,8 @@ impl Installed {
         }
     }
 
-    pub fn from_text_by_current_when(text: &str) -> Self {
-        Self::from_text(text, Self::unrecorded_is_start_not_start())
+    pub fn from_text_with_default(text: &str) -> Self {
+        Self::from_text(text, Self::default_enabled_when_unrecorded())
     }
 
     pub fn load() -> Self {
@@ -99,14 +99,14 @@ impl Installed {
             .ok()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .unwrap_or_default();
-        Self::from_text_by_current_when(&text)
+        Self::from_text_with_default(&text)
     }
 
     pub fn to_text(&self) -> Result<String> {
-        let archive_2 = PluginArchive {
+        let archive = PluginArchive {
             plugins: self.map.clone(),
         };
-        toml::to_string_pretty(&archive_2).map_err(|e| {
+        toml::to_string_pretty(&archive).map_err(|e| {
             NotaError::other(format!(
                 "Could not serialize extension state as TOML (internal error): {e}"
             ))
@@ -115,8 +115,8 @@ impl Installed {
 
     pub fn save(&self) -> Result<()> {
         let path = crate::paths::plugin_state_file()?;
-        if let Some(service) = path.parent() {
-            crate::paths::ensure_dir(service)?;
+        if let Some(parent_directory) = path.parent() {
+            crate::paths::ensure_dir(parent_directory)?;
         }
         std::fs::write(&path, self.to_text()?).map_err(|source| NotaError::Write { path, source })
     }
@@ -128,7 +128,7 @@ impl Installed {
             .unwrap_or(self.unrecorded)
     }
 
-    pub fn record_passed_each_has(&self, id: &str) -> bool {
+    pub fn has_record(&self, id: &str) -> bool {
         self.map.contains_key(id)
     }
 
@@ -136,16 +136,16 @@ impl Installed {
         self.map.get(id)
     }
 
-    fn get_active_check(&mut self, id: &str) -> &mut PluginRecord {
-        let default_2 = self.unrecorded;
+    fn active_record_mut(&mut self, id: &str) -> &mut PluginRecord {
+        let default_enabled = self.unrecorded;
         self.map.entry(id.to_owned()).or_insert(PluginRecord {
-            enabled: default_2,
+            enabled: default_enabled,
             ..Default::default()
         })
     }
 
     pub fn set_enabled(&mut self, id: &str, on: bool) -> Result<()> {
-        let record = self.get_active_check(id);
+        let record = self.active_record_mut(id);
         record.enabled = on;
         record.removed = false;
         self.save()
@@ -156,14 +156,14 @@ impl Installed {
     }
 
     pub fn mark_removed(&mut self, id: &str) -> Result<()> {
-        let record = self.get_active_check(id);
+        let record = self.active_record_mut(id);
         record.enabled = false;
         record.removed = true;
         self.save()
     }
 
-    pub fn record_incoming_path(&mut self, id: &str, incoming_path: InstallSource) -> Result<()> {
-        let r = self.get_active_check(id);
+    pub fn record_install_source(&mut self, id: &str, incoming_path: InstallSource) -> Result<()> {
+        let r = self.active_record_mut(id);
         r.signature = Some(incoming_path.boundary);
         r.key_id = incoming_path.key_id;
         r.public_key = incoming_path.public_key;
@@ -224,13 +224,13 @@ impl Installed {
             .collect()
     }
 
-    pub fn forget_drop(&mut self, id: &str) -> Result<()> {
+    pub fn forget_plugin(&mut self, id: &str) -> Result<()> {
         self.map.remove(id);
         self.save()
     }
 }
 
-pub fn work_need_fingerprint(public_key: &[u8; 32]) -> String {
+pub fn fingerprint(public_key: &[u8; 32]) -> String {
     use sha2::{Digest, Sha256};
     let d = Sha256::digest(public_key);
     d.iter().take(8).map(|b| format!("{b:02x}")).collect()
@@ -241,20 +241,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn emit_not_when_inner_unrecorded_plugin_is_close() {
+    fn unrecorded_plugin_uses_default_enabled_state() {
         let s = Installed::from_text("", false);
         assert!(!s.is_enabled("nota.git"));
-        assert!(!s.record_passed_each_has("nota.git"));
+        assert!(!s.has_record("nota.git"));
     }
 
     #[test]
-    fn drop_is_when_inner_unrecorded_plugin_is_start() {
+    fn unrecorded_plugins_use_default_enabled_state() {
         let s = Installed::from_text("", true);
         assert!(s.is_enabled("nota.git"));
     }
 
     #[test]
-    fn record_passed_by_record_incoming() {
+    fn records_per_plugin_enabled_state() {
         let s = Installed::from_text(
             r#"
 [plugins."nota.git"]
@@ -263,33 +263,24 @@ enabled = false
             true,
         );
         assert!(!s.is_enabled("nota.git"));
-        assert!(
-            s.is_enabled("nota.ai"),
-            "\u{522b}\u{7684}\u{62d3}\u{5c55}\u{7167}\u{65e7}\u{8d70}\u{9ed8}\u{8ba4}\u{503c}"
-        );
+        assert!(s.is_enabled("nota.ai"), "别的拓展照旧走默认值");
     }
 
     #[test]
-    fn work_need_fingerprint_only_has_work_need_absolute_define() {
+    fn fingerprint_has_stable_hex_shape() {
         let a = [1u8; 32];
         let b = [2u8; 32];
-        assert_eq!(work_need_fingerprint(&a), work_need_fingerprint(&a));
-        assert_ne!(work_need_fingerprint(&a), work_need_fingerprint(&b));
-        assert_eq!(
-            work_need_fingerprint(&a).len(),
-            16,
-            "\u{6307}\u{7eb9}\u{662f} 8 \u{5b57}\u{8282}\u{7684}\u{5341}\u{516d}\u{8fdb}\u{5236}"
-        );
-        assert!(work_need_fingerprint(&a)
-            .chars()
-            .all(|c| c.is_ascii_hexdigit()));
+        assert_eq!(fingerprint(&a), fingerprint(&a));
+        assert_ne!(fingerprint(&a), fingerprint(&b));
+        assert_eq!(fingerprint(&a).len(), 16, "指纹是 8 字节的十六进制");
+        assert!(fingerprint(&a).chars().all(|c| c.is_ascii_hexdigit()));
     }
 
     #[test]
-    fn store_can_read_return_incoming() {
+    fn state_round_trips() {
         let mut s = Installed::from_text("", true);
         s.set_enabled("nota.git", false).unwrap();
-        s.record_incoming_path(
+        s.record_install_source(
             "nota.git",
             InstallSource {
                 boundary: Signature::Verified,
@@ -299,21 +290,12 @@ enabled = false
         )
         .unwrap();
         let text = s.to_text().unwrap();
-        assert!(
-            text.contains("[plugins.\"nota.git\"]"),
-            "\u{5b9e}\u{9645}\u{ff1a}{text}"
-        );
-        assert!(
-            text.contains("enabled = false"),
-            "\u{5b9e}\u{9645}\u{ff1a}{text}"
-        );
-        assert!(
-            text.contains("signature = \"verified\""),
-            "\u{5b9e}\u{9645}\u{ff1a}{text}"
-        );
+        assert!(text.contains("[plugins.\"nota.git\"]"), "实际：{text}");
+        assert!(text.contains("enabled = false"), "实际：{text}");
+        assert!(text.contains("signature = \"verified\""), "实际：{text}");
 
         let return_2 = Installed::from_text(&text, true);
-        assert!(!return_2.is_enabled("nota.git"), "\u{5199}\u{76d8}\u{518d}\u{8bfb}\u{56de}\u{6765}\u{5f00}\u{5173}\u{4e0d}\u{80fd}\u{53d8}");
+        assert!(!return_2.is_enabled("nota.git"), "写盘再读回来开关不能变");
         assert_eq!(
             return_2.record("nota.git").and_then(|r| r.signature),
             Some(Signature::Verified)
@@ -334,30 +316,30 @@ enabled = false
     }
 
     #[test]
-    fn each_before_name_package_incoming_path_is_empty() {
+    fn unsigned_install_source_has_no_key_fields() {
         let mut s = Installed::from_text("", true);
-        s.record_incoming_path("a.b", InstallSource::each_before())
+        s.record_install_source("a.b", InstallSource::unsigned())
             .unwrap();
         let r = s.record("a.b").unwrap();
         assert_eq!(r.signature, Some(Signature::Unsigned));
         assert!(r.key_id.is_none());
         assert!(r.public_key.is_none());
         let text = s.to_text().unwrap();
-        assert!(!text.contains("key_id"), "\u{5b9e}\u{9645}\u{ff1a}{text}");
+        assert!(!text.contains("key_id"), "实际：{text}");
     }
 
     #[test]
-    fn forget_drop_is_link_enabled_one_start_forget() {
+    fn forgetting_plugin_restores_default_enabled_state() {
         let mut s = Installed::from_text("", true);
         s.set_enabled("nota.git", false).unwrap();
-        s.forget_drop("nota.git").unwrap();
-        assert!(!s.record_passed_each_has("nota.git"));
-        assert!(s.is_enabled("nota.git"), "\u{56de}\u{5230}\u{9ed8}\u{8ba4}\u{503c}\u{ff08}\u{8c03}\u{8bd5}\u{6863}=\u{5f00}\u{7740}\u{ff09}");
+        s.forget_plugin("nota.git").unwrap();
+        assert!(!s.has_record("nota.git"));
+        assert!(s.is_enabled("nota.git"), "回到默认值（调试档=开着）");
     }
 
     #[test]
-    fn read_not_out_incoming_match_only_when_unrecorded() {
-        let s = Installed::from_text("\u{8fd9}\u{4e0d}\u{662f} TOML {{{", true);
-        assert!(s.is_enabled("\u{4efb}\u{4f55}\u{4e1c}\u{897f}"));
+    fn malformed_state_falls_back_to_defaults() {
+        let s = Installed::from_text("这不是 TOML {{{", true);
+        assert!(s.is_enabled("任何东西"));
     }
 }

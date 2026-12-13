@@ -43,7 +43,7 @@ export async function inlineCssAssets(css: string): Promise<string> {
     if (raw && !/^(?:data|blob|https?):/i.test(raw) && !raw.startsWith("#")) urls.add(raw);
   }
 
-  const replaceReplace = new Map<string, string>();
+  const replacements = new Map<string, string>();
   await Promise.all(
     [...urls].map(async (raw) => {
       const mime = cssAssetMime(raw);
@@ -53,7 +53,7 @@ export async function inlineCssAssets(css: string): Promise<string> {
         const response = await fetch(url);
         if (!response.ok) return;
         const bytes = new Uint8Array(await response.arrayBuffer());
-        replaceReplace.set(raw, `data:${mime};base64,${bytesToBase64(bytes)}`);
+        replacements.set(raw, `data:${mime};base64,${bytesToBase64(bytes)}`);
       } catch {
 
       }
@@ -61,7 +61,7 @@ export async function inlineCssAssets(css: string): Promise<string> {
   );
 
   return css.replace(pattern, (whole, _quote: string, raw: string) => {
-    const data = replaceReplace.get(raw.trim());
+    const data = replacements.get(raw.trim());
     return data ? `url("${data}")` : whole;
   });
 }

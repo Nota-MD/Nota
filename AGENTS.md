@@ -245,6 +245,8 @@ summary cannot replace the submitter's verification in a real window.
 | [`docs/12-plugin-runtime.md`](docs/12-plugin-runtime.md) | Plugin runtime and sandbox |
 | [`docs/13-lua-api.md`](docs/13-lua-api.md) | Lua API reference |
 | [`docs/14-distribution-profiles.md`](docs/14-distribution-profiles.md) | Distribution Profile schema, official identity, bootstrap and build workflow |
+| [`docs/15-identifier-migration.md`](docs/15-identifier-migration.md) | Semantic identifier migration, readable test data and audit gates |
+| [`docs/16-nota-core.md`](docs/16-nota-core.md) | Detached editor package, host services, version lockstep and Electron integration proof |
 
 ## 8. Source registry
 
@@ -256,6 +258,8 @@ bridge/types-app-settings.ts
 bridge/types-distribution.ts
 bridge/types-settings-export.ts
 bridge/types-settings.ts
+bridge/debug-log.ts
+bridge/platform.ts
 commands/distribution.rs
 tests/browser-shortcuts.test.ts
 commands/diff.rs
@@ -264,6 +268,7 @@ commands/session.rs
 commands/table_width.rs
 commands/watch.rs
 commands/window_registry.rs
+commands/language_packs.rs
 debug-log.tsx
 distribution.ts
 editor/block-keys.ts
@@ -290,6 +295,7 @@ editor/review-source.ts
 editor/review.ts
 editor/spell-check.ts
 lua/api/review.rs
+language_packs.rs
 pandoc/tests.rs
 session.rs
 settings/appearance.rs
@@ -321,6 +327,7 @@ styles/themes/dark/minimal.css
 styles/themes/latex.css
 styles/themes/minimal.css
 styles/command-palette.css
+styles/language-dev.css
 styles/vim.css
 styles/zoom-hud.css
 ui/ExternalChangeBar.tsx
@@ -329,6 +336,7 @@ ui/CommandPalette.tsx
 ui/command-palette.ts
 ui/FocusAlarmWindow.tsx
 ui/FocusMeter.tsx
+ui/LanguageDevLayer.tsx
 ui/PanelDiffBlock.tsx
 ui/ReviewBar.tsx
 ui/WindowIdOverlay.tsx
@@ -355,6 +363,13 @@ ui/useDocThemeInventory.ts
 ui/useDocumentCheck.ts
 ui/useEditorInput.ts
 ui/useExternalChanges.ts
+ui/useLanguageDev.ts
+ui/useLanguagePackFiles.ts
+tests/extension-theme.test.ts
+tools/ui-hardcode-audit.mjs
+tools/architecture-audit.mjs
+tools/harden-frontend.mjs
+tests/frontend-hardening.test.ts
 ui/useFindBar.ts
 ui/useFocusAlarmSound.ts
 ui/useFocusIntro.ts

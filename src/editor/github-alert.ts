@@ -30,6 +30,26 @@ export const gitHubNoticeType = [
 ] as const;
 export type GitHubNotice = (typeof gitHubNoticeType)[number];
 
+const githubNoticePresentation: Readonly<
+  Record<GitHubNotice, { icon: number; label: string }>
+> = {
+  note: { icon: 0x24d8, label: "Note" },
+  abstract: { icon: 0xb6, label: "Abstract" },
+  info: { icon: 0x2139, label: "Info" },
+  todo: { icon: 0x2610, label: "Todo" },
+  tip: { icon: 0x2726, label: "Tip" },
+  important: { icon: 0x203c, label: "Important" },
+  success: { icon: 0x2713, label: "Success" },
+  question: { icon: 0x3f, label: "Question" },
+  warning: { icon: 0x26a0, label: "Warning" },
+  caution: { icon: 0x26d4, label: "Caution" },
+  failure: { icon: 0xd7, label: "Failure" },
+  danger: { icon: 0x21, label: "Danger" },
+  bug: { icon: 0x25c6, label: "Bug" },
+  example: { icon: 0x25a6, label: "Example" },
+  quote: { icon: 0x275d, label: "Quote" },
+};
+
 export const gitHubNoticeAlias: Readonly<Record<string, GitHubNotice>> = {
   note: "note",
   abstract: "abstract",
@@ -117,6 +137,33 @@ export function createGitHubAlertDecorations(state: EditorState): DecorationSet 
           class: `nota-github-alert-marker nota-github-alert-marker-${type}`,
           "data-github-alert-label": type,
         }),
+      );
+    }
+    if (titleEditing) {
+      decoration.push(
+        Decoration.widget(
+          markerStart,
+          () => {
+            const presentation = githubNoticePresentation[type];
+            const label = document.createElement("span");
+            label.className = `nota-github-alert-editing-label nota-github-alert-editing-label-${type}`;
+            label.setAttribute("aria-hidden", "true");
+            const icon = document.createElement("span");
+            icon.className = "nota-github-alert-editing-label-icon";
+            icon.textContent = String.fromCodePoint(presentation.icon);
+            const title = document.createElement("span");
+            title.className = "nota-github-alert-editing-label-title";
+            title.textContent = presentation.label;
+            label.append(icon, title);
+            return label;
+          },
+          {
+            key: `nota-github-alert-label:${type}`,
+            side: -1,
+            ignoreSelection: true,
+            stopEvent: () => true,
+          },
+        ),
       );
     }
   });

@@ -55,7 +55,7 @@ testCase("disk reload reports cancellation and failures instead of claiming succ
 
 testCase("external-change UI closes its diff only after a successful reload", () => {
   check(
-    /const reloaded = await reloadDoc\(id\);\s*if \(!reloaded\) return;\s*setChangeAction/.test(
+    /const reloaded = await reloadDoc\(id\);\s*if \(!reloaded\) return;\s*setChanges/.test(
       external,
     ),
     "external-change state is cleared even when reload fails or is cancelled",

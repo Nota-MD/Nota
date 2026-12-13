@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- 表格边框：无边框 -->
+<!-- table border none icon. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
 <path fill="#2e3436" fill-rule="nonzero" d="M3.10 2.42L12.90 2.42L12.90 3.17L3.10 3.17Z"/>
 <path fill="#2e3436" fill-rule="nonzero" d="M3.10 12.82L12.90 12.82L12.90 13.57L3.10 13.57Z"/>

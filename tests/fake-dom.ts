@@ -76,7 +76,7 @@ export class fakeElement {
   readonly attributes: Record<string, string> = {};
   private readonly listeners = new Map<string, ((event: FakeEvent) => void)[]>();
   /** 文本节点（`tagName === "#TEXT"`）的内容。 */
-  text2 = "";
+  text = "";
 
   constructor(tagName: string, namespaceURI: string | null = null) {
     this.tagName = tagName.toUpperCase();
@@ -116,15 +116,15 @@ export class fakeElement {
   }
 
   get textContent(): string {
-    if (this.tagName === "#TEXT") return this.text2;
+    if (this.tagName === "#TEXT") return this.text;
     return this.childNodes.map((c) => c.textContent).join("");
   }
 
-  set textContent(value2: string) {
+  set textContent(value: string) {
     this.childNodes = [];
-    if (value2 === "") return;
+    if (value === "") return;
     const node = new fakeElement("#text");
-    node.text2 = value2;
+    node.text = value;
     this.appendChild(node);
   }
 
@@ -155,22 +155,22 @@ export class fakeElement {
     this.parentNode?.removeChild(this);
   }
 
-  append(...child: (fakeElement | string)[]): void {
-    for (const child2 of child) {
-      if (typeof child2 === "string") {
+  append(...nodes: (fakeElement | string)[]): void {
+    for (const child of nodes) {
+      if (typeof child === "string") {
         const node = new fakeElement("#text");
-        node.text2 = child2;
+        node.text = child;
         this.appendChild(node);
       } else {
-        this.appendChild(child2);
+        this.appendChild(child);
       }
     }
   }
 
-  replaceChildren(...child: fakeElement[]): void {
+  replaceChildren(...nodes: fakeElement[]): void {
     for (const oldValue of [...this.childNodes]) oldValue.parentNode = null;
     this.childNodes = [];
-    for (const child2 of child) this.appendChild(child2);
+    for (const child of nodes) this.appendChild(child);
   }
 
   contains(target: fakeElement | null): boolean {
@@ -181,16 +181,16 @@ export class fakeElement {
     return false;
   }
 
-  setAttribute(name3: string, value2: string): void {
-    this.attributes[name3] = value2;
+  setAttribute(name: string, value: string): void {
+    this.attributes[name] = value;
   }
 
-  getAttribute(name3: string): string | null {
-    return this.attributes[name3] ?? null;
+  getAttribute(name: string): string | null {
+    return this.attributes[name] ?? null;
   }
 
-  removeAttribute(name3: string): void {
-    delete this.attributes[name3];
+  removeAttribute(name: string): void {
+    delete this.attributes[name];
   }
 
   addEventListener(type: string, functionNumber: (event: FakeEvent) => void): void {
@@ -229,8 +229,8 @@ export class fakeElement {
     this.dispatch("blur");
   }
 
-  setSelectionRange(start5: number, end2: number): void {
-    this.selection = [start5, end2];
+  setSelectionRange(start: number, end: number): void {
+    this.selection = [start, end];
   }
 
   getBoundingClientRect(): Record<string, number> {
@@ -289,9 +289,9 @@ export function installFakedocument(): void {
     body: fakeBody,
     createElement: create2,
     createElementNS: (ns: string, tag: string) => new fakeElement(tag, ns),
-    createTextNode: (text2: string) => {
+    createTextNode: (text: string) => {
       const node = new fakeElement("#text");
-      node.textContent = text2;
+      node.textContent = text;
       return node;
     },
   };
@@ -308,8 +308,8 @@ export function installFakedocument(): void {
 /** 在假 DOM 树上按类名找一颗元素（假 DOM 没有 CSS 选择器）。 */
 export function find(root: fakeElement, className2: string): fakeElement | null {
   if (root.classList.contains(className2)) return root;
-  for (const child2 of root.childNodes) {
-    const match = find(child2, className2);
+  for (const child of root.childNodes) {
+    const match = find(child, className2);
     if (match) return match;
   }
   return null;
@@ -318,6 +318,6 @@ export function find(root: fakeElement, className2: string): fakeElement | null 
 /** 数一数假 DOM 树上某个类名有几颗。 */
 export function number2(root: fakeElement, className2: string): number {
   let n = root.classList.contains(className2) ? 1 : 0;
-  for (const child2 of root.childNodes) n += number2(child2, className2);
+  for (const child of root.childNodes) n += number2(child, className2);
   return n;
 }

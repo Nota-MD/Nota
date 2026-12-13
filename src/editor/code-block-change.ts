@@ -12,7 +12,7 @@ function isLowSurrogate(code: number): boolean {
  * The prefix and suffix never split a UTF-16 surrogate pair. The result can be
  * replayed as `old.slice(0, deleteStart) + insert + old.slice(deleteEnd)`.
  */
-export function computeMostSmallChangeAction(
+export function smallestReplacement(
   oldText: string,
   newText: string,
 ): { deleteStart: number; deleteEnd: number; insert: string } {

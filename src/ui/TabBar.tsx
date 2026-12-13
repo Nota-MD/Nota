@@ -37,13 +37,13 @@ import type { DocId, Document } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import { Icon } from "@/ui/Icon";
 import { MenuPopup } from "@/ui/MenuPopup";
-import { popupSelfSelfAtRoll } from "@/ui/popup-scroll";
+import { isInsidePopup } from "@/ui/popup-scroll";
 import type { MenuEntry } from "@/ui/commands";
 import { useTablistKeys } from "@/ui/useTablistKeys";
 import { usePointerTabReorder } from "@/ui/tab-order";
 
 
-const newValueWindowItem = "tab.openInNewWindow";
+const openInNewWindowItem = "tab.openInNewWindow";
 const moveToWindowItem = "tab.moveToWindow";
 
 
@@ -86,7 +86,7 @@ export function TabBar(props: {
     path: string | null;
     openUp: boolean;
   } | null>(null);
-  const anchor2 = useRef<HTMLDivElement>(null);
+  const popupAnchorRef = useRef<HTMLDivElement>(null);
 
 
 
@@ -128,7 +128,7 @@ export function TabBar(props: {
     if (!menu) return;
     const onDown = (e: MouseEvent) => {
       const t = e.target as Element | null;
-      if (anchor2.current?.contains(t as Node)) return;
+      if (popupAnchorRef.current?.contains(t as Node)) return;
 
 
 
@@ -148,7 +148,7 @@ export function TabBar(props: {
 
 
     const closeRoll = (e: Event) => {
-      if (popupSelfSelfAtRoll(e.target)) return;
+      if (isInsidePopup(e.target)) return;
       closeMenu();
     };
     window.addEventListener("resize", closeMenu);
@@ -160,11 +160,11 @@ export function TabBar(props: {
   }, [menu, closeMenu]);
 
   const item: MenuEntry[] = [
-    { id: newValueWindowItem, label: t("Open in New Window"), accel: "Ctrl+Alt+N" },
+    { id: openInNewWindowItem, label: t("Open in New Window"), accel: "Ctrl+Alt+N" },
     { id: moveToWindowItem, label: t("Move to Another Window…"), accel: "Ctrl+Alt+M" },
   ];
 
-  const disabled = new Set(menu?.path ? [] : [newValueWindowItem]);
+  const disabled = new Set(menu?.path ? [] : [openInNewWindowItem]);
 
   return (
     <div ref={bar} className="tabbar" role="tablist" inert={props.inert || undefined}>
@@ -208,7 +208,7 @@ export function TabBar(props: {
           <div
             className="tab-menu-anchor"
             data-open-up={menu.openUp || undefined}
-            ref={anchor2}
+            ref={popupAnchorRef}
             style={{ left: menu.x, top: menu.y }}
           >
             <MenuPopup
@@ -220,7 +220,7 @@ export function TabBar(props: {
                 const docId = menu.id;
                 const path2 = menu.path;
                 closeMenu();
-                if (id === newValueWindowItem && path2) props.onOpenInNewWindow(path2);
+                if (id === openInNewWindowItem && path2) props.onOpenInNewWindow(path2);
                 if (id === moveToWindowItem) props.onMoveToWindow(docId);
               }}
               onDismiss={closeMenu}

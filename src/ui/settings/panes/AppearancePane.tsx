@@ -3,7 +3,7 @@ import { useT } from "@/i18n";
 import { accentVars, parseAccent } from "@/styles/accent";
 import { resolveStyle } from "@/styles/applyTheme";
 import { useUiMode } from "@/ui/useUiMode";
-import { recommendedEditorFontSize } from "@/ui/useZoom";
+import { RECOMMENDED_EDITOR_FONT_SIZE } from "@/ui/useZoom";
 import { ColorPicker } from "../ColorPicker";
 import { ActionButton, NumberInput, Radio, Range, Select, SettingRow, SettingsGroup, Toggle } from "../primitives";
 import { paneWriter, type PaneProps } from "./props";
@@ -11,7 +11,8 @@ import { paneWriter, type PaneProps } from "./props";
 
 const STYLE_ORDER: BuiltinUiStyle[] = [
   "adwaita",
-  "typora",
+  "macos",
+  "windows",
 ];
 
 
@@ -100,7 +101,8 @@ export function AppearancePane({
 
   const STYLES: Record<BuiltinUiStyle, { label: string; hint: string }> = {
     adwaita: { label: "Adwaita", hint: t("GNOME native — flat, depth from shadows") },
-    typora: { label: "Typora", hint: t("Writing-first desktop chrome — compact controls and a quiet canvas") },
+    macos: { label: "macOS", hint: t("Native macOS spacing, controls and menu behavior") },
+    windows: { label: "Windows 11", hint: t("Fluent controls and Windows desktop spacing") },
   };
 
   const write = paneWriter(settings, onChange, "appearance");
@@ -133,7 +135,7 @@ export function AppearancePane({
   const current = STYLES[settings.ui_style as BuiltinUiStyle];
   const shownFontSize = a.custom_font_size
     ? settings.ui_font_size
-    : recommendedEditorFontSize;
+    : RECOMMENDED_EDITOR_FONT_SIZE;
 
   return (
     <>
@@ -235,7 +237,7 @@ export function AppearancePane({
         title={t("Font size")}
         help={t(
           "Automatic uses the recommended editor size of {0}px. Dragging the slider switches to Custom.",
-          recommendedEditorFontSize,
+          RECOMMENDED_EDITOR_FONT_SIZE,
         )}
       >
         <SettingRow>
@@ -277,14 +279,14 @@ export function AppearancePane({
           />
         </SettingRow>
 
-        <SettingRow label={t("Use the scroll wheel while holding Ctrl")}>
+        <SettingRow label={t("Enable Ctrl+wheel")}>
           <Toggle
             checked={a.ctrl_wheel_zoom}
             onChange={(ctrl_wheel_zoom) => write({ ctrl_wheel_zoom })}
           />
         </SettingRow>
 
-        <SettingRow label={t("What the wheel changes")}>
+        <SettingRow label={t("Ctrl+wheel behavior")}>
           <Radio
             value={a.ctrl_wheel_target}
             options={[
@@ -316,19 +318,6 @@ export function AppearancePane({
               { value: "system", label: t("System native") },
             ]}
             onChange={(menu_renderer) => write({ menu_renderer })}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t("Force Nota menu when maximized or full screen")}
-          description={t(
-            "Keep the menu reachable when a window manager or macOS full-screen mode hides the system menu. The saved menu style returns after leaving maximized or full-screen mode.",
-          )}
-        >
-          <Toggle
-            checked={a.force_nota_menu_when_expanded}
-            onChange={(force_nota_menu_when_expanded) =>
-              write({ force_nota_menu_when_expanded })
-            }
           />
         </SettingRow>
       </SettingsGroup>

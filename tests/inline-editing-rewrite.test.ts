@@ -103,12 +103,12 @@ function sourceOf(state: EditorState): string {
 function semanticSpans(state: EditorState): Array<{ text: string; strong: boolean }> {
   const spans: Array<{ text: string; strong: boolean }> = [];
   state.doc.firstChild?.forEach((child) => {
-    const text4 = child.isText ? child.text ?? "" : "";
-    if (!text4) return;
+    const text = child.isText ? child.text ?? "" : "";
+    if (!text) return;
     const isStrong = child.isText && strong.isInSet(child.marks) !== undefined;
     const previous = spans.at(-1);
-    if (previous && previous.strong === isStrong) previous.text += text4;
-    else spans.push({ text: text4, strong: isStrong });
+    if (previous && previous.strong === isStrong) previous.text += text;
+    else spans.push({ text: text, strong: isStrong });
   });
   return spans;
 }
@@ -333,8 +333,33 @@ testCase("反引号保持字面输入，不自动创建行内代码配对", () =
 testCase("重复闭符按 Typedown 的窄条件跨过", () => {
   equal(shouldStepOverInlinePair("*x*", 2, "*"), true, "paired closing star");
   equal(shouldStepOverInlinePair("**", 1, "*"), false, "second opener star");
+  equal(
+    shouldStepOverInlinePair("**ABC**", 5, "*"),
+    true,
+    "first star of an auto-inserted strong closing group",
+  );
   equal(shouldStepOverInlinePair("$x$", 2, "$"), true, "paired dollar");
   equal(shouldStepOverInlinePair("`x`", 2, "`"), false, "paired backtick");
+});
+
+testCase("moving the caret to another paragraph promotes a complete literal pair", () => {
+  const doc = schema.node("doc", null, [
+    schema.node("paragraph", null, [schema.text("**1**")]),
+    schema.node("paragraph", null, [schema.text("elsewhere")]),
+  ]);
+  const state = EditorState.create({
+    schema,
+    doc,
+    selection: TextSelection.create(doc, 5),
+    plugins: [createMarkHintPlugin(syntax)],
+  });
+  const moved = state.apply(
+    state.tr.setSelection(TextSelection.create(state.doc, 9)),
+  );
+  const spans = semanticSpans(moved);
+  equal(spans.length, 1, "literal strong source produced extra spans");
+  equal(spans[0]?.text, "1", "literal strong source kept the wrong text");
+  equal(spans[0]?.strong, true, "literal strong source did not promote after the caret moved");
 });
 
 testCase("一个星号输入后光标停在自动补出的闭星号之前", () => {
@@ -428,6 +453,26 @@ testCase("自动补出的闭星号被敲到时只跨过，不重复增加源码"
   equal(state.selection.from, 4, "caret did not step to the outside of the mark");
 });
 
+testCase("自动补出的强闭星号逐颗跨过并保持中间光标", () => {
+  let state = literal("**ABC**", 6);
+  for (const caret of [7, 8]) {
+    const tr = inputInlineDelimiter(
+      state,
+      syntax,
+      state.selection.from,
+      state.selection.to,
+      "*",
+      undefined,
+      false,
+      true,
+    );
+    assertion(tr, "strong closing star produced no transaction");
+    state = state.apply(tr);
+    equal(sourceOf(state), "**ABC**", "strong closing star changed source");
+    equal(state.selection.from, caret, "strong closing star caret");
+  }
+});
+
 testCase("输入反斜杠不会把两侧美元原子化，公式输入规则仍能解析", () => {
   const state = literal("$$", 2);
   const tr = insertPlainInlineText(
@@ -482,12 +527,12 @@ testCase("literal dollar input keeps the caret after the typed character", () =>
 testCase("空 Markdown 对在一次退格或 Delete 中整对消失", () => {
   equal(
     JSON.stringify(emptyInlinePairEdit("**", 1, "backward")),
-    JSON.stringify({ from: 0, to2: 2, caret: 0 }),
+    JSON.stringify({ from: 0, to: 2, caret: 0 }),
     "Backspace pair",
   );
   equal(
     JSON.stringify(emptyInlinePairEdit("$$", 0, "forward")),
-    JSON.stringify({ from: 0, to2: 2, caret: 0 }),
+    JSON.stringify({ from: 0, to: 2, caret: 0 }),
     "Delete pair",
   );
   equal(emptyInlinePairEdit("``", 1, "backward"), null, "backtick pair");

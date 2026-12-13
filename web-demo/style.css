@@ -1,0 +1,56 @@
+:root {
+  --ui-font-size: 16px;
+  --editor-font-size: 17px;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-cjk-ui: sans-serif;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--doc-fg);
+}
+
+.demo-shell {
+  min-height: 352px;
+}
+
+#nota-demo-loading {
+  padding: 40px 0;
+  color: var(--fg-muted);
+  font: 14px/1.5 var(--font-mono);
+}
+
+#nota-demo-editor {
+  min-height: 352px;
+}
+
+#nota-demo-editor .editor-pane {
+  min-height: 352px;
+  background: transparent;
+}
+
+#nota-demo-editor .editor-mount,
+#nota-demo-editor .milkdown,
+#nota-demo-editor .ProseMirror {
+  min-height: 330px;
+}
+
+#nota-demo-editor .milkdown {
+  padding-inline: 0;
+}
+
+#nota-demo-editor .ProseMirror {
+  padding: 18px 0 34px;
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+#nota-demo-editor .ProseMirror:focus {
+  outline: none;
+}

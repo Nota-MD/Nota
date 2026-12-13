@@ -34,7 +34,7 @@ import type { PanelShare, PanelShareStat } from "@/ui/panel-nodes";
 import { sayTimeLength } from "@/ui/useForceFocus";
 
 
-export interface AdoptStylePoint {
+export interface FocusSample {
 
   seconds: number;
 
@@ -48,7 +48,7 @@ export interface AdoptStylePoint {
 
 
 
-export const adoptStyleLimit = 900;
+export const MAX_FOCUS_SAMPLES = 900;
 
 
 
@@ -58,7 +58,7 @@ export const adoptStyleLimit = 900;
 
 
 
-export const mostShortTotalJoinSeconds = 5;
+export const MIN_SUMMARY_SECONDS = 5;
 
 
 
@@ -71,20 +71,25 @@ export const mostShortTotalJoinSeconds = 5;
 
 
 
-export function recordValueStroke(oldValue: AdoptStylePoint[], state: FocusState): AdoptStylePoint[] {
+export function appendFocusSample(
+  samples: FocusSample[],
+  state: FocusState,
+): FocusSample[] {
   if (!state.running) {
-    return oldValue.length === 0 ? oldValue : [];
+    return samples.length === 0 ? samples : [];
   }
-  const point: AdoptStylePoint = {
+  const sample: FocusSample = {
     seconds: Math.round(state.elapsed_ms / 1000),
     balance: Math.round(state.balance_ms / 1000),
   };
-  const end = oldValue[oldValue.length - 1];
-  if (end && end.seconds >= point.seconds) {
-    return [...oldValue.slice(0, -1), point];
+  const last = samples[samples.length - 1];
+  if (last && last.seconds >= sample.seconds) {
+    return [...samples.slice(0, -1), sample];
   }
-  const newValue = [...oldValue, point];
-  return newValue.length <= adoptStyleLimit ? newValue : extractSparse(newValue);
+  const next = [...samples, sample];
+  return next.length <= MAX_FOCUS_SAMPLES
+    ? next
+    : downsampleFocusSamples(next);
 }
 
 
@@ -98,32 +103,32 @@ export function recordValueStroke(oldValue: AdoptStylePoint[], state: FocusState
 
 
 
-export function extractSparse(point: AdoptStylePoint[]): AdoptStylePoint[] {
-  const output2: AdoptStylePoint[] = [];
-  for (let i = 0; i < point.length; i += 2) {
-    const before2 = point[i]!;
-    const after = point[i + 1];
+export function downsampleFocusSamples(samples: FocusSample[]): FocusSample[] {
+  const result: FocusSample[] = [];
+  for (let i = 0; i < samples.length; i += 2) {
+    const before = samples[i]!;
+    const after = samples[i + 1];
     if (!after) {
-      output2.push(before2);
+      result.push(before);
       break;
     }
-    output2.push(after.balance >= before2.balance ? after : before2);
+    result.push(after.balance >= before.balance ? after : before);
   }
-  return output2;
+  return result;
 }
 
 
-export interface TotalJoin {
+export interface FocusSummary {
 
-  timeLengthSeconds: number;
+  elapsedSeconds: number;
 
-  dedicatedNoteSeconds: number;
+  focusedSeconds: number;
 
-  leaveOpenSeconds: number;
+  awaySeconds: number;
 
-  warnReport: number;
+  alarmCount: number;
 
-  adoptStyle: AdoptStylePoint[];
+  samples: FocusSample[];
 }
 
 
@@ -132,19 +137,22 @@ export interface TotalJoin {
 
 
 
-export function createTotalJoin(state: FocusState, adoptStyle: AdoptStylePoint[]): TotalJoin {
+export function createFocusSummary(
+  state: FocusState,
+  samples: FocusSample[],
+): FocusSummary {
   return {
-    timeLengthSeconds: Math.max(1, Math.round(state.elapsed_ms / 1000)),
-    dedicatedNoteSeconds: Math.max(0, Math.round(state.focused_ms / 1000)),
-    leaveOpenSeconds: Math.max(0, Math.round(state.away_total_ms / 1000)),
-    warnReport: state.alarms,
-    adoptStyle,
+    elapsedSeconds: Math.max(1, Math.round(state.elapsed_ms / 1000)),
+    focusedSeconds: Math.max(0, Math.round(state.focused_ms / 1000)),
+    awaySeconds: Math.max(0, Math.round(state.away_total_ms / 1000)),
+    alarmCount: state.alarms,
+    samples,
   };
 }
 
 
-export function valueObtainTotalJoin(total: TotalJoin): boolean {
-  return total.timeLengthSeconds >= mostShortTotalJoinSeconds;
+export function shouldShowFocusSummary(summary: FocusSummary): boolean {
+  return summary.elapsedSeconds >= MIN_SUMMARY_SECONDS;
 }
 
 
@@ -156,10 +164,10 @@ export function valueObtainTotalJoin(total: TotalJoin): boolean {
 
 
 
-export function dedicatedNoteRate(total: TotalJoin): number | null {
-  const shareMother = total.dedicatedNoteSeconds + total.leaveOpenSeconds;
-  if (shareMother <= 0) return null;
-  return Math.round((total.dedicatedNoteSeconds / shareMother) * 100);
+export function focusRate(summary: FocusSummary): number | null {
+  const trackedSeconds = summary.focusedSeconds + summary.awaySeconds;
+  if (trackedSeconds <= 0) return null;
+  return Math.round((summary.focusedSeconds / trackedSeconds) * 100);
 }
 
 
@@ -171,7 +179,7 @@ export function dedicatedNoteRate(total: TotalJoin): number | null {
 
 
 
-export function sayTimeMoment(now: Date): string {
+export function formatDateTime(now: Date): string {
   const fill = (n: number) => String(n).padStart(2, "0");
   return t(
     "{0}-{1}-{2} {3}",
@@ -201,9 +209,9 @@ export function textItemTimeMoment(now: Date): string {
 
 
 
-export function horizontalTick(adoptStyle: AdoptStylePoint[]): tick[] {
-  if (adoptStyle.length < 2) return [];
-  const totalSeconds = adoptStyle[adoptStyle.length - 1]!.seconds;
+export function focusChartTicks(samples: FocusSample[]): tick[] {
+  if (samples.length < 2) return [];
+  const totalSeconds = samples[samples.length - 1]!.seconds;
   return [
     { at: 0, label: sayTimeLength(0) },
     { at: 0.5, label: sayTimeLength((totalSeconds / 2) * 1000) },
@@ -221,15 +229,18 @@ export function horizontalTick(adoptStyle: AdoptStylePoint[]): tick[] {
 
 
 
-export function createShareEnjoyCard(total: TotalJoin, now: Date): PanelShare {
+export function createFocusShareCard(
+  summary: FocusSummary,
+  now: Date,
+): PanelShare {
 
 
-  const balanceSeconds = total.adoptStyle.map((p) => p.balance);
+  const balanceSeconds = summary.samples.map((sample) => sample.balance);
   const point = balanceSeconds.length >= 2 ? balanceSeconds : [balanceSeconds[0] ?? 0, balanceSeconds[0] ?? 0];
 
-  const rate = dedicatedNoteRate(total);
+  const rate = focusRate(summary);
   const threeCells: PanelShareStat[] = [
-    { k: t("Session Length"), v: sayTimeLength(total.timeLengthSeconds * 1000), small: "" },
+    { k: t("Session Length"), v: sayTimeLength(summary.elapsedSeconds * 1000), small: "" },
     { k: t("Focus Share"), v: rate === null ? "" : String(rate), small: rate === null ? "" : "%" },
 
 
@@ -237,7 +248,7 @@ export function createShareEnjoyCard(total: TotalJoin, now: Date): PanelShare {
 
 
 
-    { k: t("Alarms"), v: String(total.warnReport), small: "" },
+    { k: t("Alarms"), v: String(summary.alarmCount), small: "" },
   ];
 
   return {
@@ -246,19 +257,22 @@ export function createShareEnjoyCard(total: TotalJoin, now: Date): PanelShare {
 
 
     subtitle: "Focus Session",
-    date: sayTimeMoment(now),
+    date: formatDateTime(now),
     label: t("You Focused For"),
-    value: sayTimeLength(total.dedicatedNoteSeconds * 1000),
+    value: sayTimeLength(summary.focusedSeconds * 1000),
     unit: "",
     points: point,
-    xTicks: horizontalTick(total.adoptStyle),
+    xTicks: focusChartTicks(summary.samples),
     xMinor: 0,
     shape: "curve",
     heat: null,
     less: "",
     more: "",
     stats: threeCells,
-    foot: t("This session you were away for {0}.", sayTimeLength(total.leaveOpenSeconds * 1000)),
+    foot: t(
+      "This session you were away for {0}.",
+      sayTimeLength(summary.awaySeconds * 1000),
+    ),
     file: `nota-focus-${textItemTimeMoment(now)}.png`,
   };
 }

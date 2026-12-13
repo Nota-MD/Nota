@@ -35,7 +35,7 @@ import { useEffect, useState } from "react";
 
 import { api, type AppLang, type NotificationPosition } from "@/bridge/ipc";
 import type { SettingsExportReport } from "@/bridge/types-settings-export";
-import { useT } from "@/i18n";
+import { applyLanguage, useT } from "@/i18n";
 import {
   ActionButton,
   SettingRow,
@@ -67,6 +67,9 @@ export function GeneralPane({
 
 
   const [languageTable, setLanguageTable] = useState<AppLang | null>(null);
+  const [languageBusy, setLanguageBusy] = useState(false);
+  const [languageNotice, setLanguageNotice] = useState<string | null>(null);
+  const [languageError, setLanguageError] = useState<string | null>(null);
   const [exportPackageOpen, setExportPackageOpen] = useState(false);
   const [importPackagePath, setImportPackagePath] = useState<string | null>(null);
   const [exportResult, setExportResult] = useState<SettingsExportReport | null>(null);
@@ -77,17 +80,20 @@ export function GeneralPane({
   } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   useEffect(() => {
-    let returnActiveActive = true;
+    let shouldUpdate = true;
     void api
       .appLang()
       .then((r) => {
-        if (returnActiveActive) setLanguageTable(r);
+        if (shouldUpdate) {
+          applyLanguage(r.effective, r.entries);
+          setLanguageTable(r);
+        }
       })
       .catch(() => {
 
       });
     return () => {
-      returnActiveActive = false;
+      shouldUpdate = false;
     };
   }, []);
 
@@ -107,29 +113,151 @@ export function GeneralPane({
     if (path) setImportPackagePath(path);
   };
 
+  const refreshLanguagePacks = async () => {
+    setLanguageBusy(true);
+    setLanguageError(null);
+    try {
+      const refreshed = await api.appLang();
+      applyLanguage(refreshed.effective, refreshed.entries);
+      setLanguageTable(refreshed);
+    } catch (error) {
+      setLanguageError(String(error));
+    } finally {
+      setLanguageBusy(false);
+    }
+  };
+
+  const switchLanguage = async (next: string) => {
+    setLanguageBusy(true);
+    setLanguageError(null);
+    try {
+      await onChange({
+        general: {
+          ...settings.general,
+          language: next,
+        },
+      });
+      const resolved = await api.appLangFor(next);
+      applyLanguage(resolved.effective, resolved.entries);
+      setLanguageTable(resolved);
+    } catch (error) {
+      setLanguageError(String(error));
+    } finally {
+      setLanguageBusy(false);
+    }
+  };
+
+  const importLanguagePack = async () => {
+    const path = await open({
+      title: t("Choose a Nota language pack"),
+      multiple: false,
+      filters: [
+        {
+          name: t("Nota language pack"),
+          extensions: ["nota-language", "toml"],
+        },
+      ],
+    }).catch((error) => {
+      setLanguageError(String(error));
+      return null;
+    });
+    if (!path) return;
+    setLanguageBusy(true);
+    setLanguageError(null);
+    setLanguageNotice(null);
+    try {
+      const imported = await api.languagePacks.importPath(path);
+      const refreshed = await api.appLang();
+      applyLanguage(refreshed.effective, refreshed.entries);
+      setLanguageTable(refreshed);
+      setLanguageNotice(
+        t(
+          "Imported “{0}”. Select it above to use it now.",
+          imported.label,
+        ),
+      );
+    } catch (error) {
+      setLanguageError(String(error));
+    } finally {
+      setLanguageBusy(false);
+    }
+  };
+
+  const openLanguagePacksFolder = async () => {
+    setLanguageError(null);
+    try {
+      await api.languagePacks.openDir();
+    } catch (error) {
+      setLanguageError(String(error));
+    }
+  };
+
+  const selectedLanguageIsMissing =
+    settings.general.language !== "auto" &&
+    languageTable !== null &&
+    !languageTable.available.some(
+      (language) => language.tag === settings.general.language,
+    );
+
   return (
     <>
       <SettingsGroup title={t("Interface language")}>
-        <SettingRow
-          label={t("Language")}
-          description={
-            languageTable
-              ? t("In use right now: {0} (this cell stores the setting, which may be “Automatic”)", languageTable.effective)
-              : t("Reading available languages…")
-          }
-        >
+        <SettingRow label={t("Language")}>
           <Select
             value={settings.general.language}
-            onChange={(language) => write({ language })}
+            disabled={languageBusy}
+            onChange={(language) => void switchLanguage(language)}
             options={[
               { value: "auto", label: t("Automatic (follow the system)") },
-
-
-
-              ...(languageTable?.available ?? []).map((l) => ({ value: l.tag, label: l.label })),
+              ...(languageTable?.available ?? []).map((language) => ({
+                value: language.tag,
+                label: t(language.label),
+              })),
+              ...(selectedLanguageIsMissing
+                ? [
+                    {
+                      value: settings.general.language,
+                      label: t(
+                        "{0} (language pack not found — using English)",
+                        settings.general.language,
+                      ),
+                    },
+                  ]
+                : []),
             ]}
           />
         </SettingRow>
+        <SettingRow label={t("Language pack sources")}>
+          <div className="stg-inline stg-theme-actions">
+            <ActionButton disabled={languageBusy} onClick={() => void importLanguagePack()}>
+              {t("Import…")}
+            </ActionButton>
+            <ActionButton disabled={languageBusy} onClick={() => void refreshLanguagePacks()}>
+              {t("Refresh")}
+            </ActionButton>
+            <ActionButton onClick={() => void openLanguagePacksFolder()}>
+              {t("Open language pack folder…")}
+            </ActionButton>
+          </div>
+        </SettingRow>
+        {languageNotice && (
+          <SettingRow label={t("Language pack")}>
+            <Value>{languageNotice}</Value>
+          </SettingRow>
+        )}
+        {languageError && (
+          <SettingRow label={t("Language pack error")}>
+            <Value>{languageError}</Value>
+          </SettingRow>
+        )}
+        {(languageTable?.problems ?? []).map((problem, index) => (
+          <SettingRow
+            key={`${index}:${problem}`}
+            label={index === 0 ? t("Language pack problems") : ""}
+          >
+            <Value>{problem}</Value>
+          </SettingRow>
+        ))}
       </SettingsGroup>
 
       <SettingsGroup title={t("Extensions")}>
@@ -147,6 +275,21 @@ export function GeneralPane({
       </SettingsGroup>
 
       <SettingsGroup title={t("Updates")}>
+        <SettingRow
+          label={t("Release channel")}
+          description={t(
+            "Stable follows regular releases. Prerelease follows the newest unstable prerelease build.",
+          )}
+        >
+          <Select
+            value={settings.updates.release_channel}
+            options={[
+              { value: "stable", label: t("Stable") },
+              { value: "prerelease", label: t("Prerelease") },
+            ]}
+            onChange={(release_channel) => writeUpdate({ release_channel })}
+          />
+        </SettingRow>
         <SettingRow
           label={t("Check for updates at startup")}
           description={t(
@@ -195,18 +338,23 @@ export function GeneralPane({
       <SettingsGroup title={t("Downloads")}>
         <SettingRow
           label={t("Download replacement rules")}
+          layout="columns"
           description={t(
-            "One rule per line, using original prefix => replacement prefix. Example: github.com/ => gh-proxy.net/github.com/. Rules apply to application and extension update downloads; the rewritten address must still use HTTPS.",
+            "One rule per line: prefix => replacement. Use /pattern/flags => replacement for regex; g replaces all. Resulting URLs must use HTTPS.",
           )}
         >
-          <TextArea
-            value={settings.download.replacements}
-            rows={5}
-            mono
-            spellCheck={false}
-            placeholder={"github.com/ => gh-proxy.net/github.com/"}
-            onChange={(replacements) => writeBelowLoad({ replacements })}
-          />
+          <div className="stg-download-rules">
+            <TextArea
+              value={settings.download.replacements}
+              rows={5}
+              mono
+              spellCheck={false}
+              placeholder={
+                "https://api.github.com/ => https://gh-proxy.com/https://api.github.com/\nhttps://github.com/ => https://gh-proxy.com/https://github.com/"
+              }
+              onChange={(replacements) => writeBelowLoad({ replacements })}
+            />
+          </div>
         </SettingRow>
       </SettingsGroup>
 

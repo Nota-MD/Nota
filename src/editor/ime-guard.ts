@@ -124,9 +124,8 @@ export const compositionPruneGuard = $prose(
     }),
 );
 
-const linuxWebKit =
+const webKit =
   typeof navigator !== "undefined" &&
-  /Linux/.test(navigator.userAgent) &&
   /AppleWebKit/.test(navigator.userAgent);
 
 interface ViewInput {
@@ -134,17 +133,19 @@ interface ViewInput {
 }
 
 /**
- * ProseMirror applies Safari's post-composition key grace period to
- * WebKitGTK, where it can swallow a genuine Enter. A key still marked as IME
- * input is left alone; a real key clears only that private timestamp.
+ * ProseMirror applies Safari's post-composition key grace period to every
+ * WebKit engine. After the user commits IME text and immediately switches to
+ * English, the first ordinary key can otherwise be swallowed. A key still
+ * marked as IME input is left alone; a real key clears only that private
+ * timestamp.
  */
-export const linuxImeEnterGuard = $prose(
+export const webkitImeKeyGuard = $prose(
   () =>
     new Plugin({
       props: {
         handleDOMEvents: {
           keydown(view, event) {
-            if (!linuxWebKit || view.composing) return false;
+            if (!webKit || view.composing) return false;
             if (event.isComposing || event.keyCode === 229 || event.key === "Process") {
               return false;
             }

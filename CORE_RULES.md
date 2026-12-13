@@ -16,10 +16,14 @@ These rules are mandatory for every source change.
 5. Existing violations are migration debt.
    Do not add new violations. Clean touched files and record remaining debt in
    `docs/07-feature-status.md`.
+   Run `npm run audit:all`; a passing character or pinyin scan does not prove
+   that a semantic English name is readable.
 6. Every language cleanup must be behavior-neutral.
    Lock behavior with tests before renaming shared identifiers or moving
    user-facing strings.
 7. Do not add emoji to source code, comments, or English documentation.
+   Test data and assertion messages must remain readable UTF-8 rather than
+   being hidden as `\u{...}` escapes.
 8. Maintainer documentation is concise English unless it is an explicit
    translation resource.
 9. Extension API versions use `vMAJOR.MINOR`.
@@ -45,6 +49,10 @@ These rules are mandatory for every source change.
 - No Han characters in production identifiers.
 - No pinyin transliterations in production identifiers; run
   `npm run audit:pinyin`.
+- No literal-translation identifiers; review candidates reported by
+  `npm run audit:semantic`.
+- No escaped Chinese in Rust test regions; run
+  `npm run audit:test-unicode`.
 - No Han characters in comments.
 - No hard-coded Chinese outside localization resources or approved test data.
 - Compile, type check, and relevant tests pass after renames.

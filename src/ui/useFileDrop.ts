@@ -49,14 +49,13 @@
 
 
 import { useEffect } from "react";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-
 import { api, type ImageSourceArg, type PathKindClass } from "@/bridge/ipc";
+import { getCurrentWebview } from "@/bridge/platform";
 import type { FilesSettings } from "@/bridge/types";
 import { t as FlipTranslate, useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 import { isMarkdownExtension } from "@/editor/file-kind";
-import { isImageSliceTextItem } from "@/editor/image-kind";
+import { isImageExtension } from "@/editor/image-kind";
 
 
 const maxPerCall = 12;
@@ -92,7 +91,7 @@ const textExtension = [
 
 
 
-function isTextTextItem(path: string): boolean {
+function isTextFile(path: string): boolean {
   const name3 = path.split("/").pop() ?? "";
   if (!name3.includes(".")) return true;
   return textExtension.includes(name3.split(".").pop()?.toLowerCase() ?? "");
@@ -153,7 +152,7 @@ export function useFileDrop(w: DragReleaseWiring): void {
         const k = kindClass[i];
         if (k === "missing") return void loseDone.push(path);
         if (k === "dir") return void textItemClamp.push(path);
-        if (isImageSliceTextItem(path)) return void imageSlice.push(path);
+        if (isImageExtension(path)) return void imageSlice.push(path);
 
 
 
@@ -165,11 +164,11 @@ export function useFileDrop(w: DragReleaseWiring): void {
 
 
 
-        const headOneItem = loseDone[0];
+        const firstLostItem = loseDone[0];
 
 
-        if (!headOneItem) return;
-        const name3 = headOneItem.split("/").pop() ?? headOneItem;
+        if (!firstLostItem) return;
+        const name3 = firstLostItem.split("/").pop() ?? firstLostItem;
         toast(
           loseDone.length === 1
             ? t("The dropped “{0}” is gone (moved or deleted?)", name3)
@@ -187,7 +186,7 @@ export function useFileDrop(w: DragReleaseWiring): void {
 
 
 
-          if (!atEditorAreaInsideHasFocusPoint()) {
+          if (!isFocusInsideEditor()) {
             toast(t("Click into the text first, then drop the picture — otherwise there is no place to put it"), "info");
           }
           await dropOneImage({ kind: "path", path: firstImage }, "");
@@ -207,7 +206,7 @@ export function useFileDrop(w: DragReleaseWiring): void {
           }
           await openFolder(firstFolder);
         } else if (select === "open-in-file-manager") {
-          await handoffGiveTextItemManageManageDevice(firstFolder, t, toast);
+          await revealInFileManager(firstFolder, t, toast);
         }
 
       }
@@ -228,10 +227,10 @@ export function useFileDrop(w: DragReleaseWiring): void {
         const select = oneDocument.markdown ? (files?.drop_markdown ?? "open-in-app") : (files?.drop_importable ?? "import-file");
         if (select === "ignore") continue;
         if (select === "open-in-file-manager") {
-          await handoffGiveTextItemManageManageDevice(oneDocument.path, t, toast);
+          await revealInFileManager(oneDocument.path, t, toast);
           continue;
         }
-        if (!oneDocument.markdown && !isTextTextItem(oneDocument.path)) {
+        if (!oneDocument.markdown && !isTextFile(oneDocument.path)) {
 
 
 
@@ -271,7 +270,7 @@ export function useFileDrop(w: DragReleaseWiring): void {
 }
 
 
-function atEditorAreaInsideHasFocusPoint(): boolean {
+function isFocusInsideEditor(): boolean {
   const el = document.activeElement as HTMLElement | null;
   return !!el?.closest?.(".editor-pane");
 }
@@ -285,7 +284,7 @@ function atEditorAreaInsideHasFocusPoint(): boolean {
 
 
 
-async function handoffGiveTextItemManageManageDevice(
+async function revealInFileManager(
   path: string,
   t: typeof FlipTranslate,
   toast: (message: string, level?: Toast["level"]) => void,

@@ -5,7 +5,7 @@
 
 
 
-import { NormalizeUrl } from "./url-link";
+import { normalizeUrl } from "./url-link";
 
 
 export const imageSliceExtension = [
@@ -20,7 +20,7 @@ export const imageSliceExtension = [
 ];
 
 
-export function isImageSliceTextItem(path: string): boolean {
+export function isImageExtension(path: string): boolean {
   const tail = path.split(".").pop()?.toLowerCase() ?? "";
   return imageSliceExtension.includes(tail);
 }
@@ -65,7 +65,7 @@ const straightImageHosts: ReadonlySet<string> = new Set([
 
 
 export function imageAddressOfPastedText(candidate: string): string | null {
-  const address = NormalizeUrl(candidate);
+  const address = normalizeUrl(candidate);
   if (!address) return null;
 
   let parsed: URL;
@@ -77,7 +77,7 @@ export function imageAddressOfPastedText(candidate: string): string | null {
 
   const pathname = parsed.pathname;
   const tail = pathname.slice(pathname.lastIndexOf("/") + 1);
-  if (isImageSliceTextItem(tail)) return address;
+  if (isImageExtension(tail)) return address;
   if (straightImageHosts.has(parsed.hostname.toLowerCase())) return address;
   return null;
 }

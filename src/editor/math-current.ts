@@ -17,8 +17,8 @@ export function recognizeNode(node: PMNode): "inline" | "block" | null {
   return null;
 }
 
-function createCurrentDecoration(position2: number, rulerInch: number): Decoration {
-  return Decoration.node(position2, position2 + rulerInch, { class: currentClass }, { [currentMark]: true });
+function createCurrentDecoration(position: number, size: number): Decoration {
+  return Decoration.node(position, position + size, { class: currentClass }, { [currentMark]: true });
 }
 
 /** A formula is selected either as a node or through an adjacent text caret. */
@@ -35,17 +35,17 @@ export function computeDecorations(
   if (!select.empty || !select.$from.parent.inlineContent) {
     return DecorationSet.empty;
   }
-  const before2 = select.$from.nodeBefore;
-  const after2 = select.$from.nodeAfter;
-  const position2 =
-    before2?.type.name === inlineName
-      ? select.from - before2.nodeSize
-      : after2?.type.name === inlineName
+  const nodeBefore = select.$from.nodeBefore;
+  const nodeAfter = select.$from.nodeAfter;
+  const position =
+    nodeBefore?.type.name === inlineName
+      ? select.from - nodeBefore.nodeSize
+      : nodeAfter?.type.name === inlineName
         ? select.from
         : null;
-  if (position2 === null) return DecorationSet.empty;
+  if (position === null) return DecorationSet.empty;
   return DecorationSet.create(state.doc, [
-    createCurrentDecoration(position2, state.doc.nodeAt(position2)?.nodeSize ?? 1),
+    createCurrentDecoration(position, state.doc.nodeAt(position)?.nodeSize ?? 1),
   ]);
 }
 
@@ -57,9 +57,9 @@ export function returnPositionSelection(state: EditorState): Transaction | null 
   for (let d = fromValue.depth; d > 0; d--) {
     const node = fromValue.node(d);
     if (node.type.name !== blockName) continue;
-    const position2 = fromValue.before(d);
-    if (select.from <= position2 || select.to >= position2 + node.nodeSize) return null;
-    return state.tr.setSelection(NodeSelection.create(state.doc, position2));
+    const position = fromValue.before(d);
+    if (select.from <= position || select.to >= position + node.nodeSize) return null;
+    return state.tr.setSelection(NodeSelection.create(state.doc, position));
   }
   return null;
 }

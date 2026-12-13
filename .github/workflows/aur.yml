@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag, for example v0.19.5-beta
+        description: Existing release tag, for example v0.19.6-unstable
         required: true
 
 permissions:
@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   publish:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-24.04
     container: archlinux:latest
     env:

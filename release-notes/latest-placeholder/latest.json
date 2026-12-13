@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "version": "0.20.0-unstable",
+  "release_url": "https://github.com/Nota-MD/Nota/releases/tag/v0.20.0-unstable",
+  "notes": "Bootstrap update to the first Nota release with in-app release-channel selection.",
+  "packages": {
+    "exe-aarch64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota_0.20.0-unstable_arm64-portable.zip",
+      "sha256": "eb4dfd473c891a41442a08e98ef83750011b8c67fe0e7a982069916e1c611a89",
+      "file": "Nota_0.20.0-unstable_arm64-portable.zip"
+    },
+    "exe-x86_64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota_0.20.0-unstable_x64-portable.zip",
+      "sha256": "2c6006107313a2393d5cecf229de8447779f3332f787940b0dc11124c980fc13",
+      "file": "Nota_0.20.0-unstable_x64-portable.zip"
+    },
+    "appimage-aarch64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota_0.20.0-unstable_aarch64.AppImage",
+      "sha256": "de34e8288e550e7e40fe723e7adeca3fb9203a077889cac3c70ea83737edbb6d",
+      "file": "Nota_0.20.0-unstable_aarch64.AppImage"
+    },
+    "appimage-x86_64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota_0.20.0-unstable_amd64.AppImage",
+      "sha256": "e0ca7b9c4251a6ffa95245bacf7fb166bac1eb06578bb6f9f3055aba65bc8706",
+      "file": "Nota_0.20.0-unstable_amd64.AppImage"
+    },
+    "deb-x86_64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota_0.20.0-unstable_amd64.deb",
+      "sha256": "e9dd538ec1ebc608f42da9c6942e2461a5eff071a6e333971b1417f4df62f843",
+      "file": "Nota_0.20.0-unstable_amd64.deb"
+    },
+    "deb-aarch64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota_0.20.0-unstable_arm64.deb",
+      "sha256": "6437d0266f17e851a8df6a43c987403f18639f79a036a5f9bce99f9a0519c8cb",
+      "file": "Nota_0.20.0-unstable_arm64.deb"
+    },
+    "dmg-aarch64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota_0.20.0-unstable_aarch64.dmg",
+      "sha256": "7ebcdc11420799e7097dd3937d7959af0c7aa02d198264c4bea5584630f19a50",
+      "file": "Nota_0.20.0-unstable_aarch64.dmg"
+    },
+    "dmg-x86_64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota_0.20.0-unstable_x64.dmg",
+      "sha256": "c0512df6f8eff4461e37cc1b1f1e7c777473a2b39fa3d6034843df91b68929ce",
+      "file": "Nota_0.20.0-unstable_x64.dmg"
+    },
+    "exeinstall-aarch64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota_0.20.0-unstable_arm64-setup.exe",
+      "sha256": "9089de90d8ddfa2d18492f83843d1dfb03f382a69d99e369caf81db23b7e8524",
+      "file": "Nota_0.20.0-unstable_arm64-setup.exe"
+    },
+    "exeinstall-x86_64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota_0.20.0-unstable_x64-setup.exe",
+      "sha256": "a2ef145a23a87391ed58a2ce75b207bb29564f061eff10a2f4523bd19b89eb50",
+      "file": "Nota_0.20.0-unstable_x64-setup.exe"
+    },
+    "rpm-aarch64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota-0.20.0-unstable-1.aarch64.rpm",
+      "sha256": "4c91771a44182bb3215d7e0b295ac8c7c798e140acd44e87c4e88bbb34d3af3b",
+      "file": "Nota-0.20.0-unstable-1.aarch64.rpm"
+    },
+    "rpm-x86_64": {
+      "url": "https://github.com/Nota-MD/Nota/releases/download/v0.20.0-unstable/Nota-0.20.0-unstable-1.x86_64.rpm",
+      "sha256": "9ce6be8b33ff29267ef6d28892e15ee1791f7fd4736fae8a36e2d4565c6bc2ca",
+      "file": "Nota-0.20.0-unstable-1.x86_64.rpm"
+    }
+  }
+}

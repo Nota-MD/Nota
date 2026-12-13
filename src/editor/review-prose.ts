@@ -127,7 +127,7 @@ function blockText(serialize: (n: pMNode) => string, node: pMNode): string {
 
 
 
-function pinchTailEmptyBlock(block: WithPositionBlock[], serialize: (n: pMNode) => string): WithPositionBlock[] {
+function trimTrailingEmptyBlocks(block: WithPositionBlock[], serialize: (n: pMNode) => string): WithPositionBlock[] {
   let tail = block.length;
   while (tail > 0 && blockText(serialize, block[tail - 1]!.node) === "") tail--;
   return block.slice(0, tail);
@@ -256,8 +256,8 @@ function computeDecorations(
   preview: changePreview,
   katexOptions: KatexOptions,
 ): DecorationSet | null {
-  const oldValue = pinchTailEmptyBlock(topLayerBlock(document), serialize);
-  const newValue = pinchTailEmptyBlock(topLayerBlock(parse(preview.text)), serialize);
+  const oldValue = trimTrailingEmptyBlocks(topLayerBlock(document), serialize);
+  const newValue = trimTrailingEmptyBlocks(topLayerBlock(parse(preview.text)), serialize);
   if (oldValue.length === 0 && newValue.length === 0) return null;
 
   const singleDollar = differenceException(
@@ -420,21 +420,21 @@ export function previewPlugin(
             };
           },
           apply: (tr, prev) => {
-            const loadLoad = tr.getMeta(previewDollar) as changePreview | null | undefined;
-            if (loadLoad === undefined) {
+            const previewPatch = tr.getMeta(previewDollar) as changePreview | null | undefined;
+            if (previewPatch === undefined) {
 
 
 
               return tr.docChanged ? emptyState2 : prev;
             }
-            if (loadLoad === null) return emptyState2;
+            if (previewPatch === null) return emptyState2;
             return {
-              preview: loadLoad,
+              preview: previewPatch,
               decoration: computeDecorations(
                 (n) => ctx.get(serializerCtx)(n),
                 (md) => ctx.get(parserCtx)(md) as unknown as pMNode,
                 tr.doc,
-                loadLoad,
+                previewPatch,
                 ctx.get(katexOptionsCtx.key),
               ),
             };

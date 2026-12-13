@@ -42,9 +42,16 @@ export interface DistributionRuntime {
   };
   onboarding: {
     mode: string;
-    guide: Record<string, string | null>;
     fallbackLocale: string;
     title: Record<string, string>;
+    source:
+      | { type: "local"; guide: Record<string, string | null> }
+      | {
+          type: "remote";
+          url: Record<string, string>;
+          timeoutMs: number;
+          maxBytes: number;
+        };
   };
   resources?: Record<string, unknown>;
 }
@@ -91,9 +98,12 @@ const officialFallback: DistributionRuntime = {
   },
   onboarding: {
     mode: "default",
-    guide: {},
     fallbackLocale: "en",
     title: {},
+    source: {
+      type: "local",
+      guide: {},
+    },
   },
 };
 

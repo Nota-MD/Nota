@@ -13,7 +13,7 @@ import {
 } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 import { anchor } from "./toc";
 
 interface HeadingEntry {

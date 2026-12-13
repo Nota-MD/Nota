@@ -97,6 +97,7 @@ import type { VimInputConfig, VimInputHooks } from "./plugin-vim-types";
 import { wordRange, type range } from "./select";
 import { codeBlockSourceEdge } from "./code-block-boundary";
 import { registerCaretSurface } from "./caret-commander";
+import { completeHtmlTagInput, isHtmlTagLanguage } from "./html-tag-complete";
 
 export { codeBlockSourceEdge } from "./code-block-boundary";
 
@@ -118,9 +119,9 @@ const shrinkEnterWidthDegree = "    ";
 
 
 
-import { computeMostSmallChangeAction } from "./code-block-change";
+import { smallestReplacement } from "./code-block-change";
 
-export { computeMostSmallChangeAction } from "./code-block-change";
+export { smallestReplacement } from "./code-block-change";
 
 
 type ShareWordNode = {
@@ -143,8 +144,8 @@ export type ColorBlock = { from: number; to2: number; class: string };
 
 
 
-export function shareColor(text2: string, language: string): ColorBlock[] {
-  if (!text2 || !language) return [];
+export function shareColor(text: string, language: string): ColorBlock[] {
+  if (!text || !language) return [];
   const languageAlias: Readonly<Record<string, string>> = {
     gfm: "markdown",
     md: "markdown",
@@ -156,12 +157,12 @@ export function shareColor(text2: string, language: string): ColorBlock[] {
 
   let tree: ShareWordNode;
   try {
-    tree = refractor.highlight(text2, resolvedLanguage) as unknown as ShareWordNode;
+    tree = refractor.highlight(text, resolvedLanguage) as unknown as ShareWordNode;
   } catch {
     return [];
   }
 
-  const output2: ColorBlock[] = [];
+  const output: ColorBlock[] = [];
   let position3 = 0;
   const walk = (nodes: ShareWordNode[], tokenClasses: string[]): void => {
     for (const node of nodes) {
@@ -173,14 +174,14 @@ export function shareColor(text2: string, language: string): ColorBlock[] {
       } else if (typeof node.value === "string") {
         const to2 = position3 + node.value.length;
         if (tokenClasses.length && node.value.length) {
-          output2.push({ from: position3, to2, class: tokenClasses.join(" ") });
+          output.push({ from: position3, to2, class: tokenClasses.join(" ") });
         }
         position3 = to2;
       }
     }
   };
   walk(tree.children ?? [], []);
-  return output2;
+  return output;
 }
 
 
@@ -201,7 +202,7 @@ const closeBracketNumber = ")]}";
 
 
 
-export function returnCarContinueLine(
+export function continueLineAfterEnter(
   prefixText: string,
   afterText: string,
   singlePosition: string,
@@ -215,8 +216,8 @@ export function returnCarContinueLine(
 
 
 
-  const position2 = endCharacter === "" ? -1 : openBracketNumber.indexOf(endCharacter);
-  const expectedClose = position2 >= 0 ? closeBracketNumber.charAt(position2) : "";
+  const position = endCharacter === "" ? -1 : openBracketNumber.indexOf(endCharacter);
+  const expectedClose = position >= 0 ? closeBracketNumber.charAt(position) : "";
 
   const afterTextHead = /^[ \t]*/.exec(afterText)?.[0] ?? "";
   const afterTextFirst = afterText.charAt(afterTextHead.length);
@@ -227,8 +228,8 @@ export function returnCarContinueLine(
     return { removeManyLess: blankOnly ? prefixText.length : 0, insert: `\n${insideShrinkEnter}\n${shrinkEnter}`, cursor: 1 + insideShrinkEnter.length };
   }
 
-  const newValueShrinkEnter = expectedClose !== "" ? shrinkEnter + singlePosition : shrinkEnter;
-  return { removeManyLess: blankOnly ? prefixText.length : 0, insert: `\n${newValueShrinkEnter}`, cursor: 1 + newValueShrinkEnter.length };
+  const nextIndent = expectedClose !== "" ? shrinkEnter + singlePosition : shrinkEnter;
+  return { removeManyLess: blankOnly ? prefixText.length : 0, insert: `\n${nextIndent}`, cursor: 1 + nextIndent.length };
 }
 
 
@@ -238,12 +239,15 @@ export function returnCarContinueLine(
 
 
 
-export function lineBoundary(text2: string, position2: number): { enter: number; output2: number } {
-  const position3 = Math.max(0, Math.min(text2.length, position2));
-  const enter = text2.lastIndexOf("\n", position3 - 1) + 1;
-  let output2 = text2.indexOf("\n", enter);
-  if (output2 < 0) output2 = text2.length;
-  return { enter, output2 };
+export function lineBoundary(
+  text: string,
+  position: number,
+): { enter: number; output: number } {
+  const position3 = Math.max(0, Math.min(text.length, position));
+  const enter = text.lastIndexOf("\n", position3 - 1) + 1;
+  let output = text.indexOf("\n", enter);
+  if (output < 0) output = text.length;
+  return { enter, output };
 }
 
 
@@ -264,23 +268,23 @@ export function lineBoundary(text2: string, position2: number): { enter: number;
 
 
 export function wholeLineCutPaste(
-  text2: string,
-  position2: number,
+  text: string,
+  position: number,
   isCutSplit: boolean,
-): { text2: string; remove: { from: number; to: number } | null; cursor: number } | null {
-  if (!text2) return null;
-  const { enter, output2 } = lineBoundary(text2, position2);
-  const hasBelowLine = output2 < text2.length;
-  const lineText = text2.slice(enter, output2);
+): { text: string; remove: { from: number; to: number } | null; cursor: number } | null {
+  if (!text) return null;
+  const { enter, output } = lineBoundary(text, position);
+  const hasBelowLine = output < text.length;
+  const lineText = text.slice(enter, output);
   const remove = isCutSplit
     ? {
 
 
         from: hasBelowLine ? enter : Math.max(0, enter - 1),
-        to: hasBelowLine ? output2 + 1 : output2,
+        to: hasBelowLine ? output + 1 : output,
       }
     : null;
-  return { text2: lineText + (hasBelowLine ? "\n" : ""), remove, cursor: remove ? remove.from : enter };
+  return { text: lineText + (hasBelowLine ? "\n" : ""), remove, cursor: remove ? remove.from : enter };
 }
 
 
@@ -300,16 +304,16 @@ const languageField = StateField.define<string>({
 const heavyComputeEffectResult = StateEffect.define<null>();
 
 
-export function needWantDelayDelayActiveColor(lengthDegree: number): boolean {
+export function shouldDebounceHighlight(lengthDegree: number): boolean {
   return lengthDegree > 2_000;
 }
 
-const lengthBlockActiveColorEqualPendingMilliSeconds = 80;
+const highlight_debounce_ms = 80;
 
 function computeDecorations(state: EditorState): DecorationSet {
-  const text2 = state.doc.toString();
+  const text = state.doc.toString();
   const language = state.field(languageField, false) ?? "";
-  const range = shareColor(text2, language).map((block) =>
+  const range = shareColor(text, language).map((block) =>
     Decoration.mark({ class: block.class }).range(block.from, block.to2),
   );
 
@@ -322,7 +326,7 @@ const shareColorPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     private countTime: number | null = null;
-    private activeActive = true;
+    private isActive = true;
     constructor(private view: EditorView) {
       this.decorations = computeDecorations(view.state);
     }
@@ -338,7 +342,7 @@ const shareColorPlugin = ViewPlugin.fromClass(
         return;
       }
       if (!u.docChanged) return;
-      if (!needWantDelayDelayActiveColor(u.state.doc.length)) {
+      if (!shouldDebounceHighlight(u.state.doc.length)) {
         if (this.countTime !== null) window.clearTimeout(this.countTime);
         this.countTime = null;
         this.decorations = computeDecorations(u.state);
@@ -351,12 +355,12 @@ const shareColorPlugin = ViewPlugin.fromClass(
       if (this.countTime !== null) window.clearTimeout(this.countTime);
       this.countTime = window.setTimeout(() => {
         this.countTime = null;
-        if (!this.activeActive) return;
+        if (!this.isActive) return;
         this.view.dispatch({ effects: heavyComputeEffectResult.of(null) });
-      }, lengthBlockActiveColorEqualPendingMilliSeconds);
+      }, highlight_debounce_ms);
     }
     destroy() {
-      this.activeActive = false;
+      this.isActive = false;
       if (this.countTime !== null) window.clearTimeout(this.countTime);
       this.countTime = null;
     }
@@ -533,7 +537,7 @@ function dropCutPasteBoard(event: ClipboardEvent, view: EditorView, isCutSplit: 
   const plan = wholeLineCutPaste(view.state.doc.toString(), selectionPlural[0]!.head, isCutSplit);
   if (!plan) return false;
   if (!event.clipboardData) return false;
-  event.clipboardData.setData("text/plain", plan.text2);
+  event.clipboardData.setData("text/plain", plan.text);
   event.preventDefault();
   if (plan.remove) {
     view.dispatch({
@@ -573,9 +577,9 @@ export type codeBlockEditor = {
   getText: () => string;
   getCursor: () => number;
 
-  setText: (text4: string) => void;
-  setLanguage2: (language2: string) => void;
-  setSelection: (anchor2: number, head2: number) => void;
+  setText: (text: string) => void;
+  setLanguage: (language: string) => void;
+  setSelection: (anchor: number, head: number) => void;
   setVimInput: (config: VimInputConfig | null) => void;
   clusterFocus: () => void;
   hasFocusPoint: () => boolean;
@@ -626,12 +630,16 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
 
 
 
-  const returnCarWithShrinkEnter: Command = ({ state, dispatch }) => {
+  const continueLineOnEnter: Command = ({ state, dispatch }) => {
     const main = state.selection.main;
     const line3 = state.doc.lineAt(main.from);
     const prefixText = state.sliceDoc(line3.from, main.from);
     const afterText = state.sliceDoc(main.to, line3.to);
-    const { removeManyLess, insert, cursor } = returnCarContinueLine(prefixText, afterText, shrinkEnterWidthDegree);
+    const { removeManyLess, insert, cursor } = continueLineAfterEnter(
+      prefixText,
+      afterText,
+      shrinkEnterWidthDegree,
+    );
     const from = main.from - removeManyLess;
     dispatch(
       state.update({
@@ -769,9 +777,9 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
 
 
 
-  const replaceLineCabin = new Compartment();
+  const line_wrapping_compartment = new Compartment();
   const wantReplaceLine = () => document.documentElement.dataset.codeWrap !== "off";
-  const lineNumberCabin = new Compartment();
+  const lineNumberCompartment = new Compartment();
   const wantLineNumbers = () =>
     option.nativeLineNumbers === true &&
     document.documentElement.dataset.codeLineNumbers === "on";
@@ -782,11 +790,31 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
       extensions: [
         codeBracketLanguageData,
         vimController.extension(),
+        EditorView.inputHandler.of((target, from, to, text) => {
+          const language = target.state.field(languageField, false) ?? "";
+          if (!isHtmlTagLanguage(language) || (text !== ">" && text !== "/")) {
+            return false;
+          }
+          const completion = completeHtmlTagInput(
+            target.state.doc.toString(),
+            from,
+            to,
+            text,
+          );
+          if (!completion) return false;
+          target.dispatch({
+            changes: completion,
+            selection: EditorSelection.cursor(completion.selection),
+            scrollIntoView: true,
+            userEvent: "input.complete",
+          });
+          return true;
+        }),
 
 
         keymap.of([
-          { key: "Enter", run: returnCarWithShrinkEnter },
-          { key: "Shift-Enter", run: returnCarWithShrinkEnter },
+          { key: "Enter", run: continueLineOnEnter },
+          { key: "Shift-Enter", run: continueLineOnEnter },
 
 
 
@@ -825,8 +853,8 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
 
 
         highlightActiveLine(),
-        lineNumberCabin.of(wantLineNumbers() ? lineNumbers() : []),
-        replaceLineCabin.of(wantReplaceLine() ? EditorView.lineWrapping : []),
+        lineNumberCompartment.of(wantLineNumbers() ? lineNumbers() : []),
+        line_wrapping_compartment.of(wantReplaceLine() ? EditorView.lineWrapping : []),
         theme,
         imeNativeCaret,
         sharedCodeMirrorCaret(),
@@ -862,10 +890,10 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
     if (alreadyCancelDestroy) return;
     view.dispatch({
       effects: [
-        replaceLineCabin.reconfigure(
+        line_wrapping_compartment.reconfigure(
           wantReplaceLine() ? EditorView.lineWrapping : [],
         ),
-        lineNumberCabin.reconfigure(wantLineNumbers() ? lineNumbers() : []),
+        lineNumberCompartment.reconfigure(wantLineNumbers() ? lineNumbers() : []),
       ],
     });
   });
@@ -896,20 +924,20 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
     view,
     getText: () => view.state.doc.toString(),
     getCursor: () => view.state.selection.main.head,
-    setText: (text4) => {
+    setText: (text) => {
       const oldValue = view.state.doc.toString();
-      if (oldValue === text4) return;
-      const { deleteStart, deleteEnd, insert } = computeMostSmallChangeAction(oldValue, text4);
+      if (oldValue === text) return;
+      const { deleteStart, deleteEnd, insert } = smallestReplacement(oldValue, text);
       view.dispatch({ changes: { from: deleteStart, to: deleteEnd, insert: insert } });
     },
-    setLanguage2: (language2) => {
-      if (view.state.field(languageField) === language2) return;
-      view.dispatch({ effects: setLanguageEffectResult.of(language2) });
+    setLanguage: (language) => {
+      if (view.state.field(languageField) === language) return;
+      view.dispatch({ effects: setLanguageEffectResult.of(language) });
     },
-    setSelection: (anchor2, head2) => {
+    setSelection: (anchor, head) => {
       const length = view.state.doc.length;
       const clamp = (n: number) => Math.max(0, Math.min(length, n));
-      const newValue = EditorSelection.range(clamp(anchor2), clamp(head2));
+      const newValue = EditorSelection.range(clamp(anchor), clamp(head));
       const oldValue = view.state.selection.main;
       if (oldValue.anchor === newValue.anchor && oldValue.head === newValue.head) return;
       view.dispatch({ selection: newValue });

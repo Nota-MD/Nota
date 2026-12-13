@@ -91,7 +91,7 @@
   width: 100%;
   margin: 0;
   padding: calc(var(--spacing) / 2) 56px 0;
-  color: CanvasText;
+  color: var(--doc-fg, CanvasText);
   font-size: 0.85em;
 }
 
@@ -99,10 +99,10 @@
   box-sizing: border-box;
   min-height: 2.8em;
   padding: calc(var(--spacing) / 2) 14px;
-  border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
-  border-radius: max(6px, var(--radius));
-  background: color-mix(in srgb, CanvasText 6%, Canvas);
-  color: CanvasText;
+  border: 1px solid color-mix(in srgb, var(--doc-fg, CanvasText) 18%, var(--doc-bg, Canvas));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--doc-fg, CanvasText) 6%, var(--doc-bg, Canvas));
+  color: var(--doc-fg, CanvasText);
   cursor: text;
 }
 
@@ -114,7 +114,8 @@
 }
 
 .editor-frontmatter-source .cm-scroller {
-  max-height: min(40vh, 320px);
+  max-height: none;
+  overflow: visible;
 }
 
 .editor-frontmatter-source .cm-editor.cm-focused .cm-cursorLayer {
@@ -162,12 +163,12 @@
   min-width: 48px;
   height: 24px;
   padding: 0 8px;
-  border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas);
+  border: 1px solid color-mix(in srgb, var(--doc-fg, CanvasText) 16%, var(--doc-bg, Canvas));
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, Canvas 92%, transparent);
-  color: color-mix(in srgb, CanvasText 54%, Canvas);
+  background: color-mix(in srgb, var(--doc-bg, Canvas) 92%, transparent);
+  color: color-mix(in srgb, var(--doc-fg, CanvasText) 54%, var(--doc-bg, Canvas));
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 0.8rem;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -184,13 +185,13 @@
 }
 
 .editor-frontmatter-del:hover {
-  color: CanvasText;
-  background: Canvas;
+  color: var(--doc-fg, CanvasText);
+  background: var(--doc-bg, Canvas);
 }
 
 .editor-frontmatter-del[data-arming="true"] {
   color: light-dark(#c01c28, #ff7b72);
-  border-color: color-mix(in srgb, light-dark(#c01c28, #ff7b72) 45%, Canvas);
+  border-color: color-mix(in srgb, light-dark(#c01c28, #ff7b72) 45%, var(--doc-bg, Canvas));
 }
 
 
@@ -210,26 +211,6 @@
 
 
 
-.editor-pane-split {
-  display: flex;
-  flex-direction: row;
-  overflow: hidden;
-}
-
-
-
-
-.editor-pane-split > .editor-mount {
-  flex: 1 1 50%;
-  min-width: 0;
-  overflow: auto;
-}
-
-
-
-.editor-pane-split > .editor-preview {
-  border-left: 1px solid var(--border);
-}
 
 
 
@@ -288,10 +269,14 @@
 .editor-pane-source {
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 
 .editor-pane-source .editor-mount {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 0;
   height: auto;
   min-height: 0;
@@ -299,12 +284,41 @@
 }
 
 .editor-pane-source .editor-mount .cm-editor {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
   height: 100%;
   min-height: 0;
 }
 
 .editor-pane-source .editor-mount .cm-content {
+  flex: 1 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  /* Match WYSIWYG's readable paper column: a 56px gutter on each side
+     around a page whose content is at most --doc-page-width wide. */
+  max-width: calc(var(--doc-page-width, 1120px) + 112px);
+  margin-inline: auto;
+  padding-right: 56px !important;
+  padding-left: 56px !important;
+  padding-top: 56px !important;
+  min-height: 100%;
+  padding-bottom: max(24px, 10vh) !important;
   font-synthesis: weight style !important;
+}
+
+.editor-pane-source .editor-mount .cm-content.cm-lineWrapping {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: calc(var(--doc-page-width, 1120px) + 112px);
+  min-width: 0;
+}
+
+/* CodeMirror still marks the active line for focus-mode dimming. Source mode
+   must not paint that marker as a full-width strip below the text. */
+.editor-pane-source .editor-mount .cm-line.cm-activeLine {
+  background-color: transparent !important;
 }
 
 /* Source mode is code and must not inherit a document theme's serif face. */
@@ -317,11 +331,26 @@
 }
 
 .editor-pane-source .editor-mount .cm-scroller {
+  flex: 1 1 auto;
+  height: 100%;
   min-height: 0;
+  overflow-y: auto !important;
   overflow-x: hidden !important;
+  background: var(--doc-bg);
 }
 
-.editor-pane.nota-typewriter .editor-mount:not(.editor-preview) .ProseMirror {
+.editor-pane-source .editor-mount .cm-editor.nota-source-horizontal .cm-scroller {
+  overflow-x: auto !important;
+}
+
+/* CodeMirror paints a 1px dotted focus outline by default. Source mode and the
+   embedded editors already draw their own focus treatment, so the browser
+   frame shows up as a black border around the whole pane. */
+.cm-editor.cm-focused {
+  outline: none !important;
+}
+
+.editor-pane.nota-typewriter .editor-mount .ProseMirror {
   box-sizing: border-box;
   padding-top: var(--nota-typewriter-padding, 50vh) !important;
   padding-bottom: var(--nota-typewriter-padding, 50vh) !important;
@@ -392,7 +421,7 @@
 :where(.editor-mount .ProseMirror) a:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 
@@ -509,6 +538,11 @@
 :root {
   --caret-motion-duration: 190ms;
   --caret-size-motion-duration: 120ms;
+  --caret-opacity-motion-duration: 0ms;
+}
+
+html[data-caret-blink="fade"] {
+  --caret-opacity-motion-duration: 160ms;
 }
 
 .nota-blink-caret {
@@ -519,12 +553,22 @@
   background: var(--accent);
   pointer-events: none;
   user-select: none;
+  transition: opacity var(--caret-opacity-motion-duration) ease-in-out;
   will-change: opacity;
   transform: translateZ(0);
 }
 
+html[data-platform="windows"] .nota-blink-caret {
+  display: none !important;
+}
+
+html[data-platform="windows"][data-caret-blink="fade"] .nota-blink-caret {
+  display: block !important;
+}
+
 html[data-smooth-caret="on"] .nota-blink-caret {
   transition:
+    opacity var(--caret-opacity-motion-duration) ease-in-out,
     left var(--caret-motion-duration) var(--ease-out),
     top var(--caret-motion-duration) var(--ease-out),
     height var(--caret-size-motion-duration) var(--ease-out);
@@ -550,6 +594,51 @@ html[data-smooth-caret="on"] .nota-blink-caret {
   caret-color: transparent !important;
 }
 
+html[data-platform="windows"] .editor-mount .ProseMirror,
+html[data-platform="windows"] .editor-mount .ProseMirror * {
+  caret-color: var(--accent) !important;
+}
+
+html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-cursor {
+  visibility: visible !important;
+}
+
+html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-content,
+html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-line {
+  caret-color: var(--accent) !important;
+}
+
+html[data-platform="windows"][data-caret-blink="fade"] .editor-mount .ProseMirror,
+html[data-platform="windows"][data-caret-blink="fade"] .editor-mount .ProseMirror *,
+html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-content,
+html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-line {
+  caret-color: transparent !important;
+}
+
+html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-cursor {
+  visibility: hidden !important;
+}
+
+html[data-platform="windows"][data-caret-blink="steady"] .nota-blink-caret {
+  display: block !important;
+}
+
+html[data-platform="windows"][data-caret-blink="steady"] .editor-mount .ProseMirror,
+html[data-platform="windows"][data-caret-blink="steady"] .editor-mount .ProseMirror *,
+html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-content,
+html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-line {
+  caret-color: transparent !important;
+}
+
+html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-cursor {
+  visibility: hidden !important;
+}
+
+html[data-caret-blink="steady"] .editor-frontmatter-source .cm-editor.cm-focused .cm-cursorLayer {
+  animation: none !important;
+  opacity: 1;
+}
+
 .cm-editor.nota-shared-caret.nota-shared-caret-scrolling .cm-content {
   caret-color: var(--accent) !important;
 }
@@ -564,6 +653,10 @@ html[data-smooth-caret="on"] .nota-blink-caret {
 
 .nota-blink-caret.nota-blink-caret-on.nota-blink-caret-dim {
   opacity: 0;
+}
+
+html[data-caret-blink="steady"] .nota-blink-caret.nota-blink-caret-on {
+  opacity: 1 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -728,6 +821,18 @@ html[data-focus-dim="stronger"] {
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 
+.editor-mount .ProseMirror.nota-focus-mode > *,
+.editor-mount
+  .ProseMirror.nota-focus-mode
+  .nota-focus-container
+  > * {
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.cm-editor.nota-focus .cm-line {
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
 .cm-editor.nota-focus .cm-line:not(.cm-activeLine) {
   opacity: var(--focus-dim) !important;
   transition: opacity var(--duration-fast) var(--ease-out);
@@ -766,6 +871,7 @@ html[data-focus-scope="sentence"]
 
 .nota-focus-on {
   opacity: 1 !important;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .cm-editor.nota-focus .cm-line.cm-activeLine {

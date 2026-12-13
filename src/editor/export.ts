@@ -51,10 +51,10 @@
 import { createEditor } from "@/editor/create";
 import { inlineCssAssets } from "@/editor/export-assets";
 import { isMathCodeLanguage } from "@/editor/math-code";
-import { isItemRecordMark, anchor } from "@/editor/toc";
+import { isTableOfContentsMarker, anchor } from "@/editor/toc";
 import { applyGithubDocsToExport } from "@/editor/github-docs";
-import { t } from "@/i18n";
-import { scopeDocThemeCss } from "@/styles/doc-theme";
+import { coreTranslate as t } from "./core-host";
+import { coreScopeThemeCss } from "./core-host";
 
 export interface exportOptions {
 
@@ -132,7 +132,7 @@ const notaClassPrefix = /^nota-/;
 
 
 
-const removeRemoveOfAttribute = [
+const attributesToRemove = [
   "data-srcmark",
   "contenteditable",
   "spellcheck",
@@ -170,7 +170,7 @@ const removeRemoveOfAttribute = [
 
 
 
-const wholeBlockRemoveRemove = [
+const wholeBlockSelectorsToRemove = [
 
 
 
@@ -329,7 +329,7 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
 
 
 
-      for (const sel of wholeBlockRemoveRemove) {
+      for (const sel of wholeBlockSelectorsToRemove) {
         if (sel === ".nota-code-preview" && includeHtmlPreviews) continue;
         pm.querySelectorAll(sel).forEach((n) => n.remove());
       }
@@ -426,7 +426,7 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
 
 
       for (const n of pm.querySelectorAll('[data-type="html-block"]')) {
-        if (isItemRecordMark(n.getAttribute("data-value") ?? "")) n.remove();
+        if (isTableOfContentsMarker(n.getAttribute("data-value") ?? "")) n.remove();
       }
 
 
@@ -512,7 +512,7 @@ async function removeBody(markdown: string, includeHtmlPreviews = false): Promis
         );
         if (keepActive.length) n.setAttribute("class", keepActive.join(" "));
         else n.removeAttribute("class");
-        for (const a of removeRemoveOfAttribute) n.removeAttribute(a);
+        for (const a of attributesToRemove) n.removeAttribute(a);
       }
 
 
@@ -621,7 +621,7 @@ const exportBaseStyles = [
 ].join("\n");
 
 
-const lightOutputStyleStyle = [
+const lightPrintStyles = [
   ":root, html, body { color-scheme: only light; }",
   "html, body { background: #fff !important; color: #1a1a1a !important; }",
 ].join("\n");
@@ -637,9 +637,9 @@ function convertMeaningText(s: string): string {
 
 
 export async function exportHtml(markdown: string, opts: exportOptions): Promise<string> {
-  const body2 = await removeBody(markdown, opts.includeHtmlPreviews === true);
+  const body = await removeBody(markdown, opts.includeHtmlPreviews === true);
 
-  const styleStyleBlock: string[] = [];
+  const styleBlocks: string[] = [];
   if (opts.styled) {
 
 
@@ -677,7 +677,7 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
       import("@/styles/video.css?inline"),
       import("katex/dist/katex.min.css?inline"),
     ]);
-    styleStyleBlock.push(
+    styleBlocks.push(
       themeBase.default,
       editorArea.default,
       inlineLayer.default,
@@ -690,25 +690,25 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
     if (opts.themeCss) {
 
 
-      const limitFieldAfter = scopeDocThemeCss(opts.themeCss);
+      const limitFieldAfter = coreScopeThemeCss(opts.themeCss);
 
 
 
 
 
-      if (limitFieldAfter) styleStyleBlock.push(limitFieldAfter);
+      if (limitFieldAfter) styleBlocks.push(limitFieldAfter);
     }
   }
 
 
-  styleStyleBlock.push(exportBaseStyles);
-  if (opts.lightOutput) styleStyleBlock.push(lightOutputStyleStyle);
+  styleBlocks.push(exportBaseStyles);
+  if (opts.lightOutput) styleBlocks.push(lightPrintStyles);
 
 
 
 
-  const body = opts.styled ? externalShellOpenHead + body2 + externalShellJoinTail : body2;
-  const headStyle = opts.styled ? `<style>\n${styleStyleBlock.join("\n")}\n</style>\n` : "";
+  const documentBody = opts.styled ? externalShellOpenHead + body + externalShellJoinTail : body;
+  const headStyle = opts.styled ? `<style>\n${styleBlocks.join("\n")}\n</style>\n` : "";
 
   return [
     "<!DOCTYPE html>",
@@ -718,7 +718,7 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${convertMeaningText(opts.title)}</title>`,
     headStyle + "</head>",
-    opts.styled ? `<body class="editor-pane">${body}</body>` : `<body>${body}</body>`,
+    opts.styled ? `<body class="editor-pane">${documentBody}</body>` : `<body>${documentBody}</body>`,
     "</html>",
     "",
   ].join("\n");

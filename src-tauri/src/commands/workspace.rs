@@ -1,5 +1,5 @@
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
@@ -70,12 +70,12 @@ fn parse_options(opts: Option<TreeOptions>, set: &Files) -> ResolvedTreeOptions 
 
 #[tauri::command]
 pub fn nota_workspace_open(state: State<'_, AppState>, path: String) -> Result<String> {
-    let canonical = PathBuf::from(&path)
-        .canonicalize()
-        .map_err(|source| NotaError::Read {
-            path: PathBuf::from(&path),
-            source,
-        })?;
+    let requested = crate::paths::local_path(&path);
+    let canonical = requested.canonicalize().map_err(|source| NotaError::Read {
+        path: requested,
+        source,
+    })?;
+    let canonical = crate::paths::local_path(&canonical);
 
     if !canonical.is_dir() {
         return Err(NotaError::other(format!("{path} is not a folder")));
@@ -123,6 +123,7 @@ pub fn nota_workspace_delete_path(state: State<'_, AppState>, path: String) -> R
 }
 
 fn delete_workspace_path(root: &Path, path: &Path) -> Result<()> {
+    let path = crate::paths::local_path(path);
     let relative = path
         .strip_prefix(root)
         .map_err(|_| NotaError::other("Only files inside the current workspace can be deleted"))?;
@@ -367,7 +368,7 @@ fn read_dir_sorted(
         source,
     })?;
 
-    const USE_SOURCE_ITEM_PASSED: [&str; 2] = [".git", "node_modules"];
+    const IGNORED_DIRECTORY_NAMES: [&str; 2] = [".git", "node_modules"];
 
     struct FileCandidate {
         node_2: TreeNode,
@@ -384,7 +385,7 @@ fn read_dir_sorted(
             continue;
         }
 
-        if USE_SOURCE_ITEM_PASSED.contains(&name.as_str()) {
+        if IGNORED_DIRECTORY_NAMES.contains(&name.as_str()) {
             continue;
         }
 
@@ -468,29 +469,28 @@ fn is_markdown(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
-    fn person_zero_markdown_extension() {
+    fn recognizes_markdown_extension() {
         assert!(is_markdown("a.md"));
-        assert!(
-            is_markdown("A.MD"),
-            "\u{540e}\u{7f00}\u{5927}\u{5c0f}\u{5199}\u{8981}\u{8ba4}"
-        );
+        assert!(is_markdown("A.MD"), "后缀大小写要认");
         assert!(is_markdown("b.markdown"));
         assert!(!is_markdown("c.rs"));
         assert!(!is_markdown("d.pd"));
     }
 
     #[test]
-    fn file_summary_item_passed_front_matter_and_get_two_line() {
-        let text = "---\ntitle: \u{5143}\u{6570}\u{636e}\n---\n\n# UNIX\u{ae}\n\n**\u{53a6}\u{95e8}\u{5e02}\u{69df}\u{6994}\u{4e2d}\u{5b66}** 2024\u{ff08}12\u{ff09} \u{674e}\u{9f50}\n\n\u{540e}\u{6587}";
+    fn extracts_front_matter_summary() {
+        let text =
+            "---\ntitle: 元数据\n---\n\n# UNIX®\n\n**厦门市槟榔中学** 2024（12） 李齐\n\n后文";
         let (title, detail) = take_summary(text);
-        assert_eq!(title.as_deref(), Some("UNIX\u{ae}"));
-        assert_eq!(detail.as_deref(), Some("\u{53a6}\u{95e8}\u{5e02}\u{69df}\u{6994}\u{4e2d}\u{5b66} 2024\u{ff08}12\u{ff09} \u{674e}\u{9f50}"));
+        assert_eq!(title.as_deref(), Some("UNIX®"));
+        assert_eq!(detail.as_deref(), Some("厦门市槟榔中学 2024（12） 李齐"));
     }
 
     #[test]
-    fn file_data_only_list_markdown_and_cut_directory_at_before() {
+    fn filters_markdown_and_orders_directories_first() {
         let root = std::env::temp_dir().join("nota-tree-test");
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("zeta")).unwrap();
@@ -501,13 +501,13 @@ mod tests {
         let tree =
             read_dir_sorted(&root, Path::new(""), 1, ResolvedTreeOptions::default()).unwrap();
         let names: Vec<&str> = tree.iter().map(|n| n.name.as_str()).collect();
-        assert_eq!(names, vec!["zeta", "a.md"], "\u{76ee}\u{5f55}\u{5728}\u{524d}\u{3001}\u{53ea}\u{7559} md\u{3001}\u{8df3}\u{8fc7}\u{70b9}\u{5f00}\u{5934}");
+        assert_eq!(names, vec!["zeta", "a.md"], "目录在前、只留 md、跳过点开头");
 
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn depth_position_1_is_not_give_character_node() {
+    fn root_position_is_not_character_node() {
         let root = std::env::temp_dir().join("nota-tree-depth");
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("d")).unwrap();
@@ -536,7 +536,7 @@ mod tests {
     }
 
     #[test]
-    fn options_main_return_land() {
+    fn resolves_default_tree_options() {
         let set = Files {
             tree_sort: TreeSort::Modified,
             tree_filter: FileFilter::All,
@@ -560,40 +560,37 @@ mod tests {
         assert_eq!(
             only_give_schedule_required.filter,
             FileFilter::All,
-            "\u{6ca1}\u{7ed9}\u{7684}\u{90a3}\u{683c}\u{8be5}\u{7167}\u{8bbe}\u{7f6e}\u{8d70}"
+            "没给的那格该照设置走"
         );
         assert!(
             only_give_schedule_required.show_hidden,
-            "\u{6ca1}\u{7ed9}\u{7684}\u{90a3}\u{683c}\u{8be5}\u{7167}\u{8bbe}\u{7f6e}\u{8d70}"
+            "没给的那格该照设置走"
         );
 
-        let thread_is_close_drop_infer_store = parse_options(
+        let resolved_options = parse_options(
             Some(TreeOptions {
                 show_hidden: Some(false),
                 ..Default::default()
             }),
             &set,
         );
-        assert!(
-            !thread_is_close_drop_infer_store.show_hidden,
-            "\u{663e}\u{5f0f} false \u{5fc5}\u{987b}\u{771f}\u{7684}\u{5173}\u{6389}"
-        );
+        assert!(!resolved_options.show_hidden, "显式 false 必须真的关掉");
     }
 
     #[test]
     fn modified_time_sorted_newest_first() {
         let root = large_directory("modified");
 
-        std::fs::write(root.join("a-\u{8001}.md"), "a").unwrap();
+        std::fs::write(root.join("a-老.md"), "a").unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
-        std::fs::write(root.join("b-\u{65b0}.md"), "b").unwrap();
+        std::fs::write(root.join("b-新.md"), "b").unwrap();
 
         let by_name =
             read_dir_sorted(&root, Path::new(""), 1, ResolvedTreeOptions::default()).unwrap();
         assert_eq!(
             name_list(&by_name),
-            vec!["a-\u{8001}.md", "b-\u{65b0}.md"],
-            "\u{540d}\u{5b57}\u{6863}\u{7167}\u{65e7}\u{5347}\u{5e8f}"
+            vec!["a-老.md", "b-新.md"],
+            "名字档照旧升序"
         );
 
         let by_is_check = read_dir_sorted(
@@ -608,19 +605,19 @@ mod tests {
         .unwrap();
         assert_eq!(
             name_list(&by_is_check),
-            vec!["b-\u{65b0}.md", "a-\u{8001}.md"],
-            "\u{4fee}\u{6539}\u{65f6}\u{95f4}\u{6863}\u{ff1a}\u{65b0}\u{7684}\u{5728}\u{524d}"
+            vec!["b-新.md", "a-老.md"],
+            "修改时间档：新的在前"
         );
 
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn is_check_when_inner_directory_still_at_file_before_surface() {
+    fn directories_sort_before_files() {
         let root = large_directory("dirs-first");
         std::fs::create_dir_all(root.join("d")).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
-        std::fs::write(root.join("\u{540e}\u{6765}\u{7684}.md"), "x").unwrap();
+        std::fs::write(root.join("后来的.md"), "x").unwrap();
 
         let data_2 = read_dir_sorted(
             &root,
@@ -633,15 +630,15 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(name_list(&data_2), vec!["d", "\u{540e}\u{6765}\u{7684}.md"]);
+        assert_eq!(name_list(&data_2), vec!["d", "后来的.md"]);
 
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn thread_is_infer_store_file_single_git_and_node_modules_use_not_out_thread() {
+    fn skips_git_and_node_modules() {
         let root = large_directory("hidden");
-        std::fs::write(root.join("\u{770b}\u{5f97}\u{5230}.md"), "x").unwrap();
+        std::fs::write(root.join("看得到.md"), "x").unwrap();
         std::fs::write(root.join(".env"), "A=1").unwrap();
         std::fs::create_dir_all(root.join(".github")).unwrap();
         std::fs::create_dir_all(root.join(".git")).unwrap();
@@ -651,8 +648,8 @@ mod tests {
             read_dir_sorted(&root, Path::new(""), 1, ResolvedTreeOptions::default()).unwrap();
         assert_eq!(
             name_list(&default_2),
-            vec!["\u{770b}\u{5f97}\u{5230}.md"],
-            "\u{9ed8}\u{8ba4}\u{6863}\u{8fde} .env \u{90fd}\u{4e0d}\u{5217}"
+            vec!["看得到.md"],
+            "默认档连 .env 都不列"
         );
 
         let only_broadcast_infer_store = read_dir_sorted(
@@ -667,8 +664,8 @@ mod tests {
         .unwrap();
         assert_eq!(
             name_list(&only_broadcast_infer_store),
-            vec![".github", "\u{770b}\u{5f97}\u{5230}.md"],
-            "\u{9690}\u{85cf}\u{5f00}\u{4e86}\u{3001}\u{8fc7}\u{6ee4}\u{6ca1}\u{5f00}"
+            vec![".github", "看得到.md"],
+            "隐藏开了、过滤没开"
         );
 
         let broadcast_start = read_dir_sorted(
@@ -686,13 +683,13 @@ mod tests {
         for change_at in [".env", ".github"] {
             assert!(
                 name.contains(&change_at.to_string()),
-                "{change_at} \u{8be5}\u{9732}\u{51fa}\u{6765}\u{4e86}\u{ff1a}{name:?}"
+                "{change_at} 该露出来了：{name:?}"
             );
         }
         for use_not_at in [".git", "node_modules"] {
             assert!(
                 !name.contains(&use_not_at.to_string()),
-                "{use_not_at} \u{6c38}\u{8fdc}\u{4e0d}\u{8be5}\u{51fa}\u{73b0}\u{ff1a}{name:?}"
+                "{use_not_at} 永远不该出现：{name:?}"
             );
         }
 
@@ -700,7 +697,7 @@ mod tests {
     }
 
     #[test]
-    fn passed_lv_when_all_is_list_out_invalid_markdown_file() {
+    fn invalid_markdown_file_is_filtered() {
         let root = large_directory("filter");
         std::fs::write(root.join("a.md"), "x").unwrap();
         std::fs::write(root.join("b.png"), "x").unwrap();
@@ -727,9 +724,7 @@ mod tests {
     #[test]
     fn binary_files_have_no_sidebar_excerpt_but_text_and_utf16_do() {
         assert!(!can_extract_text_excerpt(b"plain\0binary"));
-        assert!(can_extract_text_excerpt(
-            "\u{4e2d}\u{6587}\u{6458}\u{8981}".as_bytes()
-        ));
+        assert!(can_extract_text_excerpt("中文摘要".as_bytes()));
         assert!(can_extract_text_excerpt(&[0xFF, 0xFE, b'A', 0, b'B', 0]));
         assert!(has_binary_suffix(Path::new("cover.PNG")));
         assert!(has_binary_suffix(Path::new("manual.pdf")));

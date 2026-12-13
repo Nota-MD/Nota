@@ -32,7 +32,14 @@
   },
   "extensions": {
     "enabledByDefault": [],
-    "bundled": []
+    "bundled": [],
+    "trustedSigners": [
+      {
+        "name": "Nota Official Extensions",
+        "keyId": "e2dd6afa25a8fea1",
+        "publicKey": "OWuvRY+CwG16xXfZIqYJs6XQa2FFca4z1eAbFD5w+ZQ="
+      }
+    ]
   },
   "legal": {
     "copyright": "Copyright (c) 2026, Leo Lee",
@@ -41,14 +48,20 @@
     "notice": {}
   },
   "updates": {
-    "manifestUrl": "https://github.com/Nota-MD/Nota/releases/latest/download/latest.json",
+    "manifestUrl": "https://api.github.com/repos/Nota-MD/Nota/releases?per_page=100",
     "releasePrefix": "https://github.com/Nota-MD/Nota/releases/download/",
     "releasePage": "https://github.com/Nota-MD/Nota/releases"
   },
   "onboarding": {
     "mode": "default",
-    "guide": {},
     "fallbackLocale": "en",
-    "title": {}
+    "title": {},
+    "source": {
+      "type": "local",
+      "guide": {}
+    }
+  },
+  "hardening": {
+    "level": "none"
   }
 }

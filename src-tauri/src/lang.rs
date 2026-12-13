@@ -121,6 +121,21 @@ pub fn primary_language(tag: &str) -> String {
 }
 
 pub fn effective_language(setting: &str, system_language: Option<String>) -> String {
+    effective_language_from_candidates(
+        setting,
+        system_language,
+        &SUPPORTED_LANGUAGES
+            .iter()
+            .map(|language| language.to_string())
+            .collect::<Vec<_>>(),
+    )
+}
+
+pub fn effective_language_from_candidates(
+    setting: &str,
+    system_language: Option<String>,
+    candidates: &[String],
+) -> String {
     let wanted = if setting.trim().is_empty()
         || normalize_language_tag(setting) == normalize_language_tag(AUTO)
     {
@@ -129,14 +144,7 @@ pub fn effective_language(setting: &str, system_language: Option<String>) -> Str
         setting.to_owned()
     };
 
-    match_language(
-        &wanted,
-        &SUPPORTED_LANGUAGES
-            .iter()
-            .map(|language| language.to_string())
-            .collect::<Vec<_>>(),
-    )
-    .unwrap_or_else(|| APP_FALLBACK.to_owned())
+    match_language(&wanted, candidates).unwrap_or_else(|| APP_FALLBACK.to_owned())
 }
 
 pub fn read_language_file(text: &str) -> Result<HashMap<String, String>, String> {
@@ -266,11 +274,37 @@ mod tests {
     #[test]
     fn unknown_manual_language_uses_the_app_fallback() {
         assert_eq!(effective_language("zh-CN", None), "zh-CN");
-        assert_eq!(effective_language("zh_CN", None), "zh-CN", "\u{624b}\u{5199} settings.toml \u{7684}\u{4eba}\u{53ef}\u{80fd}\u{5199}\u{6210}\u{4e0b}\u{5212}\u{7ebf}");
+        assert_eq!(
+            effective_language("zh_CN", None),
+            "zh-CN",
+            "手写 settings.toml 的人可能写成下划线"
+        );
         assert_eq!(effective_language("en", None), "en");
 
         assert_eq!(effective_language("fr", None), APP_FALLBACK);
         assert_eq!(effective_language("", None), APP_FALLBACK);
+    }
+
+    #[test]
+    fn external_language_ids_participate_in_exact_and_system_matching() {
+        let candidates = vec![
+            "zh-CN".to_owned(),
+            "en".to_owned(),
+            "ja".to_owned(),
+            "pt-BR".to_owned(),
+        ];
+        assert_eq!(
+            effective_language_from_candidates("ja", None, &candidates),
+            "ja"
+        );
+        assert_eq!(
+            effective_language_from_candidates("auto", Some("ja-JP".to_owned()), &candidates),
+            "ja"
+        );
+        assert_eq!(
+            effective_language_from_candidates("auto", Some("pt-PT".to_owned()), &candidates),
+            "en"
+        );
     }
 
     #[test]
@@ -281,6 +315,6 @@ mod tests {
 
         assert!(read_language_file("[a]\nb = 1\n").is_err());
         assert!(read_language_file("n = 3\n").is_err());
-        assert!(read_language_file("\u{8fd9}\u{4e0d}\u{662f} toml").is_err());
+        assert!(read_language_file("这不是 toml").is_err());
     }
 }

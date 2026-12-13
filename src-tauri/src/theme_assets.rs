@@ -79,8 +79,7 @@ fn url_argument(css: &str, mut at: usize) -> Option<(String, usize)> {
 
 fn resolve(raw: &str, base: &Path, root: &Path, total: &mut u64) -> Option<String> {
     let value = raw.trim();
-    if value.is_empty() || value.contains("var(") || value.bytes().any(|b| b == b'\0' || b == b'\\')
-    {
+    if value.is_empty() || value.contains("var(") || value.bytes().any(|b| b == b'\0') {
         return None;
     }
     let lower = value.to_ascii_lowercase();
@@ -99,7 +98,15 @@ fn resolve(raw: &str, base: &Path, root: &Path, total: &mut u64) -> Option<Strin
     let suffix_at = value.find(['?', '#']).unwrap_or(value.len());
     let path_part = &value[..suffix_at];
     let suffix = &value[suffix_at..];
-    let rel = Path::new(path_part);
+    let decoded = decode_path(path_part)?;
+    if decoded.bytes().any(|byte| byte == b'\0')
+        || decoded.starts_with('/')
+        || decoded.starts_with("//")
+        || decoded.as_bytes().get(1) == Some(&b':')
+    {
+        return None;
+    }
+    let rel = Path::new(&decoded);
     if rel.is_absolute() {
         return None;
     }
@@ -112,13 +119,42 @@ fn resolve(raw: &str, base: &Path, root: &Path, total: &mut u64) -> Option<Strin
         return None;
     }
 
-    if *total > MAX_TOTAL_BYTES {
+    let next_total = total.checked_add(meta.len())?;
+    if next_total > MAX_TOTAL_BYTES {
         return None;
     }
+    *total = next_total;
     let mime = mime(&full)?;
     let bytes = std::fs::read(full).ok()?;
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
     Some(format!("data:{mime};base64,{data}{suffix}"))
+}
+
+fn decode_path(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut at = 0usize;
+    while at < bytes.len() {
+        if bytes[at] == b'%' && at + 2 < bytes.len() {
+            if let (Some(high), Some(low)) = (hex(bytes[at + 1]), hex(bytes[at + 2])) {
+                decoded.push(high * 16 + low);
+                at += 3;
+                continue;
+            }
+        }
+        decoded.push(if bytes[at] == b'\\' { b'/' } else { bytes[at] });
+        at += 1;
+    }
+    String::from_utf8(decoded).ok()
+}
+
+fn hex(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
 }
 
 fn canonical(path: &Path) -> Option<PathBuf> {
@@ -187,6 +223,40 @@ mod tests {
         let got = inline(css, &root.join("my.css"), &root);
         assert_eq!(got, css);
         std::fs::remove_file(parent.join("secret.svg")).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn inlines_percent_encoded_and_windows_style_paths() {
+        let root = temp_dir("windows-path");
+        let icons = root.join("assets").join("icons-theme");
+        std::fs::create_dir_all(&icons).unwrap();
+        std::fs::write(icons.join("space icon.svg"), "<svg/>").unwrap();
+        let css_path = root.join("theme.css");
+        let css = r#"
+[data-ui-style="my"] {
+  --icon-nota-close-symbolic: url("assets\icons-theme\space%20icon.svg");
+}
+"#;
+        let got = inline(css, &css_path, &root);
+        assert!(got.contains("--icon-nota-close-symbolic: url(\"data:image/svg+xml;base64,"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rejects_absolute_and_drive_qualified_urls_after_decoding() {
+        let root = temp_dir("absolute");
+        std::fs::create_dir_all(&root).unwrap();
+        let css_path = root.join("theme.css");
+        for url in [
+            "/etc/passwd",
+            "C:%5CUsers%5Cpublic%5Csecret.svg",
+            "%2Fetc%2Fpasswd",
+            "//server/share/icon.svg",
+        ] {
+            let css = format!("a{{background:url(\"{url}\")}}");
+            assert_eq!(inline(&css, &css_path, &root), css);
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -1,6 +1,6 @@
 /** Verification profiles must stay fast, complete, and explicitly separated. */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 let passed = 0;
 let failed = 0;
@@ -26,7 +26,6 @@ const pkg = JSON.parse(read("package.json")) as {
   scripts: Record<string, string>;
 };
 const light = read(".github/workflows/verify.yml");
-const full = read(".github/workflows/verify-full.yml");
 const frontendRunner = read("tools/test-frontend.sh");
 
 console.log("\n[Verification profiles]");
@@ -48,19 +47,26 @@ testCase("light verification stays cloud-native and focused", () => {
   assertValue(!light.includes("apt-get install"), "light profile installs native packages");
   assertValue(!light.includes("test:e2e"), "light profile runs browser E2E");
   assertValue(!light.includes("cargo test"), "light profile runs the Rust suite");
-  assertValue(!light.includes("Nota-plugins"), "light profile checks out plugins");
+  assertValue(
+    light.includes("check-metadata-sync.mjs"),
+    "light profile no longer checks extension metadata",
+  );
 });
 
-testCase("full verification retains every release gate", () => {
-  assertValue(full.includes("name: Verify (full)"), "full workflow name is missing");
+testCase("full verification remains a local command with every release gate", () => {
+  assertValue(
+    !existsSync(".github/workflows/verify-full.yml"),
+    "the duplicate full verification workflow was reintroduced",
+  );
+  const full = pkg.scripts["verify:full"];
+  assertValue(full, "verify:full is missing");
   for (const gate of [
     "npm run typecheck",
-    "bash tools/test-frontend.sh",
-    "npm run test:e2e",
+    "npm test",
+    "npm run test:dom",
     "cargo test --lib --locked",
-    "tools/i18n-check.sh",
-    "tools/doc-sync-check.sh --ci",
-    "Nota-plugins",
+    "bash tools/i18n-check.sh",
+    "bash tools/doc-sync-check.sh",
     "npm run build",
   ]) {
     assertValue(full.includes(gate), `full profile is missing ${gate}`);

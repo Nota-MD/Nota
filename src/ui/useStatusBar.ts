@@ -132,7 +132,7 @@ export function useStatusBar(wiring: {
 
 
 
-    combineWriteLanguage: settings?.editor.spellcheck_langs ?? null,
+    spellcheckLanguage: settings?.editor.spellcheck_langs ?? null,
 
 
 

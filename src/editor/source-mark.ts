@@ -79,8 +79,8 @@ export type SelectionScopeEnclose = { anchor: number; head: number };
 
 
 export type RemoveFixedBoundary =
-  | { result2: "strip"; changeAction: TextChangeAction[]; selection: SelectionScopeEnclose }
-  | { result2: "stationary" };
+  | { kind: "strip"; changeAction: TextChangeAction[]; selection: SelectionScopeEnclose }
+  | { kind: "stationary" };
 
 
 
@@ -124,9 +124,9 @@ export function tryRemoveFixedBoundarySymbol(
 
     const moreLeft = text4.slice(Math.max(0, from - beforeLength - 1), Math.max(0, from - beforeLength));
     const moreRight = text4.slice(to + afterLength, to + afterLength + 1);
-    if (moreLeft === leftEdge || moreRight === rightEdge) return { result2: "stationary" };
+    if (moreLeft === leftEdge || moreRight === rightEdge) return { kind: "stationary" };
     return {
-      result2: "strip",
+      kind: "strip",
       changeAction: [
         { from: from - beforeLength, to: from, insert: "" },
         { from: to, to: to + afterLength, insert: "" },
@@ -144,12 +144,12 @@ export function tryRemoveFixedBoundarySymbol(
 
 
 
-    if (inside.startsWith(leftEdge) || inside.endsWith(rightEdge)) return { result2: "stationary" };
+    if (inside.startsWith(leftEdge) || inside.endsWith(rightEdge)) return { kind: "stationary" };
     const beforeExternal = text4.slice(Math.max(0, from - 1), from);
     const afterExternal = text4.slice(to, to + 1);
-    if (beforeExternal === leftEdge || afterExternal === rightEdge) return { result2: "stationary" };
+    if (beforeExternal === leftEdge || afterExternal === rightEdge) return { kind: "stationary" };
     return {
-      result2: "strip",
+      kind: "strip",
       changeAction: [{ from, to, insert: inside }],
 
       selection: { anchor: from, head: from + inside.length },

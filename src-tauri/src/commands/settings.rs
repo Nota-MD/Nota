@@ -80,20 +80,96 @@ pub fn nota_app_language(state: State<'_, AppState>) -> AppLang {
     let setting = state
         .settings
         .lock()
-        .map(|s| s.general.language.clone())
+        .map(|settings| settings.general.language.clone())
         .unwrap_or_else(|_| crate::lang::AUTO.to_owned());
+    resolved_app_language(&state, setting)
+}
+
+#[tauri::command(rename = "nota_app_lang_for")]
+pub fn nota_app_language_for(state: State<'_, AppState>, setting: String) -> AppLang {
+    resolved_app_language(&state, setting)
+}
+
+fn resolved_app_language(state: &AppState, setting: String) -> AppLang {
+    let language_dev_enabled = state
+        .settings
+        .lock()
+        .map(|settings| settings.general.debug_mode && settings.general.language_dev_mode)
+        .unwrap_or(false);
+    let languages_root = crate::paths::languages_dir();
+    let catalog = languages_root
+        .as_ref()
+        .map(|root| crate::language_packs::discover(root))
+        .unwrap_or_else(|error| crate::language_packs::LanguagePackCatalog {
+            packs: Vec::new(),
+            problems: vec![error.to_string()],
+        });
+    let mut available = crate::lang::SUPPORTED_LANGUAGES
+        .iter()
+        .zip(crate::lang::LANGUAGE_NAMES)
+        .map(|(tag, label)| LanguageEntry {
+            tag: (*tag).to_owned(),
+            label: label.to_owned(),
+            external: false,
+        })
+        .collect::<Vec<_>>();
+    available.extend(catalog.packs.iter().map(|pack| LanguageEntry {
+        tag: pack.id.clone(),
+        label: pack.label.clone(),
+        external: true,
+    }));
+    let dev_pack = if language_dev_enabled {
+        languages_root
+            .as_ref()
+            .ok()
+            .and_then(|root| crate::language_dev::load_dev_pack(root).ok().flatten())
+    } else {
+        None
+    };
+    if dev_pack.is_some() {
+        available.push(LanguageEntry {
+            tag: crate::language_dev::DEV_ID.to_owned(),
+            label: crate::language_dev::DEV_ID.to_owned(),
+            external: true,
+        });
+    }
+    let system_language = crate::lang::system_language();
+    let requested = if crate::lang::normalize_language_tag(&setting)
+        == crate::lang::normalize_language_tag(crate::lang::AUTO)
+    {
+        system_language
+            .clone()
+            .unwrap_or_else(|| crate::lang::APP_FALLBACK.to_owned())
+    } else if setting == crate::language_dev::DEV_ID {
+        dev_pack
+            .as_ref()
+            .map(|pack| pack.base.clone())
+            .unwrap_or_else(|| crate::lang::APP_FALLBACK.to_owned())
+    } else {
+        setting.clone()
+    };
+    let candidates = available
+        .iter()
+        .map(|language| language.tag.clone())
+        .collect::<Vec<_>>();
+    let effective =
+        crate::lang::effective_language_from_candidates(&requested, system_language, &candidates);
+    let entries = if crate::lang::SUPPORTED_LANGUAGES.contains(&effective.as_str()) {
+        Default::default()
+    } else {
+        languages_root
+            .as_ref()
+            .ok()
+            .and_then(|root| crate::language_packs::entries_by_id(root, &effective).ok())
+            .unwrap_or_default()
+    };
     AppLang {
         setting,
-        effective: state.app_language.clone(),
-
-        available: crate::lang::SUPPORTED_LANGUAGES
-            .iter()
-            .zip(crate::lang::LANGUAGE_NAMES)
-            .map(|(tag, label)| LanguageEntry {
-                tag: (*tag).to_owned(),
-                label: label.to_owned(),
-            })
-            .collect(),
+        display: effective.clone(),
+        effective,
+        available,
+        entries,
+        problems: catalog.problems,
     }
 }
 
@@ -101,14 +177,17 @@ pub fn nota_app_language(state: State<'_, AppState>) -> AppLang {
 pub struct AppLang {
     pub setting: String,
     pub effective: String,
-
+    pub display: String,
     pub available: Vec<LanguageEntry>,
+    pub entries: std::collections::BTreeMap<String, String>,
+    pub problems: Vec<String>,
 }
 
 #[derive(serde::Serialize)]
 pub struct LanguageEntry {
     pub tag: String,
     pub label: String,
+    pub external: bool,
 }
 
 #[tauri::command]
@@ -254,7 +333,7 @@ fn plugin_rollback_root() -> std::path::PathBuf {
 }
 
 fn package_plugin_id(path: &std::path::Path) -> Result<String> {
-    let package = crate::plugin::package::read_one_package(path)?;
+    let package = crate::plugin::package::load_plugin_package(path)?;
     let manifest = package
         .find(crate::plugin::package::MANIFEST_FILE)
         .ok_or_else(|| {

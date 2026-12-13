@@ -386,6 +386,17 @@ export function applyAdaptiveSelectionTheme(
     root.style.removeProperty(property);
   }
   const style = getComputedStyle(anchor);
+  const linkProbeHost = anchor.querySelector<HTMLElement>(".ProseMirror") ?? anchor;
+  const linkProbe = document.createElement("a");
+  linkProbe.href = "https://nota.invalid/";
+  linkProbe.textContent = "link";
+  linkProbe.setAttribute("aria-hidden", "true");
+  linkProbe.style.cssText =
+    "position:absolute;visibility:hidden;pointer-events:none";
+  linkProbeHost.appendChild(linkProbe);
+  const renderedLinkColor = getComputedStyle(linkProbe).color;
+  linkProbe.remove();
+  anchor.style.setProperty("--nota-rendered-link-color", renderedLinkColor);
   const pageBackground =
     resolveCssColor(style.getPropertyValue("--doc-bg"), anchor) ??
     parseColor(style.backgroundColor) ??

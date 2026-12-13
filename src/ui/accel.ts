@@ -404,6 +404,9 @@ export function buildAccelIndex(menus: readonly MenuSpec[]): Map<string, string>
 export function isOutsideEditor(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el || typeof el.closest !== "function") return false;
+  if (el.closest("input, textarea, select")) return true;
+  const editable = el.closest("[contenteditable='true'], [contenteditable='plaintext-only']");
+  if (editable && !editable.closest(".ProseMirror, .cm-content")) return true;
   if (el.closest(".editor-pane")) return false;
-  return el.closest("input, textarea, select, [contenteditable='true']") !== null;
+  return editable !== null;
 }

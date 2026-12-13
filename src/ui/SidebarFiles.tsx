@@ -12,6 +12,7 @@ import { api, type TreeNode, type WorkspaceExcerpt } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import { fileIconName } from "@/ui/file-icon";
 import { Icon } from "@/ui/Icon";
+import { combinePath } from "@/ui/file-path";
 
 interface FlatFile {
   name: string;
@@ -23,7 +24,7 @@ interface FlatFile {
   parent: string | null;
 }
 
-function getTopLayerTextItem(nodes: TreeNode[]): FlatFile[] {
+function directFileChildren(nodes: TreeNode[]): FlatFile[] {
   return nodes
     .filter((node) => !node.is_dir)
     .map((node) => {
@@ -54,7 +55,9 @@ export function FileList(props: {
   onCreateFile: (name: string) => void;
 }) {
   const t = useT();
-  const [files, setFiles] = useState<FlatFile[]>(() => getTopLayerTextItem(props.nodes));
+  const [files, setFiles] = useState<FlatFile[]>(() =>
+    directFileChildren(props.nodes),
+  );
   const [excerpts, setExcerpts] = useState<Record<string, WorkspaceExcerpt>>({});
   const [loading, setLoading] = useState(false);
   const [partial, setPartial] = useState(false);
@@ -62,12 +65,12 @@ export function FileList(props: {
   const loadDir = useRef(props.loadDir);
   loadDir.current = props.loadDir;
   const pleaseRequestPassRemoveWant = useRef(new Set<string>());
-  const searchSearchBox = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (props.searching) {
-      searchSearchBox.current?.focus();
-      searchSearchBox.current?.select();
+      searchInput.current?.focus();
+      searchInput.current?.select();
     } else {
       setQuery("");
     }
@@ -109,9 +112,9 @@ export function FileList(props: {
   }, [files]);
 
   useEffect(() => {
-    let getClear = false;
-    const firstCount = getTopLayerTextItem(props.nodes);
-    setFiles(firstCount);
+    let cancelled = false;
+    const initialFiles = directFileChildren(props.nodes);
+    setFiles(initialFiles);
     setPartial(false);
     if (!props.active) {
       setLoading(false);
@@ -123,9 +126,9 @@ export function FileList(props: {
     if (!queueColumn.length) return;
 
     const alreadyVisitAsk = new Set<string>();
-    const mostManyItemRecord = 512;
+    const maxVisitedDirectories = 512;
     const walk = async () => {
-      while (queueColumn.length && alreadyVisitAsk.size < mostManyItemRecord) {
+      while (queueColumn.length && alreadyVisitAsk.size < maxVisitedDirectories) {
         const batch = queueColumn.splice(0, 8).filter((path) => !alreadyVisitAsk.has(path));
         for (const dir of batch) alreadyVisitAsk.add(dir);
         const result2 = await Promise.all(
@@ -137,15 +140,19 @@ export function FileList(props: {
             }
           }),
         );
-        if (getClear) return;
+        if (cancelled) return;
 
         for (const { children, ok } of result2) {
+          if (cancelled) return;
           if (!ok) setPartial(true);
-          const newTextItem = getTopLayerTextItem(children);
-          if (newTextItem.length) {
+          const loadedFiles = directFileChildren(children);
+          if (loadedFiles.length) {
             setFiles((prev) => {
               const alreadyHas = new Set(prev.map((file) => file.path));
-              return [...prev, ...newTextItem.filter((file) => !alreadyHas.has(file.path))];
+              return [
+                ...prev,
+                ...loadedFiles.filter((file) => !alreadyHas.has(file.path)),
+              ];
             });
           }
           for (const child of children) {
@@ -153,7 +160,7 @@ export function FileList(props: {
           }
         }
       }
-      if (!getClear) {
+      if (!cancelled) {
         if (queueColumn.length) setPartial(true);
         setLoading(false);
       }
@@ -161,7 +168,7 @@ export function FileList(props: {
     void walk();
 
     return () => {
-      getClear = true;
+      cancelled = true;
     };
   }, [props.nodes, props.active]);
 
@@ -191,7 +198,7 @@ export function FileList(props: {
         <div className="file-list-search">
           <Icon name="nota-edit-find-symbolic" size={15} />
           <input
-            ref={searchSearchBox}
+            ref={searchInput}
             value={query}
             placeholder={t("Search files…")}
             aria-label={t("Search files")}
@@ -219,7 +226,7 @@ export function FileList(props: {
           />
         )}
         {visibleFiles.map((file) => {
-          const absolute = `${props.workspace}/${file.path}`;
+          const absolute = combinePath(props.workspace, file.path);
           const isActive = active !== null && active === normalize(absolute);
           const excerpt = excerpts[file.path];
           return (
@@ -231,7 +238,7 @@ export function FileList(props: {
                 title={absolute}
                 data-absolute-path={absolute}
                 data-directory-path={
-                  file.parent ? `${props.workspace}/${file.parent}` : props.workspace
+                  file.parent ? combinePath(props.workspace, file.parent) : props.workspace
                 }
                 onClick={() => props.onOpenFile(absolute)}
               >

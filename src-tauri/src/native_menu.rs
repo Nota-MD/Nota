@@ -279,8 +279,8 @@ mod tests {
         ("Ctrl+C", Some("CmdOrCtrl+C")),
         ("Ctrl+V", Some("CmdOrCtrl+V")),
         ("Ctrl+Shift+C", Some("CmdOrCtrl+Shift+C")),
-        ("Alt+\u{2191}", Some("Alt+Up")),
-        ("Alt+\u{2193}", Some("Alt+Down")),
+        ("Alt+↑", Some("Alt+Up")),
+        ("Alt+↓", Some("Alt+Down")),
         ("Ctrl+H", Some("CmdOrCtrl+H")),
         ("Ctrl+1", Some("CmdOrCtrl+1")),
         ("Ctrl+2", Some("CmdOrCtrl+2")),
@@ -309,7 +309,6 @@ mod tests {
         ("Ctrl+Shift+F", Some("CmdOrCtrl+Shift+F")),
         ("Ctrl+/", Some("CmdOrCtrl+/")),
         ("Alt+1", Some("Alt+1")),
-        ("Alt+2", Some("Alt+2")),
         ("F8", Some("F8")),
         ("F9", Some("F9")),
         ("F11", Some("F11")),
@@ -341,7 +340,7 @@ mod tests {
     fn copied_shortcut_table_matches_commands_ts() {
         assert_eq!(
             ALL_ACCELS.len(),
-            50,
+            49,
             "shortcut count changed; synchronize this table"
         );
     }
@@ -354,14 +353,14 @@ mod tests {
             Some("CmdOrCtrl+Shift+S")
         );
 
-        assert_eq!(to_native_accel("Alt+\u{2191}").as_deref(), Some("Alt+Up"));
+        assert_eq!(to_native_accel("Alt+↑").as_deref(), Some("Alt+Up"));
     }
 
     #[test]
     fn unknown_shortcuts_are_rejected() {
         assert_eq!(to_native_accel("Ctrl+Foo+S"), None);
         assert_eq!(to_native_accel("Ctrl+S+N"), None);
-        assert_eq!(to_native_accel("Ctrl+\u{20ac}"), None);
+        assert_eq!(to_native_accel("Ctrl+€"), None);
         assert_eq!(to_native_accel("Ctrl+"), None);
         assert_eq!(to_native_accel(""), None);
         assert_eq!(to_native_accel("Ctrl+F25"), None);

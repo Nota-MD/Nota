@@ -74,7 +74,7 @@ type textHandler = NonNullable<NonNullable<StringConvertOption["handlers"]>["tex
 
 
 
-const isConvertMeaningOfLineFirstHashNumber = /(^|\n)\\(#{1,6})(?=[^\s#])/g;
+const escapedAtxHeadingPrefix = /(^|\n)\\(#{1,6})(?=[^\s#])/g;
 
 
 
@@ -82,9 +82,12 @@ const isConvertMeaningOfLineFirstHashNumber = /(^|\n)\\(#{1,6})(?=[^\s#])/g;
 
 
 
-export function notConvertMeaningLineFirstHashNumber(source?: textHandler): textHandler {
+export function preserveEscapedHeadingPrefixes(source?: textHandler): textHandler {
   return (node, parent, state, info) => {
     if (!source) return node.value ?? "";
-    return source(node, parent, state, info).replace(isConvertMeaningOfLineFirstHashNumber, "$1$2");
+    return source(node, parent, state, info).replace(
+      escapedAtxHeadingPrefix,
+      "$1$2",
+    );
   };
 }

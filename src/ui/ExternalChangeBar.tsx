@@ -29,57 +29,61 @@
 
 
 import { useT } from "@/i18n";
-import type { ExternalPartChangeAction } from "@/ui/useExternalChanges";
+import type { ExternalChange } from "@/ui/useExternalChanges";
 
 interface Props {
-  changeAction: ExternalPartChangeAction[];
-  ignoreOmit: (id: number) => void;
-  heavyNewValueLoadEnter: (id: number) => void;
-  checkSeeFixChange: (id: number) => void;
+  changes: ExternalChange[];
+  ignoreChange: (id: number) => void;
+  reloadFromDisk: (id: number) => void;
+  inspectExternalChange: (id: number) => void;
 
-  correctAtSee: number | null;
+  inspectedChangeId: number | null;
 
-  closeCorrectAccording: () => void;
+  closeComparison: () => void;
 }
 
 export function ExternalChangeBar({
-  changeAction,
-  ignoreOmit,
-  heavyNewValueLoadEnter,
-  checkSeeFixChange,
-  correctAtSee,
-  closeCorrectAccording,
+  changes,
+  ignoreChange,
+  reloadFromDisk,
+  inspectExternalChange,
+  inspectedChangeId,
+  closeComparison,
 }: Props) {
 
   const t = useT();
 
 
-  if (changeAction.length === 0) return null;
+  if (changes.length === 0) return null;
 
   return (
     <div className="external-change-bar" role="status">
-      {changeAction.map((value) => (
-        <div className="external-change-row" key={value.id}>
+      {changes.map((change) => (
+        <div className="external-change-row" key={change.id}>
           {
                                                    }
-          <span className="external-change-text" title={value.path}>
-            {t("“{0}” was changed on disk by another program.", value.title)}
+          <span className="external-change-text" title={change.path}>
+            {t("“{0}” was changed on disk by another program.", change.title)}
           </span>
           <span className="external-change-spacer" />
           <button
             type="button"
             className="btn external-change-btn"
             onClick={() =>
-              correctAtSee === value.id ? closeCorrectAccording() : checkSeeFixChange(value.id)
+              inspectedChangeId === change.id
+                ? closeComparison()
+                : inspectExternalChange(change.id)
             }
             title={t("Show what differs between the file on disk and what is in the editor")}
           >
-            {correctAtSee === value.id ? t("Hide comparison") : t("View changes")}
+            {inspectedChangeId === change.id
+              ? t("Hide comparison")
+              : t("View changes")}
           </button>
           <button
             type="button"
             className="btn external-change-btn"
-            onClick={() => void heavyNewValueLoadEnter(value.id)}
+            onClick={() => void reloadFromDisk(change.id)}
             title={t("Replace the editor contents with the file on disk (unsaved changes are lost — you are asked first)")}
           >
             {t("Reload from disk")}
@@ -87,7 +91,7 @@ export function ExternalChangeBar({
           <button
             type="button"
             className="btn external-change-btn"
-            onClick={() => ignoreOmit(value.id)}
+            onClick={() => ignoreChange(change.id)}
             title={t("Leave it alone: keep editing, and overwrite the file on disk when you save")}
           >
             {t("Ignore")}

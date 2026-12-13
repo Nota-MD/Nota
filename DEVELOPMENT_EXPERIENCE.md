@@ -3,6 +3,16 @@
 This file stores durable engineering lessons in concise English.
 Rules belong in `CORE_RULES.md`.
 
+## Semantic identifiers and Lua quotas
+
+Semantic naming is reviewed from declarations, call sites and diffs. An
+ASCII-only identifier can still be a mechanical translation defect, such as
+turning "return" into `ReturnCar`.
+
+Untrusted Lua needs two independent quotas: an allocator memory ceiling and a
+VM-instruction budget. Both belong to the plugin state and reset at the
+Rust-to-Lua entry boundary. Coroutine creation must not bypass either quota.
+
 ## Count parity
 
 Typography-based word counts must match across frontend and backend.
@@ -256,3 +266,12 @@ assignments or counters against the last known source. A clean test suite does
 not prove that every command-side effect survived; source-shape tests should
 pin critical assignments such as in-memory workspace updates and skipped-file
 counters.
+
+Semantic English migration needs a separate gate from CJK and pinyin scans.
+Names such as `number_description`, `walk_deep` and `service_only` are ASCII and
+contain no pinyin, yet they obscure domain meaning. Review semantic candidates
+against declarations and call sites; never auto-rename them from a dictionary.
+
+Do not hide Chinese test fixtures or assertion messages as `\u{...}` escapes.
+Readable UTF-8 preserves the business meaning in failures. Unicode escapes are
+appropriate only when the test verifies parsing, encoding or byte behavior.

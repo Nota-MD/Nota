@@ -145,6 +145,8 @@
   --fg-muted: #6e6e73;
   --accent: #007aff;
   --accent-fg: #ffffff;
+  --danger: #ff3b30;
+  --danger-fg: #ffffff;
   --accent-choice-1: #007aff;
   --accent-choice-2: #a550a7;
   --accent-choice-3: #f74f9e;
@@ -210,6 +212,8 @@
   --fg-faint: #8e8e93;
   --accent: #0a84ff;
   --accent-fg: #ffffff;
+  --danger: #ff453a;
+  --danger-fg: #ffffff;
   --accent-choice-1: #0a84ff;
   --accent-choice-2: #bf5af2;
   --accent-choice-3: #ff5fa8;

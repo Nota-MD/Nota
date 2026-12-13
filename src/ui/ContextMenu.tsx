@@ -62,7 +62,7 @@ import type { CommandState } from "@/editor/command-state";
 import { useT } from "@/i18n";
 import { formatAccel } from "@/ui/accel";
 import { getItem } from "@/ui/commands";
-import { popupSelfSelfAtRoll } from "@/ui/popup-scroll";
+import { isInsidePopup } from "@/ui/popup-scroll";
 import { api } from "@/bridge/ipc";
 import {
   currentLanguageLabel,
@@ -77,8 +77,8 @@ import {
   type DropPoint,
 } from "@/ui/context-menu";
 import {
-  dropToCombineWrite,
-  type CombineWriteScene,
+  dropToSpellcheck,
+  type SpellcheckScene,
 } from "@/ui/context-menu-spell";
 import { pressButtonTable, isButtonActive, notice, characterShapeClass } from "@/ui/FormatBar";
 import { Icon, type iconName } from "@/ui/Icon";
@@ -124,7 +124,7 @@ function getIcon(id: string): iconName | undefined {
 
 
 
-function getCharacterShape(id: string): string {
+function formatButtonLabel(id: string): string {
   return pressButtonTable.get(id)?.label ?? getItem(id)?.label ?? "?";
 }
 
@@ -483,7 +483,7 @@ function ContextMenuPanel(p: PanelWiring) {
                 const spec = getItem(id);
                 const PressButton = pressButtonTable.get(id);
                 const shape = getIcon(id);
-                const thisDisabled = disabled2.has(id);
+                const itemDisabled = disabled2.has(id);
                 const isCurrent = i === current;
 
 
@@ -492,7 +492,7 @@ function ContextMenuPanel(p: PanelWiring) {
 
 
 
-                const isFocusPointLine = roving.focusedIndex === index;
+                const isFocused = roving.focusedIndex === index;
 
                 const roamNavigate = isCurrent ? roving.itemProps(index) : null;
                 const name2 = spec ? t(spec.label) : id;
@@ -508,8 +508,8 @@ function ContextMenuPanel(p: PanelWiring) {
 
 
                     data-on={PressButton ? isButtonActive(PressButton, cursor) : false}
-                    data-current={isFocusPointLine && isCurrent ? true : undefined}
-                    disabled={thisDisabled}
+                    data-current={isFocused && isCurrent ? true : undefined}
+                    disabled={itemDisabled}
                     tabIndex={roamNavigate ? roamNavigate.tabIndex : -1}
                     title={noticeLanguage}
 
@@ -521,7 +521,7 @@ function ContextMenuPanel(p: PanelWiring) {
                     }}
                     onFocus={roamNavigate?.onFocus}
                     onMouseEnter={() => {
-                      if (thisDisabled) return;
+                      if (itemDisabled) return;
                       roving.setFocusedIndex(index);
                       setInlinePosition((m) => ({ ...m, [r.key]: i }));
                       cellButton.current.get(`${r.key}:${i}`)?.focus();
@@ -530,7 +530,7 @@ function ContextMenuPanel(p: PanelWiring) {
 
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
-                      if (!thisDisabled) onPick(id);
+                      if (!itemDisabled) onPick(id);
                     }}
                   >
                     {shape ? (
@@ -538,7 +538,7 @@ function ContextMenuPanel(p: PanelWiring) {
                     ) : (
 
 
-                      <span className={characterShapeClass(id)}>{getCharacterShape(id)}</span>
+                      <span className={characterShapeClass(id)}>{formatButtonLabel(id)}</span>
                     )}
                   </button>
                 );
@@ -547,7 +547,7 @@ function ContextMenuPanel(p: PanelWiring) {
           );
         }
 
-        const thisDisabled = wholeLineDisabled(r, disabled2);
+        const itemDisabled = wholeLineDisabled(r, disabled2);
         const isChildOpen = childOpen === index;
 
 
@@ -599,7 +599,7 @@ function ContextMenuPanel(p: PanelWiring) {
               type="button"
               role="menuitem"
               className={`menu-item ${r.spec.danger ? "menu-item-danger" : ""} ${isChildOpen || isFocusPoint ? "menu-item-open" : ""}`}
-              disabled={thisDisabled}
+              disabled={itemDisabled}
               aria-checked={r.spec.checkable ? !!check[r.spec.id] : undefined}
               aria-haspopup={r.spec.submenu ? "menu" : undefined}
               aria-expanded={r.spec.submenu ? isChildOpen : undefined}
@@ -622,13 +622,13 @@ function ContextMenuPanel(p: PanelWiring) {
                   else openChild(index);
                   return;
                 }
-                if (!thisDisabled) onPick(r.spec.id);
+                if (!itemDisabled) onPick(r.spec.id);
               }}
             >
               <span className="menu-check">{r.spec.checkable && check[r.spec.id] ? "✓" : ""}</span>
               <span className="menu-label">{t(r.spec.label)}</span>
 
-              {r.spec.accel && !thisDisabled && (
+              {r.spec.accel && !itemDisabled && (
                 <span className="menu-accel">{formatAccel(r.spec.accel)}</span>
               )}
               <span className="menu-arrow">{r.spec.submenu ? "▸" : ""}</span>
@@ -716,7 +716,7 @@ interface isOpen {
 
 
 
-  combineWrite: CombineWriteScene | null;
+  spellcheckScene: SpellcheckScene | null;
 }
 
 
@@ -770,9 +770,9 @@ export function ContextMenu(wiring: contextMenuWiring) {
       const drop = determineDropPoint({
 
 
-        alreadyIsRecognizeLead: Boolean(el.closest(".tabbar")),
+        claimed: Boolean(el.closest(".tabbar")),
         isInputBox: Boolean(el.closest("input, textarea")),
-        atEditorInside: Boolean(el.closest(".ProseMirror, .cm-editor, .editor-pane")),
+        inEditor: Boolean(el.closest(".ProseMirror, .cm-editor, .editor-pane")),
       });
 
 
@@ -784,10 +784,10 @@ export function ContextMenu(wiring: contextMenuWiring) {
 
 
 
-      const combineWriteElement = el.closest(".nota-spell-error") as HTMLElement | null;
-      const combineWriteWord = combineWriteElement?.textContent?.trim() ?? "";
-      const CombineWriteLineSearch =
-        combineWriteElement && combineWriteWord !== ""
+      const misspelledWordElement = el.closest(".nota-spell-error") as HTMLElement | null;
+      const misspelledWord = misspelledWordElement?.textContent?.trim() ?? "";
+      const spellActions =
+        misspelledWordElement && misspelledWord !== ""
           ? { createProposalPlural: [] as string[], addWordDictionary: t("Add to dictionary"), ignoreOmit: t("Ignore") }
           : null;
 
@@ -797,7 +797,7 @@ export function ContextMenu(wiring: contextMenuWiring) {
       const rows = buildRows(
         drop,
         developerMode,
-        CombineWriteLineSearch,
+        spellActions,
         Boolean(onImage),
         hasSelection,
         t,
@@ -819,8 +819,8 @@ export function ContextMenu(wiring: contextMenuWiring) {
         ? scene2.element
         : ((el.closest(".ProseMirror, .cm-editor") as HTMLElement | null) ?? null);
 
-      const scene: CombineWriteScene | null =
-        combineWriteElement && combineWriteWord !== "" ? { element: combineWriteElement, word: combineWriteWord, createProposalPlural: [] } : null;
+      const scene: SpellcheckScene | null =
+        misspelledWordElement && misspelledWord !== "" ? { element: misspelledWordElement, word: misspelledWord, createProposalPlural: [] } : null;
 
       setOpen({
         position2: { top: e.clientY, left: e.clientX },
@@ -828,7 +828,7 @@ export function ContextMenu(wiring: contextMenuWiring) {
         DropPoint: drop,
         scene2,
         image: onImage,
-        combineWrite: scene,
+        spellcheckScene: scene,
       });
 
 
@@ -840,11 +840,11 @@ export function ContextMenu(wiring: contextMenuWiring) {
           .suggest(currentLanguageLabel(), scene.word)
           .then((createProposalPlural) => {
             setOpen((oldValue) => {
-              if (!oldValue?.combineWrite) return oldValue;
-              const newValueCombineWrite = { ...oldValue.combineWrite, createProposalPlural };
+              if (!oldValue?.spellcheckScene) return oldValue;
+              const nextSpellcheckMenuState = { ...oldValue.spellcheckScene, createProposalPlural };
               return {
                 ...oldValue,
-                combineWrite: newValueCombineWrite,
+                spellcheckScene: nextSpellcheckMenuState,
                 line3: buildRows(
                   oldValue.DropPoint,
                   import.meta.env.DEV,
@@ -883,23 +883,23 @@ export function ContextMenu(wiring: contextMenuWiring) {
 
   const select = useCallback(
     (id: string) => {
-      const thisOneDocument = open2;
+      const currentMenuScene = open2;
       collapse();
-      if (!thisOneDocument) return;
+      if (!currentMenuScene) return;
 
-      if (thisOneDocument.scene2) {
-        void dropToInputBox(id, thisOneDocument.scene2, t, toast);
+      if (currentMenuScene.scene2) {
+        void dropToInputBox(id, currentMenuScene.scene2, t, toast);
         return;
       }
 
 
       if (id.startsWith("spell.")) {
-        dropToCombineWrite(id, thisOneDocument.combineWrite, toast);
+        dropToSpellcheck(id, currentMenuScene.spellcheckScene, toast);
         return;
       }
-      if (id === "edit.copyImage" && thisOneDocument.image) return void copyImage(thisOneDocument.image);
-      if (id.startsWith("image.") && thisOneDocument.image) {
-        return void imageCommand(id, thisOneDocument.image);
+      if (id === "edit.copyImage" && currentMenuScene.image) return void copyImage(currentMenuScene.image);
+      if (id.startsWith("image.") && currentMenuScene.image) {
+        return void imageCommand(id, currentMenuScene.image);
       }
       commandTable[id]?.();
     },
@@ -914,6 +914,7 @@ export function ContextMenu(wiring: contextMenuWiring) {
     const pointDistinguishPlace = (e: MouseEvent) => {
       const el = e.target as Element | null;
       if (el?.closest?.("[data-context-menu]")) return;
+      if (el?.closest?.(".nota-language-dev-ui")) return;
       setOpen(null);
     };
     const close4 = () => setOpen(null);
@@ -927,7 +928,7 @@ export function ContextMenu(wiring: contextMenuWiring) {
 
 
     const closeRoll = (e: Event) => {
-      if (popupSelfSelfAtRoll(e.target)) return;
+      if (isInsidePopup(e.target)) return;
       close4();
     };
     document.addEventListener("mousedown", pointDistinguishPlace);

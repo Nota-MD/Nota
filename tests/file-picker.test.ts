@@ -15,20 +15,20 @@ import {
 let pass = 0;
 let fail = 0;
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass += 1;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (error) {
     fail += 1;
-    console.log(`  ✘ ${name3}`);
+    console.log(`  ✘ ${name}`);
     console.log(`      ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
 console.log("\n【自绘文件选择器】");

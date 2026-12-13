@@ -27,20 +27,21 @@ import { codeBlockSchemaWithMeta } from "./code-block-meta";
 import { katexOptionsCtx } from "./math-schema";
 import { redo, undo } from "@milkdown/kit/prose/history";
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
-import { Plugin, PluginKey, type Command } from "@milkdown/kit/prose/state";
-import { TextSelection } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey, TextSelection, type Command } from "@milkdown/kit/prose/state";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { $prose, $view } from "@milkdown/kit/utils";
 import type { KatexOptions } from "katex";
 import { refractor } from "refractor";
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 
-import { computeMostSmallChangeAction } from "./code-block-change";
+import { smallestReplacement } from "./code-block-change";
 import type { codeBlockEditor } from "./code-block-cm";
 import { liftCodeBlockToParagraphs } from "./code-block-lift";
 import {
   bootstrapCodeBlockExit,
-  codeBlockKeyboardEntryPosition,
+  clampCodeBlockSelectionOffset,
+  createBareFenceBlock,
+  keyboardEntryPosition,
   codeBlockExitTransaction,
   moveBootstrapCodeBlockCaret,
   type CodeBlockExitSide,
@@ -101,7 +102,16 @@ export const codeBlockKeyboardEntry = $prose(
           ) {
             return;
           }
-          const position = codeBlockKeyboardEntryPosition(editorView.state, event.key);
+          if (event.key === "Enter") {
+            const entry = createBareFenceBlock(editorView.state);
+            if (!entry) return;
+            editorView.dispatch(entry.transaction.scrollIntoView());
+            event.preventDefault();
+            event.stopPropagation();
+            requestCodeBlockFocus(editorView, entry.from);
+            return;
+          }
+          const position = keyboardEntryPosition(editorView.state, event.key);
           if (position === null || !requestCodeBlockFocus(editorView, position)) return;
           event.preventDefault();
           event.stopPropagation();
@@ -115,7 +125,7 @@ export const codeBlockKeyboardEntry = $prose(
 );
 
 
-const numberLearnLanguageDistinguishName = "math";
+const MATH_LANGUAGE_ID = "math";
 
 
 let sortedLanguages: string[] | null = null;
@@ -177,12 +187,12 @@ export function allLanguages(): string[] {
   if (sortedLanguages === null) {
     const languages = refractor.listLanguages();
     if (!languageIconsReady()) {
-      return [...new Set([...languages.filter((name3) => name3.trim() !== ""), numberLearnLanguageDistinguishName])].sort(
+      return [...new Set([...languages.filter((name) => name.trim() !== ""), MATH_LANGUAGE_ID])].sort(
         (a, b) => a.localeCompare(b),
       );
     }
     sortedLanguages = languages
-      .filter((name3) => hasDedicatedBelongIcon(name3) || name3 === numberLearnLanguageDistinguishName)
+      .filter((name) => hasDedicatedBelongIcon(name) || name === MATH_LANGUAGE_ID)
 
 
 
@@ -424,7 +434,7 @@ export const codeBlockView = $view(
 
 
       const numberLearn = createNumberLearnCodeOutput(numberLearnOption);
-      const setNumberLearnEditEdit = (open2: boolean) => {
+      const setMathEditingState = (open2: boolean) => {
         wrap.classList.toggle("nota-code-math-editing", open2);
       };
 
@@ -500,7 +510,7 @@ export const codeBlockView = $view(
         const oldText = liveNode.textContent;
         if (oldText === newText) return;
 
-        const { deleteStart, deleteEnd, insert } = computeMostSmallChangeAction(oldText, newText);
+        const { deleteStart, deleteEnd, insert } = smallestReplacement(oldText, newText);
         if (deleteStart === deleteEnd && !insert) return;
 
         const base = pos + 1;
@@ -578,12 +588,12 @@ export const codeBlockView = $view(
               textChangeConvert: (newText, cursor) =>
                 pushReturnDocument(newText, cursor),
               clusterFocus: () => {
-                setNumberLearnEditEdit(true);
+                setMathEditingState(true);
                 recognizeLeadSelection();
               },
               loseFocus: () => {
                 queueMicrotask(() => {
-                  if (!wrap.contains(document.activeElement)) setNumberLearnEditEdit(false);
+                  if (!wrap.contains(document.activeElement)) setMathEditingState(false);
                 });
               },
               undoCancel: () => walkCommand(undo),
@@ -715,7 +725,7 @@ export const codeBlockView = $view(
 
       const requestFocus = () => {
         startHeavyContent();
-        setNumberLearnEditEdit(true);
+        setMathEditingState(true);
         waitingFocus = true;
         if (codeEditor) codeEditor.clusterFocus();
         else bootstrap.focus();
@@ -741,7 +751,7 @@ export const codeBlockView = $view(
       numberLearn.element.addEventListener("mousedown", (event) => {
         event.preventDefault();
         startHeavyContent();
-        setNumberLearnEditEdit(true);
+        setMathEditingState(true);
         if (codeEditor) codeEditor.clusterFocus();
         else {
           waitingFocus = true;
@@ -757,7 +767,7 @@ export const codeBlockView = $view(
         if (!(target instanceof Node)) return;
         if (inChrome(target)) return;
         startHeavyContent();
-        setNumberLearnEditEdit(true);
+        setMathEditingState(true);
         if (codeEditor) codeEditor.clusterFocus();
         else {
           waitingFocus = true;
@@ -783,11 +793,11 @@ export const codeBlockView = $view(
 
 
 
-        languagePicker?.setLanguage2(lang);
+        languagePicker?.setLanguage(lang);
 
 
 
-        codeEditor?.setLanguage2(lang);
+        codeEditor?.setLanguage(lang);
         const isMath = isMathCodeLanguage(lang);
         wrap.classList.toggle("nota-code-math", isMath);
         numberLearn.element.hidden = !isMath || !heavyPreviewStarted;
@@ -799,10 +809,10 @@ export const codeBlockView = $view(
             typeof pos === "number" &&
             selection.from >= pos &&
             selection.to <= pos + node.nodeSize;
-          if (wrap.contains(document.activeElement) || selectionAtBlockInside) setNumberLearnEditEdit(true);
-          else setNumberLearnEditEdit(false);
+          if (wrap.contains(document.activeElement) || selectionAtBlockInside) setMathEditingState(true);
+          else setMathEditingState(false);
         } else {
-          setNumberLearnEditEdit(false);
+          setMathEditingState(false);
         }
 
 
@@ -872,14 +882,13 @@ export const codeBlockView = $view(
 
 
 
-        setSelection: (anchor2, head2) => {
+        setSelection: (anchorPosition, headPosition) => {
           startHeavyContent();
           ensureCodeBlockEditor();
-          setNumberLearnEditEdit(true);
+          setMathEditingState(true);
           const length = codeEditor?.getText().length ?? currentNode.textContent.length;
-          const clamp = (n: number) => Math.max(0, Math.min(length, n - 1));
-          const anchor = clamp(anchor2);
-          const head = clamp(head2);
+          const anchor = clampCodeBlockSelectionOffset(length, anchorPosition);
+          const head = clampCodeBlockSelectionOffset(length, headPosition);
           waitingSelection = [anchor, head];
           if (codeEditor) {
             codeEditor.setSelection(anchor, head);

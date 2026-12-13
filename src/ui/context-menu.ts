@@ -71,22 +71,22 @@ import {
 export type DropPoint = "editor" | "Input" | "shell" | "no menu";
 
 
-export interface DropPointLineSearch {
+export interface MenuLocation {
 
   isInputBox: boolean;
 
-  atEditorInside: boolean;
+  inEditor: boolean;
 
-  alreadyIsRecognizeLead: boolean;
+  claimed: boolean;
 }
 
 
 
 
-export function determineDropPoint(lineSearch: DropPointLineSearch): DropPoint {
-  if (lineSearch.alreadyIsRecognizeLead) return "no menu";
+export function determineDropPoint(lineSearch: MenuLocation): DropPoint {
+  if (lineSearch.claimed) return "no menu";
   if (lineSearch.isInputBox) return "Input";
-  if (lineSearch.atEditorInside) return "editor";
+  if (lineSearch.inEditor) return "editor";
   return "shell";
 }
 
@@ -253,9 +253,9 @@ export type line3 =
 
 
 
-export const combineWriteAddWordDictionary = "spell.add";
-export const combineWriteIgnoreOmit = "spell.ignore";
-export const combineWriteReplaceReplacePrefix = "spell.replace:";
+export const ADD_TO_DICTIONARY_COMMAND = "spell.add";
+export const IGNORE_WORD_COMMAND = "spell.ignore";
+export const spellReplaceCommandPrefix = "spell.replace:";
 
 
 
@@ -267,7 +267,7 @@ export const combineWriteReplaceReplacePrefix = "spell.replace:";
 
 
 
-export interface CombineWriteLineSearch {
+export interface spellActions {
   createProposalPlural: readonly string[];
   addWordDictionary: string;
   ignoreOmit: string;
@@ -284,16 +284,26 @@ export interface CombineWriteLineSearch {
 
 
 
-export function combineWriteLine(lineSearch: CombineWriteLineSearch): line3[] {
+export function spellcheckMenuRows(lineSearch: spellActions): line3[] {
   const rows: line3[] = lineSearch.createProposalPlural.map((createProposal, i) => ({
     kind: "spell",
     key: `spell-${i}`,
-    id: `${combineWriteReplaceReplacePrefix}${i}`,
+    id: `${spellReplaceCommandPrefix}${i}`,
     label: createProposal,
   }));
   if (rows.length > 0) rows.push({ kind: "sep", key: "spell-sep-1" });
-  rows.push({ kind: "spell", key: "spell-add", id: combineWriteAddWordDictionary, label: lineSearch.addWordDictionary });
-  rows.push({ kind: "spell", key: "spell-ignore", id: combineWriteIgnoreOmit, label: lineSearch.ignoreOmit });
+  rows.push({
+    kind: "spell",
+    key: "spell-add",
+    id: ADD_TO_DICTIONARY_COMMAND,
+    label: lineSearch.addWordDictionary,
+  });
+  rows.push({
+    kind: "spell",
+    key: "spell-ignore",
+    id: IGNORE_WORD_COMMAND,
+    label: lineSearch.ignoreOmit,
+  });
   rows.push({ kind: "sep", key: "spell-sep-2" });
   return rows;
 }
@@ -320,7 +330,7 @@ export function buildRows(
 
 
 
-  combineWrite: CombineWriteLineSearch | null = null,
+  spellcheckScene: spellActions | null = null,
 
   onImage = false,
 
@@ -341,7 +351,7 @@ export function buildRows(
   if (position2 !== "editor") return [];
 
   const rows: line3[] = [
-    ...(combineWrite ? combineWriteLine(combineWrite) : []),
+    ...(spellcheckScene ? spellcheckMenuRows(spellcheckScene) : []),
     ...(onImage
       ? [
           ...imageMenuItems(t).map((spec) => ({
@@ -457,8 +467,8 @@ export function wholeLineDisabled(r: line3, disabled2: ReadonlySet<string>): boo
   if (r.kind === "spell") return false;
   const child3 = r.spec.submenu;
   if (child3) {
-    const assertValueItem = child3.filter(isMenuItem);
-    return assertValueItem.length === 0 || assertValueItem.every((c) => disabled2.has(c.id));
+    const submenuItems = child3.filter(isMenuItem);
+    return submenuItems.length === 0 || submenuItems.every((c) => disabled2.has(c.id));
   }
   return disabled2.has(r.spec.id);
 }

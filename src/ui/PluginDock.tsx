@@ -13,14 +13,14 @@ import type { MenuEntry } from "@/ui/commands";
 import {
   recordRecall,
   recordHoldContentTable,
-  startStartPage,
-  thisValuePageDrawWhatWhat,
+  initialPage,
+  dockContentForState,
   type page,
   type PanelState,
 } from "@/ui/panel-dock-state";
 
 import { normalise } from "@/ui/panel-nodes";
-import { positionName, ableForceName, comeSourceDescription, languageTag, languageMismatch, languageHint } from "@/ui/pluginText";
+import { positionName, ableForceName, pluginOriginDescription, languageTag, languageMismatch, languageHint } from "@/ui/pluginText";
 import type { PromptRequest } from "@/ui/useDialogs";
 import type { PluginPanelFocus, pluginAction } from "@/ui/usePlugins";
 import { reorderTabs, usePointerTabReorder } from "@/ui/tab-order";
@@ -107,7 +107,7 @@ export function PluginDock({
   );
 
 
-  const [current, setCurrent] = useState<page>(() => startStartPage(recordRecall.current, keys));
+  const [current, setCurrent] = useState<page>(() => initialPage(recordRecall.current, keys));
   const [contentTable, setContentTable] = useState<Record<string, PanelState>>(() => recordRecall.contentTable);
 
 
@@ -340,7 +340,7 @@ export function PluginDock({
                 {p.id}
 
 
-                <span className="plugin-origin">{comeSourceDescription(p)}</span>
+                <span className="plugin-origin">{pluginOriginDescription(p)}</span>
               </div>
               {p.description && <p className="plugin-desc">{p.description}</p>}
 
@@ -452,7 +452,7 @@ export function PluginDock({
 
 
     const actualTime = actualTimeTable[activityPanel.plugin] ?? "";
-    const draw = thisValuePageDrawWhatWhat(state2, actualTime);
+    const draw = dockContentForState(state2, actualTime);
 
 
     const thisPlugin = plugins.find((p) => p.id === activityPanel.plugin);

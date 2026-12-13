@@ -71,13 +71,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DocId, Document, ViewMode } from "@/bridge/ipc";
 import {
   actualMode,
-  lowerLevelReason,
-  type LowerLevelReason as reason,
+  fileKindReason,
+  type FileKindReason,
 } from "@/editor/file-kind";
 import type { Toast } from "@/ui/Toasts";
 
 
-export interface input {
+export interface FileKindModeInput {
 
   docs: Document[];
 
@@ -85,12 +85,12 @@ export interface input {
 
   toast: (message: string, level?: Toast["level"]) => void;
 
-  t: (source: string, ...parameter: (string | number)[]) => string;
+  t: (source: string, ...args: (string | number)[]) => string;
 }
 
-export interface OutputMouth {
+export interface FileKindModeOutput {
 
-  mode2: ViewMode;
+  mode: ViewMode;
 
 
 
@@ -110,8 +110,10 @@ export interface OutputMouth {
   setMode: (m: ViewMode) => void;
 }
 
-export function useFileKind(input: input): OutputMouth {
-  const { docs, activeId, toast, t } = input;
+export function useFileKind(
+  options: FileKindModeInput,
+): FileKindModeOutput {
+  const { docs, activeId, toast, t } = options;
 
 
 
@@ -136,7 +138,9 @@ export function useFileKind(input: input): OutputMouth {
 
 
 
-  const [lowerLevelTable, setLowerLevelTable] = useState<ReadonlyMap<DocId, reason>>(() => new Map());
+  const [lowerLevelTable, setLowerLevelTable] = useState<
+    ReadonlyMap<DocId, FileKindReason>
+  >(() => new Map());
 
 
   const determinePass = useRef(new Set<DocId>());
@@ -166,20 +170,20 @@ export function useFileKind(input: input): OutputMouth {
     }
 
 
-    const newValueLowerLevel: Array<[DocId, reason]> = [];
+    const newValueLowerLevel: Array<[DocId, FileKindReason]> = [];
     for (const d of docs) {
       if (determinePass.current.has(d.id)) continue;
       determinePass.current.add(d.id);
 
 
-      const reason = lowerLevelReason(d.path, d.text.length);
+      const reason = fileKindReason(d.path, d.text.length);
       if (reason) newValueLowerLevel.push([d.id, reason]);
     }
 
     if (!hasDummy && newValueLowerLevel.length === 0) return;
 
     setLowerLevelTable((oldValue) => {
-      const newValue = new Map<DocId, reason>();
+      const newValue = new Map<DocId, FileKindReason>();
       for (const [id, reason] of oldValue) if (atWorld.has(id)) newValue.set(id, reason);
       for (const [id, reason] of newValueLowerLevel) newValue.set(id, reason);
       return newValue;
@@ -213,13 +217,13 @@ export function useFileKind(input: input): OutputMouth {
   }, [activeId, lowerLevelTable, docs, toast, t]);
 
 
-  const thisOneDocumentOfReason: reason | null =
+  const activeFileKindReason: FileKindReason | null =
     activeId === null ? null : (lowerLevelTable.get(activeId) ?? null);
 
 
 
 
-  const mode2 = actualMode(modePreference, thisOneDocumentOfReason);
+  const viewMode = actualMode(modePreference, activeFileKindReason);
 
 
   const setMode = useCallback((m: ViewMode) => {
@@ -234,5 +238,5 @@ export function useFileKind(input: input): OutputMouth {
     });
   }, []);
 
-  return { mode2, preference: modePreference, setMode };
+  return { mode: viewMode, preference: modePreference, setMode };
 }

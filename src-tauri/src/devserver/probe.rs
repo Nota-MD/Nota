@@ -87,7 +87,7 @@ pub fn probe(spec: &DevServerSpec, root: Option<&Path>, need: Option<&str>) -> P
     }
 
     if let Some(rel) = need {
-        if and_method_item_pair_path(rel) {
+        if is_safe_relative_project_path(rel) {
             out.need_found = Some(root.is_some_and(|dir| has_layer(dir, rel)));
         }
     }
@@ -99,7 +99,7 @@ fn has_layer(root: &Path, rel: &str) -> bool {
     root.ancestors().any(|d| d.join(rel).exists())
 }
 
-fn and_method_item_pair_path(rel: &str) -> bool {
+fn is_safe_relative_project_path(rel: &str) -> bool {
     !rel.is_empty()
         && !rel.contains('\\')
         && rel
@@ -197,17 +197,14 @@ mod tests {
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("nota-probe-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("\u{5efa}\u{4e34}\u{65f6}\u{76ee}\u{5f55}");
+        std::fs::create_dir_all(&dir).expect("建临时目录");
         dir
     }
 
     fn spec() -> DevServerSpec {
         DevServerSpec {
             cmd: "npx @slidev/cli".to_owned(),
-            cmd_env: Some(
-                "NOTA_\u{6d4b}\u{8bd5}_\u{7edd}\u{4e0d}\u{5b58}\u{5728}\u{7684}\u{53d8}\u{91cf}"
-                    .to_owned(),
-            ),
+            cmd_env: Some("NOTA_测试_绝不存在的变量".to_owned()),
             args: vec![],
             entry: None,
             probe_args: None,
@@ -217,9 +214,9 @@ mod tests {
     }
 
     #[test]
-    fn table_record_directory_need_web_upper_find() {
+    fn detects_slidev_theme_marker_in_ancestor() {
         let dir = temp_dir("marker");
-        let deep = dir.join("\u{7b14}\u{8bb0}").join("\u{9879}\u{76ee}");
+        let deep = dir.join("笔记").join("项目");
         std::fs::create_dir_all(
             deep.join("node_modules")
                 .join("@slidev")
@@ -234,9 +231,9 @@ mod tests {
     }
 
     #[test]
-    fn e_wai_need_find_dynamic_system_page_web_upper_find() {
+    fn finds_slidev_theme_outside_document_directory() {
         let dir = temp_dir("need");
-        let document_directory = dir.join("\u{7b14}\u{8bb0}").join("\u{6f14}\u{793a}");
+        let document_directory = dir.join("笔记").join("演示");
         std::fs::create_dir_all(&document_directory).unwrap();
         let theme_2 = dir
             .join("node_modules")
@@ -258,11 +255,11 @@ mod tests {
     }
 
     #[test]
-    fn item_pair_path_parse_sentence() {
-        assert!(and_method_item_pair_path(
+    fn rejects_unsafe_relative_project_paths() {
+        assert!(is_safe_relative_project_path(
             "node_modules/@slidev/theme-default"
         ));
-        assert!(and_method_item_pair_path("node_modules/.bin/nota"));
+        assert!(is_safe_relative_project_path("node_modules/.bin/nota"));
 
         for broken in [
             "",
@@ -272,33 +269,35 @@ mod tests {
             "a\\b",
             "a//b",
         ] {
-            assert!(!and_method_item_pair_path(broken), "`{broken}` \u{4e0d}\u{8be5}\u{88ab}\u{5224}\u{6210}\u{5408}\u{6cd5}\u{7684}\u{76f8}\u{5bf9}\u{8def}\u{5f84}");
+            assert!(
+                !is_safe_relative_project_path(broken),
+                "`{broken}` 不该被判成合法的相对路径"
+            );
         }
     }
 
     #[test]
-    fn name_zero_not_store_at_is_package_is_person_render() {
+    fn probe_reports_missing_command_name() {
         let s = DevServerSpec {
-            cmd: "nota-\u{7edd}\u{5bf9}\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}\u{547d}\u{4ee4}".to_owned(),
+            cmd: "nota-绝对没有这个命令".to_owned(),
             cmd_env: None,
             ..spec()
         };
         let p = probe(&s, None, None);
         assert_eq!(p.state, ProbeState::Missing);
         assert!(
-            p.detail
-                .contains("nota-\u{7edd}\u{5bf9}\u{6ca1}\u{6709}\u{8fd9}\u{4e2a}\u{547d}\u{4ee4}"),
-            "\u{8981}\u{70b9}\u{540d}\u{90a3}\u{4e2a}\u{547d}\u{4ee4}\u{ff1a}{}",
+            p.detail.contains("nota-绝对没有这个命令"),
+            "要点名那个命令：{}",
             p.detail
         );
 
-        assert_eq!(p.need_found, None, "\u{6ca1}\u{95ee}\u{8fc7}\u{7684}\u{4e1c}\u{897f}\u{4e0d}\u{8bb8}\u{6709}\u{7ed3}\u{8bba}");
+        assert_eq!(p.need_found, None, "没问过的东西不许有结论");
     }
 
     #[test]
-    fn not_and_method_need_find_dynamic_system_not_compute_text_passed() {
+    fn invalid_path_returns_unknown() {
         let s = spec();
         let p = probe(&s, Some(Path::new("/tmp")), Some("../../etc/passwd"));
-        assert_eq!(p.need_found, None, "\u{4e0d}\u{5408}\u{6cd5} = \u{4e0d}\u{56de}\u{7b54}\u{ff0c}\u{4e0d}\u{662f}\u{300c}\u{6ca1}\u{6709}\u{300d}");
+        assert_eq!(p.need_found, None, "不合法 = 不回答，不是「没有」");
     }
 }

@@ -20,8 +20,8 @@ let fail = 0;
 function equal(actual: unknown, expected: unknown, description: string): void {
   if (actual !== expected) throw new Error(`${description}：期望 ${String(expected)}，实际 ${String(actual)}`);
 }
-function testCase(name: string, body3: () => void): void {
-  try { body3(); pass++; console.log(`  ✔ ${name}`); }
+function testCase(name: string, body: () => void): void {
+  try { body(); pass++; console.log(`  ✔ ${name}`); }
   catch (e) { fail++; console.log(`  ✘ ${name}\n      ${e instanceof Error ? e.message : String(e)}`); }
 }
 

@@ -2,12 +2,8 @@ import DOMPurify from "dompurify";
 import { useEffect, useRef, useState } from "react";
 
 
-import { getVersion } from "@tauri-apps/api/app";
-
-
-import { openUrl } from "@tauri-apps/plugin-opener";
-
 import { api, type DistributionLegal } from "@/bridge/ipc";
+import { getVersion, openUrl } from "@/bridge/platform";
 import { distribution } from "@/distribution";
 import { sendThanksNameSingle } from "@/ui/credits";
 import type { Diagnostics } from "@/bridge/types";
@@ -330,12 +326,12 @@ export function AboutDialog({
     </table>
   );
 
-  type LineRecordNumber = "next" | "external" | "back";
+  type AboutRowKind = "next" | "external" | "back";
 
 
   const lineShell = (
     line3: { key: string; label: string },
-    recordNumber: Exclude<LineRecordNumber, "back">,
+    recordNumber: Exclude<AboutRowKind, "back">,
     point: () => void,
   ) => (
     <button type="button" className="about-row" accessKey={line3.key} onClick={point}>

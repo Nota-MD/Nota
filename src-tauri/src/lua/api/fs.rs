@@ -239,14 +239,14 @@ mod tests {
     fn temp_workspace(tag: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!("nota-fs-sandbox-{tag}"));
         let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("\u{5b50}\u{76ee}\u{5f55}")).unwrap();
+        std::fs::create_dir_all(root.join("子目录")).unwrap();
         root.canonicalize().unwrap()
     }
 
     #[test]
-    fn root_has_thread_workspace_each_start_workspace_old_use_document_directory() {
-        let get = PathBuf::from("/tmp/\u{67d0}\u{5de5}\u{4f5c}\u{533a}");
-        let text = PathBuf::from("/tmp/\u{67d0}\u{5904}");
+    fn chooses_workspace_before_document_directory() {
+        let get = PathBuf::from("/tmp/某工作区");
+        let text = PathBuf::from("/tmp/某处");
 
         assert_eq!(item_root(Some(get.clone()), None).unwrap(), get);
         assert_eq!(
@@ -264,51 +264,51 @@ mod tests {
     }
 
     #[test]
-    fn plain_same_item_pair_path_can_passed() {
+    fn accepts_plain_relative_path() {
         let root = temp_workspace("plain");
-        let got = resolve_in(&root, "\u{5b50}\u{76ee}\u{5f55}/a.md").unwrap();
-        assert_eq!(got, root.join("\u{5b50}\u{76ee}\u{5f55}/a.md"));
+        let got = resolve_in(&root, "子目录/a.md").unwrap();
+        assert_eq!(got, root.join("子目录/a.md"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn point_start_header_request_out_drop_single_not_month_boundary() {
+    fn resolves_dot_segments() {
         let root = temp_workspace("curdir");
-        let got = resolve_in(&root, "./\u{5b50}\u{76ee}\u{5f55}/./a.md").unwrap();
-        assert_eq!(got, root.join("\u{5b50}\u{76ee}\u{5f55}/a.md"));
+        let got = resolve_in(&root, "./子目录/./a.md").unwrap();
+        assert_eq!(got, root.join("子目录/a.md"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn absolute_pair_path_only_boundary_sentence() {
+    fn rejects_absolute_path() {
         let root = temp_workspace("abs");
         assert!(resolve_in(&root, "/etc/passwd").is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn use_point_point_climb_out_get_need_sentence() {
+    fn prevents_parent_directory_escape() {
         let root = temp_workspace("dotdot");
 
-        assert!(resolve_in(&root, "../\u{9003}\u{9038}.md").is_err());
-        assert!(resolve_in(&root, "\u{5b50}\u{76ee}\u{5f55}/../../\u{9003}\u{9038}.md").is_err());
+        assert!(resolve_in(&root, "../逃逸.md").is_err());
+        assert!(resolve_in(&root, "子目录/../../逃逸.md").is_err());
 
-        assert!(resolve_in(&root, "\u{5b50}\u{76ee}\u{5f55}/../\u{91cc}\u{9762}.md").is_ok());
+        assert!(resolve_in(&root, "子目录/../里面.md").is_ok());
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn service_number_link_boundary_only_item_wai_surface_need_sentence() {
+    fn prevents_symlink_escape() {
         let root = temp_workspace("symlink");
         let outside = std::env::temp_dir().join("nota-fs-sandbox-outside");
         let _ = std::fs::remove_dir_all(&outside);
         std::fs::create_dir_all(&outside).unwrap();
 
-        let link = root.join("\u{94fe}\u{63a5}");
+        let link = root.join("链接");
         if std::os::unix::fs::symlink(&outside, &link).is_ok() {
             assert!(
-                resolve_in(&root, "\u{94fe}\u{63a5}/\u{5077}.md").is_err(),
-                "\u{7ecf}\u{7b26}\u{53f7}\u{94fe}\u{63a5}\u{8dd1}\u{5230}\u{5de5}\u{4f5c}\u{533a}\u{5916}\u{5e94}\u{5f53}\u{88ab}\u{62d2}"
+                resolve_in(&root, "链接/偷.md").is_err(),
+                "经符号链接跑到工作区外应当被拒"
             );
         }
 
@@ -317,19 +317,18 @@ mod tests {
     }
 
     #[test]
-    fn item_pair_path_package_height_same_is_boundary_receive_current_document_absolute_pair_path_and_workspace_item_pair_path(
-    ) {
+    fn returns_relative_document_paths() {
         let root = temp_workspace("relative");
-        let file = root.join("\u{5b50}\u{76ee}\u{5f55}/a.md");
+        let file = root.join("子目录/a.md");
         std::fs::write(&file, "# A").unwrap();
 
         assert_eq!(
             relative_in(&root, file.to_str().unwrap()).as_deref(),
-            Some("\u{5b50}\u{76ee}\u{5f55}/a.md")
+            Some("子目录/a.md")
         );
         assert_eq!(
-            relative_in(&root, "\u{5b50}\u{76ee}\u{5f55}/a.md").as_deref(),
-            Some("\u{5b50}\u{76ee}\u{5f55}/a.md")
+            relative_in(&root, "子目录/a.md").as_deref(),
+            Some("子目录/a.md")
         );
         assert_eq!(relative_in(&root, "/etc/passwd"), None);
 

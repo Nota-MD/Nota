@@ -38,11 +38,15 @@
 import { useEffect } from "react";
 
 import { api } from "@/bridge/ipc";
-import { currentLanguageLabel, setCombineWriteFlag, setCombineWriteLanguage } from "@/editor/spell-check";
+import {
+  currentLanguageLabel,
+  setSpellCheckEnabled,
+  setSpellCheckLanguage,
+} from "@/editor/spell-check";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 
-export interface CombineWriteWiring {
+export interface SpellcheckWiring {
 
   open2: boolean | null;
 
@@ -64,7 +68,7 @@ function normalize(label: string): string {
 
 const missingDictionaryNotice = "nota.spell.missing-dictionary-alerts.v1";
 
-function readPassNoticeRecordRecord(): Set<string> {
+function readMissingDictionaryNotices(): Set<string> {
   try {
     const source = localStorage.getItem(missingDictionaryNotice);
     const table2: unknown = source ? JSON.parse(source) : [];
@@ -74,7 +78,7 @@ function readPassNoticeRecordRecord(): Set<string> {
   }
 }
 
-function writeNoticeRecordRecord(labels: Set<string>): void {
+function writeMissingDictionaryNotices(labels: Set<string>): void {
   try {
     localStorage.setItem(missingDictionaryNotice, JSON.stringify([...labels].sort()));
   } catch {
@@ -82,7 +86,7 @@ function writeNoticeRecordRecord(labels: Set<string>): void {
   }
 }
 
-export function useSpellcheck(w: CombineWriteWiring): void {
+export function useSpellcheck(w: SpellcheckWiring): void {
 
 
   const t = useT();
@@ -124,7 +128,7 @@ export function useSpellcheck(w: CombineWriteWiring): void {
 
 
     if (open2 === null) return;
-    setCombineWriteFlag(open2);
+    setSpellCheckEnabled(open2);
   }, [open2]);
 
 
@@ -133,7 +137,7 @@ export function useSpellcheck(w: CombineWriteWiring): void {
     if (language === null) return;
 
 
-    setCombineWriteLanguage(language[0] ?? "");
+    setSpellCheckLanguage(language[0] ?? "");
 
     let computeDone = false;
     void (async () => {
@@ -163,7 +167,7 @@ export function useSpellcheck(w: CombineWriteWiring): void {
           : has.length === 0
             ? [currentLanguageLabel()]
             : [];
-      const noticePass = readPassNoticeRecordRecord();
+      const noticePass = readMissingDictionaryNotices();
       const installAboveOf = [...noticePass].filter((tag) => installActiveOf.has(tag));
       for (const tag of installAboveOf) noticePass.delete(tag);
       const returnNoneSay = noneHasOf.filter((tag) => !noticePass.has(normalize(tag)));
@@ -177,7 +181,7 @@ export function useSpellcheck(w: CombineWriteWiring): void {
         );
         for (const tag of returnNoneSay) noticePass.add(normalize(tag));
       }
-      if (returnNoneSay.length > 0 || installAboveOf.length > 0) writeNoticeRecordRecord(noticePass);
+      if (returnNoneSay.length > 0 || installAboveOf.length > 0) writeMissingDictionaryNotices(noticePass);
     })();
 
     return () => {

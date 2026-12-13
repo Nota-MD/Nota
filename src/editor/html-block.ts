@@ -48,8 +48,9 @@
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import type { MarkdownNode, ParserState, SerializerState } from "@milkdown/kit/transformer";
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
+import { TextSelection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
 import { $nodeSchema, $remark } from "@milkdown/kit/utils";
-import { debugEvent } from "@/ui/debug-log";
+import { debugEvent } from "./core-host";
 import { imageFromHtmlOnly } from "./image-attrs";
 
 
@@ -62,6 +63,53 @@ import { imageFromHtmlOnly } from "./image-attrs";
 
 
 export const blockHtmlNodeName = "notaHtmlBlock";
+
+const blockHtmlTags = new Set([
+  "address", "article", "aside", "blockquote", "center", "details", "dialog",
+  "div", "dl", "fieldset", "figcaption", "figure", "footer", "form",
+  "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav",
+  "ol", "p", "pre", "section", "summary", "table", "tbody", "td", "tfoot",
+  "th", "thead", "tr", "ul",
+]);
+
+/** A complete block-level HTML fragment typed or pasted as plain text. */
+export function blockHtmlSource(text: string): string | null {
+  const clean = text.trim();
+  if (!clean.startsWith("<") || !clean.endsWith(">")) return null;
+  if (/^<!--[\s\S]*-->$/.test(clean)) return clean;
+  const open = /^<([a-z][a-z0-9-]*)\b/i.exec(clean);
+  if (!open) return null;
+  const tag = open[1]!.toLowerCase();
+  if (!blockHtmlTags.has(tag)) return null;
+  if (/\/>\s*$/.test(clean)) return clean;
+  if (new RegExp(`</${tag}\\s*>\\s*$`, "i").test(clean)) return clean;
+  return null;
+}
+
+/** Replace the current paragraph with an HTML block and select the next line. */
+export function createBlockHtmlTransaction(
+  state: EditorState,
+): { from: number; transaction: Transaction } | null {
+  const { $from, empty } = state.selection;
+  if (!empty || $from.parent.type.name !== "paragraph") return null;
+  const source = blockHtmlSource($from.parent.textContent);
+  if (!source) return null;
+  const type = state.schema.nodes[blockHtmlNodeName];
+  if (!type) return null;
+  const paragraph = state.schema.nodes.paragraph;
+  const from = $from.before($from.depth);
+  const to = $from.after($from.depth);
+  const node = type.create({ value: source });
+  let transaction = state.tr.replaceWith(from, to, node);
+  const after = from + node.nodeSize;
+  if (paragraph && transaction.doc.nodeAt(after)?.type.name !== "paragraph") {
+    transaction = transaction.insert(after, paragraph.create());
+  }
+  transaction.setSelection(
+    TextSelection.create(transaction.doc, Math.min(after + 1, transaction.doc.content.size)),
+  );
+  return { from, transaction };
+}
 
 
 
@@ -131,7 +179,7 @@ function pureHTMLParagraphSource(node: MarkdownNode): string | null {
 
 
 
-export function blockHTMLConvertReplace(tree: MarkdownNode): void {
+export function convertBlockHtmlNodes(tree: MarkdownNode): void {
   const walk = (node: MarkdownNode): void => {
     const child = node.children;
     if (!Array.isArray(child)) return;
@@ -198,7 +246,7 @@ export function blockHTMLConvertReplace(tree: MarkdownNode): void {
 }
 
 
-type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"nota HTML block", undefined>>[1];
+type RemarkPluginFactory = Parameters<typeof $remark<"nota HTML block", undefined>>[1];
 
 
 
@@ -212,7 +260,7 @@ type ConvertReplaceDeviceWorkFactory = Parameters<typeof $remark<"nota HTML bloc
 
 export function blockHTMLParse() {
   let alreadyReport = false;
-  const convertReplaceDevicePlugin: ReturnType<ConvertReplaceDeviceWorkFactory> = () => (tree) => {
+  const remarkPlugin: ReturnType<RemarkPluginFactory> = () => (tree) => {
     const rootTypes =
       Array.isArray((tree as MarkdownNode).children)
         ? ((tree as MarkdownNode).children as MarkdownNode[])
@@ -220,7 +268,7 @@ export function blockHTMLParse() {
             .map((value) => value.type)
             .join(",")
         : "";
-    blockHTMLConvertReplace(tree as MarkdownNode);
+    convertBlockHtmlNodes(tree as MarkdownNode);
     if (!alreadyReport && typeof window !== "undefined") {
       alreadyReport = true;
       let blocks = 0;
@@ -241,8 +289,8 @@ export function blockHTMLParse() {
       });
     }
   };
-  const workFactory: ConvertReplaceDeviceWorkFactory = () => convertReplaceDevicePlugin;
-  return $remark("nota HTML block", workFactory);
+  const pluginFactory: RemarkPluginFactory = () => remarkPlugin;
+  return $remark("nota HTML block", pluginFactory);
 }
 
 
@@ -250,6 +298,7 @@ export function blockHTMLParse() {
 
 interface BlockAttribute {
   value: string;
+  sourceCaret?: number;
 }
 
 
@@ -271,7 +320,10 @@ export const blockHTMLSpec = $nodeSchema(blockHtmlNodeName, () => ({
   group: "block",
   atom: true,
   defining: true,
-  attrs: { value: { default: "", validate: "string" } },
+  attrs: {
+    value: { default: "", validate: "string" },
+    sourceCaret: { default: -1 },
+  },
 
 
 

@@ -155,7 +155,7 @@ pub(crate) fn prepare_update(source: &UpdateSource, replacements: &str) -> Resul
         let actual = package
             .before_name
             .as_ref()
-            .map(|sig| super::installed::work_need_fingerprint(&sig.public_key));
+            .map(|sig| super::installed::fingerprint(&sig.public_key));
         if actual.as_deref() != Some(expected.as_str()) {
             return Err(NotaError::other(format!(
                 "The update signer for {} differs from the installed package; automatic replacement was rejected",

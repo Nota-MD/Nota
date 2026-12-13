@@ -63,7 +63,7 @@ export type PathKindClass = "dir" | "file" | "missing";
 
 
 
-export interface CombineWriteWordDictionary {
+export interface SpellcheckDictionary {
 
   tag: string;
   comeSource: "user" | "system";
@@ -135,9 +135,6 @@ export interface TreeOptions {
 
 
 
-
-
-
 export interface MeetingSpeech {
 
   open: string[];
@@ -157,6 +154,14 @@ export interface MeetingSpeech {
   workspace: string | null;
 
   file: string | null;
+
+  windows: WindowSnapshot;
+}
+
+export interface WindowSnapshot {
+  settings: boolean;
+  about: boolean;
+  debug_log: boolean;
 }
 
 
@@ -172,7 +177,7 @@ export interface MeetingSpeech {
 
 
 
-export type BuiltinUiStyle = "adwaita" | "typora";
+export type BuiltinUiStyle = "adwaita" | "macos" | "windows";
 
 
 
@@ -225,7 +230,7 @@ export type UiMode = "auto" | "light" | "dark";
 
 
 
-export type ViewMode = "wysiwyg" | "source" | "split";
+export type ViewMode = "wysiwyg" | "source";
 
 import type { PandocImportFormatInfo } from "./types-runtime";
 export type { PandocImport, UpdateDownloadProgress } from "./types-runtime";
@@ -449,6 +454,7 @@ export interface UpdateStatus {
 export interface UpdateInstallResult {
   message: string;
   restartRequired: boolean;
+  delegated: boolean;
 }
 
 export interface PluginInfo {
@@ -591,16 +597,12 @@ export interface PluginSetting {
 
 
 export interface AppLang {
-
   setting: string;
-
   effective: string;
-
-
-
-
-
-  available: { tag: string; label: string }[];
+  display: string;
+  available: { tag: string; label: string; external: boolean }[];
+  entries: Record<string, string>;
+  problems: string[];
 }
 
 export interface trustRecord {
@@ -610,6 +612,7 @@ export interface trustRecord {
 }
 
 export * from "./types-distribution";
+export * from "./types-language-dev";
 
 
 
@@ -988,4 +991,4 @@ export interface PrintPreview {
 
 
 
-export type PrintBackend = "pdf" | "browser";
+export type PrintBackend = "pdf" | "browser" | "native-preview";

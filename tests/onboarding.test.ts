@@ -173,5 +173,34 @@ test("all user-facing guide strings have Chinese translations", () => {
   }
 });
 
+test("remote onboarding failure is explicit and retryable", () => {
+  const guide = source("src/ui/FirstRunGuide.tsx");
+  const translations = source("src/i18n/zh-ui.ts");
+  assert(guide.includes('custom?.status === "unavailable"'), "no unavailable state");
+  assert(guide.includes("custom.source === \"remote\""), "local and remote failures are conflated");
+  assert(guide.includes('t("Retry")'), "no retry action");
+  assert(
+    guide.includes("Unable to display the guide because the network request failed."),
+    "remote failure text is missing",
+  );
+  assert(
+    translations.includes(
+      '"Unable to display the guide because the network request failed."',
+    ),
+    "remote failure text has no Chinese translation",
+  );
+  assert(translations.includes('"联网失败，无法显示"'), "wrong remote failure translation");
+});
+
+test("distribution onboarding supports local and remote sources", () => {
+  const command = source("src-tauri/src/commands/distribution.rs");
+  const profile = source("tools/distribution-profile.mjs");
+  assert(command.includes('source_type == "remote"'), "runtime remote source missing");
+  assert(command.includes("crate::remote::fetch"), "remote HTML bypasses the shared transport");
+  assert(command.includes('status: "unavailable"'), "network failure is not explicit");
+  assert(profile.includes('type === "local"'), "local profile source missing");
+  assert(profile.includes('type === "remote"'), "remote profile source missing");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exitCode = 1;

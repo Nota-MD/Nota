@@ -29,12 +29,12 @@ enum SpellChange {
 
 #[tauri::command]
 pub async fn nota_webview_spellcheck_get(app: tauri::AppHandle) -> Result<SpellState> {
-    ask_main_thread(app, SpellChange::ReadOnly).await
+    apply_spell_change(app, SpellChange::ReadOnly).await
 }
 
 #[tauri::command]
 pub async fn nota_webview_spellcheck_set(app: tauri::AppHandle, on: bool) -> Result<bool> {
-    Ok(ask_main_thread(app, SpellChange::Enabled(on)).await?.on)
+    Ok(apply_spell_change(app, SpellChange::Enabled(on)).await?.on)
 }
 
 #[tauri::command]
@@ -42,12 +42,12 @@ pub async fn nota_webview_spellcheck_languages_set(
     app: tauri::AppHandle,
     languages: Vec<String>,
 ) -> Result<Vec<String>> {
-    Ok(ask_main_thread(app, SpellChange::Languages(languages))
+    Ok(apply_spell_change(app, SpellChange::Languages(languages))
         .await?
         .languages)
 }
 
-async fn ask_main_thread(app: tauri::AppHandle, changes: SpellChange) -> Result<SpellState> {
+async fn apply_spell_change(app: tauri::AppHandle, changes: SpellChange) -> Result<SpellState> {
     let window_2 = app
         .get_webview_window(MAIN_WINDOW)
         .ok_or_else(|| NotaError::other(format!("Window `{MAIN_WINDOW}` not found")))?;
@@ -121,7 +121,7 @@ fn read_once(_w: &tauri::webview::PlatformWebview, changes: SpellChange) -> Opti
 
 #[tauri::command]
 pub async fn nota_webview_scroll_hard(app: tauri::AppHandle) -> Result<()> {
-    let _ = ask_main_thread(app, SpellChange::HardScroll).await?;
+    let _ = apply_spell_change(app, SpellChange::HardScroll).await?;
     Ok(())
 }
 

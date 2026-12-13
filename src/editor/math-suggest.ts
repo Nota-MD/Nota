@@ -35,7 +35,7 @@
 
 import type { KatexOptions } from "katex";
 
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 import { renderCommonStyle } from "./katex-runtime";
 import {
   findCurrent,
@@ -151,7 +151,7 @@ export type KeypressResult = {
 
 
 
-export function createCreateProposalBox(option: CreateProposalOption): CreateProposalBox {
+export function createProposalBox(option: CreateProposalOption): CreateProposalBox {
   const drawPreview = option.drawPreview ?? defaultDrawPreview;
 
   const label = option.inline ? "span" : "div";

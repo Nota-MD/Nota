@@ -11,45 +11,45 @@ const editorCss = readFileSync("src/styles/editor.css", "utf8");
 let passed = 0;
 let failure = 0;
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     passed += 1;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (error) {
     failure += 1;
-    console.log(`  ✘ ${name3}`);
+    console.log(`  ✘ ${name}`);
     console.log(`      ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
 console.log("\n[Mode-change scroll position]");
 
 testCase("the old instance records its scroll ratio before disposal", () => {
   assertValue(
-    source.includes("const splitReplaceBeforeRatio = readScrollRatio(mount)"),
+    source.includes("const modeChangeBeforeRatio = readScrollRatio(mount)"),
     "cleanup does not read the current scroll ratio",
   );
   assertValue(
-    source.includes("splitReplaceScrollRatioRef.current = splitReplaceBeforeRatio"),
+    source.includes("modeChangeScrollRatioRef.current = modeChangeBeforeRatio"),
     "the current ratio is not saved for the next instance",
   );
 });
 
 testCase("the new instance prefers the mode-change ratio over the session ratio", () => {
   assertValue(
-    source.includes("splitReplaceScrollRatioRef.current ?? initialScrollRatioRef.current"),
+    source.includes("modeChangeScrollRatioRef.current ?? initialScrollRatioRef.current"),
     "mode-change position does not take priority over the session position",
   );
 });
 
 testCase("the restore plan is consumed once", () => {
   assertValue(
-    source.includes("splitReplaceScrollRatioRef.current = null"),
+    source.includes("modeChangeScrollRatioRef.current = null"),
     "the mode-change position is not cleared after handoff",
   );
 });
@@ -78,7 +78,7 @@ testCase("typewriter mode reserves enough space to center the first and last lin
     "the pane does not publish its measured typewriter padding",
   );
   assertValue(
-    editorCss.includes(".editor-pane.nota-typewriter .editor-mount:not(.editor-preview) .ProseMirror"),
+    editorCss.includes(".editor-pane.nota-typewriter .editor-mount .ProseMirror"),
     "WYSIWYG content is missing typewriter scroll padding",
   );
   assertValue(

@@ -30,8 +30,7 @@ function cleanName(value: unknown): string {
   return Array.from(typeof value === "string" ? value : "")
     .filter((character) => character !== "\n" && character !== "\r" && character !== "\0")
     .slice(0, 48)
-    .join("")
-    .trim();
+    .join("");
 }
 
 function cleanAvatar(value: unknown): string {

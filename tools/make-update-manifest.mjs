@@ -26,6 +26,13 @@ if (profile && (!profile.updates.manifestUrl || !profile.updates.releasePrefix |
 }
 const positionalTag = args[1] && !args[1].startsWith("-") && args[1] !== profileId ? args[1] : null;
 const tag = positionalTag ?? `v${version}`;
+const channel =
+  process.env.NOTA_UPDATE_CHANNEL ??
+  (version.includes("-") ? "unstable" : "stable");
+if (!new Set(["stable", "unstable"]).has(channel)) {
+  console.error(`unsupported update channel: ${channel}`);
+  process.exit(2);
+}
 if (!dir) {
   console.error("usage: node tools/make-update-manifest.mjs <release-assets-dir> [tag]");
   process.exit(2);
@@ -66,14 +73,25 @@ if (requireAll) {
   }
 }
 
-const manifest = {
-  schema: 1,
+const current = {
   version,
   release_url: profile?.updates.releasePage
     ? `${profile.updates.releasePage.replace(/\/$/, "")}/tag/${tag}`
     : `https://github.com/Nota-MD/Nota/releases/tag/${tag}`,
   notes: "",
   packages,
+};
+
+// The envelope deliberately reserves both channels. Release automation can
+// merge the latest manifest from the other channel without changing the client
+// protocol; unstable is the only channel currently published by Nota.
+const manifest = {
+  schema: 2,
+  channel,
+  channels: {
+    stable: channel === "stable" ? current : null,
+    unstable: channel === "unstable" ? current : null,
+  },
 };
 
 const out = join(dir, "latest.json");
@@ -87,8 +105,8 @@ function classify(name, productName) {
   // The token is _x64-portable\.(?:exe|zip) or its ARM counterpart.
   if (new RegExp(`^${escaped}_.*_amd64\\.deb$`).test(name)) return { kind: "deb", arch: "x86_64" };
   if (new RegExp(`^${escaped}_.*_arm64\\.deb$`).test(name)) return { kind: "deb", arch: "aarch64" };
-  if (new RegExp(`^${escaped}-.*\\.x86_64\\.rpm$`).test(name)) return { kind: "rpm", arch: "x86_64" };
-  if (new RegExp(`^${escaped}-.*\\.aarch64\\.rpm$`).test(name)) return { kind: "rpm", arch: "aarch64" };
+  if (/^nota-.*\.x86_64\.rpm$/.test(name)) return { kind: "rpm", arch: "x86_64" };
+  if (/^nota-.*\.aarch64\.rpm$/.test(name)) return { kind: "rpm", arch: "aarch64" };
   if (new RegExp(`^${escaped}_.*_amd64\\.AppImage$`).test(name)) return { kind: "appimage", arch: "x86_64" };
   if (new RegExp(`^${escaped}_.*_aarch64\\.AppImage$`).test(name)) return { kind: "appimage", arch: "aarch64" };
   if (new RegExp(`^${escaped}_.*_x64-portable\\.(?:exe|zip)$`).test(name)) return { kind: "exe", arch: "x86_64" };

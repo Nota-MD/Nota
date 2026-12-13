@@ -18,13 +18,13 @@
 
 
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { api, events, on, type DocThemeInfo, type Settings } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import {
-  characterBodyCanUse,
-  canSelectCharacterBody,
+  canUseFontFamily,
+  selectableFontFamilies,
   declaredThemeFamilies,
 } from "@/ui/font-check";
 import type { Dialogs } from "@/ui/useDialogs";
@@ -67,20 +67,20 @@ export function useDocThemeSlot(
   updateSettings: (patch: Partial<Settings>) => Promise<void>,
 ): themeSlot {
   const mode = useUiMode(settings?.ui_mode ?? "auto");
-  const darkThatValueSetAtGenerateEffect = darkDedicatedUseAtGenerateEffect(settings, mode);
+  const darkDedicatedTheme = darkDedicatedUseAtGenerateEffect(settings, mode);
 
   const id = generateEffectOfDocumentTheme(settings, mode);
   const a = settings?.appearance ?? null;
 
   const write = useCallback(
     (newValueid: string) => {
-      if (darkThatValueSetAtGenerateEffect && a) {
+      if (darkDedicatedTheme && a) {
         void updateSettings({ appearance: { ...a, dark_document_theme: newValueid } });
       } else {
         void updateSettings({ document_theme: newValueid });
       }
     },
-    [darkThatValueSetAtGenerateEffect, a, updateSettings],
+    [darkDedicatedTheme, a, updateSettings],
   );
 
   return { id, write };
@@ -197,6 +197,19 @@ export function useDocTheme(w: themeWiring): themeApi {
 
   const t = useT();
   const { themeId, writeTheme, themes, heavyScan, toast, askConfirm } = w;
+  const [changeRevision, setChangeRevision] = useState(0);
+
+  useEffect(() => {
+    let dispose: (() => void) | null = null;
+    void on(events.themesChanged, () => {
+      setChangeRevision((value) => value + 1);
+    }).then((unlisten) => {
+      dispose = unlisten;
+    });
+    return () => {
+      dispose?.();
+    };
+  }, []);
 
   useEffect(() => {
     scheduleAdaptiveSelectionTheme();
@@ -281,10 +294,10 @@ export function useDocTheme(w: themeWiring): themeApi {
 
         const declared = new Set(declaredFamilies);
         const candidate = css
-          ? canSelectCharacterBody(css).filter((family) => !declared.has(family))
+          ? selectableFontFamilies(css).filter((family) => !declared.has(family))
           : [];
         const first = candidate[0] ?? null;
-        if (alive && first && !candidate.some(characterBodyCanUse)) {
+        if (alive && first && !candidate.some(canUseFontFamily)) {
           const key = `${themeId}|${first}`;
           if (!sayPassOfMissingCharacterBody.has(key)) {
             sayPassOfMissingCharacterBody.add(key);
@@ -321,7 +334,7 @@ export function useDocTheme(w: themeWiring): themeApi {
       alive = false;
       stopFontAudit?.();
     };
-  }, [themeId, themes, askConfirm, t]);
+  }, [themeId, themes, askConfirm, t, changeRevision]);
 
   const pickTheme = useCallback(
     (id: string) => {

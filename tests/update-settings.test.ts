@@ -6,24 +6,24 @@ import { join } from "node:path";
 let pass = 0;
 let fail = 0;
 
-function testCase(name3: string, body3: () => void): void {
+function testCase(name: string, body: () => void): void {
   try {
-    body3();
+    body();
     pass += 1;
-    console.log(`  ✔ ${name3}`);
+    console.log(`  ✔ ${name}`);
   } catch (error) {
     fail += 1;
-    console.log(`  ✘ ${name3}`);
+    console.log(`  ✘ ${name}`);
     console.log(`      ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function assertValue(value2: unknown, description: string): asserts value2 {
-  if (!value2) throw new Error(description);
+function assertValue(value: unknown, description: string): asserts value {
+  if (!value) throw new Error(description);
 }
 
-function read(...paragraph2: string[]): string {
-  return readFileSync(join(...paragraph2), "utf8");
+function read(...paragraph: string[]): string {
+  return readFileSync(join(...paragraph), "utf8");
 }
 
 console.log("\n[Update settings and notifications]");
@@ -38,10 +38,18 @@ testCase("update settings are persisted", () => {
   assertValue(rust.includes("check_on_startup"), "Rust lacks the startup-check field");
   assertValue(rust.includes("notify_when_available"), "Rust lacks the update-notification field");
   assertValue(rust.includes("notification_position"), "Rust lacks the notification-position field");
+  assertValue(rust.includes("release_channel"), "Rust lacks the release-channel field");
+  assertValue(rust.includes("ReleaseChannel"), "Rust lacks the release-channel type");
   assertValue(types.includes("export interface UpdateSettings"), "the frontend lacks update-settings types");
   assertValue(!dialog.includes('| "updates"'), "the settings sidebar still has a standalone Updates page");
   assertValue(!dialog.includes("<UpdatePane"), "the standalone Updates page is still wired");
   assertValue(general.includes('title={t("Updates")}'), "the General page lacks the updates group");
+  assertValue(general.includes('label={t("Release channel")}'), "General lacks the release-channel selector");
+  assertValue(
+    general.includes('{ value: "stable", label: t("Stable") }') &&
+      general.includes('{ value: "prerelease", label: t("Prerelease") }'),
+    "General does not expose both release channels",
+  );
   assertValue(
     general.includes("<SoftwareUpdatePane autoCheck={false} />"),
     "the General page lacks the manual update action",
@@ -92,13 +100,18 @@ testCase("app language command matches the frontend bridge", () => {
   );
 });
 
-testCase("the menu bar defaults to Nota rendering and can use the native menu", () => {
+testCase("the menu bar uses the platform distribution default and can switch renderers", () => {
   const rust = read("src-tauri", "src", "settings", "appearance.rs");
   const types = read("src", "bridge", "types-settings.ts");
   const pane = read("src", "ui", "settings", "panes", "AppearancePane.tsx");
   const hooks = read("src", "ui", "useMenus.ts");
   assertValue(rust.includes("MenuBarRenderer"), "Rust lacks the menu renderer enum");
-  assertValue(rust.includes("menu_renderer: MenuBarRenderer::Nota"), "the default is not Nota rendering");
+  assertValue(
+    rust.includes('crate::distribution_profile::ID == "official"') &&
+      rust.includes('cfg!(target_os = "macos")') &&
+      rust.includes("MenuBarRenderer::System"),
+    "the menu default does not follow the target distribution",
+  );
   assertValue(types.includes('export type MenuBarRenderer = "nota" | "system"'), "frontend renderer type is wrong");
   assertValue(pane.includes('label={t("Menu bar rendering")}'), "Appearance lacks the menu rendering option");
   assertValue(pane.includes("<Select") && pane.includes('{ value: "system", label: t("System native") }'), "menu rendering must use a select");
@@ -109,7 +122,7 @@ testCase("the menu bar defaults to Nota rendering and can use the native menu", 
   assertValue(hooks.includes("window.setTimeout"), "native menu changes are not coalesced into one frame");
 });
 
-testCase("maximized and fullscreen windows can force the Nota menu by setting", () => {
+testCase("maximized and fullscreen never force the Nota menu", () => {
   const rust = read("src-tauri", "src", "settings", "appearance.rs");
   const types = read("src", "bridge", "types-settings.ts");
   const pane = read("src", "ui", "settings", "panes", "AppearancePane.tsx");
@@ -118,25 +131,25 @@ testCase("maximized and fullscreen windows can force the Nota menu by setting", 
   const app = read("src", "App.tsx");
   const appCss = read("src", "styles", "app.css");
   assertValue(
-    rust.includes("force_nota_menu_when_expanded: true"),
-    "Rust does not enable the expanded-window menu fallback by default",
+    !rust.includes("pub force_nota_menu_when_expanded"),
+    "Rust still has the removed expanded-window menu fallback",
   );
   assertValue(
-    types.includes("force_nota_menu_when_expanded: boolean"),
-    "frontend settings lack the expanded-window menu fallback",
+    !types.includes("force_nota_menu_when_expanded"),
+    "frontend settings still have the removed expanded-window menu fallback",
   );
   assertValue(
-    pane.includes('label={t("Force Nota menu when maximized or full screen")}'),
-    "Appearance lacks the expanded-window menu fallback switch",
+    !pane.includes("Force Nota menu when maximized or full screen"),
+    "Appearance still shows the removed expanded-window menu fallback switch",
   );
-  assertValue(immersive.includes("isMaximized()"), "window maximized state is not read");
-  assertValue(hooks.includes("effectiveMenuRenderer"), "there is no shared menu-renderer override");
-  assertValue(hooks.includes("zenChromeActive"), "forced Nota menus do not bypass zen chrome");
+  assertValue(!immersive.includes("isMaximized()"), "maximized state is still read without a consumer");
+  assertValue(!hooks.includes("effectiveMenuRenderer"), "a menu-renderer override still exists");
+  assertValue(hooks.includes("zenChromeActive"), "full screen no longer controls zen chrome");
   assertValue(
-    app.includes("maximized || fullscreen") || app.includes("expandedWindow"),
-    "maximized or fullscreen state is not connected to the renderer",
+    !app.includes("expandedWindow") && !app.includes("maximized || fullscreen"),
+    "window expansion is still connected to the menu renderer",
   );
-  assertValue(app.includes("zenChromeActive"), "forced Nota menus are not connected to the zen predicate");
+  assertValue(app.includes("zenChromeActive"), "zen chrome is not connected to the shell");
   assertValue(
     appCss.includes(".app[data-zen=\"true\"] .zen-top:hover .toolbar"),
     "reaching the top edge does not reveal the custom toolbar in fullscreen",
@@ -166,8 +179,8 @@ testCase("Settings supports full-window, embedded and standalone presentation", 
   assertValue(css.includes('.settings-shell[data-settings-window-style="full"]'), "full-window styles are missing");
   assertValue(windowCommand.includes("nota_window_open_settings"), "the standalone Settings command is missing");
   assertValue(
-    windowCommand.includes("window_host::launch(WindowRole::Settings"),
-    "standalone Settings bypasses the shared window host",
+    windowCommand.includes("window_host::launch_settings(std::process::id())"),
+    "standalone Settings is not bound to the current editor",
   );
   assertValue(
     !windowCommand.includes("create_settings_window"),
@@ -201,22 +214,38 @@ testCase("Settings supports full-window, embedded and standalone presentation", 
   );
 });
 
-testCase("source mode forces a monospace font", () => {
+testCase("source mode keeps monospace and configurable line overflow", () => {
   const css = read("src", "styles", "editor.css");
   const source = read("src", "editor", "source.ts");
+  const pane = read("src", "ui", "settings", "panes", "EditorPane.tsx");
+  const types = read("src", "bridge", "types-settings.ts");
   assertValue(
     /\.editor-pane-source \.editor-mount \.cm-scroller[\s\S]*?font-family:\s*var\(--font-mono\),\s*var\(--font-cjk-ui\)\s*!important/s.test(
       css,
     ),
     "source mode can still lose its monospace or CJK fallback",
   );
-  assertValue(source.includes("EditorView.lineWrapping"), "source mode still produces a horizontal scroller");
   assertValue(
-    /\.editor-pane-source \.editor-mount \.cm-scroller\s*\{[^}]*overflow-x:\s*hidden\s*!important/s.test(
+    source.includes("sourceOverflowCompartment") &&
+      source.includes('overflow === "wrap" ? EditorView.lineWrapping : []'),
+    "source wrapping is not a live CodeMirror compartment",
+  );
+  assertValue(
+    /\.editor-pane-source \.editor-mount \.cm-scroller\s*\{[^}]*overflow-x:\s*hidden\s*!important/s.test(css) &&
+      /\.cm-editor\.nota-source-horizontal \.cm-scroller\s*\{[^}]*overflow-x:\s*auto\s*!important/s.test(
       css,
     ),
-    "source mode does not hide the horizontal scrollbar",
+    "source mode cannot switch between wrapped and horizontal overflow",
   );
+  assertValue(
+    /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 auto;[^}]*width:\s*100%;/s.test(
+      css,
+    ),
+    "the wrapping class is overridden by the source content's flex-shrink rule",
+  );
+  assertValue(types.includes('export type SourceOverflow = "wrap" | "horizontal"'), "frontend lacks source overflow settings");
+  assertValue(pane.includes('t("Wrap long lines downward")'), "Editor settings lack downward wrapping");
+  assertValue(pane.includes('t("Allow horizontal scrolling")'), "Editor settings lack horizontal scrolling");
   assertValue(
     /\.editor-pane-source \.editor-mount \.cm-content\s*\{[^}]*font-synthesis:\s*weight style\s*!important/s.test(
       css,

@@ -151,7 +151,7 @@
   height: var(--switch-h);
   padding: 0;
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--switch-off);
   cursor: pointer;
   transition: background var(--duration-fast) ease, border-color var(--duration-fast) ease;
@@ -325,6 +325,22 @@
 .stg-textarea-mono {
   font-family: var(--font-mono);
   font-size: 0.86em;
+}
+
+.stg-download-rules {
+  width: 100%;
+  min-width: 0;
+}
+
+.stg-row:has(.stg-download-rules) .stg-row-text,
+.stg-row:has(.stg-download-rules) .stg-row-control {
+  align-items: flex-start;
+}
+
+.stg-download-rules .stg-textarea {
+  width: 100%;
+  max-width: none;
+  resize: none;
 }
 
 

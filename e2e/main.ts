@@ -1239,6 +1239,27 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "typed block HTML renders after Enter",
+    async run() {
+      const prose = await mount("");
+      await typeText("<div>hello html</div>");
+      press(prose, "Enter");
+      await nextFrames(8);
+      const render = await waitFor<HTMLElement>('.nota-html-render[data-state="ready"]');
+      assertEqual(render.textContent?.trim(), "hello html", "typed HTML did not render its content");
+      assertEqual(
+        serialized(),
+        "<div>hello html</div>",
+        `typed HTML changed its source: ${JSON.stringify(serialized())}`,
+      );
+      const active = document.activeElement;
+      assert(
+        active?.closest(".nota-html-block") === null,
+        "the caret stayed inside the HTML block instead of the paragraph after it",
+      );
+    },
+  },
+  {
     name: "bold delimiters stay paired while typing inside a level-one heading",
     async run() {
       const prose = await mount("# ");
@@ -4979,6 +5000,16 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
             activeStyle.backgroundColor === "transparent",
           `empty source mode paints the active line: ${activeStyle.backgroundColor}`,
         );
+        const contentStyle = getComputedStyle(content);
+        assert(
+          parseFloat(contentStyle.paddingTop) >= 40,
+          `source mode lost its top paper margin: ${contentStyle.paddingTop}`,
+        );
+        const editorStyle = getComputedStyle(content.closest<HTMLElement>(".cm-editor")!);
+        assert(
+          editorStyle.outlineStyle === "none" || editorStyle.outlineWidth === "0px",
+          `source mode paints a focus frame: ${editorStyle.outlineStyle} ${editorStyle.outlineWidth}`,
+        );
         assertEqual(
           activeStyle.borderBottomWidth,
           "0px",
@@ -5725,6 +5756,64 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         document.activeElement,
         content,
         "the embedded code editor did not receive focus after language commit",
+      );
+    },
+  },
+  {
+    name: "empty code block paints no focus frame",
+    async run() {
+      await mount("```\n\n```");
+      await nextFrames(6);
+      const wrap = await waitFor<HTMLElement>(".nota-code-wrap");
+      const pre = wrap.querySelector<HTMLElement>("pre");
+      const cm = wrap.querySelector<HTMLElement>(".cm-editor");
+      const content = wrap.querySelector<HTMLElement>(".cm-content");
+      const pane = document.querySelector<HTMLElement>(".editor-pane");
+      assert(pre && cm && content && pane, "the empty code block is incomplete");
+      const detail = {
+        wrap: getComputedStyle(wrap).border,
+        pre: getComputedStyle(pre).border,
+        preOutline: getComputedStyle(pre).outline,
+        cm: getComputedStyle(cm).border,
+        cmOutline: getComputedStyle(cm).outline,
+        content: getComputedStyle(content).border,
+        contentOutline: getComputedStyle(content).outline,
+        pane: getComputedStyle(pane).border,
+        paneOutline: getComputedStyle(pane).outline,
+        wrapWidth: wrap.getBoundingClientRect().width,
+        paneWidth: pane.getBoundingClientRect().width,
+        cmWidth: cm.getBoundingClientRect().width,
+      };
+      for (const [key, value] of Object.entries(detail)) {
+        if (typeof value === "string" && /rgb\(0, 0, 0\)|#000|dotted/.test(value)) {
+          throw new Error(`black frame on ${key}: ${JSON.stringify(detail)}`);
+        }
+      }
+    },
+  },
+  {
+    name: "Backspace from below enters a code block after its final character",
+    async run() {
+      const prose = await mount("```js\ncode\n```");
+      await nextFrames(6);
+      editor!.restoreSelection({ anchor: 7, head: 7 });
+      await nextFrames();
+      press(prose, "Backspace");
+      await nextFrames(8);
+      const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content");
+      await nextFrames(2);
+      assertEqual(
+        document.activeElement,
+        content,
+        `Backspace below a code block did not focus its source editor; selection=${JSON.stringify(
+          editor!.selectionRange(),
+        )}`,
+      );
+      await typeText("|");
+      assertEqual(
+        serialized(),
+        "```js\ncode|\n```",
+        "Backspace below a code block put the caret before its final character",
       );
     },
   },

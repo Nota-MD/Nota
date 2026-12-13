@@ -43,6 +43,24 @@ testCase("Windows source mode keeps a nonzero wrapping content width", () => {
   );
 });
 
+
+testCase("Windows CJK fallback stays sans instead of Songti", () => {
+  const base = read("src", "styles", "theme", "base.css");
+  const latex = read("src", "styles", "themes", "latex.css");
+  const typography = read("src", "styles", "doc-typography.ts");
+  equal(
+    base.includes('"Songti SC", "Microsoft YaHei", "SimHei", sans-serif;'),
+    true,
+    "default document font still falls through to generic serif",
+  );
+  equal(latex.includes('"SimSun"'), false, "LaTeX theme still names SimSun");
+  equal(
+    typography.includes('"Microsoft YaHei", "SimHei", sans-serif'),
+    true,
+    "sans document font does not carry the Windows CJK fallback",
+  );
+});
+
 testCase("settings and about windows are not restored at startup", () => {
   const startup = read("src", "ui", "useStartup.ts");
   equal(startup.includes("session?.windows?.settings"), false, "settings restore");

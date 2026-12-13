@@ -1093,6 +1093,15 @@ component**: it is in `editor/export.ts`'s `整块删掉` list, and exported HTM
 Acceptance criteria: the 14 items of `tests/code-preview.test.ts` plus visual inspection by opening the window (`docs/06` §5.67); the implementation and the three ⚠️
 are written in `docs/05` §4.28.
 
+📌 **2026-12-13 editor and Windows batch**: source mode restores the same
+56px top paper margin as the document and suppresses CodeMirror's dotted focus
+outline. A complete block-level HTML fragment typed or pasted as plain text
+becomes an HTML block; inline-only fragments stay text. Backspace from the
+paragraph below a code block lands after its final source character. Windows
+document text falls back to Microsoft YaHei or SimHei instead of Songti.
+Interface styles copy `--icon-nota-*` declarations ahead of oversized embedded
+font rules so the selected theme keeps its icons.
+
 ### 2.3b Plugin preview in the editing area (`ui/ReviewPane.tsx`) — since 2026-09-25
 
 **User's exact words**: "Require allowing preview directly in the Markdown editing area. Deletions use a red background + strikethrough;

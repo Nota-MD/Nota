@@ -302,6 +302,7 @@
   margin-inline: auto;
   padding-right: 56px !important;
   padding-left: 56px !important;
+  padding-top: 56px !important;
   min-height: 100%;
   padding-bottom: max(24px, 10vh) !important;
   font-synthesis: weight style !important;
@@ -340,6 +341,13 @@
 
 .editor-pane-source .editor-mount .cm-editor.nota-source-horizontal .cm-scroller {
   overflow-x: auto !important;
+}
+
+/* CodeMirror paints a 1px dotted focus outline by default. Source mode and the
+   embedded editors already draw their own focus treatment, so the browser
+   frame shows up as a black border around the whole pane. */
+.cm-editor.cm-focused {
+  outline: none !important;
 }
 
 .editor-pane.nota-typewriter .editor-mount .ProseMirror {

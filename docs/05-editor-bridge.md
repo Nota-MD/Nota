@@ -1966,6 +1966,10 @@ together with the `dir` and `datetime` attributes used by `bdo` and `time`. Rela
 The floating `HTML` button allows editing the source within the block, and the content is written back to `attrs.value`, so undo, autosave, and source
 mode share the same source of truth. Export continues to read the rendered body DOM, but removes the source edit box and toggle button.
 
+📌 **2026-12-13 direct HTML input**: a complete block-level HTML fragment typed
+as plain text converts on Enter, and pasting the same fragment as plain text
+also creates the HTML block. Inline-only fragments remain ordinary text.
+
 📌 **2026-11-01 remote image caching**: after an HTML image loads successfully for the first time, the view layer uses CORS `fetch`
 to read the same resource and convert it into an in-memory data URL (up to 32 entries). Switching documents destroys and rebuilds the NodeView;
 on return, if the cache hits, `<img src>` is directly replaced with the data URL, so badges no longer go blank first and then wait for the network again.
@@ -1977,8 +1981,8 @@ the security whitelist; the CSP's `connect-src` therefore allows both `http:` / 
 | File | Count | What it watches |
 |---|---|---|
 | `tests/inline-marks.test.ts` | **37** | `切文本` / `行内标记转换器` / round-trips of the four specs / stacking (BUG-48, one group per path) / half-overlap and pairing guards (BUG-50, see ⑥) |
-| `tests/html-block.test.ts` | **18** | NodeView registration keys / `是注释` / `块HTML转换` (including `paragraph(html)` wrapping) / round-trips of real `unified()` + real `ParserState`/`SerializerState` |
-| `tests/html-block-view.test.ts` | **6** | Tag / attribute whitelist and `href` / `src` second address gate |
+| `tests/html-block.test.ts` | **21** | NodeView registration keys / `是注释` / `块HTML转换` (including `paragraph(html)` wrapping) / typed block-level HTML recognition / round-trips of real `unified()` + real `ParserState`/`SerializerState` |
+| `tests/html-block-view.test.ts` | **14** | Tag / attribute whitelist and `href` / `src` second address gate |
 
 ✅ **Checked at the evening window on 2026-09-27**—the five cells in `docs/10` §3 (highlight / superscript·subscript / underline /
 HTML tags / comments) **flipped from 🟡 to ✅**: the criterion is the **byte difference in the saved markdown** (highlight `+4`,
@@ -3380,6 +3384,10 @@ call the host `leaveHeadCell`; only `→` / `↓` at the end of the source call
 `leaveTailCell`; middle positions have the arrow keys consumed by CodeMirror itself. Ordinary code, LaTeX / Math
 fences, Mermaid, and `$$` formula blocks share the same boundary rule; the textarea before loading also moves
 the caret itself and stops the event from bubbling to the body.
+
+📌 **2026-12-13 issue #16**: a ProseMirror NodeView selection offset is
+inclusive of the source length. Entering a code block from the paragraph below
+now places the CodeMirror caret after the final character instead of before it.
 
 📌 **2026-10-25: Backspace at the start of a code box**. When the caret is at CodeMirror document offset `0`
 (empty selection), this press is no longer swallowed. `code-block.ts` calls `code-block-lift.ts`

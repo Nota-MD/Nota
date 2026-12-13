@@ -39,6 +39,7 @@ import type { codeBlockEditor } from "./code-block-cm";
 import { liftCodeBlockToParagraphs } from "./code-block-lift";
 import {
   bootstrapCodeBlockExit,
+  clampCodeBlockSelectionOffset,
   createBareFenceBlock,
   keyboardEntryPosition,
   codeBlockExitTransaction,
@@ -886,9 +887,8 @@ export const codeBlockView = $view(
           ensureCodeBlockEditor();
           setMathEditingState(true);
           const length = codeEditor?.getText().length ?? currentNode.textContent.length;
-          const clamp = (n: number) => Math.max(0, Math.min(length, n - 1));
-          const anchor = clamp(anchorPosition);
-          const head = clamp(headPosition);
+          const anchor = clampCodeBlockSelectionOffset(length, anchorPosition);
+          const head = clampCodeBlockSelectionOffset(length, headPosition);
           waitingSelection = [anchor, head];
           if (codeEditor) {
             codeEditor.setSelection(anchor, head);

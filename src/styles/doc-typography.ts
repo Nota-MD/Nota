@@ -45,7 +45,7 @@ import type { DocFont, DocumentSettings } from "@/bridge/types";
 
 const fontFamilyStacks: Record<DocFont, string> = {
   sans: 'system-ui, "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
-  serif: 'Georgia, "Noto Serif CJK SC", "Source Han Serif SC", "Times New Roman", serif',
+  serif: 'Georgia, "Noto Serif CJK SC", "Source Han Serif SC", "Times New Roman", "Microsoft YaHei", "SimHei", sans-serif',
 
 
 

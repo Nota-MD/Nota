@@ -126,7 +126,7 @@ import {
 } from "./inline-marks";
 
 import { blockHTMLParse, blockHTMLSpecPlugin } from "./html-block";
-import { blockHTMLView } from "./html-block-view";
+import { blockHTMLInput, blockHTMLView } from "./html-block-view";
 import { liveToc } from "./live-toc";
 import { footnoteNavigation } from "./footnote";
 import { githubDocsCompat } from "./github-docs";
@@ -365,6 +365,7 @@ export async function installConfigureActualExample(
     .use(blockHTMLParse())
 
     .use(blockHTMLView(documentPath))
+    .use(readOnly ? [] : [blockHTMLInput])
     .use(githubDocsCompat)
 
     .use(footnoteNavigation)

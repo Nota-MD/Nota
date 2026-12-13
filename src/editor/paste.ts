@@ -73,6 +73,7 @@ import { $prose } from "@milkdown/kit/utils";
 import { guessCodeLanguage, looksLikeCode } from "./lang-guess";
 import { automaticImageName, imageAddressOfPastedText } from "./image-kind";
 import { sanitizePastedHtml } from "./paste-clean";
+import { blockHtmlNodeName, blockHtmlSource } from "./html-block";
 import {
   NormalizeLink,
   linkifiedPastedTextTransaction,
@@ -414,6 +415,18 @@ export function pastePlacementPlugin(autoLinks = true) {
 
           if (vscodeData) return false;
 
+
+          if (html.length === 0) {
+            const blockSource = blockHtmlSource(plainText);
+            const blockType = view.state.schema.nodes[blockHtmlNodeName];
+            if (blockSource && blockType) {
+              dispatchPaste(
+                view,
+                view.state.tr.replaceSelectionWith(blockType.create({ value: blockSource })),
+              );
+              return true;
+            }
+          }
 
           const markdownTable = recognizePastedTable(plainText);
   if (

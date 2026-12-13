@@ -48,6 +48,7 @@ import { unified } from "unified";
 
 import {
   convertBlockHtmlNodes,
+  blockHtmlSource,
   blockHtmlNodeName,
   blockHTMLSpec,
   blockLevelContainer,
@@ -384,6 +385,27 @@ testCase("空串、纯空白：不许抛", () => {
   for (const source of ["", "\n", "   \n"]) {
     const output = roundtrip(source);
     equal(typeof output, "string", `输入 ${JSON.stringify(source)} 应给出字符串`);
+  }
+});
+
+
+testCase("直接输入的完整块级 HTML 能被识别", () => {
+  for (const source of [
+    "<div>hello</div>",
+    "<p align=\"center\">x</p>",
+    "<table><tr><td>x</td></tr></table>",
+    "<hr />",
+    "<!-- 备注 -->",
+  ]) {
+    equal(blockHtmlSource(source), source, `未识别 ${source}`);
+  }
+  for (const source of [
+    "<span>x</span>",
+    "<div>unclosed",
+    "plain text",
+    "<kbd>Ctrl</kbd>",
+  ]) {
+    equal(blockHtmlSource(source), null, `误识别 ${source}`);
   }
 });
 

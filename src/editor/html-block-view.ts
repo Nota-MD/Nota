@@ -19,13 +19,13 @@
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
 import { redo, undo } from "@milkdown/kit/prose/history";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
-import { Plugin } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { $prose, $view } from "@milkdown/kit/utils";
 
 import { t } from "@/i18n";
 import { debugEvent } from "@/bridge/debug-log";
 import type { codeBlockEditor } from "./code-block-cm";
-import { blockHTMLSpec, isNoteRelease } from "./html-block";
+import { blockHTMLSpec, createBlockHtmlTransaction, isNoteRelease } from "./html-block";
 import { shouldHydrateNearViewport } from "./large-doc";
 import {
   type LocalImagePreviewPaths,
@@ -204,6 +204,36 @@ function writeImageSlice(imageSlice: PendingReadImageSlice, afterWrite: () => bo
     });
 }
 
+
+const blockHTMLInputKey = new PluginKey("nota-html-block-input");
+
+/** Convert a typed complete block-level HTML fragment on Enter. */
+export const blockHTMLInput = $prose(
+  () =>
+    new Plugin({
+      key: blockHTMLInputKey,
+      props: {
+        handleKeyDown(view, event) {
+          if (
+            event.key !== "Enter" ||
+            event.shiftKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey ||
+            event.isComposing ||
+            view.composing
+          ) {
+            return false;
+          }
+          const entry = createBlockHtmlTransaction(view.state);
+          if (!entry) return false;
+          event.preventDefault();
+          view.dispatch(entry.transaction.scrollIntoView());
+          return true;
+        },
+      },
+    }),
+);
 
 export function blockHTMLView(documentPath: string | null = null) {
   let alreadyReportNoteBook = false;

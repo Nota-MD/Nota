@@ -1,6 +1,6 @@
 # Current status and execution queue
 
-Last synchronized: 2026-12-12
+Last synchronized: 2026-12-13
 
 This file is the current execution view. Permanent identifiers, evidence and
 historical decisions remain in [`07-feature-status.md`](07-feature-status.md).
@@ -11,7 +11,7 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.20.8-unstable-rc1` |
+| Source version | `0.20.8-unstable-rc2` |
 | Supported release platforms | Linux, Windows and unsigned macOS preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
@@ -21,7 +21,7 @@ Feature completeness remains authoritative in
 | Printing | Native Linux, Windows Edge preview and macOS WebKit print paths; light document theme required |
 | Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
-| Open GitHub issues | `#13` remains open pending a real Windows IME retest; `#14` and `#15` are fixed in the current test build |
+| Open GitHub issues | `#13` remains open pending a real Windows IME retest; `#14`, `#15` and `#16` are fixed in the current test build |
 
 ## Priority definitions
 
@@ -56,6 +56,7 @@ verification is missing.
 | P1 | BUG-56 | Editing behavior | Needs clarification | Reconfirm the exact user-visible behavior before changing code | The reported sequence is reproduced or the item is closed as invalid |
 | P2 | MENU-FALLBACK | Window chrome | Complete | Removed the forced Nota menu in maximized and full-screen windows together with its setting and renderer override | `menu_renderer` applies unchanged in every window state; the Appearance page has no force switch; static and unit checks pin the removal |
 | P2 | EDITOR-1212 | Editor and HTML | Complete | Bare fence Enter focuses the new code block; caret blinking adds steady mode; HTML whitelist grows to 62 tags; raw HTML links share the Markdown click rule | Unit, focused Chromium E2E, typecheck and documentation checks pass; WebKit E2E remains part of the release gate |
+| P1 | CODEBLOCK-16 | Windows code-block caret | Complete | Issue #16: entering a code block from the following paragraph now lands after the final source character | Unit, Chromium and WebKit regressions place and type at the exact code-block tail |
 | P1 | IME-13 | Windows IME | Needs Windows evidence | Issue #13: the first key after an IME switch can stay English. No JavaScript handler consumes the Shift toggle; test the WebView2 TSF compatibility flag on a real Windows build before changing runtime arguments | A real Windows pass shows the first key composing Chinese, with Microsoft Pinyin and the emoji picker still working |
 | P2 | 127 | Startup behavior | Open | Add a persistent "Show landing screen after startup" option and define precedence rules | Explicit CLI files win; session restore remains predictable; both modes pass repeated startup checks |
 | P2 | FOCUS-SCOPE | Focus mode | Needs retest | Check paragraph and sentence ranges in WYSIWYG and source mode; verify embedded CodeMirror always uses line focus | Only the requested range stays bright; embedded code keeps one active line; punctuation and wrapping do not split the wrong sentence |

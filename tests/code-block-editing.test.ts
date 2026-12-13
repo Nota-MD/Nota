@@ -40,6 +40,7 @@ import {
 } from "../src/editor/code-block-cm";
 import {
   bootstrapCodeBlockExit,
+  clampCodeBlockSelectionOffset,
   codeBlockExitTransaction,
   codeBlockSourceEdge,
   createBareFenceBlock,
@@ -366,6 +367,13 @@ testCase("超过 2,000 字符才进入 80ms 合并", () => {
 });
 
 group("七、代码块首尾方向键显式退出");
+
+testCase("CodeMirror 选区保留代码块内容末尾而不是最后一个字符前", () => {
+  equal(clampCodeBlockSelectionOffset(4, 4), 4, "末尾偏移被截到最后一个字符前");
+  equal(clampCodeBlockSelectionOffset(4, 3), 3, "普通末尾内侧偏移被改变");
+  equal(clampCodeBlockSelectionOffset(4, 9), 4, "越界偏移没有截到内容末尾");
+  equal(clampCodeBlockSelectionOffset(4, -2), 0, "负偏移没有截到内容开头");
+});
 
 testCase("按源码绝对首尾判断：只有偏移 0 和末尾退出", () => {
   const empty = { length: 0 };

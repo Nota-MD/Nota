@@ -2,6 +2,14 @@
 
 > Last synced: 2026-12-12
 
+**2026-12-13 rc2 editor and Windows batch:** Backspace from the paragraph below
+a code block now enters at the exact source tail instead of before the final
+character; complete block-level HTML typed as plain text or entered on Enter
+becomes an HTML block; source mode restores its top paper margin and removes
+the CodeMirror focus frame; Windows CJK fallback avoids Songti; and UI themes
+hoist `--icon-nota-*` declarations before oversized embedded font rules so
+Windows keeps the selected theme's icons.
+
 **2026-12-12 editor and HTML batch:** a bare fence followed by Enter now
 converts the paragraph and focuses the empty code block instead of leaving the
 caret in a paragraph after it; the caret blink setting gained a steady

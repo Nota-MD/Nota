@@ -20,6 +20,14 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 
 export type CodeBlockExitSide = "before" | "after";
 
+/** Clamp a ProseMirror NodeView selection offset to the source content. */
+export function clampCodeBlockSelectionOffset(
+  length: number,
+  offset: number,
+): number {
+  return Math.max(0, Math.min(length, offset));
+}
+
 /** Which outer navigation edge a source position belongs to. */
 export function codeBlockSourceEdge(
   doc: { length: number },

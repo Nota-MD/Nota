@@ -1,6 +1,6 @@
 # 10 · Feature Comparison Matrix
 
-> Last synced: 2026-12-05
+> Last synced: 2026-12-13
 
 This document answers two questions: **what features a mature Markdown editor should have**, and **which ones Nota already has**.
 It is the single source of truth for this matter: all **145** feature points, the status of each, and the basis for determining that status.
@@ -23,6 +23,13 @@ It is the single source of truth for this matter: all **145** feature points, th
 > steady caret-blink mode, focuses a newly created bare-fence code block, grows
 > the raw HTML whitelist to 62 tags, and makes raw HTML links follow the Markdown
 > click rule.
+
+> **2026-12-13:** source mode restores its top paper margin and removes the
+> CodeMirror focus frame. Typed or plain-text-pasted complete block-level HTML
+> becomes an HTML block, and Backspace from below a code block enters after its
+> final character. Windows document typography avoids Songti fallback when
+> Chinese serif fonts are absent. UI theme icon declarations are hoisted ahead
+> of oversized embedded font rules so Windows keeps the selected icons.
 
 > **2026-11-28:** long-document performance pass. Focus decorations now scale
 > with nesting depth instead of top-level block count; pending-heading ranges

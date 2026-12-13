@@ -202,7 +202,9 @@ The four commands match the "four before commit" in `docs/09` §6. Script compar
 |---|---|---|
 | `dev` | `vite` | Frontend only |
 | `build` | `tsc --noEmit && vite build` | Combined version of ②③ |
+| `build:core` | Vite library build plus TypeScript declarations | Produces `packages/nota-core/dist` |
 | `typecheck` | `tsc --noEmit` | ② |
+| `test:electron-core` | Build Core, build an Electron renderer, run source and packaged Linux x64 probes | Proves that the package has no Tauri dependency |
 | `app` | `tauri dev` | ④, tauri starts vite itself per `beforeDevCommand` |
 | `app:build` | `tauri build` | Produce installer packages, see §2.4 |
 

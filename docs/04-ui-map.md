@@ -1104,6 +1104,11 @@ font rules so the selected theme keeps its icons. On touch layouts, tapping a
 different paragraph after typing a complete literal pair such as `**1**`
 promotes that departed paragraph before the new caret settles.
 
+📌 **2026-12-13 Nota Core host boundary**: the editor surface can now run from
+the built `@nota-md/core` package. The Nota UI supplies translation, debug,
+spell-check, image and theme-scoping adapters through `NotaCoreHost`; no visible
+control or UI route changed.
+
 ### 2.3b Plugin preview in the editing area (`ui/ReviewPane.tsx`) — since 2026-09-25
 
 **User's exact words**: "Require allowing preview directly in the Markdown editing area. Deletions use a red background + strikethrough;

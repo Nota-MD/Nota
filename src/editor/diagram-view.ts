@@ -70,7 +70,7 @@ import { $view } from "@milkdown/kit/utils";
 
 
 
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 import { writeClipboard } from "@/editor/code-block";
 import type { codeBlockEditor } from "@/editor/code-block-cm";
 import {

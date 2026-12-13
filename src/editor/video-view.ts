@@ -9,8 +9,7 @@ import {
 } from "./image-source-schema";
 import { imageFromHtmlOnly } from "./image-attrs";
 
-import { api } from "@/bridge/ipc";
-import { t } from "@/i18n";
+import { coreImageDataUrl, coreTranslate as t } from "./core-host";
 import { extension } from "./file-kind";
 import { automaticImageName } from "./image-kind";
 import { shouldHydrateNearViewport } from "./large-doc";
@@ -124,9 +123,9 @@ export function readLocalImagePreview({
   path,
   decodedPath,
 }: LocalImagePreviewPaths): Promise<string> {
-  const image = api.image.dataUrl(path);
+  const image = coreImageDataUrl(path);
   if (!decodedPath) return image;
-  return image.catch(() => api.image.dataUrl(decodedPath));
+  return image.catch(() => coreImageDataUrl(decodedPath));
 }
 
 interface MediaViewItem {

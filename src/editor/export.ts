@@ -53,8 +53,8 @@ import { inlineCssAssets } from "@/editor/export-assets";
 import { isMathCodeLanguage } from "@/editor/math-code";
 import { isTableOfContentsMarker, anchor } from "@/editor/toc";
 import { applyGithubDocsToExport } from "@/editor/github-docs";
-import { t } from "@/i18n";
-import { scopeDocThemeCss } from "@/styles/doc-theme";
+import { coreTranslate as t } from "./core-host";
+import { coreScopeThemeCss } from "./core-host";
 
 export interface exportOptions {
 
@@ -690,7 +690,7 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
     if (opts.themeCss) {
 
 
-      const limitFieldAfter = scopeDocThemeCss(opts.themeCss);
+      const limitFieldAfter = coreScopeThemeCss(opts.themeCss);
 
 
 

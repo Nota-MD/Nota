@@ -32,7 +32,7 @@ import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { $prose, $view } from "@milkdown/kit/utils";
 import type { KatexOptions } from "katex";
 import { refractor } from "refractor";
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 
 import { smallestReplacement } from "./code-block-change";
 import type { codeBlockEditor } from "./code-block-cm";

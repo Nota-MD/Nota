@@ -25,7 +25,7 @@
 
 
 
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 
 import { languageIcon, hasDedicatedBelongIcon } from "./lang-icon";
 

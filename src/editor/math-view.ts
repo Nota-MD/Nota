@@ -11,8 +11,8 @@ import type {
 import { Decoration } from "@milkdown/kit/prose/view";
 import type { KatexOptions } from "katex";
 
-import { t } from "@/i18n";
-import { debugEvent } from "@/bridge/debug-log";
+import { coreTranslate as t } from "./core-host";
+import { debugEvent } from "./core-host";
 import type { codeBlockEditor } from "./code-block-cm";
 import { createCommandTable, type ReceiveBelow } from "./math-commands";
 import { createProposalBox, useOptionDrawPreview } from "./math-suggest";

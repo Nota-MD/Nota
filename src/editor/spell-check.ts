@@ -27,7 +27,7 @@ import { Decoration, DecorationSet } from "@milkdown/prose/view";
 import type { EditorState } from "@milkdown/prose/state";
 import type { EditorView } from "@milkdown/prose/view";
 
-import { api } from "@/bridge/ipc";
+import { coreSpellCheck } from "./core-host";
 
 
 const SETTLE_MS = 600;
@@ -247,7 +247,10 @@ export function createSpellCheckPlugin(): Plugin<DecorationSet> {
         const words = [...searchReference.keys()].slice(0, maxPerCall);
         let misspelledIndices: number[];
         try {
-          misspelledIndices = await api.spell.check(currentLanguageLabel(), words);
+          misspelledIndices = await coreSpellCheck(
+            currentLanguageLabel(),
+            words,
+          );
         } catch {
 
           return;

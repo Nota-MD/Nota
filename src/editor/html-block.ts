@@ -50,7 +50,7 @@ import type { MarkdownNode, ParserState, SerializerState } from "@milkdown/kit/t
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
 import { TextSelection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
 import { $nodeSchema, $remark } from "@milkdown/kit/utils";
-import { debugEvent } from "@/bridge/debug-log";
+import { debugEvent } from "./core-host";
 import { imageFromHtmlOnly } from "./image-attrs";
 
 

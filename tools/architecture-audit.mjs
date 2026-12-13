@@ -71,6 +71,14 @@ for (const file of files) {
       boundaryViolations.push(`${display}: editor must not import UI modules (${specifier})`);
     }
     if (
+      display.startsWith("src/editor/") &&
+      /^(?:@\/bridge|@\/i18n)(?:\/|$)/.test(specifier)
+    ) {
+      boundaryViolations.push(
+        `${display}: editor core must use its host interface instead of ${specifier}`,
+      );
+    }
+    if (
       !typeOnly &&
       display.startsWith("src/bridge/") &&
       /^@\/(?:editor|ui)(?:\/|$)/.test(specifier)

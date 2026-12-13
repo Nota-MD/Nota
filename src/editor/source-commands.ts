@@ -47,7 +47,7 @@ import { removeSourceLink, sourceLink, sourceLinkRange } from "@/editor/link-edi
 
 
 
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 
 
 

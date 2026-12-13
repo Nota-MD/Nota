@@ -34,6 +34,7 @@
 
 
 import type { PluginReviewDiff, SourceOverflow } from "@/bridge/ipc";
+import { notaCoreHost } from "@/bridge/nota-core-host";
 import type { SelectionSnapshot } from "@/editor/caret-snapshot";
 import type { CommandState } from "@/editor/command-state";
 import { createEditor, type EditorHandle } from "@/editor/create";
@@ -137,6 +138,7 @@ export async function createWysiwygEditor(parameter: WysiwygParameter): Promise<
   } = parameter;
   return createEditor({
     root,
+    host: notaCoreHost,
     initialMarkdown: initial,
     documentPath,
 

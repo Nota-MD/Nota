@@ -36,7 +36,8 @@
  * 真浏览器里的焦点与点击顺序——一律未验，是**目检**的事。
  */
 
-import { setLanguage } from "@/i18n";
+import { setLanguage, t } from "@/i18n";
+import { configureNotaCoreHost } from "../src/editor/core-host";
 import { createCommandTable, pickCandidate, candidateLimit, type candidate } from "../src/editor/math-commands";
 import { createProposalBox, type CreateProposalBox } from "../src/editor/math-suggest";
 import { fakeElement, installFakedocument } from "./fake-dom";
@@ -46,6 +47,9 @@ installFakedocument();
 // 这之前定下来。定成中文是有意的：这样下面两条断言顺带验了 `src/i18n/zh-ui.ts`
 // 里那两句译文真的挂上了（只断言英文原文的话，"忘了加译文"这种事看不见）。
 setLanguage("zh-CN");
+configureNotaCoreHost({
+  translate: (source, ...parameters) => t(source, ...parameters),
+});
 
 /* ── 一支极小的测试工装（与 `math-view.test.ts` 同一套长相）────────────── */
 

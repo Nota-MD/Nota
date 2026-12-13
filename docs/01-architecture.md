@@ -31,6 +31,19 @@ The most important design decision is: **the truth of the text lives in the fron
 ⚠️ The `send` feature of `mlua` **is not optional**: `Lua` must be placed into Tauri's managed state, and without it the entire
 struct fails to compile, while the error message does not indicate that `send` needs to be added.
 
+### Nota Core boundary
+
+The editor is also built as `@nota-md/core` from the same repository and release
+version. It has no direct dependency on Tauri, the Nota bridge, Nota UI or the
+application i18n store. Those services arrive through `NotaCoreHost`.
+
+The application Lua plugin platform is not part of Core. Plugin discovery,
+installation, signatures, trust, permissions, enablement and updates remain in
+the Nota host. Core only exposes programmatic editor composition.
+
+The Electron probe under `e2e/electron-core` imports the built package and runs
+without Nota or `mockIPC`. See `docs/16-nota-core.md`.
+
 ---
 
 ## Two Processes, Two Runtimes: Where the Boundary Is Drawn

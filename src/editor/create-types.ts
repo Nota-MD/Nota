@@ -26,6 +26,7 @@ import type { VimInputConfig, VimInputHooks } from "./plugin-vim-types";
 import type { EditorSelectionRange } from "./selection-range";
 import type { MarkdownSyntaxStyle } from "./markdown-syntax-style";
 import type { EditorView } from "@milkdown/kit/prose/view";
+import type { NotaCoreHost } from "./core-host";
 
 
 
@@ -369,6 +370,9 @@ export interface EditorHandle {
 export interface CreateOptions {
 
   root: HTMLElement;
+
+  /** Services supplied by the application, browser or other host. */
+  host?: NotaCoreHost;
 
   /** Internal integration hook for focused browser and performance probes. */
   onViewReady?: (view: EditorView) => void;

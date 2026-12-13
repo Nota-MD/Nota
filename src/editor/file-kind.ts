@@ -44,7 +44,7 @@
 
 
 
-import type { ViewMode } from "@/bridge/ipc";
+export type ViewMode = "wysiwyg" | "source";
 
 
 

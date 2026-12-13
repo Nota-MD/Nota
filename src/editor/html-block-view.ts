@@ -22,8 +22,8 @@ import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { $prose, $view } from "@milkdown/kit/utils";
 
-import { t } from "@/i18n";
-import { debugEvent } from "@/bridge/debug-log";
+import { coreTranslate as t } from "./core-host";
+import { debugEvent } from "./core-host";
 import type { codeBlockEditor } from "./code-block-cm";
 import { blockHTMLSpec, createBlockHtmlTransaction, isNoteRelease } from "./html-block";
 import { shouldHydrateNearViewport } from "./large-doc";

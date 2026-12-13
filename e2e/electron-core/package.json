@@ -1,0 +1,16 @@
+{
+  "name": "nota-core-electron-probe",
+  "private": true,
+  "version": "0.20.11",
+  "description": "Electron host used to verify that @nota-md/core has no Tauri dependency.",
+  "main": "main.cjs",
+  "scripts": {
+    "test": "xvfb-run -a electron . --no-sandbox",
+    "package:linux-x64": "electron-packager . nota-core-electron-probe --platform=linux --arch=x64 --out=release --overwrite --prune=true --asar",
+    "test:packaged": "xvfb-run -a \"release/nota-core-electron-probe-linux-x64/nota-core-electron-probe\" --no-sandbox"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "45.7.0"
+  }
+}

@@ -65,7 +65,7 @@ import {
 
 import { tags } from "@lezer/highlight";
 
-import type { SourceOverflow } from "@/bridge/ipc";
+export type SourceOverflow = "wrap" | "horizontal";
 
 
 
@@ -119,7 +119,7 @@ import { removeViewMode, setViewMode2, type changePreview, type previewMode } fr
 import { previewExtensionExtendCollection, previewEffectResult } from "@/editor/review-source";
 
 
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 import {
   sourceTrailingLine,
   sourceWithTrailingLine,

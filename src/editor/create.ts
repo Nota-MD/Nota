@@ -33,6 +33,7 @@ import {
   replaceFrontMatterBody,
   splitFrontMatter,
 } from "@/editor/front-matter";
+import { configureNotaCoreHost } from "./core-host";
 
 
 
@@ -114,6 +115,7 @@ import { ensureProseTrailingLine } from "./trailing-line";
 
 
 export async function createEditor(options: CreateOptions): Promise<EditorHandle> {
+  configureNotaCoreHost(options.host);
   const {
     root,
     initialMarkdown,

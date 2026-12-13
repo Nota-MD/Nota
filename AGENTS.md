@@ -246,6 +246,7 @@ summary cannot replace the submitter's verification in a real window.
 | [`docs/13-lua-api.md`](docs/13-lua-api.md) | Lua API reference |
 | [`docs/14-distribution-profiles.md`](docs/14-distribution-profiles.md) | Distribution Profile schema, official identity, bootstrap and build workflow |
 | [`docs/15-identifier-migration.md`](docs/15-identifier-migration.md) | Semantic identifier migration, readable test data and audit gates |
+| [`docs/16-nota-core.md`](docs/16-nota-core.md) | Detached editor package, host services, version lockstep and Electron integration proof |
 
 ## 8. Source registry
 

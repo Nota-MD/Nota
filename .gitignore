@@ -4,6 +4,8 @@ dist/
 *.local
 .vite/
 e2e/dist/
+e2e/electron-core/release/
+e2e/electron-core/renderer/dist/
 
 # Rust and Tauri
 src-tauri/target/

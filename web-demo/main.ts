@@ -1,4 +1,3 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import "katex/dist/katex.min.css";
 
@@ -26,12 +25,6 @@ if (!root) throw new Error("The Nota demo mount is missing");
 
 let editor: EditorHandle | null = null;
 
-mockIPC((command) => {
-  if (command === "nota_spell_check" || command === "nota_spell_suggest") return [];
-  if (command === "nota_debug_log_write") return undefined;
-  return null;
-});
-
 const codeEditorsReady = import("@/editor/code-block-cm").catch((error: unknown) => {
   console.error("[nota] optional code editor warmup failed", error);
 });
@@ -39,6 +32,21 @@ const codeEditorsReady = import("@/editor/code-block-cm").catch((error: unknown)
 void Promise.all([
   createEditor({
     root,
+    host: {
+      translate: (source) => source,
+      spellCheck: async () => [],
+      imageDataUrl: async (path) => {
+        const response = await fetch(path);
+        if (!response.ok) throw new Error(`Could not load ${path}`);
+        const blob = await response.blob();
+        return await new Promise<string>((resolveRead, rejectRead) => {
+          const reader = new FileReader();
+          reader.addEventListener("load", () => resolveRead(String(reader.result)));
+          reader.addEventListener("error", () => rejectRead(reader.error));
+          reader.readAsDataURL(blob);
+        });
+      },
+    },
     initialMarkdown: `# Field notes
 
 Formatting is **part of the writing**. It takes shape while you type, then recedes into the page.

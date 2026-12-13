@@ -162,7 +162,7 @@ This table is also the `PAIRS` source for `tools/doc-sync-check.sh`. **Adding a 
 | `tests/language-dev.test.ts` | `02` `06` | External table installation, overlay fallback, reverse lookup, dynamic placeholders, placeholder validation and General-page action/order checks |
 | `tests/extension-theme.test.ts` | `02` `06` | Extension dock, plugin badges, AI tabs and zero-radius profile shape-token checks |
 | `tools/ui-hardcode-audit.mjs` | `02` `06` `09` | Central component-style hardcode audit: token-only radii, px-font failures outside the debug log, and review warnings for literal colors/shadows |
-| `tools/architecture-audit.mjs` | `01` `02` `06` `09` | Enforces the sole Tauri boundary, editor/UI direction, low-level module boundaries and runtime import acyclicity |
+| `tools/architecture-audit.mjs` | `01` `02` `06` `09` `16` | Enforces the sole Tauri boundary, editor/UI direction, low-level module boundaries, Nota Core host isolation and runtime import acyclicity |
 | `tools/build-dist.mjs` / `tools/distribution-profile.mjs` | `06` `14` | Distribution Build validation, generated Tauri config, profile defaults and optional frontend-hardening selection |
 | `tools/harden-frontend.mjs` | `06` `14` | Manifest-driven first-party JavaScript hardening, import safety, deterministic seed and size report |
 | `tests/frontend-hardening.test.ts` | `06` `14` | Official default-off behavior, ordering, manifest selection and prohibited aggressive features |
@@ -195,6 +195,12 @@ This table is also the `PAIRS` source for `tools/doc-sync-check.sh`. **Adding a 
 | `src/bridge/ipc-language-dev.ts` | `02` `05` | Two language-pack command groups kept outside the central IPC file: developer ensure/load/set/import/export and ordinary list/import/entries/open behavior |
 | `src/bridge/platform.ts` | `01` `02` `06` | Sole frontend Tauri boundary for window, webview, app version, opener and clipboard APIs |
 | `src/bridge/debug-log.ts` | `01` `02` | Runtime debug bridge used by editor modules without importing the UI layer |
+| `src/bridge/nota-core-host.ts` | `16` `01` `05` | Tauri-backed `NotaCoreHost`: translation, debug, spell checking, image data URLs and document-theme CSS scoping stay outside Core |
+| `src/editor/core-host.ts` | `16` `05` `02` | Host-neutral editor service interface with browser-safe defaults; Core must not import the application bridge or i18n |
+| `src/editor/core-entry.ts` | `16` `02` `06` | Public package entry, baseline CSS import, core version and public editor/host exports |
+| `packages/nota-core/package.json` / `vite.config.ts` / `tsconfig.json` | `16` `06` | Workspace package, version lockstep, library output, CSS and declaration generation |
+| `e2e/electron-core/*` | `16` `06` | Independent Electron source and packaged Linux x64 probe that rejects Tauri globals and `mockIPC` |
+| `tools/test-electron-core.sh` | `16` `06` | Rebuilds Core, builds the Electron host, runs source and packaged probes |
 | `src/bridge/ipc-events.ts` | `02` `05` `04` | **Event subscriptions and channel names** (split out from `ipc.ts` on 2026-10-17, 218 lines). ⚠️ Only "occurrence-type" events go here—declaration-type events are pulled via `api.plugin.panels()` / `menus()` (BUG-13). Changing a channel name must be done in the same batch as the string on the Rust sender side. |
 | `src/bridge/types.ts` | `02` `05` | **Protocol shapes on the frontend side** (split out from `ipc.ts` on 2026-09-26, where 1035 lines broke the hard line): all `interface` / `type` that correspond one-to-one with Rust structs. ⚠️ **Shapes only, no behavior**—it **does not import `@tauri-apps/api`**, so pure presentational components and tests can safely import it. ⚠️ `ipc.ts` has `export * from "./types"` at the end, so **callers do not know it was split**. ⚠️ **Split again on 2026-09-27** (this file 1009 lines, gate ① FAIL): the event payload section went to `payloads.ts`, the seam being "command return types vs pushed events", with `export * from "./payloads"` at the end. ⚠️ After the split it is **967 lines**, still on the 900 WARN line—**think carefully before adding anything else to it** |
 | `src/bridge/types-language-dev.ts` | `02` `05` | Developer and external language-pack response shapes. Re-exported through `types.ts` so IPC callers keep one import surface |

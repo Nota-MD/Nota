@@ -8,7 +8,7 @@ import type {
 } from "@milkdown/kit/prose/view";
 import type { KatexOptions } from "katex";
 
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 import {
   clearLatestMath,
   createEmptyMathPosition,

@@ -35,7 +35,7 @@
 
 import type { KatexOptions } from "katex";
 
-import { t } from "@/i18n";
+import { coreTranslate as t } from "./core-host";
 import { renderCommonStyle } from "./katex-runtime";
 import {
   findCurrent,

@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import type { Document as NotaDocument } from "@/bridge/ipc";
 import type { Settings } from "@/bridge/types";
 import { createEditor, type EditorHandle } from "@/editor/create";
+import type { NotaCoreHost } from "@/editor/core-host";
 import { createSourceEditor } from "@/editor/source";
 import { applyDocTheme } from "@/styles/doc-theme";
 import { imageOnlyFromClipboardHtml } from "@/ui/useImageInsert";
@@ -74,6 +75,15 @@ Object.assign(window, {
 
 let editor: EditorHandle | null = null;
 let editorView: EditorView | null = null;
+const e2eCoreHost: NotaCoreHost = {
+  translate: (source) => source,
+  spellCheck: async () => [],
+  imageDataUrl: async (path) => {
+    imagePreviewReads.push(path);
+    if (path.includes("%20")) throw new Error("escaped path is absent");
+    return imagePreviewDataUrl;
+  },
+};
 mockIPC((command, arguments2) => {
   if (command === "nota_spell_check") return [];
   if (command === "nota_debug_log_write") return undefined;
@@ -133,6 +143,7 @@ async function mount(
   editorHost.replaceChildren();
   editor = await createEditor({
     root: editorHost,
+    host: e2eCoreHost,
     initialMarkdown: markdown,
     autoLinks: options.autoLinks ?? true,
     autoPair: options.autoPair ?? false,

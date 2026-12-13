@@ -5,7 +5,7 @@
  * 从哪个本机绝对路径加载”。真正转成 Tauri asset URL 的一步不在这里测（要真宿主）。
  */
 
-import { api } from "../src/bridge/ipc";
+import { configureNotaCoreHost } from "../src/editor/core-host";
 import {
   resolveLocalImageSourcePath,
   readLocalImagePreview,
@@ -178,52 +178,51 @@ await testCase("malformed escapes and file URLs do not create a second read", ()
 });
 
 await testCase("preview reading falls back only after the original path fails", async () => {
-  const originalDataUrl = api.image.dataUrl;
   const calls: string[] = [];
-  try {
-    api.image.dataUrl = async (path) => {
+  configureNotaCoreHost({
+    imageDataUrl: async (path) => {
       calls.push(path);
       if (path.includes("%20")) throw new Error("missing escaped path");
       return "data:image/png;base64,decoded";
-    };
-    equal(
-      await readLocalImagePreview({
-        path: "/home/lqy/note%20image.png",
-        decodedPath: "/home/lqy/note image.png",
-      }),
-      "data:image/png;base64,decoded",
-      "fallback result",
-    );
-    equal(
-      JSON.stringify(calls),
-      JSON.stringify([
-        "/home/lqy/note%20image.png",
-        "/home/lqy/note image.png",
-      ]),
-      "fallback order",
-    );
+    },
+  });
+  equal(
+    await readLocalImagePreview({
+      path: "/home/lqy/note%20image.png",
+      decodedPath: "/home/lqy/note image.png",
+    }),
+    "data:image/png;base64,decoded",
+    "fallback result",
+  );
+  equal(
+    JSON.stringify(calls),
+    JSON.stringify([
+      "/home/lqy/note%20image.png",
+      "/home/lqy/note image.png",
+    ]),
+    "fallback order",
+  );
 
-    calls.length = 0;
-    api.image.dataUrl = async (path) => {
+  calls.length = 0;
+  configureNotaCoreHost({
+    imageDataUrl: async (path) => {
       calls.push(path);
       return "data:image/png;base64,original";
-    };
-    equal(
-      await readLocalImagePreview({
-        path: "/home/lqy/note%20image.png",
-        decodedPath: "/home/lqy/note image.png",
-      }),
-      "data:image/png;base64,original",
-      "original result",
-    );
-    equal(
-      JSON.stringify(calls),
-      JSON.stringify(["/home/lqy/note%20image.png"]),
-      "original success must not retry",
-    );
-  } finally {
-    api.image.dataUrl = originalDataUrl;
-  }
+    },
+  });
+  equal(
+    await readLocalImagePreview({
+      path: "/home/lqy/note%20image.png",
+      decodedPath: "/home/lqy/note image.png",
+    }),
+    "data:image/png;base64,original",
+    "original result",
+  );
+  equal(
+    JSON.stringify(calls),
+    JSON.stringify(["/home/lqy/note%20image.png"]),
+    "original success must not retry",
+  );
 });
 
 console.log(`\n通过 ${pass} 条，失败 ${fail} 条`);

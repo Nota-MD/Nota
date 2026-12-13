@@ -104,6 +104,21 @@ pressed, and only when on does it add closing delimiters according to Typedown's
 `rootCtx` / `defaultValueCtx` / `listenerCtx` are set). So their behavior is entirely determined by the upstream version,
 and this screen is the most likely to change when upgrading Milkdown.
 
+### Nota Core host adapter
+
+Since 2026-12-13 the editor can be compiled and consumed as
+`@nota-md/core`. `CreateOptions.host` supplies the few services that cannot live
+inside a browser-only engine: translation, debug output, spell-check requests,
+local image data URLs and exported theme CSS scoping.
+
+Nota passes the Tauri implementation from `bridge/nota-core-host.ts`. The
+official browser demo and Electron probe pass browser-native implementations.
+The editor modules no longer import the application bridge or i18n store, and
+the architecture audit rejects regressions.
+
+The application plugin manager remains outside Core. Lua execution, manifests,
+signatures, trust, permissions and plugin updates are host responsibilities.
+
 ⚠️ **`instantRender` is an example of drawing things onto the editing area "changing only the display, not the document."** It goes through ProseMirror's `Decoration`—**this is a hard constraint, not a choice**:
 things that directly `appendChild` will be wiped out when ProseMirror redraws. In the future, any requirement to "add a badge/
 background/overlay to some node" should follow the same path. ⚠️ And **use only `Decoration.node`, not `Decoration.widget`**

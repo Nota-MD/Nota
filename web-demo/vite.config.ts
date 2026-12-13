@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 
 import { defineConfig } from "vite";
+
+const version = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+).version as string;
 
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
@@ -26,11 +31,11 @@ export default defineConfig({
     modulePreload: false,
     rollupOptions: {
       output: {
-        entryFileNames: "nota-demo.js",
+        entryFileNames: `nota-demo-${version}.js`,
         chunkFileNames: "chunks/[name]-[hash].js",
         assetFileNames: (asset) =>
           asset.names?.some((name) => name.endsWith(".css"))
-            ? "nota-demo.css"
+            ? `nota-demo-${version}.css`
             : "assets/[name]-[hash][extname]",
       },
     },

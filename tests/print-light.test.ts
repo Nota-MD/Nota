@@ -6,7 +6,9 @@ import { join } from "node:path";
 import {
   documentThemeLooksDark,
   parseCssColor,
+  printableThemeCss,
   relativeLuminance,
+  removeDarkPreferenceBlocks,
 } from "../src/styles/theme-contrast";
 
 let pass = 0;
@@ -58,20 +60,45 @@ testCase("声明 color-scheme 深色的用户主题也会被拦截", () => {
   );
 });
 
-testCase("打印、PDF 与 Pandoc 兜底都经过同一个浅色闸门", () => {
+testCase("printing accepts adaptive themes only while the app is in light mode", () => {
+  const adaptive = [
+    ":root { --doc-bg: #ffffff; --doc-fg: #161616; }",
+    "@media (prefers-color-scheme: dark) { :root { --doc-bg: #161616; --doc-fg: #f4f4f4; } }",
+  ].join("\n");
+  assertValue(documentThemeLooksDark(adaptive), "adaptive dark branch should still be detected");
+  const light = printableThemeCss(adaptive, true);
+  assertValue(light !== null, "adaptive theme should print in light mode");
+  assertValue(!light.includes("prefers-color-scheme"), "dark media block was not removed");
+  assertValue(!documentThemeLooksDark(light), "stripped print CSS is not light");
+  assertValue(printableThemeCss(adaptive, false) === null, "adaptive theme printed in dark mode");
+  assertValue(
+    printableThemeCss(":root { --doc-bg: #fff; --doc-fg: #111; }", false) !== null,
+    "explicit light theme should print in either UI mode",
+  );
+  assertValue(
+    printableThemeCss(":root { --doc-bg: #111; --doc-fg: #fff; }", true) === null,
+    "explicit dark theme should remain blocked",
+  );
+  assertValue(
+    !removeDarkPreferenceBlocks(adaptive).includes("@media"),
+    "nested dark preference media was not removed",
+  );
+});
+
+testCase("only real printing uses the light gate; PDF may use any theme", () => {
   const source = readFileSync(join(process.cwd(), "src/ui/useExport.ts"), "utf8");
-  assertValue(source.includes("const getPrintThemeCSS"), "缺少共用浅色主题闸门");
+  assertValue(source.includes("const getPrintThemeCSS"), "缺少打印主题闸门");
   assertValue(source.includes("if (themeCss === null) return"), "打印入口没有在深色时停止");
-  assertValue(source.includes("if (printThemeCss === null) return"), "PDF 入口没有在深色时停止");
-  assertValue(source.includes("lightOutput: true"), "打印和 PDF HTML 没有标记浅色输出");
+  assertValue(!source.includes("if (printThemeCss === null) return"), "PDF 入口仍受打印闸门限制");
+  assertValue(source.includes("const printThemeCss = pdf ? await readThemeCss() : undefined"), "PDF 没有直接读取主题");
   assertValue(source.includes('themeCss: pdf ? ""'), "PDF 仍会把活动文档主题传给 Pandoc");
 });
 
-testCase("提示文案明确要求用户选择浅色主题", () => {
+testCase("printing guidance explains the adaptive-light exception", () => {
   const source = readFileSync(join(process.cwd(), "src/ui/useExport.ts"), "utf8");
   const translations = readFileSync(join(process.cwd(), "src/i18n/zh-ui.ts"), "utf8");
-  assertValue(source.includes("Printing and PDF output only support light themes"), "缺少拦截提示");
-  assertValue(translations.includes("请选择一个浅色主题进行打印"), "中文提示未翻译");
+  assertValue(source.includes("Printing supports an explicit light theme"), "缺少打印提示");
+  assertValue(translations.includes("PDF 导出不受此限制"), "中文提示未翻译");
 });
 
 testCase("打印布局恢复普通文档流并保留分页规则", () => {

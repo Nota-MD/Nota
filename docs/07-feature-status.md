@@ -23,6 +23,12 @@ Documentation themes set a readable code gutter color. The website's generated
 browser editor, iframe, deployment payload and build command were removed; the
 static editing recording remains.
 
+**2026-12-13 print and motion correction:** real printer output now accepts an
+explicit light theme or a light-mode adaptive theme, while PDF export keeps the
+active theme even when it is dark. Caret fades no longer restart on unchanged
+position refreshes, and focus dimming keeps its opacity transition declared in
+both directions.
+
 **2026-12-13 release alignment batch:** HTML tag completion now follows
 Typora's close-tag granularity in WYSIWYG paragraphs, whole-document source
 mode and HTML-backed CodeMirror: void elements stay unclosed, duplicate closes

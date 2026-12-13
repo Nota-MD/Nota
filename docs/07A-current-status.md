@@ -84,6 +84,8 @@ verification is missing.
 | P2 | LINE-NUMBERS | Source and code editors | Complete | Keep the Markdown-page line-number switch as the single control for both surfaces | Source mode and every embedded CodeMirror gutter change immediately without a restart |
 | P2 | IBM-THEME | Document theme | Complete | IBM line numbers now target the dark code surface while source gutters use the page surface | Code line numbers remain clearly readable in light, dark and OS-auto IBM variants |
 | P3 | WEB-DEMO | Website | Complete | Removed the generated browser editor, site iframe, deployment assets and build command | The website contains no live demo payload or iframe; the static typing recording remains |
+| P2 | PRINT-THEME | Printing | Complete | Print with an explicit light theme and with an adaptive theme while Nota is in light mode; export a PDF from a dark theme | Printer flow rejects only dark print output; PDF keeps the active theme |
+| P2 | ANIMATION-SPIKE | Editor motion | Complete | Observe caret fade and focus enter/leave continuously in a real window | Opacity changes monotonically without briefly resetting to fully visible |
 | P3 | DEVKIT-INPUT | Developer tooling | Complete | Live recording and replay were verified; DevKit saves playback-compatible JSON | Trusted text, keys, shortcuts and pauses replay into the intended live document |
 
 ## Long-document performance baseline

@@ -559,7 +559,9 @@ When a host-visible mode or command is removed, its host translation key must
 be removed in the same change; the split-preview key was deleted with that mode
 so `i18n-check` does not retain a dead entry. The expanded-window menu fallback
 keys left `zh-settings.ts` together with that setting on 2026-12-12, and the
-caret-blink choices gained a `Steady (no blinking)` host key.
+caret-blink choices gained a `Steady (no blinking)` host key. The print
+contrast guidance in `zh-ui.ts` was revised on 2026-12-13 to explain that real
+printing accepts a light-mode adaptive theme while PDF export may stay dark.
 but **where the files are and who maintains them** are completely different. ⚠️ The key counts of the host's tables do change (on 2026-10-04
 `bash tools/i18n-check.sh` reported **1008 UI keys / 999 Chinese table entries**, and that difference of 9 is **intentionally left**
 —`Markdown` / `LaTeX…` / `PDF…` are product names and format names, which should display as English original text in the Chinese UI,

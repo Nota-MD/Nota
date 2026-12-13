@@ -333,10 +333,11 @@ testCase("source mode tracks its bright line with CodeMirror", () => {
 
 testCase("focus dimming fades smoothly in both directions", () => {
   assertValue(
-    css.includes(".ProseMirror.nota-focus-mode > *") &&
+    css.includes(".editor-mount .ProseMirror > *") &&
+      css.includes(".editor-mount .ProseMirror .nota-focus-container > *") &&
       css.includes(".cm-editor.nota-focus .cm-line") &&
-      /\.nota-focus-on\s*\{[^}]*transition:\s*opacity var\(--duration-fast\)/s.test(css),
-    "focus targets snap between dim and bright because only the dim state has a transition",
+      css.includes("transition: opacity var(--focus-fade-duration, 180ms) ease"),
+    "focus targets snap because the base opacity transition is missing in one direction",
   );
 });
 

@@ -19,6 +19,8 @@
   `--code-block-line-number`; source gutters use `--source-line-number`.
 - The generated browser editor demo and its website deployment payload were
   removed. The website keeps only the static editing recording.
+- Real system printing accepts explicit light themes or adaptive themes while
+  Nota is in light mode. PDF export is not gated by print contrast rules.
 - Run `npx tsc --noEmit`, `bash tools/test-frontend.sh`,
   `tools/i18n-check.sh` and `tools/doc-sync-check.sh` after changing these
   contracts. Packaging changes still require the normal native builds.

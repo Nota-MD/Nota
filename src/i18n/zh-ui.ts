@@ -769,8 +769,8 @@ export const uiMessages: Record<string, string> = {
 
   // ⑥ 系统打印入口（2026-11-01 起不再使用自绘打印框）
   "Light theme required": "需要浅色主题",
-  "Printing and PDF output only support light themes. Please select a light theme before printing.":
-    "打印与 PDF 输出仅支持浅色主题。请选择一个浅色主题进行打印。",
+  "Printing supports an explicit light theme, or an adaptive theme while Nota is in light mode. PDF export is not restricted.":
+    "打印支持显式浅色主题，或 Nota 当前处于浅色模式时使用自适应主题；PDF 导出不受此限制。",
 
   // ⑤ 退出前那一问（`ui/useQuitGuard.ts`，2026-10-16 新建，朋友清单第 7／16 条）。
   // ⚠️ 与「关掉一份文档」那一组（`"Save and Close"` / `"Discard and Close"`）

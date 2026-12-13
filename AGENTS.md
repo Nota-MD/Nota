@@ -25,9 +25,9 @@ requirements are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
    work.
 6. Source files must not exceed 1000 lines. The target range is 300-800 lines.
    Split by responsibility when a file approaches the warning threshold.
-7. Printing, system printing and PDF export require a light document theme.
-   Stop before layout and ask the user to select one when the active theme is
-   dark.
+7. Real system printing requires an explicit light document theme, or an
+   adaptive theme while Nota is currently in light mode. PDF export and other
+   file outputs may use the active theme, including dark themes.
 8. AI-assisted contributions are welcome, but the submitter must personally
    test the complete relevant behavior and accept responsibility for licensing.
 

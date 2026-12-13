@@ -49,7 +49,7 @@ import {
 import { exportHtml, defaultExportName } from "@/editor/export";
 import { htmlToPngBase64 } from "@/ui/export-image";
 import { convertMathCodeBlocks } from "@/editor/math-code";
-import { documentThemeLooksDark } from "@/styles/theme-contrast";
+import { printableThemeCss } from "@/styles/theme-contrast";
 import type { Dialogs } from "@/ui/useDialogs";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
@@ -178,11 +178,13 @@ export function useExport(w: exportWiring): exportApi {
 
   const getPrintThemeCSS = useCallback(async (): Promise<string | undefined | null> => {
     const css = await readThemeCss();
-    if (!documentThemeLooksDark(css ?? "")) return css;
+    const lightMode = document.documentElement.dataset.uiMode === "light";
+    const printable = printableThemeCss(css ?? "", lightMode);
+    if (printable !== null) return printable || undefined;
     await askConfirm({
       title: t("Light theme required"),
       message: t(
-        "Printing and PDF output only support light themes. Please select a light theme before printing.",
+        "Printing supports an explicit light theme, or an adaptive theme while Nota is in light mode. PDF export is not restricted.",
       ),
       confirmLabel: t("OK"),
       hideCancel: true,
@@ -358,13 +360,11 @@ export function useExport(w: exportWiring): exportApi {
       if (text === undefined) return;
       try {
         const pdf = format.id === "pdf";
-        const printThemeCss = pdf ? await getPrintThemeCSS() : undefined;
-        if (printThemeCss === null) return;
+        const printThemeCss = pdf ? await readThemeCss() : undefined;
         const html = pdf
           ? await exportHtml(text, {
               styled: true,
               themeCss: printThemeCss ?? "",
-              lightOutput: true,
               title: doc.title,
             })
           : null;

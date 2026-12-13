@@ -511,6 +511,13 @@ testCase("caret blinking style is configurable and fades only in macOS mode", ()
     overlay.includes('dataset.caretBlink === "steady"'),
     "steady mode still starts the blink timer",
   );
+  assertValue(
+    overlay.includes("const sameBox =") &&
+      overlay.includes(
+        "if (!wasShown || !sameBox || ownerChanged) this.restartBlink(cursor)",
+      ),
+    "unchanged position refreshes restart the caret fade and create an opacity spike",
+  );
 });
 
 testCase("native startup surface is painted before the WebView appears", () => {

@@ -812,41 +812,32 @@ html[data-focus-dim="stronger"] {
   --focus-dim: 0.1;
 }
 
+.editor-mount .ProseMirror > *,
+.editor-mount .ProseMirror .nota-focus-container > *,
+.cm-editor.nota-focus .cm-line,
+.editor-mount .ProseMirror .nota-code-cm .cm-line {
+  transition: opacity var(--focus-fade-duration, 180ms) ease;
+}
+
 .editor-mount .ProseMirror.nota-focus-mode > :not(.nota-focus-path),
 .editor-mount
   .ProseMirror.nota-focus-mode
   .nota-focus-container
   > :not(.nota-focus-path) {
   opacity: var(--focus-dim);
-  transition: opacity var(--duration-fast) var(--ease-out);
-}
-
-.editor-mount .ProseMirror.nota-focus-mode > *,
-.editor-mount
-  .ProseMirror.nota-focus-mode
-  .nota-focus-container
-  > * {
-  transition: opacity var(--duration-fast) var(--ease-out);
-}
-
-.cm-editor.nota-focus .cm-line {
-  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .cm-editor.nota-focus .cm-line:not(.cm-activeLine) {
   opacity: var(--focus-dim) !important;
-  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .app[data-zen="true"] .editor-pane-source .cm-editor .cm-line:not(.cm-activeLine) {
   opacity: var(--focus-dim) !important;
-  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .editor-mount .ProseMirror.nota-focus-sentence .nota-focus-sentence-off,
 .cm-editor.nota-focus.nota-focus-sentence .nota-focus-sentence-off {
   opacity: var(--focus-dim) !important;
-  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .cm-editor.nota-focus.nota-focus-sentence .cm-line {
@@ -871,7 +862,6 @@ html[data-focus-scope="sentence"]
 
 .nota-focus-on {
   opacity: 1 !important;
-  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .cm-editor.nota-focus .cm-line.cm-activeLine {
@@ -882,7 +872,6 @@ html[data-focus-scope="sentence"]
    focus scope. LaTeX, Mermaid, HTML and ordinary code use the same surface. */
 .editor-mount .ProseMirror.nota-focus-mode .nota-code-cm .cm-line {
   opacity: var(--focus-dim) !important;
-  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .editor-mount .ProseMirror.nota-focus-mode .nota-code-cm .cm-line.cm-activeLine {

@@ -5787,6 +5787,11 @@ Xvfb window, text was actually typed successfully, and two frames were captured 
 blue vertical line. `tests/blink-caret.test.ts`'s 9 selection-coverage criteria, the ban on Widget
 regressions, code/formula isolation, and CSS wiring.
 
+Position refreshes do not restart an active fade when the caret geometry and
+owner are unchanged. A newly visible caret, a moved caret or an editor-owner
+change starts a fresh blink phase, so focus and decoration updates no longer
+produce an opacity spike.
+
 ---
 
 ## `src/editor/caret-snapshot.ts` (138 lines)
@@ -8477,6 +8482,8 @@ scrolling nearby); the half that "puts the shell away" (menu bar / sidebar / plu
 - `算压暗(state)`: from the cursor's level upward, **each level dims the block-level siblings at the same level**.
 ⚠️ The other way of writing it ("dim all blocks, add a highlight class to the current block") **is wrong once nested**—`opacity`
 does not recover because a child element becomes bright again; the parent block is 0.32, and the current block inside it can be at most 0.32.
+  The base opacity transition is declared outside the dimmed-state selector, so both entering and leaving focus mode animate instead of
+  snapping through a brighter frame.
 - `滚到正中(容器, 上, 下)`: **shared by both editors**.
 ⚠️ The container **does not hard-code a selector**: on the WYSIWYG side it scrolls React's empty div; on the source side it is
 CodeMirror's own `scrollDOM`. Hard-code one, and the other mode will silently not scroll.
@@ -8800,6 +8807,11 @@ and the prompt **must state both steps** (`已用系统默认程序打开，在�
 Pretending it completes inside the app would be a lie; the rationale is written in the `commands/export.rs` file header.
 ⚠️ The destination of `print` is decided by **the backend based on the parent directory of `doc.path`** — in the body, `![](./img.png)` is a relative path,
 so changing the directory makes all the images disappear.
+
+Real system printing accepts an explicit light document theme, or an adaptive
+theme while Nota is currently in light mode. For the latter, the print-only CSS
+removes OS-dark preference blocks before handing the HTML to the print backend.
+PDF export reads the active theme directly and may therefore use a dark theme.
 
 ### Exporting via Pandoc (added 2026-09-25, extended 2026-10-25)
 

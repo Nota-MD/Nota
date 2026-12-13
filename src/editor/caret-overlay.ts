@@ -93,9 +93,15 @@ class CaretOverlay {
     const lineChanged =
       this.box !== null && Math.abs(box.top - this.box.top) > 1;
     const cursor = this.ensureCursor();
-    const previous = cursor.classList.contains(showClass)
+    const wasShown = cursor.classList.contains(showClass);
+    const previous = wasShown
       ? cursor.getBoundingClientRect()
       : null;
+    const sameBox =
+      this.box !== null &&
+      Math.abs(box.left - this.box.left) <= 1 &&
+      Math.abs(box.top - this.box.top) <= 1 &&
+      Math.abs(box.height - this.box.height) <= 1;
     this.cancelMotion(cursor);
     this.token = token;
     this.clip = clip ? { ...clip } : null;
@@ -112,7 +118,9 @@ class CaretOverlay {
     }
     this.box = { ...box };
     cursor.classList.add(showClass);
-    this.restartBlink(cursor);
+    // Position refreshes happen for focus, resize and decoration updates. They
+    // must not cancel an opacity fade already in progress.
+    if (!wasShown || !sameBox || ownerChanged) this.restartBlink(cursor);
   }
 
   private hide(token: object): void {

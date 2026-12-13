@@ -102,3 +102,72 @@ export function documentThemeLooksDark(css: string): boolean {
   const foreground = lastColor(css, ["--doc-fg", "--fg", "color"]);
   return foreground !== null && relativeLuminance(foreground) > 0.68;
 }
+
+const darkPreferenceMedia =
+  /@media\s*\([^)]*prefers-color-scheme\s*:\s*dark[^)]*\)\s*\{/gi;
+
+function matchingBrace(css: string, open: number): number {
+  let depth = 1;
+  let quote = "";
+  let escaped = false;
+  let comment = false;
+  for (let index = open + 1; index < css.length; index += 1) {
+    const current = css[index]!;
+    const next = css[index + 1];
+    if (comment) {
+      if (current === "*" && next === "/") {
+        comment = false;
+        index += 1;
+      }
+      continue;
+    }
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (current === "\\") escaped = true;
+      else if (current === quote) quote = "";
+      continue;
+    }
+    if (current === "/" && next === "*") {
+      comment = true;
+      index += 1;
+    } else if (current === '"' || current === "'") {
+      quote = current;
+    } else if (current === "{") {
+      depth += 1;
+    } else if (current === "}") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+/** Remove OS-dark media blocks so a print-only export uses the light base. */
+export function removeDarkPreferenceBlocks(css: string): string {
+  let output = "";
+  let cursor = 0;
+  darkPreferenceMedia.lastIndex = 0;
+  for (let match = darkPreferenceMedia.exec(css); match; match = darkPreferenceMedia.exec(css)) {
+    const open = css.indexOf("{", match.index);
+    const close = matchingBrace(css, open);
+    if (open < 0 || close < 0) break;
+    output += css.slice(cursor, match.index);
+    cursor = close + 1;
+    darkPreferenceMedia.lastIndex = cursor;
+  }
+  return output + css.slice(cursor);
+}
+
+/**
+ * Printing accepts an explicit light theme or an adaptive theme while the
+ * application is currently using its light mode. PDF export does not call this.
+ */
+export function printableThemeCss(
+  css: string,
+  applicationLightMode: boolean,
+): string | null {
+  if (!css.trim()) return css;
+  const lightBase = removeDarkPreferenceBlocks(css);
+  if (applicationLightMode && !documentThemeLooksDark(lightBase)) return lightBase;
+  return documentThemeLooksDark(css) ? null : css;
+}

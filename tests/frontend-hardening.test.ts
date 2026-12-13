@@ -68,8 +68,21 @@ testCase("Linux packages use reproducible metadata", () => {
   assert(normalizer.includes("normalize_mtimes"), "payload mtimes are not normalized");
   assert(normalizer.includes("use_source_date_epoch_as_buildtime"), "RPM build time is not fixed");
   assert(normalizer.includes("_binary_payload w9.xzdio"), "RPM compression is not fixed");
+  assert(
+    normalizer.includes('if [[ "$version" == *-* ]]') &&
+      normalizer.includes("changelog.Debian.gz") &&
+      normalizer.includes("changelog.gz"),
+    "native and prerelease Debian changelog names are not selected by version",
+  );
   assert(workflow.includes("Configure reproducible build metadata"), "release builds lack fixed metadata");
   assert(workflow.includes('git show -s --format=%ct "$GITHUB_SHA"'), "release epoch is not commit-derived");
+});
+
+testCase("stable releases publish to the stable updater channel", () => {
+  const manifest = read("tools/make-update-manifest.mjs");
+  const workflow = read(".github/workflows/release.yml");
+  assert(manifest.includes('version.includes("-") ? "unstable" : "stable"'), "channel is not version-derived");
+  assert(workflow.includes("--prerelease=false") && workflow.includes("--latest"), "stable release channel is not selected");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

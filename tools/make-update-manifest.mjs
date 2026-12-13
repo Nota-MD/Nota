@@ -26,7 +26,9 @@ if (profile && (!profile.updates.manifestUrl || !profile.updates.releasePrefix |
 }
 const positionalTag = args[1] && !args[1].startsWith("-") && args[1] !== profileId ? args[1] : null;
 const tag = positionalTag ?? `v${version}`;
-const channel = process.env.NOTA_UPDATE_CHANNEL ?? "unstable";
+const channel =
+  process.env.NOTA_UPDATE_CHANNEL ??
+  (version.includes("-") ? "unstable" : "stable");
 if (!new Set(["stable", "unstable"]).has(channel)) {
   console.error(`unsupported update channel: ${channel}`);
   process.exit(2);

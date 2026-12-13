@@ -18,6 +18,11 @@ focused regression set covers heading edit state (`tests/heading-on-enter.test.t
 28 cases), file-kind fallback (`tests/file-kind.test.ts`, 14 cases), split-mode
 removal, source-mode paper gutters, and the virtual final line
 (`tests/trailing-line.test.ts`, 6 cases).
+
+Tagged releases with a hyphen-free version publish to the stable channel.
+Prerelease versions remain on `unstable`. Linux normalization names the Debian
+changelog according to the same distinction: native stable packages use
+`changelog.gz`, while prerelease packages use `changelog.Debian.gz`.
 >
 > ⚠️⚠️ **2026-10-09: The plugin source and its tooling moved to a separate repository** (`Nota-plugins`, at the same level as the main repository).
 > ⇒ Any command in this document that writes **`tools/pack-plugin.py` / `tools/stats-state-test.lua` /

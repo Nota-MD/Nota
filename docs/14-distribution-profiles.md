@@ -206,3 +206,8 @@ distribution-specific license.
 The update manifest and package prefix are compiled into the distribution.
 Profiles without an update source do not fall back to the official release
 channel. Package URLs must remain under the configured release prefix.
+
+Official tag releases derive the updater channel from the version:
+hyphen-free versions publish `stable`, while versions containing a prerelease
+suffix publish `unstable`. Stable tags are marked as the repository's latest
+release and are not flagged as prereleases.

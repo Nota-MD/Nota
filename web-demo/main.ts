@@ -1,4 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
+import type { EditorView } from "@milkdown/kit/prose/view";
 import "katex/dist/katex.min.css";
 
 import { createEditor, type EditorHandle } from "@/editor/create";
@@ -12,6 +13,12 @@ import "@/styles/diagram.css";
 import "@/styles/math.css";
 import "@/styles/video.css";
 import "@/styles/github-alert.css";
+
+declare global {
+  interface Window {
+    __notaDemoView?: EditorView;
+  }
+}
 
 const root = document.querySelector<HTMLElement>("#nota-demo-editor");
 const loading = document.querySelector<HTMLElement>("#nota-demo-loading");
@@ -54,6 +61,9 @@ $$
     emoji: true,
     selfActionMoreCorrect: true,
     onCommandState: () => undefined,
+    onViewReady: (view) => {
+      window.__notaDemoView = view;
+    },
   }),
   codeEditorsReady,
 ]).then(([created]) => {
@@ -65,4 +75,5 @@ $$
 window.addEventListener("pagehide", () => {
   editor?.destroy();
   editor = null;
+  delete window.__notaDemoView;
 });

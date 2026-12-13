@@ -1719,6 +1719,9 @@ duplicated with mark's own delimiters.
 - The same batch on 2026-10-31 adds **retroactive pairing**: after text changes, rescan the current plain-text paragraph; if `18*` comes first and then
 `*` is added before it, it immediately becomes emphasis; `**` / `==` / `~~` etc. share the same `noticeTable`.
 Only simple complete pairs with no existing mark, no escaping, and no nesting are handled; complex structures are still left to the Markdown parser.
+- A selection change that leaves a text block also re-parses **the block being left**. This is the mobile path: after
+typing `**1**`, a finger tap in another paragraph produces a selection-only transaction, and the departed paragraph is
+promoted to real strong text before the new caret settles. Re-parsing only the destination paragraph is insufficient.
 - Empty-paragraph serialization skips empty paragraphs only at the **top-level root**. Empty paragraphs in list items, blockquotes, and table cells must be preserved,
 otherwise GFM list serialization throws an error when reading `children[0]`.
 - The GitHub Alert title is also the real text of the first paragraph. When the cursor is not in the marker, display the type label; when the cursor enters

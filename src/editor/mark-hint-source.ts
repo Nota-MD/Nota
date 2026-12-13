@@ -552,6 +552,62 @@ function caretInsideSourceMarker(
   return null;
 }
 
+function normalizedInlineReplacement(
+  state: EditorState,
+  syntaxType: NodeType,
+  escapeType: NodeType | undefined,
+  parent: PMNode,
+  parentStart: number,
+): Transaction | null {
+  const marks = state.schema.marks as Record<string, MarkType | undefined>;
+  const snapshot = serializeInlineBlock(parent, syntaxType, marks);
+  if (!snapshot) return null;
+  const enabled = supportedInlineMarks(marks);
+  const parsed = parseInlineDelimiters(snapshot.source, enabled);
+  const segments = inlineTextSegments(parsed, enabled);
+  if (sameSegments(snapshot.segments, segments)) return null;
+
+  const nodes = inlineNodes(state.schema, segments, parsed, escapeType);
+  return state.tr.replaceWith(
+    parentStart,
+    parentStart + parent.content.size,
+    Fragment.fromArray(nodes),
+  );
+}
+
+function textblockBefore(
+  state: EditorState,
+  position: number,
+): { parent: PMNode; parentStart: number; nodePosition: number } | null {
+  const nodePosition = Math.max(0, Math.min(state.doc.content.size, position));
+  const parent = state.doc.nodeAt(nodePosition);
+  if (!parent?.isTextblock) return null;
+  return { parent, parentStart: nodePosition + 1, nodePosition };
+}
+
+/**
+ * Normalize a specific text block after the caret has left it. The current
+ * selection may now be in another paragraph, so this path intentionally leaves
+ * the selection and its active marker insertion to the ordinary transaction
+ * handling.
+ */
+export function normalizeInlineBlockAt(
+  state: EditorState,
+  syntaxType: NodeType,
+  nodePosition: number,
+  escapeType?: NodeType,
+): Transaction | null {
+  const target = textblockBefore(state, nodePosition);
+  if (!target || target.parent.type.spec.code) return null;
+  return normalizedInlineReplacement(
+    state,
+    syntaxType,
+    escapeType,
+    target.parent,
+    target.parentStart,
+  );
+}
+
 /**
  * Re-parse the current paragraph whenever its meaningful text/mark projection
  * changed. This is the semantic half of the renderer; `appendTransaction`
@@ -570,20 +626,19 @@ export function normalizeInlineBlock(
   if (!parent.isTextblock || parent.type.spec.code) return null;
   const parentStart = $from.start(depth);
   const marks = state.schema.marks as Record<string, MarkType | undefined>;
-  const enabled = supportedInlineMarks(marks);
   const snapshot = serializeInlineBlock(parent, syntaxType, marks);
   if (!snapshot) return null;
-  const parsed = parseInlineDelimiters(snapshot.source, enabled);
-  const segments = inlineTextSegments(parsed, enabled);
-  if (sameSegments(snapshot.segments, segments)) return null;
-
-  const cursorSource = snapshot.at.get(state.selection.from - parentStart) ?? snapshot.source.length;
-  const nodes = inlineNodes(state.schema, segments, parsed, escapeType);
-  const tr = state.tr.replaceWith(
+  const tr = normalizedInlineReplacement(
+    state,
+    syntaxType,
+    escapeType,
+    parent,
     parentStart,
-    parentStart + parent.content.size,
-    Fragment.fromArray(nodes),
   );
+  if (!tr) return null;
+  const enabled = supportedInlineMarks(marks);
+  const parsed = parseInlineDelimiters(snapshot.source, enabled);
+  const cursorSource = snapshot.at.get(state.selection.from - parentStart) ?? snapshot.source.length;
   const caret =
     parentStart + (parsed.sourceToText[cursorSource] ?? parsed.text.length);
   tr.setSelection(TextSelection.create(tr.doc, Math.max(0, Math.min(tr.doc.content.size, caret))));

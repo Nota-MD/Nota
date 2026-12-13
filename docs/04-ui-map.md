@@ -1100,7 +1100,9 @@ becomes an HTML block; inline-only fragments stay text. Backspace from the
 paragraph below a code block lands after its final source character. Windows
 document text falls back to Microsoft YaHei or SimHei instead of Songti.
 Interface styles copy `--icon-nota-*` declarations ahead of oversized embedded
-font rules so the selected theme keeps its icons.
+font rules so the selected theme keeps its icons. On touch layouts, tapping a
+different paragraph after typing a complete literal pair such as `**1**`
+promotes that departed paragraph before the new caret settles.
 
 ### 2.3b Plugin preview in the editing area (`ui/ReviewPane.tsx`) — since 2026-09-25
 

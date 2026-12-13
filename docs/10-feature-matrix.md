@@ -22,7 +22,9 @@ It is the single source of truth for this matter: all **145** feature points, th
 > top reveal band still summons the configured menu. The same batch adds a
 > steady caret-blink mode, focuses a newly created bare-fence code block, grows
 > the raw HTML whitelist to 62 tags, and makes raw HTML links follow the Markdown
-> click rule.
+> click rule. Mobile touch selection also normalizes the paragraph it leaves, so
+> a complete literal pair such as `**1**` becomes bold when the user taps
+> elsewhere.
 
 > **2026-12-13:** source mode restores its top paper margin and removes the
 > CodeMirror focus frame. Typed or plain-text-pasted complete block-level HTML

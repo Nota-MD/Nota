@@ -110,6 +110,24 @@ async function main() {
           "dom:window.__notaWebkitProbe.domSelection()};",
       );
 
+    await post(`${sessionPath}/execute/async`, {
+      script:
+        "const done=arguments[arguments.length-1];" +
+        "window.__notaWebkitProbe.prepareLiteralParagraphForPointerPromotion()" +
+        ".then(done,e=>done(String(e)));",
+      args: [],
+    });
+    const targetParagraph = await element(".ProseMirror p:last-child");
+    await post(`${sessionPath}/element/${targetParagraph}/click`, {});
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    assert.equal(
+      await execute(
+        "return document.querySelector('.ProseMirror strong')?.textContent || '';",
+      ),
+      "1",
+      "a pointer selection outside the literal paragraph did not promote it",
+    );
+
     await execute(
       "window.__notaWebkitProbe.mountSource(" +
         JSON.stringify(`## ${"很长的一行源码".repeat(180)}`) +

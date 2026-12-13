@@ -342,6 +342,26 @@ testCase("重复闭符按 Typedown 的窄条件跨过", () => {
   equal(shouldStepOverInlinePair("`x`", 2, "`"), false, "paired backtick");
 });
 
+testCase("moving the caret to another paragraph promotes a complete literal pair", () => {
+  const doc = schema.node("doc", null, [
+    schema.node("paragraph", null, [schema.text("**1**")]),
+    schema.node("paragraph", null, [schema.text("elsewhere")]),
+  ]);
+  const state = EditorState.create({
+    schema,
+    doc,
+    selection: TextSelection.create(doc, 5),
+    plugins: [createMarkHintPlugin(syntax)],
+  });
+  const moved = state.apply(
+    state.tr.setSelection(TextSelection.create(state.doc, 9)),
+  );
+  const spans = semanticSpans(moved);
+  equal(spans.length, 1, "literal strong source produced extra spans");
+  equal(spans[0]?.text, "1", "literal strong source kept the wrong text");
+  equal(spans[0]?.strong, true, "literal strong source did not promote after the caret moved");
+});
+
 testCase("一个星号输入后光标停在自动补出的闭星号之前", () => {
   const state = literal("");
   const tr = inputInlineDelimiter(

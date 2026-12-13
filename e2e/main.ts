@@ -1,5 +1,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { EditorView } from "@codemirror/view";
+import type { EditorView } from "@milkdown/kit/prose/view";
+import { TextSelection } from "@milkdown/kit/prose/state";
+import { EditorView as CodeMirrorView } from "@codemirror/view";
 import { createElement, createRef, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -71,6 +73,7 @@ Object.assign(window, {
 });
 
 let editor: EditorHandle | null = null;
+let editorView: EditorView | null = null;
 mockIPC((command, arguments2) => {
   if (command === "nota_spell_check") return [];
   if (command === "nota_debug_log_write") return undefined;
@@ -126,6 +129,7 @@ async function mount(
   } = {},
 ): Promise<HTMLElement> {
   editor?.destroy();
+  editorView = null;
   editorHost.replaceChildren();
   editor = await createEditor({
     root: editorHost,
@@ -134,6 +138,9 @@ async function mount(
     autoPair: options.autoPair ?? false,
     defaultIndent: options.defaultIndent ?? 2,
     emoji: true,
+    onViewReady: (view) => {
+      editorView = view;
+    },
     onCommandState: () => undefined,
     selfActionMoreCorrect: true,
     keyboardExperience: options.keyboardExperience ?? false,
@@ -876,6 +883,43 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       editor!.insertAtCursorPlace("X");
       await nextFrames();
       assertEqual(serialized(), "*memory*X", "typed text entered the closing italic mark");
+    },
+  },
+  {
+    name: "tap into another paragraph promotes the complete literal pair it leaves",
+    async run() {
+      await mount("Target paragraph");
+      const view = editorView;
+      assert(view, "editor view is unavailable");
+      const paragraph = view.state.schema.nodes.paragraph;
+      assert(paragraph, "paragraph node is unavailable");
+      const literal = paragraph.create(
+        null,
+        view.state.schema.text("**1**"),
+      );
+      const insert = view.state.tr.insert(0, literal);
+      insert.setSelection(TextSelection.create(insert.doc, 5));
+      insert.setMeta("nota-mark-hint-literal", true);
+      view.dispatch(insert);
+
+      const target = [...document.querySelectorAll<HTMLElement>(".ProseMirror p")]
+        .find((element) => element.textContent === "Target paragraph");
+      assert(target, "target paragraph is missing");
+      const rect = target.getBoundingClientRect();
+      await requestNativePointer(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      assertEqual(
+        document.querySelector(".ProseMirror strong")?.textContent,
+        "1",
+        "literal bold source did not promote after the caret left its paragraph",
+      );
+      assertEqual(
+        serialized(),
+        "**1**\n\nTarget paragraph",
+        "touch promotion changed unrelated Markdown source",
+      );
     },
   },
   {
@@ -3665,7 +3709,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       );
       await nextFrames();
       const view =
-        content.matches(".cm-content") ? EditorView.findFromDOM(content) : null;
+        content.matches(".cm-content") ? CodeMirrorView.findFromDOM(content) : null;
       if (view) {
         view.dispatch({
           changes: { from: 0, insert: "x^2+y^2=z^2" },
@@ -3849,7 +3893,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           );
         }
         const content = await waitFor<HTMLElement>(editorSelector, 10000);
-        const codeView = EditorView.findFromDOM(content);
+        const codeView = CodeMirrorView.findFromDOM(content);
         assert(codeView, `could not find the ${language} CodeMirror view`);
         const enterSourceEditor = async () => {
           if (language === "mermaid") {
@@ -3957,7 +4001,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           );
         }
         const content = await waitFor<HTMLElement>(editorSelector, 10000);
-        const codeView = EditorView.findFromDOM(content);
+        const codeView = CodeMirrorView.findFromDOM(content);
         assert(codeView, `${language} CodeMirror view is missing`);
         const enterSourceEditor = async () => {
           if (language === "mermaid") {
@@ -4043,7 +4087,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
 
       await selectFormula();
       const content = await waitFor<HTMLElement>(".nota-math-source-shell .cm-content", 10000);
-      const codeView = EditorView.findFromDOM(content);
+      const codeView = CodeMirrorView.findFromDOM(content);
       assert(codeView, "double-dollar formula CodeMirror view is missing");
       const before = serialized();
       const focusAt = (position: number) => {
@@ -4104,7 +4148,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         ".nota-math-source-shell .cm-content",
         10000,
       );
-      const view = EditorView.findFromDOM(content);
+      const view = CodeMirrorView.findFromDOM(content);
       assert(view, "math fence CodeMirror view is missing");
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: "\\f" },
@@ -6448,6 +6492,22 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
       async mount(markdown = "", options: Parameters<typeof mount>[1] = {}) {
         await mount(markdown, options);
         return serialized();
+      },
+      async prepareLiteralParagraphForPointerPromotion() {
+        await mount("Target paragraph");
+        const view = editorView;
+        if (!view) throw new Error("editor view is unavailable");
+        const paragraph = view.state.schema.nodes.paragraph;
+        if (!paragraph) throw new Error("paragraph node is unavailable");
+        const literal = paragraph.create(
+          null,
+          view.state.schema.text("**1**"),
+        );
+        const insert = view.state.tr.insert(0, literal);
+        insert.setSelection(TextSelection.create(insert.doc, 5));
+        insert.setMeta("nota-mark-hint-literal", true);
+        view.dispatch(insert);
+        return true;
       },
       markdown: serialized,
       html: () => document.querySelector(".ProseMirror")?.innerHTML ?? "",

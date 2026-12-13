@@ -11,7 +11,7 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.20.10` |
+| Source version | `0.20.11` |
 | Supported release platforms | Linux, Windows and unsigned macOS preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
@@ -69,6 +69,7 @@ verification is missing.
 | P2 | LANG-PACK | Installed language packs | Implemented; real-window retest pending | In General → Interface language, import a valid `.nota-language` file, refresh the list, open the folder, select the pack and restart | The pack appears with a stable label, invalid ids/files produce visible diagnostics, same-id replacement keeps `pack.toml.bak`, missing entries fall back to English, and deleting the selected pack falls back safely on restart |
 | P2 | HTML-AUTO | HTML tag completion | Implemented; browser and unit verified | Keep the shared rule in WYSIWYG, source mode and HTML source blocks; retest with IME on Windows and macOS | Complete tags close, void tags do not, existing closes do not duplicate, fenced code is excluded, and one undo removes the completed insertion |
 | P2 | IMAGE-INPUT | Image input granularity | Implemented; real-window retest pending | Retest local, URL, clipboard bitmap, selected-image replacement and multi-file drop paths | Local/URL images appear immediately, placement rewrites the same node, clipboard data is written before insertion, and multiple files remain separate paragraphs |
+| P1 | TOUCH-INLINE | Mobile inline promotion | Complete | Unit and mobile-touch website E2E pass; include the frontend in the next desktop release | A finger tap in another paragraph promotes a complete literal pair such as `**1**` in the paragraph just left |
 | P1 | IME-HANDOFF | WebKit IME to English | Implemented; real-window retest pending | Run the current macOS or WebKitGTK build with Microsoft Pinyin or another IME and type English immediately after committing Chinese text | The first ordinary English character lands without waiting out ProseMirror's Safari grace period; confirmed IME keys remain untouched |
 | P2 | DOWNLOAD-RULES | Update proxy rules | Implemented; retest with the user's proxy | Use literal HTTPS prefixes or `/regex/flags => replacement`; check captures, `g`, invalid-regex errors and the resolved URL shown on network failure | API-index and release-download requests both reach the intended proxy; malformed rules fail before network access with their line number |
 | P2 | UI-TOKENS | Component hardcode audit | Implemented; visual retest pending | Run `npm run audit:ui-hardcode`, then inspect AI tabs, dock tabs, badges, settings, code and math surfaces under Adwaita, CDE and Windows 10 | No literal component radii or px font sizes; pill tokens become square under CDE/Windows 10; literal colors/shadows remain review warnings instead of silent debt |

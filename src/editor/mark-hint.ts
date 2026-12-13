@@ -86,6 +86,7 @@ import {
   inlineSyntaxNodeSpec,
   markHintLiteral,
   normalizeInlineBlock,
+  normalizeInlineBlockAt,
   noticeClass,
   noticeTable,
   type SyntaxMarkerRange,
@@ -778,7 +779,7 @@ export function createMarkHintPlugin(
             : value;
         },
       },
-      appendTransaction: (transactions, _oldState, newState) => {
+      appendTransaction: (transactions, oldState, newState) => {
 
 
 
@@ -792,9 +793,49 @@ export function createMarkHintPlugin(
         const marks = newState.schema.marks as Record<string, MarkType | undefined>;
         checkMissingName(marks);
 
+        if (transactions.some((tr) => tr.selectionSet)) {
+          const oldSelection = oldState.selection;
+          let depth = oldSelection.$from.depth;
+          while (
+            depth > 0 &&
+            !oldSelection.$from.node(depth).isTextblock
+          ) {
+            depth--;
+          }
+          if (oldSelection.$from.node(depth).isTextblock) {
+            let oldBlock = oldSelection.$from.before(depth);
+            for (const transaction of transactions) {
+              oldBlock = transaction.mapping.map(oldBlock);
+            }
+            let newDepth = newState.selection.$from.depth;
+            while (
+              newDepth > 0 &&
+              !newState.selection.$from.node(newDepth).isTextblock
+            ) {
+              newDepth--;
+            }
+            const newBlock = newState.selection.$from.node(newDepth)
+              .isTextblock
+              ? newState.selection.$from.before(newDepth)
+              : null;
+            if (oldBlock !== newBlock) {
+              const normalized = normalizeInlineBlockAt(
+                newState,
+                syntaxType,
+                oldBlock,
+                escapeType,
+              );
+              if (normalized) return normalized;
+            }
+          }
+        }
+
         if (
           transactions.some(
-            (tr) => tr.docChanged || tr.getMeta(markHintRefresh) === true,
+            (tr) =>
+              tr.docChanged ||
+              tr.selectionSet ||
+              tr.getMeta(markHintRefresh) === true,
           )
         ) {
           const normalized = normalizeInlineBlock(newState, syntaxType, escapeType);

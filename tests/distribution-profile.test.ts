@@ -104,6 +104,11 @@ testCase("profile build reuses Tauri's config merge path and preserves a dry-run
   assert(build.includes("prepareDistributionSource"), "build does not prepare patched source");
   assert(build.includes("cwd: buildRoot"), "Tauri still compiles the unpatched source tree");
   assert(
+    build.includes('shell: process.platform === "win32"') &&
+      build.includes("command.error"),
+    "Windows matrix jobs cannot launch the .cmd shim used by npx",
+  );
+  assert(
     release.includes("npm run build:dist -- official") &&
       release.includes("--target \"${{ matrix.target }}\"") &&
       !release.includes("tauri-apps/tauri-action"),

@@ -35,7 +35,7 @@ preview workflow builds the macOS Intel unsigned DMG. Windows x64 test packages
 Rust/frontend output but cannot produce a DMG; use a macOS host or the
 `macos-15-intel` runner.
 
-The current release source version is `0.21.1-unstable-rc2`. Its
+The current release source version is `0.21.1-unstable-rc3`. Its
 focused regression set covers heading edit state (`tests/heading-on-enter.test.ts`,
 28 cases), file-kind fallback (`tests/file-kind.test.ts`, 14 cases), split-mode
 removal, source-mode paper gutters, and the virtual final line

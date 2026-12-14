@@ -18,7 +18,7 @@ organization onboarding modes enter the guide before or after the editor.
 Usage notice and license content belong to About pages, while embedded code
 editors and source mode share the Markdown line-number setting.
 
-The current release source identity is `0.21.1-unstable-rc2`; `package.json`,
+The current release source identity is `0.21.1-unstable-rc3`; `package.json`,
 `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` must remain identical.
 
 ---

@@ -101,8 +101,16 @@ if (profile.branding.icon) {
   const icon = spawnSync(
     process.platform === "win32" ? "npx.cmd" : "npx",
     ["tauri", "icon", profile.branding.icon.absolute, "--output", iconRoot],
-    { cwd: root, stdio: "inherit" },
+    {
+      cwd: root,
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    },
   );
+  if (icon.error) {
+    console.error(`distribution icon generation failed: ${icon.error.message}`);
+    process.exit(1);
+  }
   if (icon.status !== 0) process.exit(icon.status ?? 1);
   iconFiles = [
     join(iconRoot, "32x32.png"),
@@ -188,8 +196,13 @@ const command = spawnSync(
     cwd: buildRoot,
     stdio: "inherit",
     env: buildEnvironment,
+    shell: process.platform === "win32",
   },
 );
+if (command.error) {
+  console.error(`distribution build failed: ${command.error.message}`);
+  process.exit(1);
+}
 if (command.status !== 0) process.exit(command.status ?? 1);
 
 if (process.platform === "linux") {

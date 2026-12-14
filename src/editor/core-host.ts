@@ -7,6 +7,8 @@ export type NotaCoreDebugScope =
   | "plugin"
   | "ui";
 
+export type NotaCoreThemeSurface = "editor" | "export";
+
 export type NotaCoreDebugDetail =
   | string
   | number
@@ -26,7 +28,7 @@ export interface NotaCoreHost {
   ) => void;
   spellCheck?: (language: string, words: string[]) => Promise<number[]>;
   imageDataUrl?: (path: string) => Promise<string>;
-  scopeThemeCss?: (css: string) => string;
+  scopeThemeCss?: (css: string, surface?: NotaCoreThemeSurface) => string;
 }
 
 let activeHost: NotaCoreHost = {};
@@ -73,6 +75,9 @@ export async function coreImageDataUrl(path: string): Promise<string> {
   return activeHost.imageDataUrl(path);
 }
 
-export function coreScopeThemeCss(css: string): string {
-  return activeHost.scopeThemeCss?.(css) ?? css;
+export function coreScopeThemeCss(
+  css: string,
+  surface: NotaCoreThemeSurface = "editor",
+): string {
+  return activeHost.scopeThemeCss?.(css, surface) ?? css;
 }

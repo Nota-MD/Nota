@@ -293,15 +293,14 @@
 }
 
 .editor-pane-source .editor-mount .cm-content {
-  flex: 1 0 auto;
+  flex: 2 0 auto;
   box-sizing: border-box;
-  width: 100%;
-  /* Match WYSIWYG's readable paper column: a 56px gutter on each side
-     around a page whose content is at most --doc-page-width wide. */
-  max-width: calc(var(--doc-page-width, 1120px) + 112px);
-  margin-inline: auto;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
   padding-right: 56px !important;
-  padding-left: 56px !important;
+  padding-left: 24px !important;
   padding-top: 56px !important;
   min-height: 100%;
   padding-bottom: max(24px, 10vh) !important;
@@ -310,8 +309,8 @@
 
 .editor-pane-source .editor-mount .cm-content.cm-lineWrapping {
   flex: 1 1 auto;
-  width: 100%;
-  max-width: calc(var(--doc-page-width, 1120px) + 112px);
+  width: auto;
+  max-width: none;
   min-width: 0;
 }
 
@@ -332,11 +331,33 @@
 
 .editor-pane-source .editor-mount .cm-scroller {
   flex: 1 1 auto;
+  box-sizing: border-box;
   height: 100%;
   min-height: 0;
+  padding-left: 32px;
   overflow-y: auto !important;
   overflow-x: hidden !important;
   background: var(--doc-bg);
+}
+
+.editor-pane-source .editor-mount .cm-gutters {
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  line-height: 1.65 !important;
+}
+
+.editor-pane-source .editor-mount .cm-gutter {
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+}
+
+.editor-pane-source .editor-mount .cm-lineNumbers .cm-gutterElement {
+  display: block !important;
+  align-items: initial !important;
+  justify-content: initial !important;
+  padding-top: 0 !important;
+  vertical-align: top !important;
+  line-height: inherit !important;
 }
 
 .editor-pane-source .editor-mount .cm-editor.nota-source-horizontal .cm-scroller {
@@ -346,8 +367,13 @@
 /* CodeMirror paints a 1px dotted focus outline by default. Source mode and the
    embedded editors already draw their own focus treatment, so the browser
    frame shows up as a black border around the whole pane. */
+.editor-pane-source .editor-mount .cm-editor,
+.editor-pane-source .editor-mount .cm-scroller,
+.editor-pane-source .editor-mount .cm-content,
 .cm-editor.cm-focused {
   outline: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 .editor-pane.nota-typewriter .editor-mount .ProseMirror {

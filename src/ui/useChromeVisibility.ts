@@ -88,7 +88,7 @@ import type { RefObject } from "react";
 
 import type { Settings, ToolbarMode } from "@/bridge/ipc";
 import { useT } from "@/i18n";
-import { resolveChromePolicy, visibilityPatchLeavesMode } from "@/ui/chrome-policy";
+import { resolveChromePolicy } from "@/ui/chrome-policy";
 import type { Toast } from "@/ui/Toasts";
 
 
@@ -126,8 +126,7 @@ export function useChromeVisibility(
 
 
   const { toast } = refs;
-  const chromeMode = settings?.appearance.chrome_mode ?? "standard";
-  const policy = resolveChromePolicy(chromeMode, {
+  const policy = resolveChromePolicy({
     show_status_bar: settings?.appearance.show_status_bar ?? true,
     show_menu_bar: settings?.appearance.show_menu_bar ?? true,
     toolbar: settings?.appearance.toolbar ?? "never",
@@ -264,12 +263,9 @@ export function useChromeVisibility(
     (patch: Partial<Settings["appearance"]>) => {
       if (!settings) return;
       const next = { ...settings.appearance, ...patch };
-      if (visibilityPatchLeavesMode(chromeMode, patch)) {
-        next.chrome_mode = "standard";
-      }
       void updateSettings({ appearance: next });
     },
-    [settings, updateSettings, chromeMode],
+    [settings, updateSettings],
   );
 
 
@@ -317,8 +313,6 @@ export function useChromeVisibility(
   const hideToolbar = useCallback(() => setChrome({ toolbar: "never" }), [setChrome]);
 
   return {
-    chromeMode,
-    compactStatusBar: policy.compactStatusBar,
     statusBarOpen,
     formatBarOpen,
     menuBarOpen,

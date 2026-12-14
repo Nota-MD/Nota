@@ -116,6 +116,15 @@ Electron probe passes browser-native implementations.
 The editor modules no longer import the application bridge or i18n store, and
 the architecture audit rejects regressions.
 
+The theme-scoping host accepts an `editor` or `export` surface. The editor
+surface rewrites Typora selectors into the live ProseMirror DOM while excluding
+export-only `.typora-export` rules. The export surface maps those rules into
+the exported document, includes the Typora semantic-variable bridge, and emits
+Typora-compatible `typora-export`, `typora-export-content`, and print marker
+classes. Both surfaces preserve repeated `#write` specificity on a single root,
+translate CodeMirror 5 containers and token classes to CodeMirror 6/Prism, and
+map TOC, language picker, alert, HTML-block, diagram and footnote structures.
+
 The application plugin manager remains outside Core. Lua execution, manifests,
 signatures, trust, permissions and plugin updates are host responsibilities.
 
@@ -421,7 +430,12 @@ confirmation keydown is not mistaken for editor input. `ime-guard.ts` clears
 that private timestamp for genuine non-IME keys on every WebKit engine;
 otherwise the first ordinary English character immediately after committing
 Chinese text can be discarded. Events carrying `isComposing`, `keyCode 229` or
-`Process` remain owned by the input method.
+`Process` remain owned by the input method. The same guard recovers when
+WebKit omits `compositionend` during an IME mode switch or blur: the next
+ordinary key or non-composition `beforeinput` clears ProseMirror's stale
+internal composing flag and emits a synthetic empty `compositionend` so the
+IME span, caret state and companion plugins recover together. Blur outside the
+editor is treated as the end of any unfinished composition.
 
 ### 3.1 The three editing modes
 
@@ -1652,6 +1666,18 @@ and really opens the next paragraph" is a matter for visual inspection with a wi
 
 ### 4.10 Diagram blocks: source on top, independent rendering below (`editor/diagram-view.ts`)
 
+📌 **2026-12-14**: typing a recognized Mermaid fence creates a `diagram`
+node, selects it with a `NodeSelection`, and focuses its source editor.
+Backspace at the start of the empty paragraph immediately below an otherwise
+empty text block removes the preceding diagram through an explicit transaction.
+On a Mermaid syntax error, the native error SVG is captured before Mermaid's
+temporary DOM is removed, rendered in the preview, and fitted like a normal
+diagram; its bomb and message use the document `--danger` color. Rendering
+still never edits `attrs.value`. Pending debounced source is registered with
+`flushPendingDiagramSources()` and flushed on Ctrl/Cmd+S and before
+`getMarkdown()` serialization, so pressing Save during an error persists the
+exact invalid source instead of an older valid value.
+
 📌 **2026-12-12**: a paragraph containing only a bare fence (three or more
 backticks or tildes) converts on Enter through `createBareFenceBlock`, and the
 resulting transaction selects the first position inside the new block before
@@ -1664,8 +1690,15 @@ checks for such code blocks, keeps their text and converts them to `diagram` nod
 `mindmap` and other Mermaid diagram types are all on the same rendering chain.
 
 Editable instances no longer need to switch back and forth between "edit source / preview": above is the
-Mermaid source box with collapse, copy and language label, and below is an independently bordered rendering area; after input, it debounces a write-back to the node and redraws. Read-only preview and
-export do not show the source box.
+Mermaid source box with the same shared language picker as ordinary code
+blocks and below is an independently bordered rendering area; after input, it
+debounces a write-back to the node and redraws. The source controls do not add
+separate Collapse or Copy buttons. Empty diagrams show only the compact
+`Empty` state. Choosing a non-diagram language converts the block into a
+fenced code block with that language. With the caret in an adjacent paragraph,
+ArrowUp/ArrowDown enters the diagram and focuses its source editor, using the
+same boundary rules as ordinary code blocks. Read-only preview and export do
+not show the source box.
 
 ⚠️ **2026-10-04 (item 27)**: `@milkdown/plugin-diagram` is **fully retired**—this section's
 "upstream only does three things" is still an accurate description of that time, but those three things (plus input rules and commands) are now
@@ -1679,13 +1712,16 @@ so ` ```mermaid ` in the editor behaved as the fence being swallowed and the sou
 
 - **Why "normally view the diagram, click once to switch to source"**: `diagram` is `atom: true` and **has no contentDOM to give**
 (the source is in `attrs.value`), so "editing the source" can only be done by the NodeView placing an input control itself and writing back to the attribute.
-The side-by-side version is too noisy in the document (three flowcharts on one screen = three textareas); the cost of collapsing is **one extra click**,
-so the error card also has an "edit source" button. After entering source mode, **the diagram does not disappear** (the source box is above the diagram),
+The side-by-side version is too noisy in the document (three flowcharts on one screen = three textareas); the cost of collapsing is **one extra click**.
+Clicking the preview enters source mode. After entering source mode, **the diagram does not disappear** (the source box is above the diagram),
 so you can edit and watch at the same time, and the moment a syntax error is fixed the diagram appears.
-- ⚠️ **The truth in the document is always the source**: rendering is only display, and **rendering failure never writes back to the document**
-(On that path, `渲染` did not even happen once). When mermaid throws an error, **clean up after itself** (`清除残留`)—
-if it fails, it leaves a "red bomb" error diagram on `document.body` without cleaning it up; what is changed in the block is a **non-alarming explanation card**
-(in Chinese, clearly state that it is a syntax error + attach mermaid's original error message).
+- ⚠️ **The truth in the document is always the source**: rendering is only display,
+and rendering failure never writes back to the document. When Mermaid throws,
+its native bomb SVG is copied out of the temporary `document.body` subtree
+before that subtree is removed. The preview displays the bomb rather than a
+text-only replacement card, and the error foreground/background follow the
+document danger color. The invalid source stays in `attrs.value` and is saved
+verbatim.
 - ⚠️ **The width upper limit takes `viewBox`'s natural width** (`min(100%, 自然宽)`): writing it as `100%` will cause **small diagrams**
 to be proportionally enlarged by the container width (measured on 2026-09-26).
 - ⚠️ **mermaid is an explicit dependency in `package.json`**: it is installed in a nested location, while `plugin-diagram`'s

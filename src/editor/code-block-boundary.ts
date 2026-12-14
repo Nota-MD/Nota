@@ -80,7 +80,9 @@ export function createBareFenceBlock(
   return { from, transaction };
 }
 
-/** Target code block when Up/Down should enter it from an adjacent paragraph. */
+const keyboardEntryBlocks = new Set(["code_block", "diagram"]);
+
+/** Target code or diagram block when Up/Down enters it from an adjacent paragraph. */
 export function keyboardEntryPosition(
   state: EditorState,
   key: string,
@@ -90,12 +92,13 @@ export function keyboardEntryPosition(
   if (!$from.parent.isTextblock || $from.parent.type.spec.code) return null;
   if (key === "ArrowDown") {
     const after = $from.after($from.depth);
-    return state.doc.nodeAt(after)?.type.name === "code_block" ? after : null;
+    const next = state.doc.nodeAt(after);
+    return next && keyboardEntryBlocks.has(next.type.name) ? after : null;
   }
   if ($from.depth === 0) return null;
   const before = $from.before($from.depth);
   const node = before > 0 ? state.doc.nodeAt(before - state.doc.resolve(before).nodeBefore!.nodeSize) : null;
-  return node?.type.name === "code_block"
+  return node && keyboardEntryBlocks.has(node.type.name)
     ? before - node.nodeSize
     : null;
 }

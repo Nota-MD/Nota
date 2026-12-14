@@ -1,4 +1,19 @@
-import { readFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  prepareDistributionSource,
+  selectDistributionDiffs,
+  validateDistributionProfile,
+} from "../tools/distribution-profile.mjs";
 
 let pass = 0;
 let fail = 0;
@@ -80,10 +95,118 @@ testCase("profile tooling validates unknown fields, HTTPS, assets, and extension
 
 testCase("profile build reuses Tauri's config merge path and preserves a dry-run check", () => {
   const build = read("tools/build-dist.mjs");
+  const release = read(".github/workflows/release.yml");
+  const preview = read(".github/workflows/build.yml");
   assert(build.includes('["tauri", "build", "--config", configPath'), "tauri merge path");
   assert(build.includes("NOTA_DISTRIBUTION_PROFILE"), "build-time profile injection");
   assert(build.includes("--dry-run"), "dry-run validation");
-  assert(build.includes('join(root, "dist")'), "production frontend build reuse");
+  assert(build.includes('join(buildRoot, "dist")'), "production frontend build reuse");
+  assert(build.includes("prepareDistributionSource"), "build does not prepare patched source");
+  assert(build.includes("cwd: buildRoot"), "Tauri still compiles the unpatched source tree");
+  assert(
+    release.includes("npm run build:dist -- official") &&
+      release.includes("--target \"${{ matrix.target }}\"") &&
+      !release.includes("tauri-apps/tauri-action"),
+    "release packages still bypass per-target distribution builds",
+  );
+  assert(
+    preview.includes("npm run build:dist -- official") &&
+      !preview.includes("run: npx tauri build"),
+    "preview packages still bypass the distribution build",
+  );
+});
+
+testCase("distribution profiles apply one or more source diffs in an isolated copy", () => {
+  const profileDirectory = mkdtempSync(join(tmpdir(), "nota-profile-diffs-"));
+  const sourceRoot = mkdtempSync(join(tmpdir(), "nota-source-diffs-"));
+  try {
+    cpSync("distributions/official", profileDirectory, { recursive: true });
+    mkdirSync(join(profileDirectory, "patches"), { recursive: true });
+    writeFileSync(
+      join(profileDirectory, "patches", "one.patch"),
+      [
+        "--- a/example.txt",
+        "+++ b/example.txt",
+        "@@ -1,2 +1,2 @@",
+        " alpha",
+        "-beta",
+        "+gamma",
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(profileDirectory, "patches", "two.diff"),
+      [
+        "--- a/example.txt",
+        "+++ b/example.txt",
+        "@@ -1,2 +1,2 @@",
+        " alpha",
+        "-gamma",
+        "+delta",
+        "",
+      ].join("\n"),
+    );
+    const raw = JSON.parse(readFileSync(join(profileDirectory, "distribution.json"), "utf8"));
+    raw.diffs = [
+      { name: "first", platforms: ["macos", "windows"], path: "patches/one.patch" },
+      { name: "second", path: "patches/two.diff" },
+    ];
+    const profile = validateDistributionProfile(raw, profileDirectory);
+    assert(profile.diffs.length === 2, "profile did not retain both diffs");
+    assert(
+      selectDistributionDiffs(profile.diffs, "aarch64-apple-darwin").length === 2,
+      "macOS did not select both diffs",
+    );
+    assert(
+      selectDistributionDiffs(profile.diffs, "x86_64-unknown-linux-gnu").length === 1,
+      "platform filtering selected a macOS/Windows-only diff on Linux",
+    );
+
+    writeFileSync(join(sourceRoot, "example.txt"), "alpha\nbeta\n");
+    const patched = prepareDistributionSource(
+      sourceRoot,
+      profile.diffs,
+      "aarch64-apple-darwin",
+    );
+    try {
+      assert(patched.root !== sourceRoot, "patched build reused the working tree");
+      assert(readFileSync(join(patched.root, "example.txt"), "utf8") === "alpha\ndelta\n", "diffs were not applied in order");
+      assert(readFileSync(join(sourceRoot, "example.txt"), "utf8") === "alpha\nbeta\n", "source working tree was modified");
+    } finally {
+      patched.cleanup();
+    }
+  } finally {
+    rmSync(profileDirectory, { recursive: true, force: true });
+    rmSync(sourceRoot, { recursive: true, force: true });
+  }
+});
+
+testCase("distribution diff validation rejects unsafe or malformed patches", () => {
+  const profileDirectory = mkdtempSync(join(tmpdir(), "nota-profile-bad-diff-"));
+  try {
+    cpSync("distributions/official", profileDirectory, { recursive: true });
+    mkdirSync(join(profileDirectory, "patches"), { recursive: true });
+    writeFileSync(join(profileDirectory, "patches", "bad.patch"), "not a diff\n");
+    const raw = JSON.parse(readFileSync(join(profileDirectory, "distribution.json"), "utf8"));
+    raw.diffs = [{ name: "bad", path: "patches/bad.patch" }];
+    let rejected = false;
+    try {
+      validateDistributionProfile(raw, profileDirectory);
+    } catch {
+      rejected = true;
+    }
+    assert(rejected, "malformed unified diff was accepted");
+    raw.diffs = [{ name: "escape", path: "../outside.patch" }];
+    rejected = false;
+    try {
+      validateDistributionProfile(raw, profileDirectory);
+    } catch {
+      rejected = true;
+    }
+    assert(rejected, "a diff outside the distribution directory was accepted");
+  } finally {
+    rmSync(profileDirectory, { recursive: true, force: true });
+  }
 });
 
 testCase("extension program export remains a separate .nota-plugin operation", () => {

@@ -57,9 +57,10 @@ testCase("Mermaid initialization is keyed by theme and diagram family", () => {
   const theme = {
     mode: "dark" as const,
     accent: "#78aeed",
+    danger: "#e57373",
     fontFamily: "sans-serif",
     fontSize: 16,
-    key: "dark|#78aeed|sans-serif|16",
+    key: "dark|#78aeed|#e57373|sans-serif|16",
   };
   assert(
     mermaidConfigurationKey(theme, false) === mermaidConfigurationKey(theme, false),

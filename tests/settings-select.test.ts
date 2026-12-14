@@ -27,6 +27,11 @@ const theme = readFileSync("src/styles/theme/base.css", "utf8");
 const modalTrap = readFileSync("src/ui/useModalTrap.ts", "utf8");
 const pluginPane = readFileSync("src/ui/settings/panes/PluginSettingsPane.tsx", "utf8");
 const pluginState = readFileSync("src/ui/usePlugins.ts", "utf8");
+const helpDot = readFileSync("src/ui/settings/HelpDot.tsx", "utf8");
+const widgets = readFileSync("src/styles/settings-widgets.css", "utf8");
+const editorPane = readFileSync("src/ui/settings/panes/EditorPane.tsx", "utf8");
+const controlsStyles = readFileSync("src/styles/settings-controls.css", "utf8");
+const settingsStyles = readFileSync("src/styles/settings.css", "utf8");
 
 console.log("\n[Custom settings select]");
 
@@ -119,6 +124,51 @@ testCase("extension settings can render command-backed selects", () => {
       pluginState.includes("if (refreshOptions) await heavyPull()"),
     "select changes do not refresh command-backed options and values",
   );
+  assertValue(
+    pluginPane.includes('className="plugin-setting-manager-actions"') &&
+      /\.plugin-setting-manager-row\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+112px;/s.test(
+        settingsStyles,
+      ),
+    "collapsed and editing manager rows do not reserve the same action width",
+  );
+  assertValue(
+    pluginPane.includes("setCreating(false)") &&
+      pluginPane.includes('{t("Cancel")}'),
+    "the create-persona row has no cancel action",
+  );
+});
+
+testCase("settings help dots stay inside the viewport", () => {
+  assertValue(
+    helpDot.includes("createPortal(") && helpDot.includes("document.body"),
+    "the help popup remains inside a clipping settings row",
+  );
+  assertValue(
+    helpDot.includes("getBoundingClientRect()") &&
+      helpDot.includes("window.innerWidth - popupBox.width") &&
+      helpDot.includes("window.innerHeight - popupBox.height"),
+    "the help popup does not clamp both axes to the viewport",
+  );
+  assertValue(
+    widgets.includes(".stg-help-pop") &&
+      widgets.includes("position: fixed;") &&
+      widgets.includes("z-index: var(--z-select-popup);"),
+    "the help popup is not on the shared floating-layer scale",
+  );
+  assertValue(
+    !widgets.includes(".stg-help:hover .stg-help-pop"),
+    "CSS hover rules bypass the measured portal placement",
+  );
+});
+
+testCase("the dictionary language list uses the full row width", () => {
+  assertValue(
+    editorPane.includes('label={t("Languages")}') &&
+      editorPane.includes('layout="stacked"'),
+    "dictionary languages still share a narrow side-by-side row",
+  );
+  const languages = /\.stg-langs\s*\{([\s\S]*?)\n\}/.exec(controlsStyles)?.[1] ?? "";
+  assertValue(languages.includes("width: 100%;"), "the stacked language list does not fill its row");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

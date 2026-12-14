@@ -28,18 +28,18 @@ function equal(actual: unknown, expected: unknown, message: string): void {
 
 console.log("\n[Native platform regressions]");
 
-testCase("Windows source mode keeps a nonzero wrapping content width", () => {
+testCase("Windows source mode keeps a nonzero unbounded wrapping content width", () => {
   const css = read("src", "styles", "editor.css");
   const block =
     /\.editor-pane-source \.editor-mount \.cm-content\.cm-lineWrapping\s*\{([\s\S]*?)\n\}/.exec(
       css,
     )?.[1] ?? "";
-  equal(block.includes("width: 100%;"), true, "wrapping content width");
+  equal(block.includes("width: auto;"), true, "wrapping content width");
   equal(/(?:^|\n)\s*width:\s*0;/.test(block), false, "zero width still present");
   equal(
-    block.includes("max-width: calc(var(--doc-page-width, 1120px) + 112px);"),
+    block.includes("max-width: none;"),
     true,
-    "maximum paper width",
+    "unbounded source width",
   );
 });
 

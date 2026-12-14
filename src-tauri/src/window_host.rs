@@ -8,6 +8,7 @@ use crate::error::{NotaError, Result};
 const PREFIX: &str = "--nota-window=";
 const ROLE_ENV: &str = "NOTA_WINDOW_ROLE";
 const OWNER_ENV: &str = "NOTA_WINDOW_OWNER_PID";
+const ABOUT_PAGE_ENV: &str = "NOTA_WINDOW_ABOUT_PAGE";
 const READY_ENV: &str = "NOTA_WINDOW_READY_FILE";
 const READY_TIMEOUT: Duration = Duration::from_secs(15);
 static READY_SERIAL: AtomicU64 = AtomicU64::new(0);
@@ -130,17 +131,37 @@ pub fn current_role() -> Option<WindowRole> {
 }
 
 pub async fn launch(role: WindowRole, path: Option<&Path>) -> Result<u32> {
-    launch_inner(role, path, None).await
+    launch_inner(role, path, None, None).await
 }
 
 pub async fn launch_settings(owner_pid: u32) -> Result<u32> {
-    launch_inner(WindowRole::Settings, None, Some(owner_pid)).await
+    launch_inner(WindowRole::Settings, None, Some(owner_pid), None).await
+}
+
+pub async fn launch_about(page: Option<&str>) -> Result<u32> {
+    launch_inner(
+        WindowRole::About,
+        None,
+        None,
+        normalized_about_page(page),
+    )
+    .await
+}
+
+pub fn requested_about_page() -> Option<&'static str> {
+    let value = std::env::var(ABOUT_PAGE_ENV).ok();
+    normalized_about_page(value.as_deref())
+}
+
+fn normalized_about_page(value: Option<&str>) -> Option<&'static str> {
+    (value == Some("softwareUpdate")).then_some("softwareUpdate")
 }
 
 async fn launch_inner(
     role: WindowRole,
     path: Option<&Path>,
     owner_pid: Option<u32>,
+    about_page: Option<&str>,
 ) -> Result<u32> {
     if role == WindowRole::Settings {
         if let Some(pid) = crate::settings_window_host::focus_existing(owner_pid) {
@@ -158,6 +179,9 @@ async fn launch_inner(
         .env(READY_ENV, &ready_path);
     if let Some(owner_pid) = owner_pid {
         command.env(OWNER_ENV, owner_pid.to_string());
+    }
+    if let Some(page) = about_page {
+        command.env(ABOUT_PAGE_ENV, page);
     }
     if let Some(path) = path {
         command.arg(path);
@@ -278,6 +302,16 @@ mod tests {
             None
         );
         assert_eq!(requested_role(args(&["nota"])), None);
+    }
+
+    #[test]
+    fn about_window_accepts_only_known_initial_pages() {
+        assert_eq!(
+            normalized_about_page(Some("softwareUpdate")),
+            Some("softwareUpdate")
+        );
+        assert_eq!(normalized_about_page(Some("legal")), None);
+        assert_eq!(normalized_about_page(None), None);
     }
 
     #[cfg(target_os = "linux")]

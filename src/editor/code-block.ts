@@ -58,7 +58,6 @@ import {
 import {
   createNumberLearnCodeOutput,
   isMathCodeLanguage,
-  normalizeMathCodeLanguage,
 } from "./math-code";
 import {
   ensureFullLanguageTable,
@@ -370,7 +369,6 @@ export const codeBlockView = $view(
 
 
       const applyLanguage = (lang: string) => {
-        lang = normalizeMathCodeLanguage(lang);
         const pos = getPos();
         if (typeof pos !== "number") return;
 

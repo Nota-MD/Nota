@@ -1,25 +1,42 @@
+import { useState } from "react";
+
 import type { PluginInfo, PluginUpdateInfo, trustRecord } from "@/bridge/ipc";
 import { useT } from "@/i18n";
-import { pluginOriginDescription, ableForceName, languageMismatch, languageHint, languageTag } from "@/ui/pluginText";
-import { pluginApiHintKey } from "@/ui/plugin-api";
 import type { pluginAction } from "@/ui/usePlugins";
+import {
+  ableForceName,
+  languageHint,
+  languageMismatch,
+  languageTag,
+  pluginOriginDescription,
+} from "@/ui/pluginText";
+import { pluginApiHintKey } from "@/ui/plugin-api";
 import {
   ActionButton,
   Note,
   SettingRow,
   SettingsGroup,
+  Toggle,
   Value,
 } from "../primitives";
-
+import { PluginSettingsPane } from "./PluginSettingsPane";
 
 export interface ExtensionsPaneProps {
   plugins: PluginInfo[];
-
   messageTask: trustRecord[];
-
   updates: PluginUpdateInfo[];
-
   action: pluginAction;
+}
+
+type ExtensionsTab = "installed" | "updates" | "trust";
+
+function ExtensionMark({ name }: { name: string }) {
+  const letter = Array.from(name.trim())[0]?.toUpperCase() ?? "?";
+  return (
+    <span className="extension-card-mark" aria-hidden="true">
+      {letter}
+    </span>
+  );
 }
 
 export function ExtensionsPane({
@@ -28,245 +45,368 @@ export function ExtensionsPane({
   updates,
   action,
 }: ExtensionsPaneProps) {
-
-
   const t = useT();
-
-
+  const [tab, setTab] = useState<ExtensionsTab>("installed");
+  const [settingsPluginId, setSettingsPluginId] = useState<string | null>(null);
   const busy = action.busy;
-  const disabled2 = busy !== null;
+  const disabled = busy !== null;
   const updateTable = new Map(updates.map((update) => [update.id, update]));
   const updatable = updates.filter((update) => update.available);
+  const settingsPlugin = settingsPluginId
+    ? plugins.find((plugin) => plugin.id === settingsPluginId) ?? null
+    : null;
+
+  const selectTab = (next: ExtensionsTab) => {
+    setTab(next);
+    setSettingsPluginId(null);
+  };
 
   return (
-    <>
-      <SettingsGroup title={t("Extensions")}>
-        <SettingRow
-          label={t("Extension updates")}
-          description={t(
-            "Installed extensions can declare a trusted latest.json repository. Updates use the same package validation and atomic replacement as file installation.",
-          )}
-        >
-          <div className="stg-inline">
-            <ActionButton disabled={disabled2} onClick={() => void action.checkForUpdates()}>
-              {busy === "check for updates" ? t("Checking…") : t("Check for Updates")}
-            </ActionButton>
-            <ActionButton disabled={disabled2 || updatable.length === 0} onClick={() => void action.updateAll()}>
-              {busy === "update all"
-                ? t("Updating…")
-                : t("Update All ({0})", updatable.length)}
-            </ActionButton>
-          </div>
-        </SettingRow>
+    <div className="extension-manager">
+      <div
+        className="extension-manager-tabs"
+        role="tablist"
+        aria-label={t("Extensions")}
+      >
+        {(
+          [
+            ["installed", t("Extensions")],
+            ["updates", t("Updates")],
+            ["trust", t("Trust management")],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            className="extension-manager-tab"
+            aria-selected={tab === id}
+            onClick={() => selectTab(id)}
+          >
+            <span>{label}</span>
+            {id === "updates" && updatable.length > 0 && (
+              <span className="extension-manager-count">{updatable.length}</span>
+            )}
+            {id === "trust" && messageTask.length > 0 && (
+              <span className="extension-manager-count">{messageTask.length}</span>
+            )}
+          </button>
+        ))}
+      </div>
 
-        <SettingRow label={t("Install from file…")}>
-          <ActionButton disabled={disabled2} onClick={() => void action.install()}>
-            {busy === "install" ? t("Installing…") : t("Choose an extension package…")}
-          </ActionButton>
-        </SettingRow>
-
-        <SettingRow label={t("Extension folder")}>
-          <ActionButton disabled={disabled2} onClick={() => void action.openDirectory2()}>
-            {t("Open Folder…")}
-          </ActionButton>
-        </SettingRow>
-      </SettingsGroup>
-
-      {
-
-                                                 }
-      {plugins.length === 0 ? (
-        <Note>
-          {t("No extensions are installed. Use “Install from file…” to install one. An extension package includes plugin.toml and its entry file, and is available immediately after installation.")}
-        </Note>
-      ) : (
-        <SettingsGroup title={t("Installed extensions")}>
-          {plugins.map((p) => (
-            <SettingRow
-              key={p.id}
-              label={p.name}
-              layout="stacked"
-
-
-              searchText={`${p.id} ${p.version} ${p.api}`}
-              description={<ExpandExtendDescription p={p} update={updateTable.get(p.id)} />}
+      {tab === "installed" && settingsPlugin && (
+        <section className="extension-settings-view">
+          <div className="extension-settings-head">
+            <button
+              type="button"
+              className="btn stg-action"
+              onClick={() => setSettingsPluginId(null)}
             >
-              <div className="stg-inline">
-                {updateTable.get(p.id)?.available && (
-                  <ActionButton
-                    disabled={disabled2}
-                    title={t(
-                      "Replace {0} with version {1} from its declared update repository.",
-                      p.name,
-                      updateTable.get(p.id)?.latestVersion ?? "",
-                    )}
-                    onClick={() => void action.update(p.id)}
-                  >
-                    {busy === p.id
-                      ? t("Updating…")
-                      : t("Update to {0}", updateTable.get(p.id)?.latestVersion ?? "")}
-                  </ActionButton>
-                )}
-                <ActionButton
-                  disabled={disabled2}
-                  onClick={() => void action.toggle(p.id, p.state === "disabled")}
-                >
-                  {busy === p.id ? t("Working…") : p.state === "disabled" ? t("Enable") : t("Disable")}
-                </ActionButton>
-                <ActionButton
-                  disabled={disabled2}
-                  title={t("Save as a .nota-plugin package — to hand to someone else to install, or as a backup.")}
-                  onClick={() => void action.export(p.id)}
-                >
-                  {t("Export…")}
-                </ActionButton>
-
-
-
-
-
-                {p.removable && (
-                  <ActionButton
-                    danger
-                    disabled={disabled2}
-                    title={t("Delete this extension from disk. Its settings file is kept.")}
-                    onClick={() => void action.unload(p.id)}
-                  >
-                    {t("Uninstall")}
-                  </ActionButton>
-                )}
-
-                {p.signature === "unknown" && (
-                  <ActionButton
-                    disabled={disabled2}
-                    title={t("Trust {0}", p.key_id ?? t("this signer"))}
-                    onClick={() => void action.messageTask(p.id, p.key_id)}
-                  >
-                    {t("Trust")}
-                  </ActionButton>
-                )}
-              </div>
-            </SettingRow>
-          ))}
-        </SettingsGroup>
+              ‹ {t("Back")}
+            </button>
+            <ExtensionMark name={settingsPlugin.name} />
+            <div>
+              <strong>{settingsPlugin.name}</strong>
+              <span className="extension-card-version">{settingsPlugin.version}</span>
+            </div>
+          </div>
+          <PluginSettingsPane plugins={[settingsPlugin]} action={action} />
+        </section>
       )}
 
+      {tab === "installed" && !settingsPlugin && (
+        <>
+          <div className="extension-manager-toolbar">
+            <ActionButton disabled={disabled} onClick={() => void action.install()}>
+              {busy === "install" ? t("Installing…") : t("Install from file…")}
+            </ActionButton>
+            <ActionButton disabled={disabled} onClick={() => void action.openDirectory2()}>
+              {t("Extension folder")}
+            </ActionButton>
+          </div>
 
+          {plugins.length === 0 ? (
+            <Note>
+              {t(
+                "No extensions are installed. Use “Install from file…” to install one. An extension package includes plugin.toml and its entry file, and is available immediately after installation.",
+              )}
+            </Note>
+          ) : (
+            <div className="extension-grid">
+              {plugins.map((plugin) => {
+                const update = updateTable.get(plugin.id);
+                return (
+                  <article
+                    key={plugin.id}
+                    className="extension-card"
+                    data-disabled={plugin.state === "disabled" || undefined}
+                  >
+                    <div className="extension-card-main">
+                      <ExtensionMark name={plugin.name} />
+                      <div className="extension-card-copy">
+                        <div className="extension-card-title">
+                          <strong>{plugin.name}</strong>
+                          <span className="extension-card-version">{plugin.version}</span>
+                        </div>
+                        <p className="plugin-desc">
+                          {plugin.description || t("No description provided.")}
+                        </p>
+                      </div>
+                    </div>
 
+                    <ExtensionDetails plugin={plugin} update={update} />
 
-
-
-
-      <SettingsGroup title={t("Trust management")}>
-        <SettingRow
-          label={t("Local trust store")}
-          description={t(
-            "Nota ships with no trusted signers. Keys trusted by you are stored only in this user profile.",
+                    <div className="extension-card-footer">
+                      <div className="extension-card-actions">
+                        <ActionButton
+                          disabled={disabled || plugin.settings.length === 0}
+                          title={
+                            plugin.settings.length === 0
+                              ? t("This extension has no settings.")
+                              : t("Extension settings")
+                          }
+                          onClick={() => setSettingsPluginId(plugin.id)}
+                        >
+                          {t("Extension settings")}
+                        </ActionButton>
+                        {update?.available && (
+                          <ActionButton
+                            disabled={disabled}
+                            onClick={() => void action.update(plugin.id)}
+                          >
+                            {busy === plugin.id
+                              ? t("Updating…")
+                              : t("Update to {0}", update.latestVersion ?? "")}
+                          </ActionButton>
+                        )}
+                        {plugin.signature === "unknown" && (
+                          <ActionButton
+                            disabled={disabled}
+                            title={t("Trust {0}", plugin.key_id ?? t("this signer"))}
+                            onClick={() => void action.messageTask(plugin.id, plugin.key_id)}
+                          >
+                            {t("Trust")}
+                          </ActionButton>
+                        )}
+                        <ActionButton
+                          disabled={disabled}
+                          title={t(
+                            "Save as a .nota-plugin package — to hand to someone else to install, or as a backup.",
+                          )}
+                          onClick={() => void action.export(plugin.id)}
+                        >
+                          {t("Export…")}
+                        </ActionButton>
+                        {plugin.removable && (
+                          <ActionButton
+                            danger
+                            disabled={disabled}
+                            title={t("Delete this extension from disk. Its settings file is kept.")}
+                            onClick={() => void action.unload(plugin.id)}
+                          >
+                            {t("Remove")}
+                          </ActionButton>
+                        )}
+                      </div>
+                      <Toggle
+                        checked={plugin.state !== "disabled"}
+                        disabled={disabled}
+                        aria-label={
+                          plugin.state === "disabled"
+                            ? `${t("Enable")}: ${plugin.name}`
+                            : `${t("Disable")}: ${plugin.name}`
+                        }
+                        onChange={(enabled) => void action.toggle(plugin.id, enabled)}
+                      />
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           )}
-        >
-          <Value>
-            <code>trusted-keys.toml</code>
-          </Value>
-        </SettingRow>
+        </>
+      )}
 
-        {messageTask.length === 0 ? (
-          <Note>
-            {t(
-              "No signers are trusted. Use Trust on a signed extension to add its signer.",
-            )}
-          </Note>
-        ) : (
-          messageTask.map((k) => (
+      {tab === "updates" && (
+        <>
+          <SettingsGroup title={t("Extension updates")}>
             <SettingRow
-              key={k.key_id}
-              label={k.name.trim() || t("Unnamed signer")}
-              layout="stacked"
-              description={
-                k.added_at
-                  ? t("Trusted on {0}", k.added_at)
-                  : t("Trust date not recorded")
-              }
-              searchText={k.key_id}
+              label={t("Extension updates")}
+              description={t(
+                "Installed extensions can declare a trusted latest.json repository. Updates use the same package validation and atomic replacement as file installation.",
+              )}
             >
               <div className="stg-inline">
-                <Value>
-                  <code>{k.key_id}</code>
-                </Value>
+                <ActionButton disabled={disabled} onClick={() => void action.checkForUpdates()}>
+                  {busy === "check for updates" ? t("Checking…") : t("Check for Updates")}
+                </ActionButton>
                 <ActionButton
-                  danger
-                  disabled={disabled2}
-                  onClick={() => void action.revokeTrust(k.key_id, k.name)}
+                  disabled={disabled || updatable.length === 0}
+                  onClick={() => void action.updateAll()}
                 >
-                  {busy === `trust:${k.key_id}` ? t("Forgetting…") : t("Forget")}
+                  {busy === "update all"
+                    ? t("Updating…")
+                    : t("Update All ({0})", updatable.length)}
                 </ActionButton>
               </div>
             </SettingRow>
-          ))
-        )}
-      </SettingsGroup>
-    </>
+          </SettingsGroup>
+
+          {updates.length === 0 ? (
+            <Note>{t("No extension update check has run yet.")}</Note>
+          ) : (
+            <div className="extension-update-list">
+              {updates.map((update) => (
+                <article key={update.id} className="extension-update-item">
+                  <div>
+                    <strong>{update.name}</strong>
+                    <span className="extension-card-version">
+                      {update.latestVersion && update.available
+                        ? `${update.currentVersion} → ${update.latestVersion}`
+                        : update.currentVersion}
+                    </span>
+                  </div>
+                  {update.error ? (
+                    <span className="plugin-error">
+                      {t("Update check failed: {0}", update.error)}
+                    </span>
+                  ) : update.available ? (
+                    <span className="plugin-desc">
+                      {update.notes || t("Update to {0}", update.latestVersion ?? "")}
+                    </span>
+                  ) : (
+                    <span className="plugin-desc">{t("Up to date")}</span>
+                  )}
+                  {update.available && (
+                    <div className="extension-update-actions">
+                      <ActionButton
+                        disabled={disabled}
+                        onClick={() => void action.update(update.id)}
+                      >
+                        {busy === update.id
+                          ? t("Updating…")
+                          : t("Update to {0}", update.latestVersion ?? "")}
+                      </ActionButton>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "trust" && (
+        <>
+          <SettingsGroup title={t("Trust management")}>
+            <SettingRow
+              label={t("Local trust store")}
+              description={t(
+                "Nota ships with no trusted signers. Keys trusted by you are stored only in this user profile.",
+              )}
+            >
+              <Value>
+                <code>trusted-keys.toml</code>
+              </Value>
+            </SettingRow>
+          </SettingsGroup>
+
+          {messageTask.length === 0 ? (
+            <Note>
+              {t(
+                "No signers are trusted. Use Trust on a signed extension to add its signer.",
+              )}
+            </Note>
+          ) : (
+            <div className="extension-trust-grid">
+              {messageTask.map((signer) => (
+                <article key={signer.key_id} className="extension-trust-card">
+                  <div className="extension-card-main">
+                    <ExtensionMark name={signer.name.trim() || signer.key_id} />
+                    <div className="extension-card-copy">
+                      <strong>{signer.name.trim() || t("Unnamed signer")}</strong>
+                      <code className="extension-trust-key">{signer.key_id}</code>
+                    </div>
+                  </div>
+                  <div className="extension-card-actions">
+                    <ActionButton
+                      disabled={disabled}
+                      onClick={() => void action.renameTrust(signer.key_id, signer.name)}
+                    >
+                      {t("Rename…")}
+                    </ActionButton>
+                    <ActionButton
+                      danger
+                      disabled={disabled}
+                      onClick={() => void action.revokeTrust(signer.key_id, signer.name)}
+                    >
+                      {busy === `trust:${signer.key_id}` ? t("Forgetting…") : t("Forget")}
+                    </ActionButton>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
-
-function ExpandExtendDescription({ p, update }: { p: PluginInfo; update?: PluginUpdateInfo }) {
+function ExtensionDetails({
+  plugin,
+  update,
+}: {
+  plugin: PluginInfo;
+  update?: PluginUpdateInfo;
+}) {
   const t = useT();
-  const apiHint = pluginApiHintKey(p.api, p.host_api);
+  const apiHint = pluginApiHintKey(plugin.api, plugin.host_api);
   return (
-    <>
+    <div className="extension-card-details">
       <span className="plugin-id">
-        {p.id} {p.version} / API {p.api}
-
-
-        <span className="plugin-origin">{pluginOriginDescription(p)}</span>
+        {plugin.id} · {plugin.version} · {pluginOriginDescription(plugin)}
       </span>
-
-      {p.description && <span className="plugin-desc">{p.description}</span>}
 
       {update?.error && (
         <span className="plugin-error">
           {t("Update check failed: {0}", update.error)}
         </span>
       )}
-
       {update?.available && update.notes && (
         <span className="plugin-desc">{update.notes}</span>
       )}
 
-
-      {languageMismatch(p) && (
+      {languageMismatch(plugin) && (
         <span className="plugin-lang">
           {languageHint()}
           <span className="plugin-lang-now">
-            {languageTag(p.lang ?? "en") ?? (p.lang ?? "en")}
+            {languageTag(plugin.lang ?? "en") ?? (plugin.lang ?? "en")}
           </span>
         </span>
       )}
 
-
-      {p.error && <span className="plugin-error">{p.error}</span>}
-      {!p.api_supported && apiHint === "update" && (
-        <span className="plugin-error">{t("Please check for a software update or contact the developer.")}</span>
+      {plugin.error && <span className="plugin-error">{plugin.error}</span>}
+      {!plugin.api_supported && apiHint === "update" && (
+        <span className="plugin-error">
+          {t("Please check for a software update or contact the developer.")}
+        </span>
       )}
-      {!p.api_supported && apiHint === "contact" && (
+      {!plugin.api_supported && apiHint === "contact" && (
         <span className="plugin-error">{t("Please contact the developer.")}</span>
       )}
 
-      {p.capabilities.length > 0 ? (
+      {plugin.capabilities.length > 0 ? (
         <span className="plugin-caps">
-          {p.capabilities.map((c) => (
-
-
-            <span key={c} className="cap" title={c}>
-              {ableForceName(c) ?? c}
+          {plugin.capabilities.map((capability) => (
+            <span key={capability} className="cap" title={capability}>
+              {ableForceName(capability) ?? capability}
             </span>
           ))}
         </span>
       ) : (
-
-
         <span className="plugin-desc">{t("It asks for no capabilities.")}</span>
       )}
-    </>
+    </div>
   );
 }

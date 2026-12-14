@@ -158,10 +158,10 @@ testCase("source mode leaves wrapping and horizontal overflow to CodeMirror", ()
   );
   assertValue(
     css.includes(".editor-pane-source .editor-mount .cm-content.cm-lineWrapping") &&
-      /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 auto;[^}]*width:\s*100%;[^}]*max-width:\s*calc\(var\(--doc-page-width,\s*1120px\)\s*\+\s*112px\);[^}]*min-width:\s*0;/s.test(
+      /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 auto;[^}]*width:\s*auto;[^}]*max-width:\s*none;[^}]*min-width:\s*0;/s.test(
         css,
       ),
-    "source content keeps flex-shrink disabled and cannot wrap inside the paper column",
+    "wrapped source content cannot fill the editor without a document-page width cap",
   );
   assertValue(
     source.includes('overflow === "wrap" ? EditorView.lineWrapping : []'),

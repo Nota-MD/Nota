@@ -68,6 +68,7 @@ function renderToc(view: EditorView, headings: readonly HeadingEntry[]): HTMLEle
     const item = document.createElement("span");
     item.className = "nota-live-toc-item";
     item.setAttribute("role", "listitem");
+    item.dataset.tocLevel = String(heading.level);
     item.style.setProperty("--nota-toc-depth", String(Math.max(0, heading.level - minimumLevel)));
 
     const link = document.createElement("a");

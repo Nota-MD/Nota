@@ -60,12 +60,14 @@ const ROOT_LIKE_RE = /^(:root|html|body)$/i;
 
 const LEADING_ROOT_RE = /^(?:html|body)\b\s*/i;
 
+export type DocThemeSurface = "editor" | "export";
+
 const TYPORA_CODE_TOKEN_SELECTORS: readonly [RegExp, string][] = [
   [/\.cm-keyword\b/g, ".token.keyword"],
   [/\.cm-operator\b/g, ".token.operator"],
   [/\.cm-tag\b/g, ".token.tag"],
   [/\.cm-attr-name\b/g, ".token.attr-name"],
-  [/\.cm-attribute\b/g, ".token.attr-value"],
+  [/\.cm-attribute\b/g, ".token.attr-name"],
   [/\.cm-property\b/g, ".token.property"],
   [/\.cm-builtin\b/g, ".token.builtin"],
   [/\.cm-def\b/g, ".token.function"],
@@ -82,6 +84,26 @@ const TYPORA_CODE_TOKEN_SELECTORS: readonly [RegExp, string][] = [
   [/\.cm-punctuation\b/g, ".token.punctuation"],
   [/\.cm-positive\b/g, ".token.inserted"],
   [/\.cm-negative\b/g, ".token.deleted"],
+  [/\.cm-header\b/g, ".token.title"],
+  [/\.cm-hr\b/g, ".token.hr"],
+  [/\.cm-error\b/g, ".token.invalid"],
+];
+
+// Typora embeds CodeMirror 5 in fenced blocks. Nota's fenced editors are
+// CodeMirror 6, so translate both the theme wrapper and structural classes
+// before the token classes above are handled.
+const TYPORA_CODEMIRROR_SELECTORS: readonly [RegExp, string][] = [
+  [/\.CodeMirror-activeline-background(?![\w-])/g, ".cm-activeLine"],
+  [/\.CodeMirror-selected(?:text)?(?![\w-])/g, ".cm-selectionBackground"],
+  [/\.CodeMirror-cursor(?![\w-])/g, ".cm-cursor"],
+  [/\.CodeMirror-linenumber(?![\w-])/g, ".cm-lineNumbers .cm-gutterElement"],
+  [/\.CodeMirror-gutters(?![\w-])/g, ".cm-gutters"],
+  [/\.CodeMirror-scroll(?![\w-])/g, ".cm-scroller"],
+  [/\.CodeMirror-(?:lines|sizer|code)(?![\w-])/g, ".cm-content"],
+  [/\.CodeMirror-line(?![\w-])/g, ".cm-line"],
+  [/\.CodeMirror-focused(?![\w-])/g, ".cm-focused"],
+  [/\.CodeMirror(?![\w-])/g, ".cm-editor"],
+  [/\.cm-s-(?:inner|typora-default)(?![\w-])/g, ".cm-editor"],
 ];
 
 /**
@@ -93,12 +115,27 @@ const TYPORA_CODE_TOKEN_SELECTORS: readonly [RegExp, string][] = [
 const TYPORA_STRUCTURE_SELECTORS: readonly [RegExp, string][] = [
   // Milkdown keeps the GFM header row inside <tbody>, marked as data-is-header.
   [/\bthead\b(?:\s*>?\s*tr\b)?/g, "tr[data-is-header]"],
+  [/\.md-toc(?::lang\([^)]*\))?::before(?![\w-])/g, ".nota-live-toc-title"],
+  [/\.md-toc-content(?![\w-])/g, ".nota-live-toc-list"],
+  [/\.md-toc-item(?![\w-])/g, ".nota-live-toc-item"],
+  [/\.md-toc-inner(?![\w-])/g, "a"],
+  [/\.md-toc(?![\w-])/g, ".nota-live-toc"],
   [/\.md-inline-math\b/g, ".nota-math-inline"],
   [/\.md-task-list-item\b/g, '[data-item-type="task"]'],
   [/\.md-table-wrap\b/g, ".tableWrapper"],
+  [/\.md-alert-text-(?:container|note|abstract|info|todo|tip|important|success|question|warning|caution|failure|danger|bug|example|quote)(?![\w-])/g, ".nota-github-alert-title"],
   [/\.md-alert\b/g, ".nota-github-alert"],
   [/\.md-htmlblock\b/g, ".nota-html-block"],
+  [/\.md-rawblock-input\b/g, ".nota-html-source"],
+  [/\.md-rawblock-tooltip\b/g, ".nota-html-source-toggle"],
   [/\.md-rawblock-container\b/g, ".nota-html-render"],
+  [/\.md-diagram-panel-preview\b/g, ".nota-diagram-preview"],
+  [/\.md-diagram-panel-error\b/g, '.nota-diagram-preview[data-state="error"]'],
+  [/\.md-diagram-panel\b/g, ".nota-diagram"],
+  [/\.md-footnote\b/g, 'sup[data-type="footnote_reference"]'],
+  [/\.md-def-footnote\b/g, 'dl[data-type="footnote_definition"]'],
+  [/\.md-fences-adv-panel\b/g, ".nota-code-lang-wrap"],
+  [/\.ty-cm-lang-input\b/g, ".nota-code-lang-input"],
 ];
 
 /**
@@ -450,7 +487,10 @@ export function scheduleAdaptiveSelectionTheme(): void {
 
 
 
-export function scopeDocThemeCss(css: string): string {
+export function scopeDocThemeCss(
+  css: string,
+  surface: DocThemeSurface = "editor",
+): string {
 
 
   const cleaned = css.replace(AT_IMPORT_RE, "");
@@ -464,28 +504,39 @@ export function scopeDocThemeCss(css: string): string {
   }
 
   const out: string[] = [];
-  walk(sheet.cssRules, out);
+  walk(sheet.cssRules, out, surface);
   return out.join("\n");
+}
+
+export function scopeExportedDocThemeCss(css: string): string {
+  return [
+    scopeDocThemeCss(css, "export"),
+    typoraCompatibilityCss(css),
+  ].filter(Boolean).join("\n");
 }
 
 const AT_IMPORT_RE = /@(?:import|charset)\s+[^;]*;/gi;
 
 
-function walk(rules: CSSRuleList, out: string[]): void {
+function walk(
+  rules: CSSRuleList,
+  out: string[],
+  surface: DocThemeSurface,
+): void {
   for (let i = 0; i < rules.length; i++) {
     const rule = rules[i];
     if (!rule) continue;
 
     switch (rule.type) {
       case CSSRule.STYLE_RULE:
-        emitStyleRule(rule as CSSStyleRule, out);
+        emitStyleRule(rule as CSSStyleRule, out, surface);
         break;
 
 
       case CSSRule.MEDIA_RULE: {
         const media = rule as CSSMediaRule;
         const inner: string[] = [];
-        walk(media.cssRules, inner);
+        walk(media.cssRules, inner, surface);
         if (inner.length) out.push(`@media ${media.conditionText} {\n${inner.join("\n")}\n}`);
         break;
       }
@@ -493,7 +544,7 @@ function walk(rules: CSSRuleList, out: string[]): void {
       case CSSRule.SUPPORTS_RULE: {
         const sup = rule as CSSSupportsRule;
         const inner: string[] = [];
-        walk(sup.cssRules, inner);
+        walk(sup.cssRules, inner, surface);
         if (inner.length) out.push(`@supports ${sup.conditionText} {\n${inner.join("\n")}\n}`);
         break;
       }
@@ -513,8 +564,14 @@ function walk(rules: CSSRuleList, out: string[]): void {
 }
 
 
-function emitStyleRule(rule: CSSStyleRule, out: string[]): void {
-  const selectors = splitTop(rule.selectorText).map(scopeDocThemeSelector).filter(Boolean);
+function emitStyleRule(
+  rule: CSSStyleRule,
+  out: string[],
+  surface: DocThemeSurface,
+): void {
+  const selectors = splitTop(rule.selectorText)
+    .map((selector) => scopeDocThemeSelector(selector, surface))
+    .filter(Boolean);
   if (!selectors.length) return;
   out.push(`${selectors.join(", ")} {\n  ${rule.style.cssText}\n}`);
 }
@@ -522,21 +579,43 @@ function emitStyleRule(rule: CSSStyleRule, out: string[]): void {
 
 
 
-export function scopeDocThemeSelector(sel: string): string {
+export function scopeDocThemeSelector(
+  sel: string,
+  surface: DocThemeSurface = "editor",
+): string {
   let s = sel.trim();
   if (!s) return "";
   if (s.includes(ANCHOR)) return s;
+  if (surface === "export") {
+    s = s
+      .replace(/(^|[\s>+~,])(?:html|body)\.typora-export(?:-content)?(?![\w-])/g, "$1")
+      .replace(/(^|[\s>+~,])\.typora-export(?:-content)?(?![\w-])/g, "$1")
+      .trim()
+      .replace(/^[>+~]\s*/, "");
+  }
+  if (!s) return CONTENT;
   if (ROOT_LIKE_RE.test(s)) {
     return s.toLowerCase() === ":root"
       ? ANCHOR
       : `${ANCHOR}, ${CONTENT}`;
   }
 
+  // This is the language-control subtree Typora themes target. Nota places
+  // its language picker beside the <pre>, not inside it.
+  s = s.replace(
+    /(?:#write\s*>?\s*)?pre\.md-fences(?:\.[\w-]+)*\s+\.md-fences-adv-panel(?![\w-])(?:\s+(?:\.ty-cm-lang-input|\.md-lang)(?![\w-]))?/g,
+    ".nota-code-lang-wrap",
+  );
 
 
   for (const [pattern, replacement] of TYPORA_STRUCTURE_SELECTORS) {
     s = s.replace(pattern, replacement);
   }
+  s = s.replace(
+    /\.md-toc-h([1-6])(?![\w-])/g,
+    (_match, level: string) =>
+      `.nota-live-toc-item[data-toc-level="${level}"]`,
+  );
   // Typora HTML export always adds this helper class to #write. Its selector
   // means "use the theme's first-line indent", not a Nota-owned state.
   s = s.replace(/#write\.first-line-indent\b/g, "#write");
@@ -549,13 +628,20 @@ export function scopeDocThemeSelector(sel: string): string {
     .replace(/\.md-math-block(?=[\s>+~,:.#\[]|$)/g, ".nota-math-block")
     .replace(/\.mathjax-block(?=[\s>+~,:.#\[]|$)/g, ".nota-math-block")
     .replace(/\.md-diagram-panel(?=[\s>+~,:.#\[]|$)/g, ".nota-diagram");
+  for (const [pattern, replacement] of TYPORA_CODEMIRROR_SELECTORS) {
+    s = s.replace(pattern, replacement);
+  }
   for (const [pattern, replacement] of TYPORA_CODE_TOKEN_SELECTORS) {
     s = s.replace(pattern, replacement);
   }
 
-
-
-
+  // Typora themes double #write to outrank Typora's base rules. Preserve that
+  // specificity on the same element instead of nesting two ProseMirror roots.
+  s = s.replace(
+    /(^|[\s>+~,(])#write((?:#write)+)(?![\w-])/g,
+    (_match, prefix: string, repeats: string) =>
+      `${prefix}${CONTENT}${".ProseMirror".repeat(repeats.length / "#write".length)}`,
+  );
   if (/(^|[\s>+~,(])#write(?![\w-])/.test(s)) {
     const replaced = s.replace(/(^|[\s>+~,(])#write(?![\w-])/g, `$1${CONTENT}`);
     return replaced.includes(ANCHOR) ? replaced : `${ANCHOR} ${replaced}`;
@@ -576,6 +662,7 @@ export function scopeDocThemeSelector(sel: string): string {
       ? `${CONTENT} ${rest.trimStart()}`
       : `${ANCHOR}, ${CONTENT}`;
   }
+  if (s.includes(ANCHOR)) return s;
 
   return `${CONTENT} ${s}`;
 }

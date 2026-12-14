@@ -40,6 +40,7 @@ import { configureNotaCoreHost } from "./core-host";
 
 
 import { installConfigureActualExample } from "./assemble";
+import { flushPendingDiagramSources } from "./diagram-view";
 import { setVimInputConfig } from "./plugin-vim-input";
 
 
@@ -359,12 +360,14 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
   return {
 
 
-    getMarkdown: () =>
-      editor.action((ctx) => {
+    getMarkdown: () => {
+      flushPendingDiagramSources();
+      return editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
         const serializer = ctx.get(serializerCtx);
         return joinFrontMatter(frontMatter, serializer(view.state.doc));
-      }),
+      });
+    },
 
     setMarkdown: (markdown: string) => {
 

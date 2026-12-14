@@ -1,10 +1,16 @@
 import { createHash } from "node:crypto";
 import {
+  cpSync,
   existsSync,
+  mkdtempSync,
   readFileSync,
+  rmSync,
   statSync,
+  symlinkSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 
 export const DISTRIBUTION_SCHEMA_VERSION = 1;
 export const OFFICIAL_IDENTIFIER = "io.github.nota.Nota";
@@ -25,6 +31,7 @@ const topKeys = new Set([
   "updates",
   "onboarding",
   "hardening",
+  "diffs",
 ]);
 
 const identityKeys = new Set([
@@ -74,6 +81,8 @@ const onboardingKeys = new Set([
 const localOnboardingKeys = new Set(["type", "guide"]);
 const remoteOnboardingKeys = new Set(["type", "url", "timeoutMs", "maxBytes"]);
 const hardeningKeys = new Set(["level", "seed"]);
+const diffKeys = new Set(["name", "platforms", "path"]);
+const diffPlatforms = new Set(["macos", "windows", "linux"]);
 
 function fail(message) {
   throw new Error(`distribution profile: ${message}`);
@@ -200,6 +209,13 @@ function safeStaticHtml(value, label) {
 
 function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+function validateDiffText(value, label) {
+  if (!value.trim()) fail(`${label} is empty`);
+  if (!/^---\s+\S+/m.test(value) || !/^\+\+\+\s+\S+/m.test(value) || !/^@@\s/m.test(value)) {
+    fail(`${label} must be a unified diff with ---, +++ and @@ lines`);
+  }
 }
 
 export function loadDistributionProfile(idOrDirectory) {
@@ -422,6 +438,45 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
     fail(`onboarding.source.${onboardingSource.type} must contain the fallback locale`);
   }
 
+  const diffs = [];
+  if (profile.diffs !== undefined) {
+    if (!Array.isArray(profile.diffs)) fail("diffs must be an array");
+    const names = new Set();
+    profile.diffs.forEach((rawDiff, index) => {
+      const label = `diffs[${index}]`;
+      const value = object(rawDiff, label);
+      exactKeys(value, diffKeys, label);
+      const name = text(value.name, `${label}.name`, { max: 120 });
+      if (names.has(name)) fail(`diff name is duplicated: ${name}`);
+      names.add(name);
+      let platforms = [];
+      if (value.platforms !== undefined) {
+        if (!Array.isArray(value.platforms) || value.platforms.length === 0) {
+          fail(`${label}.platforms must be a non-empty array when present`);
+        }
+        platforms = [...new Set(value.platforms.map((platform, platformIndex) => {
+          const normalized = text(platform, `${label}.platforms[${platformIndex}]`, { max: 16 })
+            .toLowerCase();
+          if (!diffPlatforms.has(normalized)) {
+            fail(`${label}.platforms may only contain macos, windows, or linux`);
+          }
+          return normalized;
+        }))];
+      }
+      const patch = assetPath(
+        profileDir,
+        value.path,
+        `${label}.path`,
+        [".diff", ".patch"],
+      );
+      if (statSync(patch.absolute).size > 2 * 1024 * 1024) {
+        fail(`${label}.path is larger than 2 MiB`);
+      }
+      validateDiffText(readFileSync(patch.absolute, "utf8"), `${label}.path`);
+      diffs.push({ name, platforms, patch });
+    });
+  }
+
   return {
     schemaVersion: DISTRIBUTION_SCHEMA_VERSION,
     kind: profile.kind,
@@ -482,6 +537,7 @@ export function validateDistributionProfile(raw, profileDir, profilePath = join(
       level: hardeningLevel,
       seed: hardeningSeed,
     },
+    diffs,
   };
 }
 
@@ -543,4 +599,87 @@ export function serializableProfile(profile) {
 
 export function profileFileName(profile) {
   return `${profile.id}-${basename(profile.profilePath)}`;
+}
+
+export function distributionPlatformFamily(buildPlatform) {
+  const value = String(buildPlatform || "").toLowerCase();
+  if (value.includes("windows") || value.startsWith("win")) return "windows";
+  if (value.includes("darwin") || value.includes("macos") || value.includes("apple")) {
+    return "macos";
+  }
+  if (value.includes("linux")) return "linux";
+  return value;
+}
+
+export function selectDistributionDiffs(diffs, buildPlatform) {
+  const family = distributionPlatformFamily(buildPlatform);
+  return diffs.filter(
+    (diff) => diff.platforms.length === 0 || diff.platforms.includes(family),
+  );
+}
+
+export function prepareDistributionSource(sourceRoot, diffs, buildPlatform) {
+  const selected = selectDistributionDiffs(diffs, buildPlatform);
+  if (selected.length === 0) {
+    return { root: sourceRoot, selected, cleanup: () => {} };
+  }
+
+  const temporary = mkdtempSync(join(tmpdir(), "nota-distribution-source-"));
+  const cleanup = () => rmSync(temporary, { recursive: true, force: true });
+  try {
+    const excludedTop = new Set([".git", "node_modules", "dist", "artifacts"]);
+    cpSync(sourceRoot, temporary, {
+      recursive: true,
+      filter(source) {
+        if (source === sourceRoot) return true;
+        const rel = relative(sourceRoot, source).replaceAll("\\", "/");
+        if (!rel) return true;
+        if (rel === "src-tauri/target" || rel.startsWith("src-tauri/target/")) {
+          return false;
+        }
+        return !excludedTop.has(rel.split("/")[0]);
+      },
+    });
+    for (const diff of selected) {
+      for (const args of [
+        ["apply", "--check", "--whitespace=nowarn", diff.patch.absolute],
+        ["apply", "--whitespace=nowarn", diff.patch.absolute],
+      ]) {
+        const result = spawnSync("git", args, {
+          cwd: temporary,
+          encoding: "utf8",
+        });
+        if (result.error) {
+          throw new Error(
+            `distribution diff "${diff.name}" could not run git: ${result.error.message}`,
+          );
+        }
+        if (result.status !== 0) {
+          const detail = (result.stderr || result.stdout || "").trim();
+          throw new Error(
+            `distribution diff "${diff.name}" ${args[1] === "--check" ? "does not apply" : "failed"}: ${detail || `git exited ${result.status}`}`,
+          );
+        }
+      }
+    }
+    // Link dependencies only after patches are applied so a malformed patch
+    // cannot modify the source checkout's node_modules through the copy.
+    const modules = join(sourceRoot, "node_modules");
+    if (existsSync(modules)) {
+      if (existsSync(join(temporary, "node_modules"))) {
+        throw new Error(
+          "distribution diffs may not create or replace node_modules",
+        );
+      }
+      symlinkSync(
+        modules,
+        join(temporary, "node_modules"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+    }
+    return { root: temporary, selected, cleanup };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
 }

@@ -120,41 +120,6 @@
   padding: 0 8px 0 0;
 }
 
-.editor-mount .ProseMirror .nota-diagram-source-shell.is-collapsed .nota-diagram-source {
-  min-height: 34px;
-  height: 34px;
-  overflow: hidden;
-  resize: none;
-}
-
-.editor-mount .ProseMirror .nota-diagram-source-shell.is-collapsed .cm-editor,
-.editor-mount .ProseMirror .nota-diagram-source-shell.is-collapsed .cm-scroller,
-.editor-mount .ProseMirror .nota-diagram-source-shell.is-collapsed .cm-content {
-  min-height: 34px;
-}
-
-.editor-mount .ProseMirror .nota-diagram-source-shell.is-collapsed .nota-diagram-source-bootstrap {
-  min-height: 34px;
-  height: 34px;
-  padding-block: 5px;
-  overflow: hidden;
-  resize: none;
-}
-
-.editor-mount .ProseMirror .nota-diagram-source-bar {
-  display: none;
-}
-
-.editor-mount .ProseMirror .nota-diagram-language {
-  margin-left: auto;
-  padding: 3px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-raised);
-  color: var(--fg-muted);
-  font-size: 0.78rem;
-}
-
 
 .editor-mount .ProseMirror .nota-diagram-readonly .nota-diagram-source {
   display: none;
@@ -234,6 +199,13 @@
 
 .editor-mount .ProseMirror .nota-diagram-preview[data-state="error"] .nota-diagram-note-title {
   color: var(--danger);
+}
+
+.editor-mount .ProseMirror .nota-diagram-empty {
+  padding: 4px 2px;
+  color: var(--fg-faint);
+  font-family: var(--font-ui, inherit);
+  font-size: 0.9em;
 }
 
 

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   needsProseTrailingLine,
+  sourceTrailingEdit,
   sourceWithTrailingLine,
   sourceWithoutTrailingLine,
 } from "../src/editor/trailing-line";
@@ -37,10 +38,36 @@ console.log("\n[Virtual trailing line]");
 
 testCase("an empty source document needs no second empty row", () => {
   equal(sourceWithTrailingLine(""), "", "empty source");
+  equal(sourceWithTrailingLine("\n\n"), "", "blank-only source");
   const trailing = readFileSync(join(process.cwd(), "src/editor/source.ts"), "utf8");
   assertValue(
     trailing.includes("sourceWithTrailingLine(initialMarkdown)"),
     "source editor does not install its virtual final line",
+  );
+});
+
+testCase("editing back to no content removes the virtual second row", () => {
+  equal(sourceTrailingEdit(""), null, "empty editor");
+  equal(
+    JSON.stringify(sourceTrailingEdit("\n")),
+    JSON.stringify({ from: 0, to: 1, insert: "" }),
+    "one remaining newline",
+  );
+  equal(
+    JSON.stringify(sourceTrailingEdit("\n\n")),
+    JSON.stringify({ from: 0, to: 2, insert: "" }),
+    "several remaining newlines",
+  );
+  equal(
+    JSON.stringify(sourceTrailingEdit("abc")),
+    JSON.stringify({ from: 3, to: 3, insert: "\n" }),
+    "non-empty final row",
+  );
+  equal(sourceTrailingEdit("abc\n"), null, "existing virtual final row");
+  const source = readFileSync(join(process.cwd(), "src/editor/trailing-line.ts"), "utf8");
+  assertValue(
+    source.includes("CodeMirrorTransaction.addToHistory.of(false)"),
+    "collapsing the placeholder pollutes undo history",
   );
 });
 

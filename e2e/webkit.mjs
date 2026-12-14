@@ -9,6 +9,7 @@ const key = {
   backspace: "\ue003",
   escape: "\ue00c",
   left: "\ue012",
+  down: "\ue015",
   right: "\ue014",
   delete: "\ue017",
   enter: "\ue006",
@@ -128,6 +129,7 @@ async function main() {
       "a pointer selection outside the literal paragraph did not promote it",
     );
 
+    await execute("document.documentElement.dataset.codeLineNumbers='on';");
     await execute(
       "window.__notaWebkitProbe.mountSource(" +
         JSON.stringify(`## ${"很长的一行源码".repeat(180)}`) +
@@ -150,6 +152,18 @@ async function main() {
       sourceState.contentWidth > sourceState.clientWidth * 0.8,
       JSON.stringify(sourceState),
     );
+    assert.ok(
+      Math.abs(sourceState.lineTop - sourceState.lineNumberTop) <= 2,
+      `line number is vertically misaligned with the first source line: ${JSON.stringify(sourceState)}`,
+    );
+    assert.ok(
+      sourceState.lineNumberLeft > sourceState.scrollerLeft + 20,
+      `line number stays at the window edge instead of the content margin: ${JSON.stringify(sourceState)}`,
+    );
+    assert.ok(
+      sourceState.lineNumberRight <= sourceState.contentLeft + 1,
+      `line number is not placed before the source text: ${JSON.stringify(sourceState)}`,
+    );
     await execute(
       "window.__notaWebkitProbe.setSourceOverflow('horizontal');",
     );
@@ -162,6 +176,27 @@ async function main() {
       sourceState.scrollWidth > sourceState.clientWidth + 1,
       JSON.stringify(sourceState),
     );
+
+    await execute("window.__notaWebkitProbe.mountSource('abc');");
+    await press([
+      key.right,
+      key.right,
+      key.right,
+      key.backspace,
+      key.backspace,
+      key.backspace,
+    ]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 120));
+    const emptySource = await execute(
+      "return {markdown:window.__notaWebkitProbe.sourceMarkdown()," +
+        "lines:document.querySelectorAll('.cm-line').length," +
+        "numbers:[...document.querySelectorAll('.cm-lineNumbers .cm-gutterElement')]" +
+        ".filter(e=>e.getBoundingClientRect().height>0)" +
+        ".map(e=>e.textContent.trim()).filter(Boolean)};",
+    );
+    assert.equal(emptySource.markdown, "", JSON.stringify(emptySource));
+    assert.equal(emptySource.lines, 1, JSON.stringify(emptySource));
+    assert.deepEqual(emptySource.numbers, ["1"], JSON.stringify(emptySource));
     await execute("window.__notaWebkitProbe.destroySource();");
 
     let editor = await mount("abcdefghijklmnopqrstuvwxyz");
@@ -200,10 +235,196 @@ async function main() {
         ? "delete document.documentElement.dataset.smoothCaret;"
         : `document.documentElement.dataset.smoothCaret=${JSON.stringify(previousSmoothCaret)};`,
     );
+
+    let current;
+    let inputState;
+    editor = await mount("");
+    await press(["a"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 80));
+    current = await state();
+    assert.equal(
+      current.md,
+      "a",
+      "typing English at the start of an empty paragraph was swallowed",
+    );
+
+    editor = await mount("abc");
+    await execute("window.__notaWebkitProbe.restoreSelection(4,4);");
+    await press([key.enter]);
+    await press(["x"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 80));
+    current = await state();
+    assert.equal(
+      current.md,
+      "abc\n\nx",
+      "typing English at the start of a newly entered line was swallowed",
+    );
+
+    editor = await mount("");
+    await execute(`
+      const prose=document.querySelector('.ProseMirror');
+      prose.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:''}));
+      prose.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'中'}));
+      prose.dispatchEvent(new KeyboardEvent('keydown',{
+        key:'a',code:'KeyA',keyCode:65,bubbles:true,cancelable:true,isComposing:true
+      }));
+    `);
+    inputState = await execute(
+      "return window.__notaWebkitProbe.inputState();",
+    );
+    assert.ok(
+      inputState.compositionEndedAt < 0,
+      `a stale IME English key did not clear ProseMirror's grace timestamp: ${JSON.stringify(inputState)}`,
+    );
+    await press(["a"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 80));
+    current = await state();
+    assert.equal(
+      current.md,
+      "a",
+      "the first English character after IME handoff was swallowed at line start",
+    );
+
+    editor = await mount(
+      "before\n\n```mermaid\ngraph TD; A-->B\n```",
+    );
+    await execute("window.__notaWebkitProbe.restoreSelection(7,7);");
+    await press([key.down]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 180));
+    const diagramEntry = await execute(`
+      const diagram=document.querySelector('.nota-diagram');
+      return {
+        editing:diagram?.classList.contains('nota-diagram-editing')===true,
+        focused:diagram?.contains(document.activeElement)===true
+      };
+    `);
+    assert.equal(
+      diagramEntry.editing && diagramEntry.focused,
+      true,
+      `ArrowDown did not enter the Mermaid source: ${JSON.stringify(diagramEntry)}`,
+    );
+
+    await execute(
+      "document.documentElement.style.setProperty('--danger','#123456');",
+    );
+    editor = await mount(
+      "```mermaid\nflowchart TD\n  A[Start --> B[End]\n```",
+    );
+    let diagramError = null;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      diagramError = await execute(
+        "const preview=document.querySelector('.nota-diagram-preview');" +
+          "if(!preview||preview.dataset.state!=='error')return null;" +
+          "const icon=preview.querySelector('.error-icon');" +
+          "const text=preview.querySelector('.error-text');" +
+          "const probe=document.createElement('span');" +
+          "probe.style.color='var(--danger)';preview.append(probe);" +
+          "const result={hasIcon:!!icon,hasText:!!text," +
+          "iconFill:icon?getComputedStyle(icon).fill:''," +
+          "textFill:text?getComputedStyle(text).fill:''," +
+          "expected:getComputedStyle(probe).color,title:preview.title};" +
+          "probe.remove();return result;",
+      );
+      if (diagramError) break;
+      await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    }
+    assert.ok(diagramError?.hasIcon, "Mermaid's native error bomb is missing");
+    assert.ok(diagramError?.hasText, "Mermaid's error message is missing");
+    assert.equal(
+      diagramError?.iconFill,
+      diagramError?.expected,
+      "the bomb icon did not use the document danger color",
+    );
+    assert.equal(
+      diagramError?.textFill,
+      diagramError?.expected,
+      "the error message did not use the document danger color",
+    );
+    assert.ok(diagramError?.title, "the diagram error tooltip is empty");
+    current = await state();
+    assert.ok(
+      current.md.includes("A[Start --> B[End]"),
+      `invalid Mermaid source was lost: ${current.md}`,
+    );
+    await execute(
+      "document.documentElement.style.removeProperty('--danger');",
+    );
+
+    editor = await mount("");
+    await execute(
+      "document.querySelector('.ProseMirror')" +
+        ".dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:''}));",
+    );
+    inputState = await execute(
+      "return window.__notaWebkitProbe.inputState();",
+    );
+    assert.equal(inputState?.composing, true, JSON.stringify(inputState));
+    await press(["a"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    current = await state();
+    assert.equal(
+      current.md,
+      "a",
+      "ordinary English input was swallowed after a missed compositionend",
+    );
+    inputState = await execute(
+      "return window.__notaWebkitProbe.inputState();",
+    );
+    assert.equal(
+      inputState?.composing,
+      false,
+      "ordinary input did not clear ProseMirror's stale composition state",
+    );
+    assert.equal(
+      await execute(
+        "return document.querySelector('.ProseMirror')" +
+          ".classList.contains('nota-ime-composing');",
+      ),
+      false,
+      "the detached IME caret state survived an ordinary key",
+    );
+
+    editor = await mount("");
+    await execute(
+      "const p=document.querySelector('.ProseMirror');" +
+        "p.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:''}));" +
+        "p.dispatchEvent(new FocusEvent('blur',{relatedTarget:null}));",
+    );
+    await new Promise((resolveWait) => setTimeout(resolveWait, 80));
+    inputState = await execute(
+      "return window.__notaWebkitProbe.inputState();",
+    );
+    assert.equal(
+      inputState?.composing,
+      false,
+      "blur left ProseMirror stuck in composition state",
+    );
+    await press(["b"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    current = await state();
+    assert.equal(current.md, "b", "typing after blur did not recover");
+
+    editor = await mount("");
+    await execute(
+      "const p=document.querySelector('.ProseMirror');" +
+        "p.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:''}));" +
+        "document.execCommand('insertText',false,'中');" +
+        "p.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'中'}));",
+    );
+    await press([key.enter]);
+    await press(["a"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    current = await state();
+    assert.equal(
+      current.md,
+      "中\n\na",
+      "the first ordinary English key on a new line after compositionend was swallowed",
+    );
+
     editor = await mount("");
 
     await press(["#"]);
-    let current = await state();
+    current = await state();
     assert.equal(current.dom.focus, 1, JSON.stringify(current));
     await press([" "]);
     current = await state();

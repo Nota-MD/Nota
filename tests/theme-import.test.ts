@@ -200,5 +200,85 @@ testCase("Typora 导出结构别名覆盖首行缩进与 figure 表格", () => {
   );
 });
 
+testCase("doubled #write keeps Typora selector specificity without nesting roots", () => {
+  const selector = scopeDocThemeSelector("#write#write > p:first-child");
+  assertValue(
+    selector.includes(".ProseMirror.ProseMirror > p:first-child"),
+    "the specificity boost from doubled #write was lost",
+  );
+  assertValue(!selector.includes("#write"), "doubled #write was left unmapped");
+});
+
+testCase("Typora CodeMirror 5 containers become CodeMirror 6 surfaces", () => {
+  const token = scopeDocThemeSelector(".cm-s-inner .cm-keyword");
+  assertValue(
+    token.includes(".cm-editor .token.keyword") && !token.includes(".cm-s-inner"),
+    "Typora's CodeMirror theme wrapper still blocks token colours",
+  );
+  const scroll = scopeDocThemeSelector("pre.md-fences .CodeMirror-scroll");
+  assertValue(scroll.includes(".cm-scroller"), "CodeMirror scroll container was not mapped");
+  const gutter = scopeDocThemeSelector("pre.md-fences .CodeMirror-gutters");
+  assertValue(gutter.includes(".cm-gutters"), "CodeMirror gutter was not mapped");
+});
+
+testCase("Typora TOC and language controls map to Nota DOM", () => {
+  const toc = scopeDocThemeSelector("#write#write .md-toc-content p");
+  assertValue(toc.includes(".nota-live-toc-list p"), "Typora TOC content did not map");
+  const level = scopeDocThemeSelector(".md-toc-h2 .md-toc-inner");
+  assertValue(
+    level.includes('.nota-live-toc-item[data-toc-level="2"] a'),
+    "Typora TOC heading levels did not map to Nota TOC items",
+  );
+  const title = scopeDocThemeSelector("#write .md-toc::before");
+  assertValue(
+    title.includes(".nota-live-toc-title") && !title.includes("::before"),
+    "Typora's generated TOC title still targets a missing pseudo-element",
+  );
+  const language = scopeDocThemeSelector(
+    "pre.md-fences.ty-contain-cm .md-fences-adv-panel .ty-cm-lang-input",
+  );
+  assertValue(
+    language.endsWith(" .nota-code-lang-wrap") &&
+      !language.includes(".md-fences-adv-panel"),
+    "Typora's language picker subtree was mapped inside the pre instead of beside it",
+  );
+});
+
+testCase("HTML export applies export-only Typora rules and compatibility variables", () => {
+  const scoped = scopeDocThemeSelector(".typora-export a", "export");
+  assertValue(
+    scoped.endsWith(".ProseMirror a") && !scoped.includes(".typora-export"),
+    "export-only Typora link rules do not reach exported content",
+  );
+  const body = scopeDocThemeSelector("body.typora-export", "export");
+  assertValue(
+    body.endsWith(".ProseMirror") && !body.includes(".typora-export"),
+    "body.typora-export did not collapse to the exported document root",
+  );
+  const editor = scopeDocThemeSelector(".typora-export a");
+  assertValue(
+    editor.includes(".typora-export"),
+    "export-only Typora rules leaked into the editor surface",
+  );
+  const exportSource = read("src/editor/export.ts");
+  const bridge = read("src/bridge/nota-core-host.ts");
+  const docTheme = read("src/styles/doc-theme.ts");
+  assertValue(
+    exportSource.includes('coreScopeThemeCss(opts.themeCss, "export")') &&
+      bridge.includes("scopeExportedDocThemeCss") &&
+      docTheme.includes("scopeDocThemeCss(css, \"export\")"),
+    "export HTML does not use the Typora export scoping pass",
+  );
+  assertValue(
+    exportSource.includes("editor-mount typora-export-content") &&
+      exportSource.includes("editor-pane typora-export"),
+    "export HTML lacks Typora's export marker classes",
+  );
+  assertValue(
+    docTheme.includes("typoraCompatibilityCss(css)"),
+    "export HTML loses the Typora semantic variable bridge",
+  );
+});
+
 console.log(`\n通过 ${pass} 条，失败 ${fail} 条`);
 if (fail) process.exitCode = 1;

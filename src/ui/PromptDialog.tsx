@@ -43,6 +43,7 @@ interface Props {
   secondLabel?: string;
   secondInitial?: string;
   secondPlaceholder?: string;
+  allowEmpty?: boolean;
 
 
 
@@ -65,6 +66,7 @@ export function PromptDialog({
   secondLabel,
   secondInitial = "",
   secondPlaceholder,
+  allowEmpty = false,
   secret = false,
   onAnswer,
 }: Props) {
@@ -106,7 +108,8 @@ export function PromptDialog({
 
 
 
-  const submit = () => onAnswer(value.trim() === "" ? null : value, second);
+  const submit = () =>
+    onAnswer(value.trim() === "" && !allowEmpty ? null : value, second);
 
   return (
     <div className="confirm-backdrop" onMouseDown={() => onAnswer(null)}>
@@ -116,6 +119,7 @@ export function PromptDialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        data-modal-layer="true"
         tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
       >

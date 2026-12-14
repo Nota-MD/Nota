@@ -13,6 +13,7 @@ type mode = "light" | "dark";
 export interface ImageTableTheme {
   mode: mode;
   accent: string;
+  danger: string;
   fontFamily: string;
   fontSize: number;
 
@@ -24,7 +25,7 @@ export interface ImageTableTheme {
 
 export type RenderResult =
   | { state: "ok"; imageShape: string }
-  | { state: "error"; clearMessage: string };
+  | { state: "error"; clearMessage: string; imageShape: string | null };
 
 interface BufferSaveItem {
 
@@ -171,8 +172,10 @@ export async function render(source2: string, theme: ImageTableTheme): Promise<R
       const { svg } = await mermaid.render(editNumber, source2);
       return { state: "ok", imageShape: svg };
     } catch (e) {
+      const imageShape =
+        document.querySelector(`#d${editNumber} svg`)?.outerHTML ?? null;
       clearRemoveRemnantKeep(editNumber);
-      return { state: "error", clearMessage: raiseGetClearMessage(e) };
+      return { state: "error", clearMessage: raiseGetClearMessage(e), imageShape };
     }
   });
 }
@@ -433,6 +436,8 @@ function diagramThemeVariables(theme: ImageTableTheme): Record<string, string | 
     noteBkgColor: dark ? "#393b2c" : "#fff7c9",
     noteTextColor: dark ? "#f7f1c7" : "#3d3420",
     noteBorderColor: dark ? "#77734d" : "#d8ca82",
+    errorBkgColor: theme.danger,
+    errorTextColor: theme.danger,
   };
 }
 
@@ -495,6 +500,13 @@ export function readDiagramTheme(selfSelfOfRoot: HTMLElement, viewRoot: HTMLElem
     normalizeColor(readChangeMeasure(viewRoot, "--link-color")) ??
     ([0.208, 0.518, 0.894] as [number, number, number]);
   const accent = colorHex(strongConfigure);
+  const dangerColor =
+    normalizeColor(readChangeMeasure(selfSelfOfRoot, "--danger")) ??
+    normalizeColor(readChangeMeasure(viewRoot, "--danger")) ??
+    (mode === "dark"
+      ? ([0.898, 0.451, 0.451] as [number, number, number])
+      : ([0.753, 0.224, 0.169] as [number, number, number]));
+  const danger = colorHex(dangerColor);
   const style =
     selfSelfOfRoot.isConnected
       ? getComputedStyle(selfSelfOfRoot)
@@ -510,9 +522,10 @@ export function readDiagramTheme(selfSelfOfRoot: HTMLElement, viewRoot: HTMLElem
   return {
     mode,
     accent,
+    danger,
     fontFamily,
     fontSize,
-    key: `${mode}|${accent}|${fontFamily}|${fontSize}`,
+    key: `${mode}|${accent}|${danger}|${fontFamily}|${fontSize}`,
   };
 }
 

@@ -86,13 +86,15 @@ function SelectManager({
                   if (event.key === "Escape") setEditing(null);
                 }}
               />
-              <button
-                type="button"
-                className="btn plugin-setting-manager-action"
-                onClick={() => void saveEdit()}
-              >
-                {t("Save")}
-              </button>
+              <div className="plugin-setting-manager-actions">
+                <button
+                  type="button"
+                  className="btn plugin-setting-manager-action"
+                  onClick={() => void saveEdit()}
+                >
+                  {t("Save")}
+                </button>
+              </div>
             </>
           ) : (
             <>
@@ -103,60 +105,62 @@ function SelectManager({
               >
                 {option.label}
               </button>
-              {canRename && (
-                <button
-                  type="button"
-                  className="plugin-setting-manager-icon-action"
-                  title={
-                    option.editable
-                      ? t("Edit {0}", option.label)
-                      : t("Select {0} to edit its instructions", option.label)
-                  }
-                  onClick={() => {
-                    if (option.editable) beginEdit(option.value, option.label);
-                    else void action.settings(plugin.id, setting.key, option.value);
-                  }}
-                  aria-label={t("Edit {0}", option.label)}
-                >
-                  <Icon name="nota-edit-symbolic" size={15} />
-                </button>
-              )}
-              {canDelete && (
-                <button
-                  type="button"
-                  className="plugin-setting-manager-icon-action plugin-setting-manager-delete"
-                  data-confirm={confirmDelete === option.value || undefined}
-                  disabled={!option.deletable}
-                  title={
-                    !option.deletable
-                      ? t("{0} cannot be deleted", option.label)
-                      : confirmDelete === option.value
-                      ? t("Click again to delete {0}", option.label)
-                      : t("Delete {0}", option.label)
-                  }
-                  aria-label={
-                    !option.deletable
-                      ? t("{0} cannot be deleted", option.label)
-                      : confirmDelete === option.value
-                      ? t("Click again to delete {0}", option.label)
-                      : t("Delete {0}", option.label)
-                  }
-                  onClick={() => {
-                    if (!option.deletable) return;
-                    if (confirmDelete !== option.value) {
-                      setConfirmDelete(option.value);
-                      return;
+              <div className="plugin-setting-manager-actions">
+                {canRename && (
+                  <button
+                    type="button"
+                    className="plugin-setting-manager-icon-action"
+                    title={
+                      option.editable
+                        ? t("Edit {0}", option.label)
+                        : t("Select {0} to edit its instructions", option.label)
                     }
-                    void action
-                      .command(plugin.id, setting.delete_command, { id: option.value })
-                      .then((ok) => {
-                        if (ok) setConfirmDelete(null);
-                      });
-                  }}
-                >
-                  <Icon name="nota-delete-symbolic" size={15} />
-                </button>
-              )}
+                    onClick={() => {
+                      if (option.editable) beginEdit(option.value, option.label);
+                      else void action.settings(plugin.id, setting.key, option.value);
+                    }}
+                    aria-label={t("Edit {0}", option.label)}
+                  >
+                    <Icon name="nota-edit-symbolic" size={15} />
+                  </button>
+                )}
+                {canDelete && (
+                  <button
+                    type="button"
+                    className="plugin-setting-manager-icon-action plugin-setting-manager-delete"
+                    data-confirm={confirmDelete === option.value || undefined}
+                    disabled={!option.deletable}
+                    title={
+                      !option.deletable
+                        ? t("{0} cannot be deleted", option.label)
+                        : confirmDelete === option.value
+                        ? t("Click again to delete {0}", option.label)
+                        : t("Delete {0}", option.label)
+                    }
+                    aria-label={
+                      !option.deletable
+                        ? t("{0} cannot be deleted", option.label)
+                        : confirmDelete === option.value
+                        ? t("Click again to delete {0}", option.label)
+                        : t("Delete {0}", option.label)
+                    }
+                    onClick={() => {
+                      if (!option.deletable) return;
+                      if (confirmDelete !== option.value) {
+                        setConfirmDelete(option.value);
+                        return;
+                      }
+                      void action
+                        .command(plugin.id, setting.delete_command, { id: option.value })
+                        .then((ok) => {
+                          if (ok) setConfirmDelete(null);
+                        });
+                    }}
+                  >
+                    <Icon name="nota-delete-symbolic" size={15} />
+                  </button>
+                )}
+              </div>
             </>
           )}
         </div>
@@ -176,13 +180,25 @@ function SelectManager({
                 if (event.key === "Escape") setCreating(false);
               }}
             />
-            <button
-              type="button"
-              className="btn plugin-setting-manager-action"
-              onClick={() => void saveNew()}
-            >
-              {t("Create")}
-            </button>
+            <div className="plugin-setting-manager-actions">
+              <button
+                type="button"
+                className="btn plugin-setting-manager-action"
+                onClick={() => {
+                  setCreating(false);
+                  setDraft("");
+                }}
+              >
+                {t("Cancel")}
+              </button>
+              <button
+                type="button"
+                className="btn plugin-setting-manager-action"
+                onClick={() => void saveNew()}
+              >
+                {t("Create")}
+              </button>
+            </div>
           </div>
         ) : (
           <button

@@ -3,7 +3,6 @@
 import {
   convertMathCodeBlocks,
   isMathCodeLanguage,
-  normalizeMathCodeLanguage,
 } from "../src/editor/math-code";
 import { readFileSync } from "node:fs";
 
@@ -35,11 +34,14 @@ testCase("三种数学语言别名", () => {
   assertValue(!isMathCodeLanguage("javascript"), "普通代码不能误判");
 });
 
-testCase("new and edited math fences use the canonical math language", () => {
-  assertValue(normalizeMathCodeLanguage("latex") === "math", "latex");
-  assertValue(normalizeMathCodeLanguage(" TeX ") === "math", "tex");
-  assertValue(normalizeMathCodeLanguage("math") === "math", "math");
-  assertValue(normalizeMathCodeLanguage("javascript") === "javascript", "ordinary language");
+testCase("user-entered math fence languages are preserved exactly", () => {
+  const codeBlock = readFileSync(`${process.cwd()}/src/editor/code-block.ts`, "utf8");
+  const fenceLanguage = readFileSync(`${process.cwd()}/src/editor/fence-lang.ts`, "utf8");
+  assertValue(
+    !codeBlock.includes("normalizeMathCodeLanguage") &&
+      fenceLanguage.includes("type.create({ language })"),
+    "latex and tex code fences are still rewritten to math",
+  );
 });
 
 testCase("反引号围栏转成 Pandoc 公式", () => {
@@ -70,6 +72,14 @@ testCase("数学块只在选区落进本块时保持源码区展开", () => {
   assertValue(source.includes("selection.from >= pos"), "没有检查选区起点");
   assertValue(source.includes("selection.to <= pos + node.nodeSize"), "没有检查选区终点");
   assertValue(!source.includes("wrap.contains(document.activeElement) || view.hasFocus()"), "仍在用全局编辑器焦点判断");
+});
+
+testCase("math code blocks remain visible after language confirmation", () => {
+  const css = readFileSync(`${process.cwd()}/src/styles/code-block.css`, "utf8");
+  assertValue(
+    !css.includes('.nota-code-wrap.nota-code-math:not(.nota-code-math-editing) > pre'),
+    "the code frame disappears after a latex/math language is selected",
+  );
 });
 
 console.log(`\n通过 ${pass} 条，失败 ${fail} 条`);

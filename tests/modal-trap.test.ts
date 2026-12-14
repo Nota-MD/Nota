@@ -33,6 +33,8 @@
  *   这里验的是"该不该拦、拦下后送到哪儿"。
  */
 
+import { readFileSync } from "node:fs";
+
 /* ── 最小工装（与 `toc.test.ts` 同一套，本仓没有测试框架）──────────────── */
 
 let passed = 0;
@@ -153,6 +155,15 @@ testCase("中间的格子往两个方向都让浏览器自己挪", () => {
 testCase("第一格按 Tab（还有下一格）也是自然移动", () => {
   const cells = [cell(0), cell(1)];
   equal(resolveTabTrapTarget(cells, cells[0]!, false).action, "natural motion", "首格正向不该绕");
+});
+
+testCase("prompt and confirm dialogs declare themselves as top modal layers", () => {
+  for (const file of ["src/ui/PromptDialog.tsx", "src/ui/ConfirmDialog.tsx"]) {
+    assertValue(
+      readFileSync(file, "utf8").includes('data-modal-layer="true"'),
+      `${file} can be focus-trapped by a lower settings dialog`,
+    );
+  }
 });
 
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */

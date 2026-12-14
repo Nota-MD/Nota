@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   loadDistributionProfile,
+  prepareDistributionSource,
   serializableProfile,
 } from "./distribution-profile.mjs";
 
@@ -17,6 +18,20 @@ if (!requested || requested.startsWith("-")) {
 }
 
 const profile = loadDistributionProfile(requested);
+const passthrough = process.argv.slice(3);
+const dryRun = passthrough.includes("--dry-run");
+const explicitTarget = passthrough.find((value) => value.startsWith("--target="));
+const targetIndex = passthrough.indexOf("--target");
+const buildTarget =
+  explicitTarget?.slice("--target=".length) ??
+  passthrough[targetIndex + 1] ??
+  "";
+const buildPlatform =
+  process.env.NOTA_BUILD_PLATFORM ??
+  (buildTarget || `${process.platform}-${process.arch}`);
+const prepared = prepareDistributionSource(root, profile.diffs, buildPlatform);
+process.on("exit", prepared.cleanup);
+const buildRoot = prepared.root;
 const output = join(root, "src-tauri", "target", "distribution-build", profile.id);
 const resourceRoot = join(output, "distribution");
 const iconRoot = join(output, "icons");
@@ -101,12 +116,12 @@ if (profile.branding.icon) {
   iconFiles = iconFiles.map((path) => join(root, "src-tauri", path));
 }
 
-const base = JSON.parse(readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8"));
+const base = JSON.parse(readFileSync(join(buildRoot, "src-tauri", "tauri.conf.json"), "utf8"));
 const config = structuredClone(base);
 config.productName = profile.identity.productName;
 config.identifier = profile.identity.identifier;
 config.mainBinaryName = profile.identity.binaryName;
-config.build.frontendDist = join(root, "dist");
+config.build.frontendDist = join(buildRoot, "dist");
 config.app.windows[0].title = profile.identity.productName;
 config.bundle.publisher = profile.identity.publisher;
 config.bundle.homepage = profile.identity.website;
@@ -121,7 +136,6 @@ writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 const profilePath = join(resourceRoot, "build-profile.json");
 writeFileSync(profilePath, `${JSON.stringify(runtime, null, 2)}\n`);
 const hardeningReport = join(output, "hardening-report.json");
-const passthrough = process.argv.slice(3);
 const hardeningSeed =
   process.env.NOTA_HARDENING_SEED ??
   profile.hardening.seed ??
@@ -137,15 +151,6 @@ const sourceDateEpoch =
   process.env.SOURCE_DATE_EPOCH ??
   (/^\d+$/.test(gitEpoch ?? "") ? gitEpoch : "0");
 const buildHost = process.env.NOTA_BUILD_HOST ?? "nota-distribution-build";
-const explicitTarget = passthrough.find((value) => value.startsWith("--target="));
-const targetIndex = passthrough.indexOf("--target");
-const buildTarget =
-  explicitTarget?.slice("--target=".length) ??
-  passthrough[targetIndex + 1] ??
-  "";
-const buildPlatform =
-  process.env.NOTA_BUILD_PLATFORM ??
-  (buildTarget || `${process.platform}-${process.arch}`);
 const bundleDirectory = buildTarget
   ? join(root, "src-tauri", "target", buildTarget, "release", "bundle")
   : join(root, "src-tauri", "target", "release", "bundle");
@@ -158,10 +163,10 @@ const buildEnvironment = {
   SOURCE_DATE_EPOCH: sourceDateEpoch,
   NOTA_BUILD_HOST: buildHost,
   NOTA_BUILD_PLATFORM: buildPlatform,
+  CARGO_TARGET_DIR: join(root, "src-tauri", "target"),
   TZ: "UTC",
 };
 
-const dryRun = passthrough.includes("--dry-run");
 const buildArgs = passthrough.filter((value) => value !== "--dry-run");
 if (dryRun) {
   console.log(`distribution profile: ${profile.id}`);
@@ -171,13 +176,16 @@ if (dryRun) {
   console.log(`frontend hardening seed: ${hardeningSeed}`);
   console.log(`source date epoch: ${sourceDateEpoch}`);
   console.log(`future hardening report: ${hardeningReport}`);
+  console.log(
+    `source diffs: ${prepared.selected.length === 0 ? "none" : prepared.selected.map((diff) => diff.name).join(", ")}`,
+  );
   process.exit(0);
 }
 const command = spawnSync(
   process.platform === "win32" ? "npx.cmd" : "npx",
   ["tauri", "build", "--config", configPath, ...buildArgs],
   {
-    cwd: root,
+    cwd: buildRoot,
     stdio: "inherit",
     env: buildEnvironment,
   },
@@ -188,7 +196,7 @@ if (process.platform === "linux") {
   const normalize = spawnSync(
     "bash",
     [
-      join(root, "tools", "normalize-linux-packages.sh"),
+      join(buildRoot, "tools", "normalize-linux-packages.sh"),
       bundleDirectory,
       config.version,
     ],

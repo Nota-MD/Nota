@@ -65,8 +65,6 @@ export const moveLineTable: Record<string, string> = {
   "No signers are trusted. Use Trust on a signed extension to add its signer.":
     "尚未信任任何签名者。可在已签名的拓展上点击“信任”将其签名者加入列表。",
   "Unnamed signer": "未命名签名者",
-  "Trusted on {0}": "信任于 {0}",
-  "Trust date not recorded": "未记录信任日期",
   "Extension Package": "拓展包",
   "Installed: {0} ({1})": "已安装：{0}（{1}）",
   "Uninstall This Extension?": "卸载这个拓展？",

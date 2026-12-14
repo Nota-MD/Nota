@@ -30,6 +30,7 @@ console.log("\n[Settings organization]");
 
 testCase("settings pages group related panes into seven entries", () => {
   const dialog = read("src", "ui", "settings", "SettingsDialog.tsx");
+  const extensions = read("src", "ui", "settings", "panes", "ExtensionsPane.tsx");
   const policy = read("src", "ui", "settings", "section-policy.ts");
   for (const id of ["general", "editing", "appearance", "filesOutput", "extensions", "shortcuts", "advanced"]) {
     assertValue(policy.includes(`| "${id}"`), `${id} page is missing`);
@@ -37,7 +38,7 @@ testCase("settings pages group related panes into seven entries", () => {
   assertValue(dialog.includes('editing: t("Editing")'), "editing page has no label");
   assertValue(dialog.includes('filesOutput: t("Files & Output")'), "files/output page has no label");
   assertValue(dialog.includes('extensions: t("Extensions")'), "extensions page has no label");
-  assertValue(dialog.includes("<PluginSettingsPane"), "extension settings page is not wired");
+  assertValue(extensions.includes("<PluginSettingsPane"), "extension settings are not wired into extension cards");
   assertValue(dialog.includes("<ExtensionsPane"), "extension management page is not wired");
   assertValue(dialog.includes("<EditorPane"), "editor settings are not wired into editing");
   assertValue(dialog.includes("<MarkdownPane"), "Markdown settings are not wired into editing");
@@ -48,15 +49,58 @@ testCase("settings pages group related panes into seven entries", () => {
   assertValue(dialog.includes("<ExportPane"), "export settings are not wired into files/output");
 });
 
-testCase("extension cards stack controls below descriptive content", () => {
+testCase("extensions use Chrome-style tabs, cards, toggles and in-card settings", () => {
   const extensions = read("src", "ui", "settings", "panes", "ExtensionsPane.tsx");
-  const primitives = read("src", "ui", "settings", "primitives.tsx");
-  const styles = read("src", "styles", "settings.css");
-  assertValue(extensions.includes('layout="stacked"'), "extension rows still use side-by-side controls");
-  assertValue(primitives.includes('data-layout={layout}'), "stacked setting-row layout is not rendered");
+  const styles = read("src", "styles", "plugin-list.css");
   assertValue(
-    styles.includes('.stg-row[data-layout="stacked"] .stg-row-control'),
-    "stacked extension rows have no layout rule",
+    extensions.includes('className="extension-manager-tabs"') &&
+      extensions.includes('t("Updates")') &&
+      extensions.includes('t("Trust management")'),
+    "extension manager lacks top-level Updates and trust tabs",
+  );
+  assertValue(
+    extensions.includes('className="extension-grid"') &&
+      extensions.includes("<Toggle") &&
+      extensions.includes("Extension settings") &&
+      extensions.includes("setSettingsPluginId(plugin.id)"),
+    "extension cards lack Chrome-style controls or a settings entry",
+  );
+  assertValue(
+    styles.includes(".extension-grid") &&
+      styles.includes(".extension-card") &&
+      styles.includes(".extension-manager-tabs"),
+    "extension manager card or tab styles are missing",
+  );
+});
+
+testCase("trusted signer names are editable and omit dates or extension names", () => {
+  const extensions = read("src", "ui", "settings", "panes", "ExtensionsPane.tsx");
+  const plugins = read("src", "ui", "usePlugins.ts");
+  const ipc = read("src", "bridge", "ipc.ts");
+  const command = read("src-tauri", "src", "commands", "plugin.rs");
+  const trust = read("src-tauri", "src", "plugin", "trust.rs");
+  const install = read("src-tauri", "src", "plugin", "install.rs");
+  assertValue(
+    !extensions.includes("added_at") && !extensions.includes("Trusted on {0}"),
+    "trust management still annotates trust time",
+  );
+  assertValue(
+    extensions.includes("action.renameTrust") &&
+      plugins.includes("api.plugin.renameTrust") &&
+      ipc.includes("nota_plugin_trust_rename") &&
+      command.includes("nota_plugin_trust_rename") &&
+      trust.includes("pub fn rename("),
+    "signer names are not user-editable end to end",
+  );
+  assertValue(
+    install.includes('insert(&key_id, "", &work_need)'),
+    "new trust records still copy the extension name into the signer label",
+  );
+  assertValue(
+    plugins.includes("allowEmpty: true") &&
+      read("src", "ui", "SettingsWindow.tsx").includes("allowEmpty: true") &&
+      read("src", "ui", "PromptDialog.tsx").includes("!allowEmpty"),
+    "a custom signer label cannot be cleared back to unnamed",
   );
 });
 
@@ -218,8 +262,8 @@ testCase("the extension master switch hides entries, stops runtime work and pres
     "the extension dock can still render while extensions are disabled",
   );
   assertValue(
-    app.includes('showDock={extensionsEnabled && chromeMode === "standard"}'),
-    "the dock entry is not gated by the extension switch and chrome mode",
+    app.includes("showDock={extensionsEnabled}") && !app.includes("chromeMode"),
+    "the dock entry is still gated by the settings interface mode",
   );
 
   const host = read("src-tauri", "src", "plugin", "mod.rs");

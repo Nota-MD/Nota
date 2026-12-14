@@ -1350,12 +1350,12 @@ added_at = "2026-09-25"
 ```
 
 The shape is `[keys.<指纹>]`: **the fingerprint is the key**, so "do I trust this key" is a single hash lookup.
-`name` is **for human eyes only** (it records the name of the plugin at the time); trust is **judged by fingerprint**.
+`name` is **for human eyes only** and is a user-editable local signer label. New trust records start with an empty name rather than copying the extension name; trust is **judged by fingerprint**. The Trust management UI exposes Rename and does not display `added_at`.
 
 ⚠️ `added_at` **is today in UTC, not today on the local machine** (`package.rs::今天`).
 UTC is used to **avoid pulling in `chrono` and avoid touching `unsafe`** (reading the local timezone requires `localtime_r`):
 a "for human eyes only" column is not worth those two. The cost is that for users in UTC+8, between local midnight and 8 a.m.,
-when a key is trusted, it will be recorded here as the previous day — the UI does not display it, and signature verification does not read it.
+when a key is trusted, it will be recorded here as the previous day — the UI no longer displays it, and signature verification does not read it.
 📌 This column **was an empty string until 2026-09-25** (`String::new()`), because the host had no
 time source at the time; it is filled in now, see the record for the `docs/07` round.
 

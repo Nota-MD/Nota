@@ -33,7 +33,6 @@ testCase("update settings are persisted", () => {
   const types = read("src", "bridge", "types-settings.ts");
   const dialog = read("src", "ui", "settings", "SettingsDialog.tsx");
   const general = read("src", "ui", "settings", "panes", "GeneralPane.tsx");
-  const windowHook = read("src", "ui", "useSettingsWindow.ts");
   const command = read("src-tauri", "src", "commands", "settings.rs");
   assertValue(rust.includes("check_on_startup"), "Rust lacks the startup-check field");
   assertValue(rust.includes("notify_when_available"), "Rust lacks the update-notification field");
@@ -54,8 +53,6 @@ testCase("update settings are persisted", () => {
     general.includes("<SoftwareUpdatePane autoCheck={false} />"),
     "the General page lacks the manual update action",
   );
-  assertValue(windowHook.includes('setInitialSection("general")'), "update notifications do not open General");
-  assertValue(!windowHook.includes('setInitialSection("updates")'), "update notifications still open the old page");
   assertValue(
     command.includes("*current = next.clone();") &&
       command.indexOf("*current = next.clone();") < command.indexOf("current.save()"),
@@ -88,6 +85,44 @@ testCase("startup checks run once after settings load", () => {
   assertValue(hook.includes("started.current"), "duplicate startup checks are not prevented");
   assertValue(hook.includes("check_on_startup"), "the startup-check switch is not read");
   assertValue(hook.includes("notify_when_available"), "the notification switch is not read");
+});
+
+testCase("review update opens About directly on Software Update", () => {
+  const app = read("src", "App.tsx");
+  const hook = read("src", "ui", "useUpdateNotifications.ts");
+  const dialogs = read("src", "ui", "useDialogs.ts");
+  const dialogHost = read("src", "ui", "AppDialogs.tsx");
+  const about = read("src", "ui", "AboutDialog.tsx");
+  const aboutWindow = read("src", "ui", "AboutWindow.tsx");
+  assertValue(
+    app.includes('dialog.openAbout("softwareUpdate")') &&
+      app.includes("enabled: !settingsOnly && !aboutOnly") &&
+      app.includes("useUpdateNotifications({"),
+    "the update notification does not open the requested About page",
+  );
+  assertValue(
+    hook.includes('label: t("Review Update")') && hook.includes("onClick: openUpdatePage"),
+    "the update toast action is not connected to page navigation",
+  );
+  assertValue(
+    dialogs.includes("aboutPage: AboutPage") &&
+      dialogs.includes("openAbout: (page?: AboutPage) => void"),
+    "dialog state cannot retain an About page",
+  );
+  assertValue(
+    dialogHost.includes('key={aboutPage ?? "home"}') &&
+      dialogHost.includes("initialPage={aboutPage}"),
+    "the embedded About dialog ignores the requested page",
+  );
+  assertValue(
+    about.includes("useState<AboutPage>(initialPage)") &&
+      dialogs.includes('value === "softwareUpdate"'),
+    "the About dialog cannot parse and open the Software Update page directly",
+  );
+  assertValue(
+    aboutWindow.includes('window.location.search') && aboutWindow.includes("initialPage={aboutPageFromParam"),
+    "the standalone About window loses the requested page",
+  );
 });
 
 testCase("app language command matches the frontend bridge", () => {
@@ -228,7 +263,7 @@ testCase("source mode keeps monospace and configurable line overflow", () => {
     "source mode cannot switch between wrapped and horizontal overflow",
   );
   assertValue(
-    /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 auto;[^}]*width:\s*100%;/s.test(
+    /\.cm-content\.cm-lineWrapping\s*\{[^}]*flex:\s*1 1 auto;[^}]*width:\s*auto;/s.test(
       css,
     ),
     "the wrapping class is overridden by the source content's flex-shrink rule",

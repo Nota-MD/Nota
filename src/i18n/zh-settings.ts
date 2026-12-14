@@ -46,9 +46,9 @@ export const settingsTable: Record<string, string> = {
   "Interface theme sources": "界面主题来源",
   "Editor font size": "编辑区字号",
   "Light/Dark": "明暗",
-  "Interface mode": "界面模式",
-  "Controls interface chrome and how many secondary settings are shown. Standard shows every page, Simplified hides shortcuts and advanced tools, and Minimal keeps General, Editing and Appearance. Developer mode keeps its advanced page available so it can be turned off.":
-    "同时控制界面外壳和次要设置的数量。标准显示全部页面；简化隐藏快捷键与高级工具；极简只保留通用、编辑和外观。开发者模式开启时会保留高级页，以便随时关闭。",
+  "Settings interface mode": "设置界面模式",
+  "Controls which settings pages are shown. Standard shows every page, Simplified hides shortcuts and advanced tools, and Minimal keeps General, Editing and Appearance. Developer mode keeps its advanced page available. This setting does not change the menu bar, sidebar, tabs, dock, status bar, toolbar, or other application controls.":
+    "控制设置界面显示哪些页面。标准显示全部页面；简化隐藏快捷键与高级工具；极简只保留通用、编辑和外观。开发者模式开启时会保留高级页。此项不会改变菜单栏、侧栏、标签栏、插件栏、状态栏、工具栏或其他应用控件的显示状态。",
   "Simplified": "简化",
   "Minimal": "极简",
   "Light": "浅色",

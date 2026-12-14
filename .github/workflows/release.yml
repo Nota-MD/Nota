@@ -99,16 +99,16 @@ jobs:
         run: |
           notes="release-notes/${GITHUB_REF_NAME}.md"
           test -f "$notes"
+          body_path="$RUNNER_TEMP/nota-release-notes.md"
           {
-            echo "body<<NOTA_RELEASE_NOTES"
             cat "$notes"
             printf '\n---\n\n'
             printf 'Source commit: `%s`\n\n' "$GITHUB_SHA"
             printf 'CI run: %s/%s/actions/runs/%s\n\n' \
               "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
             printf 'macOS packages are unsigned. Gatekeeper may require approval on first launch.\n'
-            echo "NOTA_RELEASE_NOTES"
-          } >> "$GITHUB_OUTPUT"
+          } > "$body_path"
+          printf 'body_path=%s\n' "$body_path" >> "$GITHUB_OUTPUT"
 
       - name: Configure reproducible build metadata
         shell: bash
@@ -119,21 +119,32 @@ jobs:
           printf 'NOTA_BUILD_PLATFORM=%s\n' "${{ matrix.target }}" >> "$GITHUB_ENV"
           printf 'TZ=UTC\n' >> "$GITHUB_ENV"
 
-      - uses: tauri-apps/tauri-action@v0
+      - name: Create draft release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
-          # tauri-action expects the token even for unsigned package builds.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          # Set bundles explicitly. `all` also builds MSI on Windows.
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
-          # Tags create drafts. Manual runs only upload artifacts.
-          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Nota {0}', github.ref_name) || '' }}
-          releaseDraft: true
-          # Hyphenated tags are test/pre-release builds; version-only tags use
-          # the stable updater channel.
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          releaseBody: ${{ startsWith(github.ref, 'refs/tags/') && steps.release_notes.outputs.body || '' }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            prerelease=()
+            if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+              prerelease+=(--prerelease)
+            fi
+            if ! gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --draft \
+              --title "Nota $GITHUB_REF_NAME" \
+              --notes-file "${{ steps.release_notes.outputs.body_path }}" \
+              "${prerelease[@]}"; then
+              # Matrix jobs start together; another job may have created the
+              # draft after the initial existence check.
+              gh release view "$GITHUB_REF_NAME" \
+                --repo "$GITHUB_REPOSITORY" >/dev/null
+            fi
+          fi
+
+      - name: Build distribution packages
+        run: npm run build:dist -- official --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"
 
       - name: Repair Linux AppImage runtime hook
         if: startsWith(matrix.platform, 'ubuntu')
@@ -197,6 +208,18 @@ jobs:
               --repo "$GITHUB_REPOSITORY" --clobber
           fi
 
+      - name: Upload macOS package
+        if: startsWith(matrix.platform, 'macos') && startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          mapfile -d '' packages < <(find "$bundle" -type f -name '*.dmg' -print0)
+          test "${#packages[@]}" -gt 0
+          gh release upload "$GITHUB_REF_NAME" "${packages[@]}" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
       - name: Create Windows portable EXE
         if: startsWith(matrix.platform, 'windows')
         shell: pwsh
@@ -211,7 +234,7 @@ jobs:
           # name marks portable mode for update delivery.
           Copy-Item "$releaseDir/nota.exe" $exePath -Force
 
-      - name: Upload Windows portable EXE
+      - name: Upload Windows packages
         if: startsWith(matrix.platform, 'windows') && startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
@@ -220,7 +243,9 @@ jobs:
           $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
           $arch = if ("${{ matrix.target }}".StartsWith("aarch64")) { "arm64" } else { "x64" }
           $exePath = "src-tauri/target/${{ matrix.target }}/release/bundle/Nota_${version}_${arch}-portable.exe"
-          gh release upload $env:GITHUB_REF_NAME $exePath --clobber
+          $setup = Get-ChildItem "src-tauri/target/${{ matrix.target }}/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "Windows installer was not produced" }
+          gh release upload $env:GITHUB_REF_NAME @($exePath, $setup.FullName) --clobber
 
       # Collect packages from the target-specific bundle directory.
       - uses: actions/upload-artifact@v4

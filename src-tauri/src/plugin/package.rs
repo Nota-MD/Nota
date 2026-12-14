@@ -661,4 +661,43 @@ mod tests {
         assert!(store.contains("bbbbbbbbbbbbbbbb"));
         assert!(!store.remove_memory("cccccccccccccccc"));
     }
+
+    #[test]
+    fn trust_names_are_user_editable_and_do_not_change_fingerprint_or_date() {
+        let mut store = TrustStore::from_text(
+            "[keys.aaaaaaaaaaaaaaaa]\n\
+             name = \"\"\n\
+             public_key = \"AA==\"\n\
+             added_at = \"2026-01-02\"\n",
+        );
+        assert!(store.rename_memory("aaaaaaaaaaaaaaaa", "  My signer  "));
+        assert_eq!(
+            store.entries(),
+            vec![(
+                "aaaaaaaaaaaaaaaa".to_owned(),
+                "My signer".to_owned(),
+                "2026-01-02".to_owned()
+            )]
+        );
+        assert!(!store.rename_memory("bbbbbbbbbbbbbbbb", "missing"));
+    }
+
+    #[test]
+    fn retrusting_a_signer_preserves_the_custom_label_and_date() {
+        let mut store = TrustStore::from_text(
+            "[keys.aaaaaaaaaaaaaaaa]\n\
+             name = \"My signer\"\n\
+             public_key = \"AA==\"\n\
+             added_at = \"2026-01-02\"\n",
+        );
+        store.insert_memory("aaaaaaaaaaaaaaaa", "", "AA==");
+        assert_eq!(
+            store.entries(),
+            vec![(
+                "aaaaaaaaaaaaaaaa".to_owned(),
+                "My signer".to_owned(),
+                "2026-01-02".to_owned()
+            )]
+        );
+    }
 }

@@ -565,7 +565,13 @@ Document themes also use the same set of relative `url()` rules within their own
 a Typora theme folder, a single CSS, or a ZIP with the same layout. The importer copies the CSS, `@import`, fonts, and
 images as-is, and only writes the `.nota-themes.json` registration entry; it does not rewrite third-party CSS into Nota format.
 Traditional Nota packages still use `themes/document/<id>/theme.css`. On load, `#write` / `html` /
-`body` are mapped to `.editor-pane .editor-mount .ProseMirror`. For the full specification see
+`body` are mapped to `.editor-pane .editor-mount .ProseMirror`. Repeated
+`#write` selectors preserve their specificity on one root instead of nesting
+two copies. CodeMirror 5 theme containers and structural classes map to
+CodeMirror 6; Typora TOC, language-picker, Alert, HTML-block, diagram and
+footnote structures map to their Nota nodes. HTML export uses a separate
+surface that applies `.typora-export` rules and the Typora variable bridge,
+while the live editor ignores export-only rules. For the full specification see
 `docs/reference/theme-package-spec.md` and `docs/reference/typora-theme-test-2026-11-01.md`.
 
 ⚠️ **There are only three rules**, all in the file header of `styles/ui-style.ts`:

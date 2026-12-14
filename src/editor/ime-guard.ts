@@ -129,33 +129,134 @@ const webKit =
   /AppleWebKit/.test(navigator.userAgent);
 
 interface ViewInput {
-  input?: { compositionEndedAt?: number };
+  input?: {
+    composing?: boolean;
+    compositionEndedAt?: number;
+  };
+}
+
+const modifierKeys = new Set([
+  "Shift",
+  "Control",
+  "Alt",
+  "Meta",
+  "CapsLock",
+]);
+
+const compositionInputTypes = new Set([
+  "insertCompositionText",
+  "deleteCompositionText",
+  "insertFromComposition",
+]);
+
+function viewInput(view: EditorView): ViewInput["input"] {
+  return (view as unknown as ViewInput).input;
+}
+
+/**
+ * WebKit can omit compositionend when the input method switches mode or the
+ * editor loses focus. ProseMirror then keeps `view.composing` set and ignores
+ * ordinary keyboard input indefinitely. Ordinary key and input events are
+ * proof that the stale composition has ended, so clear the private flag
+ * before ProseMirror handles the event.
+ *
+ * A synthetic compositionend resets companion plugins such as Safari's IME
+ * span and the caret overlay. ProseMirror's own compositionend handler is a
+ * no-op because `view.composing` has already been cleared.
+ */
+function releaseStaleComposition(view: EditorView): boolean {
+  const input = viewInput(view);
+  if (!input?.composing) return false;
+  input.composing = false;
+  input.compositionEndedAt = -2e8;
+  const win = view.dom.ownerDocument.defaultView;
+  const EventConstructor = win?.CompositionEvent ?? globalThis.CompositionEvent;
+  if (EventConstructor) {
+    view.dom.dispatchEvent(
+      new EventConstructor("compositionend", { bubbles: true, data: "" }),
+    );
+  }
+  return true;
+}
+
+function clearCompositionGrace(view: EditorView): void {
+  const input = viewInput(view);
+  if (input?.compositionEndedAt !== undefined) {
+    input.compositionEndedAt = -2e8;
+  }
+}
+
+function ordinaryKeydown(event: KeyboardEvent): boolean {
+  if (event.isComposing || event.key === "Process" || event.key === "Unidentified") {
+    return false;
+  }
+  if (!event.key || modifierKeys.has(event.key)) return false;
+  return true;
+}
+
+function printableKeydown(event: KeyboardEvent): boolean {
+  return (
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    event.key.length === 1 &&
+    event.key !== "Process" &&
+    event.key !== "Unidentified"
+  );
+}
+
+function ordinaryInput(rawEvent: Event): boolean {
+  const event = rawEvent as InputEvent;
+  if (!event.inputType || compositionInputTypes.has(event.inputType)) return false;
+  if (event.inputType === "insertText") return true;
+  if (event.isComposing) return false;
+  return true;
 }
 
 /**
  * ProseMirror applies Safari's post-composition key grace period to every
  * WebKit engine. After the user commits IME text and immediately switches to
- * English, the first ordinary key can otherwise be swallowed. A key still
- * marked as IME input is left alone; a real key clears only that private
- * timestamp.
+ * English, the first ordinary key can otherwise be swallowed. A missed
+ * compositionend can also leave ProseMirror believing composition is still
+ * active, which swallows all later ordinary keys. Real keys and text input
+ * clear that stale state; events still owned by the IME are left untouched.
  */
 export const webkitImeKeyGuard = $prose(
   () =>
     new Plugin({
-      props: {
-        handleDOMEvents: {
-          keydown(view, event) {
-            if (!webKit || view.composing) return false;
-            if (event.isComposing || event.keyCode === 229 || event.key === "Process") {
-              return false;
-            }
-            const input = (view as unknown as ViewInput).input;
-            if (input?.compositionEndedAt !== undefined) {
-              input.compositionEndedAt = -2e8;
-            }
-            return false;
+      view(view) {
+        if (!webKit) return {};
+        const keydown = (event: KeyboardEvent) => {
+          if (view.composing) {
+            if (!ordinaryKeydown(event)) return;
+            releaseStaleComposition(view);
+            return;
+          }
+          if (printableKeydown(event) || ordinaryKeydown(event)) {
+            clearCompositionGrace(view);
+          }
+        };
+        const beforeinput = (event: Event) => {
+          if (!ordinaryInput(event)) return;
+          if (view.composing) releaseStaleComposition(view);
+          else clearCompositionGrace(view);
+        };
+        const blur = (event: FocusEvent) => {
+          if (!view.composing) return;
+          const next = event.relatedTarget;
+          if (next instanceof Node && view.dom.contains(next)) return;
+          releaseStaleComposition(view);
+        };
+        view.dom.addEventListener("keydown", keydown, true);
+        view.dom.addEventListener("beforeinput", beforeinput, true);
+        view.dom.addEventListener("blur", blur, true);
+        return {
+          destroy() {
+            view.dom.removeEventListener("keydown", keydown, true);
+            view.dom.removeEventListener("beforeinput", beforeinput, true);
+            view.dom.removeEventListener("blur", blur, true);
           },
-        },
+        };
       },
     }),
 );

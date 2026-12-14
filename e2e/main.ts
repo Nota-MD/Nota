@@ -827,6 +827,40 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "invalid Mermaid keeps its native error bomb in the document danger color",
+    async run() {
+      applyDocTheme(`
+        :root {
+          --danger: #123456;
+        }
+      `);
+      try {
+        const source = "flowchart TD\n  A[Start --> B[End]";
+        await mount(["```mermaid", source, "```"].join("\n"));
+        const preview = await waitFor<HTMLElement>(
+          '.nota-diagram-preview[data-state="error"]',
+          15_000,
+        );
+        const icon = preview.querySelector<SVGElement>(".error-icon");
+        const message = preview.querySelector<SVGElement>(".error-text");
+        assert(icon && message, "the native Mermaid bomb does not contain its icon and message");
+        const probe = document.createElement("span");
+        probe.style.color = "var(--danger)";
+        preview.append(probe);
+        const expected = getComputedStyle(probe).color;
+        probe.remove();
+        assertEqual(getComputedStyle(icon).fill, expected, "the bomb icon ignored --danger");
+        assertEqual(getComputedStyle(message).fill, expected, "the error text ignored --danger");
+        assert(
+          serialized().includes(source),
+          `invalid Mermaid source was rewritten: ${JSON.stringify(serialized())}`,
+        );
+      } finally {
+        applyDocTheme(null);
+      }
+    },
+  },
+  {
     name: "bold closing markers render after the caret at the inner boundary",
     async run() {
       await mount("**1**");
@@ -6522,6 +6556,17 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
       },
       markdown: serialized,
       html: () => document.querySelector(".ProseMirror")?.innerHTML ?? "",
+      inputState: () =>
+        editorView
+          ? {
+              composing: editorView.composing,
+              compositionEndedAt: (
+                editorView as unknown as {
+                  input?: { compositionEndedAt?: number };
+                }
+              ).input?.compositionEndedAt,
+            }
+          : null,
       selectionRange: () => editor?.selectionRange() ?? null,
       restoreSelection: (anchor: number, head: number) =>
         editor?.restoreSelection({ anchor, head }),
@@ -6565,15 +6610,33 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
         const content = document.querySelector<HTMLElement>(".cm-content");
         const line = document.querySelector<HTMLElement>(".cm-line");
         const scroller = document.querySelector<HTMLElement>(".cm-scroller");
+        const lineNumber = [...document.querySelectorAll<HTMLElement>(
+          ".cm-lineNumbers .cm-gutterElement",
+        )].find(
+          (element) =>
+            element.textContent?.trim() &&
+            element.getBoundingClientRect().height > 0,
+        );
+        const lineBox = line?.getBoundingClientRect();
+        const numberBox = lineNumber?.getBoundingClientRect();
+        const contentBox = content?.getBoundingClientRect();
+        const scrollerBox = scroller?.getBoundingClientRect();
         return {
           lineWrapping: content?.classList.contains("cm-lineWrapping") ?? false,
           lineHeight: line ? Number.parseFloat(getComputedStyle(line).lineHeight) : 0,
-          lineBoxHeight: line?.getBoundingClientRect().height ?? 0,
-          contentWidth: content?.getBoundingClientRect().width ?? 0,
+          lineBoxHeight: lineBox?.height ?? 0,
+          contentWidth: contentBox?.width ?? 0,
           scrollWidth: scroller?.scrollWidth ?? 0,
           clientWidth: scroller?.clientWidth ?? 0,
+          lineTop: lineBox?.top ?? 0,
+          lineNumberTop: numberBox?.top ?? 0,
+          lineNumberLeft: numberBox?.left ?? 0,
+          lineNumberRight: numberBox?.right ?? 0,
+          contentLeft: contentBox?.left ?? 0,
+          scrollerLeft: scrollerBox?.left ?? 0,
         };
       },
+      sourceMarkdown: () => webkitSource?.getMarkdown() ?? null,
       setSourceOverflow(overflow: "wrap" | "horizontal") {
         webkitSource?.setSourceOverflow(overflow);
         return true;

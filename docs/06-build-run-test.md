@@ -12,6 +12,10 @@
 - Official Distribution Profiles use `branding.uiStyle: "platform"` and
   `branding.lockUiStyle: false`. Organization builds may set a concrete style
   and lock it; validate with `node tools/build-dist.mjs <profile> --dry-run`.
+- Release and preview workflows build every target through
+  `npm run build:dist -- official --target <target> --bundles <bundles>`, so
+  each platform selects its own profile diffs and compiles an isolated patched
+  source tree instead of calling Tauri directly from the shared checkout.
 - Release tags containing `-` publish as prereleases; version-only tags use
   `--prerelease=false --latest`.
 - The Markdown code line-number switch controls both embedded CodeMirror
@@ -31,7 +35,7 @@ preview workflow builds the macOS Intel unsigned DMG. Windows x64 test packages
 Rust/frontend output but cannot produce a DMG; use a macOS host or the
 `macos-15-intel` runner.
 
-The current release source version is `0.21.0-unstable`. Its
+The current release source version is `0.21.1-unstable-rc1`. Its
 focused regression set covers heading edit state (`tests/heading-on-enter.test.ts`,
 28 cases), file-kind fallback (`tests/file-kind.test.ts`, 14 cases), split-mode
 removal, source-mode paper gutters, and the virtual final line
@@ -4286,6 +4290,10 @@ podman exec -u 1000 -w "$PWD" tauri-dev npx vite build
 (line count, mtime, whether references exist); **it cannot catch "the semantics written in the document are wrong"**. The categories it cannot filter out
 are listed in `docs/09` §5.
 
+The settings description tooltip lives in its own `src/ui/settings/HelpDot.tsx`
+module; the document-sync registry tracks it separately from
+`src/ui/settings/primitives.tsx`, which re-exports it.
+
 ### 5.30 ⚠️⚠️ The frontend uses the **dev server URL**, not `dist/` (corrected on the evening of 2026-09-27)
 
 ⚠️ **This section was written wrong once on 2026-09-26**—the original line was "running the binary directly uses `dist/`, so after changing the frontend you must
@@ -7101,6 +7109,16 @@ Evidence screenshots are at
 ⚠️ **Boundary**: Typora's own shell controls such as the file tree, megamenu, and quick open do not determine the Nota shell;
 imported themes affect only the body text. Typora class names and `#write` in the body text have been mapped, but if a third-party theme specifically depends on
 Typora editor internal DOM (for example, unique code frame toolbar nodes), that part will retain Nota's own controls.
+
+On 2026-12-14 the scoped selector output was reconciled against real Typora
+HTML exports and the corresponding Typora theme CSS. The comparison found
+three concrete gaps that unit checks now pin: doubled `#write` rules had been
+mapped into nested ProseMirror roots, `.cm-s-inner` / `.CodeMirror-*` containers
+blocked imported syntax colors, and export-only `.typora-export` rules could
+not match Nota HTML exports. The scoped parser now preserves repeated-write
+specificity on one element, maps CodeMirror 5 structure to CodeMirror 6, and
+uses separate editor/export surfaces; TOC, language-picker, Alert, diagram,
+HTML-block and footnote selectors are mapped from the same observed DOM.
 
 ### Language-pack development checks (2026-12-06)
 

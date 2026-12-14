@@ -424,10 +424,6 @@ html[data-code-lang-picker="off"] .nota-code-lang-wrap {
   display: none;
 }
 
-.nota-code-wrap.nota-code-math:not(.nota-code-math-editing) > pre {
-  display: none;
-}
-
 .nota-code-wrap.nota-code-math-editing .nota-code-math-preview {
   margin-top: 0;
   margin-bottom: 30px;

@@ -49,8 +49,10 @@ import { setBlockType } from "@milkdown/prose/commands";
 import type { MarkdownNode, ParserState, SerializerState } from "@milkdown/kit/transformer";
 import { $command, $inputRule, $nodeSchema, $prose, $remark } from "@milkdown/kit/utils";
 import {
+  NodeSelection,
   Plugin,
   PluginKey,
+  TextSelection,
   type EditorState,
   type Transaction,
 } from "@milkdown/kit/prose/state";
@@ -360,6 +362,26 @@ export const mermaidCodeBlockConversionPlugin = $prose(
   () =>
     new Plugin({
       key: new PluginKey("nota-mermaid-code-block"),
+      props: {
+        handleKeyDown: (view, event) => {
+          if (
+            event.key !== "Backspace" ||
+            view.composing ||
+            event.isComposing ||
+            event.keyCode === 229 ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey ||
+            event.shiftKey
+          ) {
+            return false;
+          }
+          const transaction = deleteDiagramBeforeEmptyTextBlock(view.state);
+          if (!transaction) return false;
+          view.dispatch(transaction);
+          return true;
+        },
+      },
       view: (view) => {
         const tr = convertCodeBlocksToImageTables(view.state);
         if (tr) queueMicrotask(() => view.dispatch(tr));
@@ -407,6 +429,27 @@ function convertCodeBlocksToImageTables(state: EditorState): Transaction | null 
 
 
 
+export function deleteDiagramBeforeEmptyTextBlock(
+  state: EditorState,
+): Transaction | null {
+  const { $from, empty } = state.selection;
+  if (
+    !empty ||
+    !$from.parent.isTextblock ||
+    $from.parent.content.size !== 0 ||
+    $from.parentOffset !== 0
+  ) {
+    return null;
+  }
+  const before = $from.before($from.depth);
+  const previous = state.doc.resolve(before).nodeBefore;
+  if (previous?.type.name !== imageTableNodeName) return null;
+  const position = before - previous.nodeSize;
+  const transaction = state.tr.delete(position, before);
+  transaction.setSelection(TextSelection.create(transaction.doc, position + 1));
+  return transaction.scrollIntoView();
+}
+
 export const imageTableInputRule = $inputRule(
   (ctx) =>
     new InputRule(/^```([A-Za-z][A-Za-z0-9-]*)$/, (state, match, start, end) => {
@@ -416,10 +459,13 @@ export const imageTableInputRule = $inputRule(
       const $start = state.doc.resolve(start);
       if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), nodeType))
         return null;
-      return state.tr.delete(start, end).setBlockType(start, start, nodeType, {
+      const transaction = state.tr.delete(start, end).setBlockType(start, start, nodeType, {
         identity: followMachineMarkRecognize(),
         language,
       });
+      const position = $start.before($start.depth);
+      transaction.setSelection(NodeSelection.create(transaction.doc, position));
+      return transaction.scrollIntoView();
     }),
 );
 

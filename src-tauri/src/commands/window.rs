@@ -241,10 +241,8 @@ pub fn nota_window_hide_settings(app: tauri::AppHandle) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn nota_window_open_about() -> Result<()> {
-    window_host::launch(WindowRole::About, None)
-        .await
-        .map(|_| ())
+pub async fn nota_window_open_about(page: Option<String>) -> Result<()> {
+    window_host::launch_about(page.as_deref()).await.map(|_| ())
 }
 
 #[tauri::command]

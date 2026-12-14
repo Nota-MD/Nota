@@ -25,9 +25,9 @@ export interface SettingsVisibilityOptions {
 }
 
 /**
- * Interface mode also controls how much of Preferences is exposed. Advanced
- * settings remain reachable while developer mode is active so they can be
- * turned off from the same page.
+ * The settings interface mode controls only how much of Preferences is
+ * exposed. Advanced settings remain reachable while developer mode is active
+ * so they can be turned off from the same page.
  */
 export function visibleSettingsSections(
   mode: ChromeMode,

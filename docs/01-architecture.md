@@ -18,7 +18,7 @@ organization onboarding modes enter the guide before or after the editor.
 Usage notice and license content belong to About pages, while embedded code
 editors and source mode share the Markdown line-number setting.
 
-The current release source identity is `0.21.0-unstable`; `package.json`,
+The current release source identity is `0.21.1-unstable-rc1`; `package.json`,
 `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` must remain identical.
 
 ---
@@ -276,6 +276,11 @@ forwarded to the editor renderer. The editor confirms unsaved documents,
 performs installation, and is the only application role restarted by the
 updater. A restarted or stale Settings role therefore cannot become the only
 surviving window.
+
+The separate About role may carry one validated initial page through the
+window-host process environment and a query parameter. This is used by the
+update-available toast to open Software Update directly without adding another
+window, IPC channel, or service. Unknown page names are discarded.
 
 ---
 

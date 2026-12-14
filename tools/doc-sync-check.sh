@@ -378,7 +378,7 @@ PAIRS=(
   "src/ui/print-browser.ts 04,06"
   "src/ui/useDocTheme.ts 02,04,10"
   "src/ui/useUiStyles.ts 02,04,08"
-  "src/ui/useChromeVisibility.ts 02,04"
+  "src/ui/useChromeVisibility.ts 02,04" "src/ui/chrome-policy.ts 02,04"
   # 2026-09-30 晚：状态栏那一堆 props 的接线（App.tsx 破 1000 行时拆出来的）。
   "src/ui/useStatusBar.ts 02,04"
   "src/ui/useLiveSelection.ts 02,04,06"
@@ -441,7 +441,7 @@ PAIRS=(
   "src/ui/Toasts.tsx                              04"
   "src/ui/ErrorBoundary.tsx                       04"
   "src/ui/settings/SettingsDialog.tsx             04"
-  "src/ui/settings/primitives.tsx                 04"
+  "src/ui/settings/primitives.tsx 04" "src/ui/settings/HelpDot.tsx 04"
   "src/ui/useSettingsFile.ts                        04"
   "src/ui/settings/panes/FilesPane.tsx              04"
   "src/ui/settings/panes/EditorPane.tsx             04"

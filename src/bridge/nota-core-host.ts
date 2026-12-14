@@ -1,6 +1,6 @@
 import type { NotaCoreHost } from "@/editor/core-host";
 import { t } from "@/i18n";
-import { scopeDocThemeCss } from "@/styles/doc-theme";
+import { scopeDocThemeCss, scopeExportedDocThemeCss } from "@/styles/doc-theme";
 import { debugEvent } from "./debug-log";
 import { api } from "./ipc";
 
@@ -10,5 +10,8 @@ export const notaCoreHost: NotaCoreHost = {
   debug: debugEvent,
   spellCheck: (language, words) => api.spell.check(language, words),
   imageDataUrl: (path) => api.image.dataUrl(path),
-  scopeThemeCss: scopeDocThemeCss,
+  scopeThemeCss: (css, surface) =>
+    surface === "export"
+      ? scopeExportedDocThemeCss(css)
+      : scopeDocThemeCss(css),
 };

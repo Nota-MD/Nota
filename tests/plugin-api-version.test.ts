@@ -48,7 +48,7 @@ testCase("existing incompatible directories stay as red list entries", () => {
     "startup mismatch does not produce a notification",
   );
   const pane = readFileSync("src/ui/settings/panes/ExtensionsPane.tsx", "utf8");
-  assert(pane.includes("{p.error}"), "failed extension error is not rendered");
+  assert(pane.includes("{plugin.error}"), "failed extension error is not rendered");
 });
 
 testCase("utility windows initialize extension runtime state and avoid poison cascades", () => {

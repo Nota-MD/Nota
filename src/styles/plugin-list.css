@@ -148,6 +148,238 @@
   opacity: 0.55;
 }
 
+.extension-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.extension-manager-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.extension-manager-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.extension-manager-tab:hover {
+  color: var(--fg);
+}
+
+.extension-manager-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.extension-manager-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 0.72rem;
+  line-height: 18px;
+  text-align: center;
+}
+
+.extension-manager-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.extension-grid,
+.extension-trust-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.extension-card,
+.extension-trust-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.extension-card[data-disabled="true"] .extension-card-main,
+.extension-card[data-disabled="true"] .extension-card-details {
+  opacity: 0.58;
+}
+
+.extension-card-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.extension-card-mark {
+  display: grid;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-raised));
+  color: var(--accent);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.extension-card-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.extension-card-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.extension-card-title strong {
+  overflow: hidden;
+  color: var(--fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.extension-card-version {
+  flex: 0 0 auto;
+  color: var(--fg-faint);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+.extension-card .plugin-desc {
+  margin: 0;
+}
+
+.extension-card-details {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.extension-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.extension-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.extension-card-actions .stg-action {
+  padding: 4px 9px;
+  font-size: 0.84rem;
+}
+
+.extension-settings-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.extension-settings-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.extension-settings-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.extension-settings-head .extension-card-mark {
+  width: 32px;
+  height: 32px;
+  font-size: 0.95rem;
+}
+
+.extension-update-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.extension-update-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.extension-update-item > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.extension-update-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.extension-trust-card .extension-card-actions {
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.extension-trust-key {
+  overflow: hidden;
+  color: var(--fg-faint);
+  font-size: 0.74rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 
 
 .dock-trust {

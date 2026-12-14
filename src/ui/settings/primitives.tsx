@@ -62,6 +62,9 @@ import {
 import { createPortal } from "react-dom";
 
 import { useT } from "@/i18n";
+import { HelpDot } from "@/ui/settings/HelpDot";
+
+export { HelpDot };
 
 
 const QueryContext = createContext("");
@@ -688,21 +691,6 @@ export function ActionButton({
 
 
 
-export function HelpDot({ text }: { text: ReactNode }) {
-
-  const t = useT();
-  const id = useId();
-  return (
-    <span className="stg-help">
-      <button type="button" className="stg-help-dot" aria-describedby={id} aria-label={t("Description")}>
-        ?
-      </button>
-      <span id={id} role="tooltip" className="stg-help-pop">
-        {text}
-      </span>
-    </span>
-  );
-}
 
 
 

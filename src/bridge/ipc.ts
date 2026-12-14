@@ -768,8 +768,8 @@ export const api = {
 
     trust: (id: string) => invoke<void>("nota_plugin_trust", { id }),
 
-    revokeTrust: (keyId: string) =>
-      invoke<boolean>("nota_plugin_trust_remove", { keyId }),
+    revokeTrust: (keyId: string) => invoke<boolean>("nota_plugin_trust_remove", { keyId }),
+    renameTrust: (keyId: string, name: string) => invoke<boolean>("nota_plugin_trust_rename", { keyId, name }),
 
 
 
@@ -982,7 +982,7 @@ export const api = {
     requestUpdateInstall: () => invoke<void>("nota_window_request_update_install"),
     prepareSettings: () => invoke<void>("nota_window_prepare_settings"),
     hideSettings: () => invoke<void>("nota_window_hide_settings"),
-    openAbout: () => invoke<void>("nota_window_open_about"),
+    openAbout: (page?: string | null) => invoke<void>("nota_window_open_about", { page: page ?? null }),
     prepareAbout: () => invoke<void>("nota_window_prepare_about"),
     hideAbout: () => invoke<void>("nota_window_hide_about"),
 

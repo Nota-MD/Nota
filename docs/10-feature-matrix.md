@@ -39,6 +39,29 @@ It is the single source of truth for this matter: all **145** feature points, th
 > Chinese serif fonts are absent. UI theme icon declarations are hoisted ahead
 > of oversized embedded font rules so Windows keeps the selected icons.
 
+> **2026-12-14:** source mode uses the full editor width, places its gutter
+> inside the content margin before the text, aligns numbers with the first
+> wrapped row, and collapses a blank-only virtual trailing row instead of
+> showing line 2. Mermaid input selects and focuses the new diagram source,
+> while Backspace in the following empty paragraph removes the diagram and
+> ArrowUp/ArrowDown enters it from either adjacent paragraph. Syntax
+> errors keep Mermaid's native bomb in the document danger color, and
+> Ctrl/Cmd+S serializes the exact invalid source rather than stale text.
+> WebKit IME handoff clears a stale post-composition timestamp for line-start
+> English keys and recovers from a missed compositionend or blur. The
+> update notification opens About directly on Software Update. "Settings
+> interface mode" now changes only the Preferences page set and never controls
+> the menu bar or other application chrome. Typora parsing now preserves
+> doubled `#write` specificity, maps CodeMirror 5 containers and TOC/language/
+> Alert/diagram/footnote structures, and applies `.typora-export` rules only
+> to exported HTML. Extension management uses Chrome-style card grids and
+> Extensions/Updates/Trust tabs; cards open settings in place and trusted
+> signer labels are user-editable without dates or extension names. Empty
+> diagrams show only "Empty", while diagram and LaTeX blocks share the normal
+> code language picker without rewriting `tex`/`latex`. Distribution Profiles
+> support ordered platform-filtered source diffs, and release targets build
+> through `build:dist` in isolated source copies.
+
 > **2026-11-28:** long-document performance pass. Focus decorations now scale
 > with nesting depth instead of top-level block count; pending-heading ranges
 > update only around a single-step edit; documents without `[TOC]` skip heading

@@ -22,7 +22,12 @@ import { useToasts } from "@/ui/useToasts";
 import { useUiStyles } from "@/ui/useUiStyles";
 import { open, save } from "@/ui/file-picker";
 import { ConfirmDialog } from "@/ui/ConfirmDialog";
-import type { ConfirmAnswer, ConfirmRequest } from "@/ui/useDialogs";
+import { PromptDialog } from "@/ui/PromptDialog";
+import type {
+  ConfirmAnswer,
+  ConfirmRequest,
+  PromptRequest,
+} from "@/ui/useDialogs";
 import { ElementInspector } from "@/ui/element-inspector";
 import { useSelectableUiText } from "@/ui/useSelectableUiText";
 import { LanguageDevLayer } from "@/ui/LanguageDevLayer";
@@ -109,6 +114,8 @@ export function SettingsWindow() {
   const [pluginBusy, setPluginBusy] = useState<string | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const confirmResolver = useRef<((answer: ConfirmAnswer) => void) | null>(null);
+  const [promptRequest, setPromptRequest] = useState<PromptRequest | null>(null);
+  const promptResolver = useRef<((answer: { value: string } | null) => void) | null>(null);
   const extensionsEnabled = settings?.general.extensions_enabled ?? true;
   const askConfirm = useCallback(
     (request: ConfirmRequest) =>
@@ -122,6 +129,20 @@ export function SettingsWindow() {
     confirmResolver.current?.(answer);
     confirmResolver.current = null;
     setConfirmRequest(null);
+  }, []);
+  const askPrompt = useCallback(
+    (request: PromptRequest) =>
+      new Promise<{ value: string } | null>((resolve) => {
+        promptResolver.current = resolve;
+        setPromptRequest(request);
+      }),
+    [],
+  );
+  const answerPrompt = useCallback((value: string | null) => {
+    setPromptRequest(null);
+    const resolve = promptResolver.current;
+    promptResolver.current = null;
+    resolve?.(value === null ? null : { value });
   }, []);
   const { importLanguagePack, exportLanguagePack } = useLanguagePackFiles({
     askConfirm,
@@ -250,6 +271,20 @@ export function SettingsWindow() {
           await api.plugin.revokeTrust(keyId);
           toast(t("Forgot trust for {0}", name?.trim() || keyId), "success");
         }),
+      renameTrust: (keyId, currentName) =>
+        runPluginTask(`trust:${keyId}`, async () => {
+          const answer = await askPrompt({
+            title: t("Name this signer"),
+            label: t("Signer name"),
+            initial: currentName,
+            placeholder: t("Leave empty to use the fingerprint"),
+            confirmLabel: t("Save"),
+            allowEmpty: true,
+          });
+          if (!answer) return;
+          await api.plugin.renameTrust(keyId, answer.value);
+          toast(t("Renamed signer"), "success");
+        }),
       settings: (id, key, value) =>
         runPluginTask(`${id}:${key}`, async () => {
           await api.plugin.setSetting(id, key, value);
@@ -289,7 +324,7 @@ export function SettingsWindow() {
         }),
       busy: pluginBusy,
     }),
-    [askConfirm, pluginBusy, plugins, pluginUpdate, runPluginTask, toast],
+    [askConfirm, askPrompt, pluginBusy, plugins, pluginUpdate, runPluginTask, toast],
   );
 
   if (loadError) {
@@ -375,6 +410,9 @@ export function SettingsWindow() {
           {...confirmRequest}
           onAnswer={answerConfirm}
         />
+      )}
+      {promptRequest && (
+        <PromptDialog {...promptRequest} onAnswer={answerPrompt} />
       )}
       <ElementInspector
         enabled={

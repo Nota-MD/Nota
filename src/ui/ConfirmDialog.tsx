@@ -105,7 +105,7 @@ export function ConfirmDialog({
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
-
+        data-modal-layer="true"
         tabIndex={-1}
 
         onMouseDown={(e) => e.stopPropagation()}

@@ -13,7 +13,15 @@ import type { KatexOptions } from "katex";
 
 import { coreTranslate as t } from "./core-host";
 import { debugEvent } from "./core-host";
+import {
+  allLanguages,
+  awaitLanguageTable,
+  relatedLanguages,
+  requestCodeBlockFocus,
+  searchLanguages,
+} from "./code-block";
 import type { codeBlockEditor } from "./code-block-cm";
+import { createLanguagePicker } from "./lang-picker";
 import { createCommandTable, type ReceiveBelow } from "./math-commands";
 import { createProposalBox, useOptionDrawPreview } from "./math-suggest";
 import { mathDelimiterText } from "./math-delim";
@@ -97,6 +105,11 @@ function createFullCommonStyleView(
 
     let blockCodeEditor: codeBlockEditor | null = null;
     let blockEditorStarted = false;
+    let blockLanguageFocused = false;
+    const blockLanguage = inline || !view.editable
+      ? null
+      : document.createElement("span");
+    if (blockLanguage) blockLanguage.className = "nota-code-lang-wrap";
 
     const editingSource = () => blockCodeEditor?.getText() ?? input.value;
     const refreshInlineEdge = () => {
@@ -113,6 +126,49 @@ function createFullCommonStyleView(
       }
       if (cursor !== undefined && !blockCodeEditor) input.setSelectionRange(cursor, cursor);
     };
+
+    const convertBlockToCode = (languageName: string) => {
+      const pos = getPos();
+      if (typeof pos !== "number") return;
+      const node = view.state.doc.nodeAt(pos);
+      const codeType = view.state.schema.nodes.code_block;
+      if (!node || !codeType) return;
+      const sourceText = editingSource();
+      const codeNode = codeType.create(
+        { language: languageName, meta: "" },
+        sourceText ? view.state.schema.text(sourceText) : undefined,
+      );
+      view.dispatch(
+        view.state.tr
+          .replaceWith(pos, pos + node.nodeSize, codeNode)
+          .scrollIntoView(),
+      );
+      queueMicrotask(() => requestCodeBlockFocus(view, pos));
+    };
+
+    const blockLanguagePicker =
+      blockLanguage === null
+        ? null
+        : createLanguagePicker({
+            allLanguages,
+            searchSearchLanguage: searchLanguages,
+            prepare: awaitLanguageTable,
+            distinguishName: relatedLanguages,
+            currentLanguage: () => "latex",
+            selectLanguage: convertBlockToCode,
+            restoreFocus: () => {},
+          });
+    if (blockLanguage && blockLanguagePicker) {
+      blockLanguage.append(blockLanguagePicker.dom);
+      blockLanguage.addEventListener("focusin", () => {
+        blockLanguageFocused = true;
+        sameStepPanel(false);
+      });
+      blockLanguage.addEventListener("focusout", () => {
+        blockLanguageFocused = false;
+        queueMicrotask(() => sameStepPanel(false));
+      });
+    }
 
     function applyCommandProposal(proposal: ReceiveBelow): void {
       replaceEditingSource(proposal.source, proposal.cursor);
@@ -171,6 +227,7 @@ function createFullCommonStyleView(
         ruler,
         createProposal.element,
       );
+      if (blockLanguage) blockSourceShell.append(blockLanguage);
     }
     dom.append(render);
 
@@ -186,7 +243,13 @@ function createFullCommonStyleView(
     let stopViewportObserver: (() => void) | null = null;
 
     function panelShouldOpen(): boolean {
-      return view.editable && (decorationCurrent || boxContainsFocus);
+      return (
+        view.editable &&
+        (decorationCurrent ||
+          boxContainsFocus ||
+          blockLanguageFocused ||
+          Boolean(blockLanguage?.contains(document.activeElement)))
+      );
     }
 
     const createOccupyPosition = (): HTMLElement =>
@@ -346,7 +409,10 @@ function createFullCommonStyleView(
             ...exit,
           });
           blockCodeEditor = editor;
-          blockSourceShell.replaceChildren(editor.view.dom);
+          blockSourceShell.replaceChildren(
+            editor.view.dom,
+            ...(blockLanguage ? [blockLanguage] : []),
+          );
           editor.view.contentDOM.setAttribute(
             "aria-label",
             t("Math Source (LaTeX)"),
@@ -611,6 +677,10 @@ function createFullCommonStyleView(
     });
 
     panel.addEventListener("mousedown", (e) => {
+      if (blockLanguage?.contains(e.target as Node | null)) {
+        blockLanguageFocused = true;
+        return;
+      }
       if (blockSourceShell.contains(e.target as Node | null)) return;
       if (numberLabel.contains(e.target as Node | null)) return;
       if (inline && (e.target === input || input.contains(e.target as Node | null))) return;
@@ -781,6 +851,7 @@ function createFullCommonStyleView(
         stopViewportObserver = null;
         inlinePreview?.destroy();
         blockCodeEditor?.cancelDestroy();
+        blockLanguagePicker?.cancelDestroy();
         blockCodeEditor = null;
 
         createProposal.close4();

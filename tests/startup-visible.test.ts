@@ -232,19 +232,37 @@ testCase("source mode fills the editor viewport without a lower boundary", () =>
     "source mode keeps a fixed bottom spacer",
   );
   assertValue(
-    contentRule.includes(
-      "max-width: calc(var(--doc-page-width, 1120px) + 112px);",
-    ),
-    "source mode does not use the WYSIWYG paper width",
+    contentRule.includes("max-width: none;"),
+    "source mode still caps content to the WYSIWYG paper width",
   );
   assertValue(
-    contentRule.includes("margin-inline: auto;"),
-    "the source paper column is not centred",
+    contentRule.includes("margin: 0;"),
+    "source content retains the centred paper margins",
   );
   assertValue(
     contentRule.includes("padding-right: 56px !important;") &&
-      contentRule.includes("padding-left: 56px !important;"),
-    "source mode does not use the WYSIWYG horizontal gutters",
+      contentRule.includes("padding-left: 24px !important;") &&
+      scrollerRule.includes("padding-left: 32px;"),
+    "source line numbers are not placed beside the content inside the left paper margin",
+  );
+  assertValue(
+    !/\.editor-pane-source\s+\.editor-mount\s+\.cm-gutters\s*\{[^}]*padding-top:/s.test(css),
+    "source gutters add a second top offset that misaligns line numbers",
+  );
+  assertValue(
+    /\.editor-pane-source\s+\.editor-mount\s+\.cm-gutters\s*\{[^}]*align-items:\s*flex-start\s*!important;/.test(
+      css,
+    ) &&
+      /\.editor-pane-source\s+\.editor-mount\s+\.cm-gutter\s*\{[^}]*justify-content:\s*flex-start\s*!important;/.test(
+        css,
+      ),
+    "document themes can vertically centre the source gutter",
+  );
+  assertValue(
+    /\.editor-pane-source\s+\.editor-mount\s+\.cm-lineNumbers\s+\.cm-gutterElement\s*\{[^}]*display:\s*block\s*!important;[^}]*align-items:\s*initial\s*!important;[^}]*line-height:\s*inherit\s*!important;/s.test(
+      css,
+    ),
+    "wrapped source lines can vertically centre their line numbers",
   );
   assertValue(
     /\.editor-pane-source\s+\.editor-mount\s+\.cm-line\.cm-activeLine\s*\{[^}]*background-color:\s*transparent\s*!important/s.test(

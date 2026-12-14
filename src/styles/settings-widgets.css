@@ -65,13 +65,12 @@
 }
 
 .stg-help-pop {
-  display: none;
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 5;
+  position: fixed;
+  z-index: var(--z-select-popup);
   width: max-content;
-  max-width: 34ch;
+  max-width: min(34ch, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -83,17 +82,6 @@
   line-height: 1.6;
   text-align: left;
   white-space: normal;
-}
-
-
-.stg-group-head .stg-help-pop {
-  right: auto;
-  left: 0;
-}
-
-.stg-help:hover .stg-help-pop,
-.stg-help:focus-within .stg-help-pop {
-  display: block;
 }
 
 

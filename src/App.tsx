@@ -70,6 +70,7 @@ import { useMenuTable } from "@/ui/useMenuTable";
 import { ContextMenu } from "@/ui/ContextMenu";
 import { StandaloneAboutWindow, aboutOnly, settingsOnly, useUtilityWindows } from "@/ui/useUtilityWindows";
 import { useSettingsWindow } from "@/ui/useSettingsWindow";
+import { useUpdateNotifications } from "@/ui/useUpdateNotifications";
 import { useMenuFeatures } from "@/ui/useMenuFeatures";
 import { defaultExporter } from "@/ui/export-templates";
 import { AppSettingsSurface } from "@/ui/AppSettingsSurface";
@@ -103,7 +104,7 @@ export default function App() {
   const { toasts, toast, dismiss } = useToasts();
   useSelectableUiText(settings);
   useImeCursorBridge(settings?.general.debug_mode ?? false);
-  const settingsWindow = useSettingsWindow({ settings, toast });
+  const settingsWindow = useSettingsWindow();
 
   const t = useT();
 
@@ -147,6 +148,13 @@ export default function App() {
   //
 
   const dialog = useDialogs();
+  const openUpdatePage = useCallback(() => dialog.openAbout("softwareUpdate"), [dialog.openAbout]);
+  useUpdateNotifications({
+    enabled: !settingsOnly && !aboutOnly,
+    settings,
+    toast,
+    openUpdatePage,
+  });
 
   const { confirmReq, promptReq, windowPickReq, imageReq, linkReq, emojiOpen } = dialog;
   const { askConfirm, askPrompt, askLink, askImage, askEmoji, askWindowPick } = dialog;
@@ -332,7 +340,7 @@ export default function App() {
 
   const mainRef = useRef<HTMLElement | null>(null);
   const formatBarRef = useRef<HTMLDivElement | null>(null);
-  const { chromeMode, statusBarOpen, formatBarOpen, menuBarOpen, toolbarMode, setChrome } =
+  const { statusBarOpen, formatBarOpen, menuBarOpen, toolbarMode, setChrome } =
     useChromeVisibility(settings, updateSettings, { mainArea: mainRef, workToolBar: formatBarRef, toast });
 
   //
@@ -564,15 +572,14 @@ export default function App() {
   });
 
   const { openConfigDir, resetSettings } = useSettingsFile({ setSettings, toast });
-  useUtilityWindows({ settingsOnly, aboutOpen: dialog.aboutOpen, closeAbout: dialog.closeAbout, style: "embedded", toast });
-
-  const previousChromeMode = useRef(chromeMode);
-  useEffect(() => {
-    if (previousChromeMode.current === chromeMode) return;
-    previousChromeMode.current = chromeMode;
-    if (chromeMode !== "standard") setDockOpen(false);
-    if (chromeMode === "minimal") setSidebarOpen(false);
-  }, [chromeMode]);
+  useUtilityWindows({
+    settingsOnly,
+    aboutOpen: dialog.aboutOpen,
+    aboutPage: dialog.aboutPage,
+    closeAbout: dialog.closeAbout,
+    style: "embedded",
+    toast,
+  });
 
   const imageCommand = createImageCommand({
     activeDoc,
@@ -601,7 +608,6 @@ export default function App() {
       <div
         className="app"
         data-zen={zenChrome || undefined}
-        data-chrome-mode={chromeMode}
         data-settings-only={settingsOnly || aboutOnly || undefined}
       >
         {
@@ -620,7 +626,7 @@ export default function App() {
             onRefreshThemes={refreshThemes}
             dockOpen={dockOpen}
             onToggleDock={() => setDockOpen((v) => !v)}
-            showDock={extensionsEnabled && chromeMode === "standard"}
+            showDock={extensionsEnabled}
 
             hideMenuBar={usingNativeMenu || !menuBarOpen}
           />
@@ -704,7 +710,7 @@ export default function App() {
                   {
 
                                                }
-                  {docs.length >= 2 && chromeMode !== "minimal" && (
+                  {docs.length >= 2 && (
                     <TabBar
                       docs={docs}
                       activeId={activeId}

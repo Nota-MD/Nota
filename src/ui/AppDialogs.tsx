@@ -98,7 +98,7 @@ export function AppDialogs({
 }) {
   const { confirmReq, answerConfirm, promptReq, answerPrompt, windowPickReq, answerWindowPick } = dialog;
   const { imageReq, answerImage, linkReq, answerLink, emojiOpen, answerEmoji } = dialog;
-  const { aboutOpen, closeAbout, firstRunOpen, openFirstRun, closeFirstRun } = dialog;
+  const { aboutOpen, aboutPage, closeAbout, firstRunOpen, openFirstRun, closeFirstRun } = dialog;
 
   return (
     <Suspense fallback={null}>
@@ -153,6 +153,8 @@ export function AppDialogs({
 
       {aboutOpen && windowPresentation !== "external" && (
         <AboutDialog
+          key={aboutPage ?? "home"}
+          initialPage={aboutPage}
           onClose={closeAbout}
           debugMode={debugMode}
           onSetDebugMode={onSetDebugMode}

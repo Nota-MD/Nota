@@ -12,7 +12,8 @@ import { api, type Settings } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import type { Toast, ToastAction } from "@/ui/Toasts";
 
-interface wiring {
+interface Wiring {
+  enabled?: boolean;
   settings: Settings | null;
   toast: (
     message: string,
@@ -20,15 +21,20 @@ interface wiring {
     ttlMs?: number,
     action?: ToastAction,
   ) => void;
-  openUpdateSettings: () => void;
+  openUpdatePage: () => void;
 }
 
-export function useUpdateNotifications({ settings, toast, openUpdateSettings }: wiring): void {
+export function useUpdateNotifications({
+  enabled = true,
+  settings,
+  toast,
+  openUpdatePage,
+}: Wiring): void {
   const t = useT();
   const started = useRef(false);
 
   useEffect(() => {
-    if (!settings || started.current) return;
+    if (!enabled || !settings || started.current) return;
     started.current = true;
     if (!settings.updates.check_on_startup) return;
 
@@ -42,12 +48,12 @@ export function useUpdateNotifications({ settings, toast, openUpdateSettings }: 
           0,
           {
             label: t("Review Update"),
-            onClick: openUpdateSettings,
+            onClick: openUpdatePage,
           },
         );
       })
       .catch(() => {
 
       });
-  }, [settings, t, toast, openUpdateSettings]);
+  }, [enabled, settings, t, toast, openUpdatePage]);
 }

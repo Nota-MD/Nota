@@ -214,9 +214,9 @@ export function AppearancePane({
       </SettingsGroup>
 
       <SettingsGroup
-        title={t("Interface mode")}
+        title={t("Settings interface mode")}
         description={t(
-          "Controls interface chrome and how many secondary settings are shown. Standard shows every page, Simplified hides shortcuts and advanced tools, and Minimal keeps General, Editing and Appearance. Developer mode keeps its advanced page available so it can be turned off.",
+          "Controls which settings pages are shown. Standard shows every page, Simplified hides shortcuts and advanced tools, and Minimal keeps General, Editing and Appearance. Developer mode keeps its advanced page available. This setting does not change the menu bar, sidebar, tabs, dock, status bar, toolbar, or other application controls.",
         )}
       >
         <SettingRow>

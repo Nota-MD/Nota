@@ -16,17 +16,7 @@ import noticeZh from "@/ui/software-notice.zh.html?raw";
 
 
 import { markRecognize, markRecognizeView } from "@/ui/nota-mark";
-
-
-type AboutPage =
-  | null
-  | "softwareUpdate"
-  | "troubleshooting"
-  | "permissions"
-  | "notice"
-  | "credits"
-  | "legal"
-  | "license";
+import type { AboutPage } from "@/ui/useDialogs";
 
 
 const netStation = distribution.identity.website;
@@ -62,6 +52,7 @@ export function AboutDialog({
   presentation = "embedded",
   standalone = false,
   onOpenGuide,
+  initialPage = null,
 }: {
   onClose: () => void;
   debugMode: boolean;
@@ -69,6 +60,7 @@ export function AboutDialog({
   presentation?: "embedded" | "full";
   standalone?: boolean;
   onOpenGuide?: () => void;
+  initialPage?: AboutPage;
 }) {
 
 
@@ -76,7 +68,7 @@ export function AboutDialog({
   const uiLanguage = useLanguage();
 
   const [versionLocal, setVersionLocal] = useState(() => t("Unknown"));
-  const [page, setPage] = useState<AboutPage>(null);
+  const [page, setPage] = useState<AboutPage>(initialPage);
 
   const headOneToken = useRef<HTMLButtonElement>(null);
 

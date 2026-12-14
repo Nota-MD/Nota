@@ -434,7 +434,7 @@ export function PluginDock({
           {messageTask.map((k) => (
             <p key={k.key_id} className="trust-row">
               <span className="trust-key">{k.key_id}</span>
-              <span className="trust-name">{k.name}</span>
+              <span className="trust-name">{k.name.trim() || t("Unnamed signer")}</span>
             </p>
           ))}
         </section>

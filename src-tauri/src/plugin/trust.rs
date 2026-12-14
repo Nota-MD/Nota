@@ -83,11 +83,34 @@ impl TrustStore {
         Ok(removed)
     }
 
+    pub fn rename(&mut self, key_id: &str, name: &str) -> Result<bool> {
+        if !self.rename_memory(key_id, name) {
+            return Ok(false);
+        }
+        self.save()?;
+        Ok(true)
+    }
+
+    pub(crate) fn rename_memory(&mut self, key_id: &str, name: &str) -> bool {
+        let Some(entry) = self.keys.get_mut(key_id) else {
+            return false;
+        };
+        entry.name = name.trim().to_owned();
+        true
+    }
+
     pub(crate) fn remove_memory(&mut self, key_id: &str) -> bool {
         self.keys.remove(key_id).is_some()
     }
 
     pub(crate) fn insert_memory(&mut self, key_id: &str, name: &str, public_key: &str) {
+        if let Some(existing) = self.keys.get_mut(key_id) {
+            if !name.is_empty() {
+                existing.name = name.to_owned();
+            }
+            existing.public_key = public_key.to_owned();
+            return;
+        }
         self.keys.insert(
             key_id.to_owned(),
             TrustedKey {

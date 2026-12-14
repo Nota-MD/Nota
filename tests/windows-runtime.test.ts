@@ -117,7 +117,7 @@ testCase("Utility windows use dedicated HTML entries", () => {
       runtime.indexOf("crate::debug_log!(\"[nota] debug mode enabled"),
     "direct Settings launches do not focus an existing window before boot",
   );
-  contains(windowCommand, "window_host::launch(WindowRole::About", "the About command bypasses the shared window module");
+  contains(windowCommand, "window_host::launch_about", "the About command bypasses the shared window module");
   contains(windowCommand, "window_host::launch(WindowRole::DebugLog", "the log command bypasses the shared window module");
   contains(windowCommand, "window_host::launch(WindowRole::Editor", "new editor windows bypass the shared module");
   if (windowCommand.includes("WebviewWindowBuilder")) {

@@ -330,6 +330,32 @@ testCase("Mermaid source appears only while the active diagram has focus", () =>
   );
 });
 
+testCase("diagram and LaTeX blocks keep a compact empty state and editable language", () => {
+  const mathView = readFileSync("src/editor/math-view.ts", "utf8");
+  const mathCss = readFileSync("src/styles/math.css", "utf8");
+  assertValue(
+    diagrams.includes("createLanguagePicker") &&
+      diagrams.includes("convertToCodeBlock") &&
+      diagrams.includes("applyDiagramLanguage") &&
+      diagrams.includes('language.className = "nota-code-lang-wrap"') &&
+      !diagrams.includes("Collapse this diagram source") &&
+      !diagrams.includes("Copy diagram source"),
+    "diagram source lacks an editable language selector",
+  );
+  assertValue(
+    diagrams.includes('empty.textContent = t("Empty")') &&
+      diagramCss.includes(".nota-diagram-empty"),
+    "empty diagrams still render a verbose card instead of the compact empty state",
+  );
+  assertValue(
+    mathView.includes("blockLanguagePicker") &&
+      mathView.includes("convertBlockToCode") &&
+      mathView.includes('blockLanguage.className = "nota-code-lang-wrap"') &&
+      !mathCss.includes(".nota-math-language-wrap"),
+    "LaTeX blocks cannot edit their code language",
+  );
+});
+
 testCase("embedded CodeMirror follows the global line-number switch in real time", () => {
   const source = readFileSync("src/editor/code-block-cm.ts", "utf8");
   assertValue(

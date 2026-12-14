@@ -101,7 +101,7 @@ export interface exportOptions {
 
 
 
-const externalShellOpenHead = '<div class="editor-mount"><div class="milkdown"><div class="ProseMirror">';
+const externalShellOpenHead = '<div class="editor-mount typora-export-content"><div class="milkdown"><div class="ProseMirror">';
 const externalShellJoinTail = "</div></div></div>";
 
 
@@ -690,7 +690,7 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
     if (opts.themeCss) {
 
 
-      const limitFieldAfter = coreScopeThemeCss(opts.themeCss);
+      const limitFieldAfter = coreScopeThemeCss(opts.themeCss, "export");
 
 
 
@@ -718,7 +718,9 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${convertMeaningText(opts.title)}</title>`,
     headStyle + "</head>",
-    opts.styled ? `<body class="editor-pane">${documentBody}</body>` : `<body>${documentBody}</body>`,
+    opts.styled
+      ? `<body class="editor-pane typora-export${opts.lightOutput ? " typora-print" : ""}">${documentBody}</body>`
+      : `<body>${documentBody}</body>`,
     "</html>",
     "",
   ].join("\n");

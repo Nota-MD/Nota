@@ -51,7 +51,7 @@ testCase("patched GTK hook isolates GIO and avoids the Wayland input module on X
 
 testCase("release workflow repairs the packaged AppDir and replaces the release asset", () => {
   const workflow = readFileSync(".github/workflows/release.yml", "utf8");
-  const bundle = workflow.indexOf("tauri-apps/tauri-action");
+  const bundle = workflow.indexOf("Build distribution packages");
   const repair = workflow.indexOf("Repair Linux AppImage runtime hook");
   assert(bundle >= 0 && repair > bundle, "release workflow packages before repairing the AppImage");
   assert(

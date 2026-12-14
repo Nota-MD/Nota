@@ -241,6 +241,7 @@ export function EditorPane({ settings, onChange }: PaneProps) {
 
           <SettingRow
             label={t("Languages")}
+            layout="stacked"
             description={t(
               "More than one can be checked at once — words are checked against all of them. Nota ships no dictionaries; if a language has none on this machine, it will say so.",
             )}

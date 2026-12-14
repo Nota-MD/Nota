@@ -13,6 +13,7 @@ import { useNativeTitlebarColor } from "@/ui/useNativeTitlebarColor";
 import { useDocThemeInventory } from "@/ui/useDocThemeInventory";
 import { useToasts } from "@/ui/useToasts";
 import { useUiStyles } from "@/ui/useUiStyles";
+import { aboutPageFromParam } from "@/ui/useDialogs";
 
 export function AboutWindow() {
   const t = useT();
@@ -73,6 +74,9 @@ export function AboutWindow() {
           <AboutDialog
             presentation="full"
             standalone
+            initialPage={aboutPageFromParam(
+              new URLSearchParams(window.location.search).get("page"),
+            )}
             onClose={() => void api.window.hideAbout()}
             onOpenGuide={() => setGuideOpen(true)}
             debugMode={settings.general.debug_mode}

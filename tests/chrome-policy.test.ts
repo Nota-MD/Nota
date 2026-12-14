@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import {
-  resolveChromePolicy,
-  visibilityPatchLeavesMode,
-} from "../src/ui/chrome-policy";
+import { resolveChromePolicy } from "../src/ui/chrome-policy";
 import { visibleSettingsSections } from "../src/ui/settings/section-policy";
 
 let pass = 0;
@@ -33,70 +30,45 @@ const base = {
 
 console.log("\n[chrome policy]");
 
-testCase("standard mode keeps the individual visibility settings", () => {
-  const policy = resolveChromePolicy("standard", base);
-  assertValue(!policy.statusBarOpen, "standard status bar should follow settings");
-  assertValue(!policy.menuBarOpen, "standard menu bar should follow settings");
-  assertValue(policy.toolbarMode === "always", "standard toolbar should follow settings");
-  assertValue(!policy.compactStatusBar, "standard status bar is not compact");
-});
+testCase("application shell visibility follows only its explicit settings", () => {
+  const policy = resolveChromePolicy(base);
+  assertValue(!policy.statusBarOpen, "status bar should follow its explicit switch");
+  assertValue(!policy.menuBarOpen, "menu bar should follow its explicit switch");
+  assertValue(policy.toolbarMode === "always", "toolbar should follow its explicit mode");
 
-testCase("simplified mode keeps navigation and compacts the status bar", () => {
-  const policy = resolveChromePolicy("simplified", base);
-  assertValue(policy.statusBarOpen, "simplified should keep the status bar");
-  assertValue(policy.menuBarOpen, "simplified should keep the menu bar");
-  assertValue(policy.toolbarMode === "hover", "simplified should use the hover toolbar");
-  assertValue(policy.compactStatusBar, "simplified status bar should be compact");
-});
-
-testCase("minimal mode hides the status bar and formatting toolbar", () => {
-  const policy = resolveChromePolicy("minimal", base);
-  assertValue(!policy.statusBarOpen, "minimal should hide the status bar");
-  assertValue(policy.menuBarOpen, "minimal keeps the menu mounted for top-edge reveal");
-  assertValue(policy.toolbarMode === "never", "minimal should hide the formatting toolbar");
-  assertValue(!policy.compactStatusBar, "minimal has no compact status bar");
-});
-
-testCase("explicit visibility commands return an overridden mode to standard", () => {
+  const hook = readFileSync("src/ui/useChromeVisibility.ts", "utf8");
+  const policySource = readFileSync("src/ui/chrome-policy.ts", "utf8");
   assertValue(
-    visibilityPatchLeavesMode("minimal", { show_status_bar: false }),
-    "minimal status-bar command should restore standard mode",
-  );
-  assertValue(
-    visibilityPatchLeavesMode("simplified", { toolbar: "always" }),
-    "simplified toolbar command should restore standard mode",
-  );
-  assertValue(
-    visibilityPatchLeavesMode("simplified", { show_menu_bar: false }),
-    "simplified menu command should restore standard mode",
-  );
-  assertValue(
-    !visibilityPatchLeavesMode("standard", { show_status_bar: false }),
-    "standard mode should keep explicit visibility in standard mode",
-  );
-  assertValue(
-    !visibilityPatchLeavesMode("minimal", { reading_speed: 500 }),
-    "unrelated appearance changes must not leave minimal mode",
+    !hook.includes("chrome_mode") && !policySource.includes("ChromeMode"),
+    "the settings interface mode still feeds application-shell visibility",
   );
 });
 
-testCase("minimal mode reveals the shared menu at the top edge", () => {
+testCase("settings interface mode no longer styles or gates application chrome", () => {
   const css = readFileSync("src/styles/app.css", "utf8");
+  const app = readFileSync("src/App.tsx", "utf8");
   assertValue(
-    /\.app\[data-chrome-mode="minimal"\] \.zen-top\s*\{[\s\S]*?position:\s*absolute/.test(css),
-    "minimal mode does not remove the top bar from the layout",
+    !css.includes("data-chrome-mode"),
+    "application chrome still has mode-dependent CSS",
   );
   assertValue(
-    css.includes('.app[data-chrome-mode="minimal"] .zen-top:hover .toolbar'),
-    "minimal mode has no top-edge hover reveal",
+    !app.includes("chromeMode") && !app.includes("data-chrome-mode"),
+    "application shell still reads the settings interface mode",
   );
   assertValue(
-    css.includes('.app[data-chrome-mode="minimal"] .zen-top:focus-within .toolbar'),
-    "minimal mode has no keyboard-focus reveal",
+    app.includes("showDock={extensionsEnabled}") &&
+      app.includes("{docs.length >= 2 && ("),
+    "dock or tab visibility is still restricted by the settings interface mode",
   );
 });
 
-testCase("interface mode reduces secondary Preferences pages", () => {
+testCase("settings interface mode reduces secondary Preferences pages", () => {
+  const pane = readFileSync("src/ui/settings/panes/AppearancePane.tsx", "utf8");
+  assertValue(
+    pane.includes('t("Settings interface mode")') &&
+      pane.includes("does not change the menu bar, sidebar, tabs, dock, status bar, toolbar"),
+    "the setting is not described as settings-only",
+  );
   const standard = visibleSettingsSections("standard", {
     extensionsEnabled: true,
     developerMode: false,

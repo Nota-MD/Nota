@@ -163,6 +163,7 @@ fn configure_webkit_cache_model(_app: &tauri::AppHandle) {}
 
 pub fn run() {
     let window_role = window_host::current_role();
+    let about_page = window_host::requested_about_page();
     let opens_debug_window = window_role == Some(window_host::WindowRole::DebugLog);
     let standalone_settings_window = window_role == Some(window_host::WindowRole::Settings);
     let standalone_about_window = window_role == Some(window_host::WindowRole::About);
@@ -665,6 +666,7 @@ pub fn run() {
             commands::plugin::nota_plugin_uninstall,
             commands::plugin::nota_plugin_trust,
             commands::plugin::nota_plugin_trust_remove,
+            commands::plugin::nota_plugin_trust_rename,
             commands::plugin::nota_plugin_setting_set,
             commands::plugin::nota_plugin_trust_list,
             commands::plugin::nota_plugin_updates,
@@ -874,7 +876,14 @@ pub fn run() {
             let mut context = tauri::generate_context!();
             if let Some(role) = window_role {
                 if let Some(window) = context.config_mut().app.windows.get_mut(0) {
-                    window.url = tauri::WebviewUrl::App(role.page().into());
+                    let mut page = role.page().to_owned();
+                    if role == window_host::WindowRole::About {
+                        if let Some(about_page) = about_page {
+                            page.push_str("?page=");
+                            page.push_str(about_page);
+                        }
+                    }
+                    window.url = tauri::WebviewUrl::App(page.into());
                     window.title = role.title().to_owned();
                     let (width, height) = role.size();
                     window.width = width;

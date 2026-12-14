@@ -14,6 +14,7 @@ distributions/
   example-university/
     distribution.json
     assets/
+    patches/
 ```
 
 The official application is the `official` profile. Organization profiles use
@@ -42,6 +43,8 @@ The profile controls:
 - update manifest and release prefixes;
 - localized static HTML onboarding pages.
 - optional first-party frontend hardening for closed distribution builds.
+- one or more build-time source diffs for platform- or distribution-specific
+  behavior.
 
 `branding.uiStyle` accepts a concrete interface-style id or the value
 `"platform"`. The platform value resolves to `macos`, `windows`, or `adwaita`
@@ -63,6 +66,50 @@ macOS, Windows and Linux therefore select their own bundled interface style.
 These values apply to new profiles only and do not overwrite an existing
 user-selected style in an unlocked profile. Typora is not bundled in any
 profile and remains an externally installed theme.
+
+## Build-time source diffs
+
+A profile may declare `diffs` as an ordered array. Each item names a unified
+diff file under the profile directory and may restrict it to one or more
+platform families:
+
+```json
+"diffs": [
+  {
+    "name": "macOS menu spacing",
+    "platforms": ["macos"],
+    "path": "patches/macos-menu.diff"
+  },
+  {
+    "name": "Windows title bar",
+    "platforms": ["windows"],
+    "path": "patches/windows-titlebar.patch"
+  }
+]
+```
+
+`platforms` accepts `macos`, `windows` and `linux`; omitting it applies the
+diff to every build. A diff applies when its platform list contains the
+platform family derived from `NOTA_BUILD_PLATFORM` or the requested
+`--target`. This keeps small platform differences in the distribution profile
+instead of adding permanent branches to the upstream source. The files are
+plain unified diffs that modify program source; they are not runtime plugins,
+theme CSS, or binary patches.
+
+Diffs are applied in array order to an isolated copy of the source tree before
+frontend or Rust compilation. The working tree is never modified. Each patch
+first passes `git apply --check`; any stale context or conflict stops the build
+with the patch name and Git error. `--dry-run` performs the same profile
+validation, source copy and patch checks without compiling. Build dependencies
+are reused through `node_modules` and `CARGO_TARGET_DIR`, while the generated
+patch result exists only under the system temporary directory for that build.
+
+The release matrix builds every target with
+`npm run build:dist -- official --target <target> --bundles <bundles>` instead
+of invoking Tauri directly. macOS Intel/Apple Silicon, Windows x64/ARM64 and
+Linux x64/ARM64 therefore run separate Distribution Builds, and each one
+selects the diffs whose `platforms` match its own target. The preview macOS
+package uses the same entry point.
 
 `branding.primaryColor` is scoped to the distribution's default UI style. For
 an official build it colors only the active platform style; for example, the

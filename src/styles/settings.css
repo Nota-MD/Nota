@@ -765,12 +765,20 @@
 
 .plugin-setting-manager-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) 112px;
   align-items: center;
   gap: 4px;
   min-height: 36px;
   padding: 3px 5px 3px 10px;
   border-bottom: 1px solid var(--border);
+}
+
+.plugin-setting-manager-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
 .plugin-setting-manager-row[data-current="true"] {
@@ -796,6 +804,8 @@
 }
 
 .plugin-setting-manager-action {
+  flex: 1 1 0;
+  min-width: 0;
   padding: 3px 8px;
   font-size: 0.86em;
 }
@@ -840,10 +850,6 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-}
-
-.plugin-setting-manager-create {
-  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .plugin-setting-manager-new {

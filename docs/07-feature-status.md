@@ -1,6 +1,30 @@
 # 07 · Feature Status, Defect List, and Backlog
 
-> Last synced: 2026-12-12
+> Last synced: 2026-12-14
+
+**2026-12-14 diagram and editor settings batch:** source mode uses the full
+editor width, places its gutter inside the content margin, aligns wrapped-line
+numbers to the first visual row, and collapses a blank-only virtual row so an
+empty document has one line. Settings description popups are viewport-clamped
+portals and dictionary languages fill a stacked row. "Settings interface mode"
+now controls only which Preferences pages are shown; menu bar, sidebar, tabs,
+dock, status bar and toolbar keep their own explicit visibility controls.
+Typed Mermaid fences focus their new source; invalid diagrams retain Mermaid's
+native bomb in the document danger color, saving during an error flushes and
+persists the exact invalid source, and ArrowUp/ArrowDown enters an adjacent
+diagram from its surrounding paragraphs. WebKit IME handoff also clears a
+stale post-composition grace timestamp for printable English keys at the
+start of a line and recovers a missed `compositionend` or blur. Typora theme parsing now preserves
+doubled `#write` specificity, maps CodeMirror 5 and Typora content structures,
+and applies export-only `.typora-export` rules separately in exported HTML.
+Extension management follows Chrome's Extensions/Updates/Trust tab and card
+layout, opens each extension's settings from its card, and stores editable
+local signer labels without trust dates or extension names. Empty diagrams use
+a compact "Empty" state; diagram and LaTeX blocks reuse the ordinary code-block
+language picker while preserving `tex`/`latex` exactly and keeping the code
+frame visible. Distribution Profiles support ordered platform-filtered source
+diffs, and release jobs invoke `build:dist` per target so each platform applies
+its own diff set to an isolated source copy.
 
 **2026-12-13 table-cell pipe and distribution appearance batch:** GFM table
 cell text now uses the safe serializer, so literal pipes are written as `\|`
@@ -49,8 +73,11 @@ Windows keeps the selected theme's icons.
 **2026-12-13 WebKit keyboard handoff:** ProseMirror's Safari-style grace period
 after `compositionend` now yields to genuine non-IME keys on every WebKit
 engine. Switching directly from Chinese input to English no longer risks
-discarding the first ordinary character. Keys carrying `isComposing`,
-`keyCode 229` or `Process` still remain owned by the input method.
+discarding the first ordinary character at the start of a line, including
+when that first English key still carries a stale `isComposing` marker after
+the composition has ended. The guard also clears a stuck internal composing
+flag after a missed `compositionend` or blur and resets the IME span and caret
+overlay. Keys still actively owned by the input method remain untouched.
 
 **2026-12-13 macOS native print window:** the macOS system-print backend now
 opens the prepared light-theme document in a dedicated Tauri WKWebView window.
@@ -198,7 +225,7 @@ This section lists things **someone has clicked in the UI**. Not "the code was w
 | Typing and live rendering | Type `# 第一份 Nota 文档` → rendered as a level-1 heading; `**正文**` → actually bolded |
 | **Headings: only Enter makes a block (Typora-style)** (2026-09-26; 📌 **from 2026-09-30 the loose variant merged into the same path**) | While typing `# 你好` **it is still a paragraph** (`#` + a space drawn in the left gutter, body text bolded), and only **pressing Enter** makes it an h1, at which moment **an empty paragraph is opened below**; after it becomes a heading, **pressing Backspace at the start of the line** reverts it to a normal paragraph. All four were captured item by item in a headless window. ⚠️⚠️ **for the start-of-line Backspace item, this row originally said "not a single line written in this repo, don't go implement it casually"—that was the old draft from the first round on 2026-09-26, voided in the second round that same day**: the upstream set does **level-by-level** demotion (`###`→`##`→`#`→paragraph), and the user explicitly did not want it ("pressing Backspace before any heading uniformly deletes all headings, rather than going from ### to ## then #"), so this file did indeed write `标题行首退格` to override upstream, see `docs/05` §4.9b. 📌 **from 2026-09-30 the loose variant (`#你好`, no space after the hash marks) goes the same path**: during input it likewise **only bolds**, and Enter likewise **makes a block and enlarges** (user's verbatim words: "similar to `# 你好`. That is, without Enter it only displays bold, with Enter it becomes a heading."). ⚠️ **one cost**: after the loose variant becomes a block, serialization is `# 你好`—**one extra space**; this is the **only exception** to "loose mode does not change a single byte," and it is produced only by the Enter the user presses. ⚠️ Landing points: `src/editor/heading-on-enter.ts` (`算装饰条目()` / `建装饰集()`; judging "whether it is finished" relies on **node type**, not cursor position) + `docs/05` §4.9c + `docs/06` §5.39. ⚠️ this row was **changed twice on 2026-09-30 itself**; the first set—"arrange by that level's font size + do not enlarge what is being written"—has been entirely deleted—**do not understand it according to the old draft** |
 | **Table input** (2026-09-26) | `\| name \| qty \|` + Enter + `\| --- \| --- \|` + Enter → a **real table** appears (header name/qty, one empty row below, cursor in the first cell), without going through the menu. Landing point: `src/editor/table-input.ts` |
-| **Diagrams (Mermaid)** (2026-09-26) | ` ```mermaid ` 围栏 → 画出图。⚠️ **画图的是本仓**（`src/editor/diagram-view.ts`）：`@milkdown/plugin-diagram` 自己不画（`toDOM` 只有一句 `dom.textContent = code`). ⚠️ **A render failure is never written back to the document**: a syntax error draws an error card (plain-language message plus the raw mermaid error), and an empty block shows "No diagram source here yet" plus "Edit source". ⚠️ 2026-09-26 fixed a real BUG: small diagrams were stretched to fill the entire column (cause and fix recorded in the same-day entry in §4) |
+| **Diagrams (Mermaid)** (2026-09-26) | ` ```mermaid ` 围栏 → 画出图。⚠️ **画图的是本仓**（`src/editor/diagram-view.ts`）：`@milkdown/plugin-diagram` 自己不画（`toDOM` 只有一句 `dom.textContent = code`). ⚠️ **A render failure is never written back to the document**: a syntax error displays Mermaid's native bomb SVG and message in the document danger color, while an empty block shows only the compact "Empty" state. The invalid source remains saveable verbatim, including pending debounce flushes. ArrowUp/ArrowDown enters the diagram from either adjacent paragraph and focuses its source. ⚠️ 2026-09-26 fixed a real BUG: small diagrams were stretched to fill the entire column (cause and fix recorded in the same-day entry in §4) |
 | **The divider spans the full line** (2026-09-26) | `---` plus Enter → the horizontal rule stretches from 198px to **1195px** (full column width), no longer drawn only on the left half |
 | Tab title auto-derived | After typing a title, the tab follows and shows "First Nota document" (`derive_title()` takes effect) |
 | Word count | The status bar follows along, and **only one number is drawn on the bar** (default "25 words"). 📌 **Starting the evening of 2026-09-30, the other three numbers live in a hover menu**: move the pointer into this bar → two buttons `A✓` and `⌄` appear on the right → click `⌄` to pop up "Word count", with four items (`≤1 分钟` / `6 行` / `25 词` / `48 字符`) **each carrying its current value**, the selected item checked, and clicking an item swaps that cell to it (persisted as `appearance.status_metric`). ⚠️ **The above string was assembled from static tests plus the design spec, and has not been clicked through in a real window**—the three things (hover reveal, menu popping upward, click-to-switch-number) all need a real pointer plus real React, see `docs/06` §5.41 (that section says "not run") |

@@ -139,18 +139,14 @@ impl PluginHost {
     }
 
     pub fn trust_2(&mut self, id: &str) -> Result<()> {
-        let (key_id, work_need, name_2) = {
+        let (key_id, work_need) = {
             let r = self.installed.record(id).ok_or_else(|| {
                 NotaError::other(format!(
                     "No source record exists for `{id}`; it is probably built in"
                 ))
             })?;
-            let name_2 = self
-                .get(id)
-                .map(|p| p.manifest.meta.name.clone())
-                .unwrap_or_else(|| id.to_owned());
             match (r.key_id.clone(), r.public_key.clone()) {
-                (Some(k), Some(p)) => (k, p, name_2),
+                (Some(k), Some(p)) => (k, p),
 
                 _ => {
                     return Err(NotaError::other(format!(
@@ -159,7 +155,7 @@ impl PluginHost {
                 }
             }
         };
-        package::TrustStore::load().insert(&key_id, &name_2, &work_need)?;
+        package::TrustStore::load().insert(&key_id, "", &work_need)?;
         self.installed.record_install_source(
             id,
             InstallSource {
@@ -185,6 +181,10 @@ impl PluginHost {
 
     pub fn revoke_trust(&mut self, key_id: &str) -> Result<bool> {
         package::TrustStore::load().remove(key_id)
+    }
+
+    pub fn rename_trust(&mut self, key_id: &str, name: &str) -> Result<bool> {
+        package::TrustStore::load().rename(key_id, name)
     }
 }
 

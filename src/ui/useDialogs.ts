@@ -83,6 +83,7 @@ export interface PromptRequest {
   hint?: string;
   secondLabel?: string;
   secondPlaceholder?: string;
+  allowEmpty?: boolean;
 
 
 
@@ -169,6 +170,20 @@ export interface ImageAnswer {
   abovePass: boolean;
 }
 
+export type AboutPage =
+  | null
+  | "softwareUpdate"
+  | "troubleshooting"
+  | "permissions"
+  | "notice"
+  | "credits"
+  | "legal"
+  | "license";
+
+export function aboutPageFromParam(value: string | null): AboutPage {
+  return value === "softwareUpdate" ? "softwareUpdate" : null;
+}
+
 export interface Dialogs {
 
   confirmReq: ConfirmRequest | null;
@@ -233,7 +248,9 @@ export interface Dialogs {
 
   aboutOpen: boolean;
 
-  openAbout: () => void;
+  aboutPage: AboutPage;
+
+  openAbout: (page?: AboutPage) => void;
 
   closeAbout: () => void;
   /** Whether the compact first-run guide is open. */
@@ -353,9 +370,16 @@ export function useDialogs(): Dialogs {
 
 
 
-  const [aboutOpen, setAbout] = useState(false);
-  const openAbout = useCallback(() => setAbout(true), []);
-  const closeAbout = useCallback(() => setAbout(false), []);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [aboutPage, setAboutPage] = useState<AboutPage>(null);
+  const openAbout = useCallback((page: AboutPage = null) => {
+    setAboutPage(page);
+    setAboutOpen(true);
+  }, []);
+  const closeAbout = useCallback(() => {
+    setAboutOpen(false);
+    setAboutPage(null);
+  }, []);
   const [firstRunOpen, setFirstRunOpen] = useState(false);
   const openFirstRun = useCallback(() => setFirstRunOpen(true), []);
   const closeFirstRun = useCallback(() => setFirstRunOpen(false), []);
@@ -383,6 +407,7 @@ export function useDialogs(): Dialogs {
     openCommandPalette,
     closeCommandPalette,
     aboutOpen,
+    aboutPage,
     openAbout,
     closeAbout,
     firstRunOpen,

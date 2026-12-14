@@ -11,7 +11,7 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.21.0-unstable` |
+| Source version | `0.21.1-unstable-rc1` |
 | Supported release platforms | Linux, Windows and unsigned macOS preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
@@ -21,7 +21,7 @@ Feature completeness remains authoritative in
 | Printing | Native Linux, Windows Edge preview and a dedicated macOS WKWebView print window; light document theme required |
 | Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
-| Open GitHub issues | None. `#13`, `#16` and `#17` are closed after their fixes |
+| Open GitHub issues | None. `#13`, `#16`–`#19` are closed after their fixes |
 
 ## Priority definitions
 
@@ -72,7 +72,7 @@ verification is missing.
 | P1 | TOUCH-INLINE | Mobile inline promotion | Complete | Unit and mobile-touch website E2E pass; include the frontend in the next desktop release | A finger tap in another paragraph promotes a complete literal pair such as `**1**` in the paragraph just left |
 | P1 | NOTA-CORE | Detached editor package | Complete | Continue toward the 0.21.0 dual-host milestone | Core has no Tauri, bridge, UI or i18n imports; source and packaged Linux x64 Electron probes mount, edit and serialize Markdown with `mockIPC` absent |
 | P1 | NOTA-NATIVE | 0.21.0 dual-host release | In progress | Add the Mitsuami host, shared React/native UI model, generated shell views, per-backend identifiers and separate update manifests | Classic and Native build from one Core version and shared tests; WinUI, AppKit and GTK Native packages run their own update route without changing Classic |
-| P1 | IME-HANDOFF | WebKit IME to English | Implemented; real-window retest pending | Run the current macOS or WebKitGTK build with Microsoft Pinyin or another IME and type English immediately after committing Chinese text | The first ordinary English character lands without waiting out ProseMirror's Safari grace period; confirmed IME keys remain untouched |
+| P1 | IME-HANDOFF | WebKit IME to English | Implemented; WebKit E2E and real-fcitx checks pass | Retest with another platform IME after the release build | The first ordinary English character lands at the start of a line without waiting out ProseMirror's Safari grace period, including keys carrying a stale `isComposing` marker; a missed `compositionend` or blur cannot leave WYSIWYG permanently composing; confirmed active IME keys remain untouched |
 | P2 | DOWNLOAD-RULES | Update proxy rules | Implemented; retest with the user's proxy | Use literal HTTPS prefixes or `/regex/flags => replacement`; check captures, `g`, invalid-regex errors and the resolved URL shown on network failure | API-index and release-download requests both reach the intended proxy; malformed rules fail before network access with their line number |
 | P1 | UPDATE-TEST | Test Release filtering | Complete | Keep test artifacts on non-versioned tags without `latest.json` | Update discovery ignores them and continues to use the latest eligible versioned Nota Release |
 | P2 | UI-TOKENS | Component hardcode audit | Implemented; visual retest pending | Run `npm run audit:ui-hardcode`, then inspect AI tabs, dock tabs, badges, settings, code and math surfaces under Adwaita, CDE and Windows 10 | No literal component radii or px font sizes; pill tokens become square under CDE/Windows 10; literal colors/shadows remain review warnings instead of silent debt |

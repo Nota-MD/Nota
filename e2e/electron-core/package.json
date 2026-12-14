@@ -1,7 +1,7 @@
 {
   "name": "nota-core-electron-probe",
   "private": true,
-  "version": "0.21.0-unstable",
+  "version": "0.21.1-unstable-rc1",
   "description": "Electron host used to verify that @nota-md/core has no Tauri dependency.",
   "main": "main.cjs",
   "scripts": {

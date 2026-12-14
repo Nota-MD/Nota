@@ -87,7 +87,6 @@ import { FocusPane } from "./panes/FocusPane";
 import { GeneralPane } from "./panes/GeneralPane";
 import { ImagePane } from "./panes/ImagePane";
 import { MarkdownPane } from "./panes/MarkdownPane";
-import { PluginSettingsPane } from "./panes/PluginSettingsPane";
 import { ShortcutsPane } from "./panes/ShortcutsPane";
 import type { PaneProps } from "./panes/props";
 
@@ -338,15 +337,12 @@ export function SettingsDialog({
         );
       case "extensions":
         return (
-          <>
-            <PluginSettingsPane plugins={plugins} action={pluginAction} />
-            <ExtensionsPane
-              plugins={plugins}
-              messageTask={pluginTrust}
-              updates={pluginUpdate}
-              action={pluginAction}
-            />
-          </>
+          <ExtensionsPane
+            plugins={plugins}
+            messageTask={pluginTrust}
+            updates={pluginUpdate}
+            action={pluginAction}
+          />
         );
       case "shortcuts":
         return <ShortcutsPane menus={menus} settings={settings} onChange={onChange} />;

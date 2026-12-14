@@ -111,6 +111,8 @@ export interface pluginAction {
 
   revokeTrust: (keyId: string, name?: string | null) => Promise<void>;
 
+  renameTrust: (keyId: string, currentName: string) => Promise<void>;
+
 
 
 
@@ -615,6 +617,26 @@ export function usePlugins({
     [askConfirm, run],
   );
 
+  const renameTrust = useCallback(
+    async (keyId: string, currentName: string) => {
+      const answer = await askPrompt({
+        title: t("Name this signer"),
+        label: t("Signer name"),
+        initial: currentName,
+        placeholder: t("Leave empty to use the fingerprint"),
+        confirmLabel: t("Save"),
+        allowEmpty: true,
+      });
+      if (!answer) return;
+      await run(
+        `trust:${keyId}`,
+        () => api.plugin.renameTrust(keyId, answer.value).then(() => undefined),
+        t("Renamed signer"),
+      );
+    },
+    [askPrompt, run],
+  );
+
   const checkForUpdates = useCallback(async () => {
     setBusy("check for updates");
     try {
@@ -873,6 +895,7 @@ export function usePlugins({
       toggle: togglePlugin,
       messageTask: trustPlugin,
       revokeTrust,
+      renameTrust,
       settings: writeSettings,
       command: runSettingsCommand,
       checkForUpdates,
@@ -888,6 +911,7 @@ export function usePlugins({
       togglePlugin,
       trustPlugin,
       revokeTrust,
+      renameTrust,
       writeSettings,
       runSettingsCommand,
       checkForUpdates,

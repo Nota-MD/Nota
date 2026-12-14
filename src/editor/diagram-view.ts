@@ -61,6 +61,7 @@
 
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
 import { redo, undo } from "@milkdown/kit/prose/history";
+import { NodeSelection } from "@milkdown/kit/prose/state";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { $view } from "@milkdown/kit/utils";
 
@@ -71,8 +72,15 @@ import { $view } from "@milkdown/kit/utils";
 
 
 import { coreTranslate as t } from "./core-host";
-import { writeClipboard } from "@/editor/code-block";
+import {
+  allLanguages,
+  awaitLanguageTable,
+  relatedLanguages,
+  requestCodeBlockFocus,
+  searchLanguages,
+} from "@/editor/code-block";
 import type { codeBlockEditor } from "@/editor/code-block-cm";
+import { createLanguagePicker } from "@/editor/lang-picker";
 import {
   bootstrapCodeBlockExit,
   codeBlockExitTransaction,
@@ -80,7 +88,11 @@ import {
   type CodeBlockExitSide,
 } from "@/editor/code-block-boundary";
 
-import { imageTableSpec, mermaidSourceForLanguage } from "@/editor/diagram-node";
+import {
+  diagramLanguageFromFence,
+  imageTableSpec,
+  mermaidSourceForLanguage,
+} from "@/editor/diagram-node";
 import {
   checkBufferSave,
   distinguishAgainFollowDone,
@@ -102,6 +114,11 @@ const nodeName = "diagram";
 
 
 const guardDebounceMilliSeconds = 250;
+const pendingDiagramFlushes = new Set<() => void>();
+
+export function flushPendingDiagramSources(): void {
+  for (const flush of [...pendingDiagramFlushes]) flush();
+}
 
 function readSource(node: PMNode): string {
   const value2: unknown = node.attrs.value;
@@ -118,6 +135,16 @@ function readSource(node: PMNode): string {
 function diagramIdentity(node: PMNode): string {
   const value2: unknown = node.attrs.identity;
   return typeof value2 === "string" ? value2 : "";
+}
+
+export function isSaveShortcut(
+  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey">,
+): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    event.key.toLowerCase() === "s"
+  );
 }
 
 function createFullDiagramView(
@@ -161,27 +188,10 @@ function createFullDiagramView(
       preview.className =
         "nota-diagram-preview nota-code-theme-surface nota-source-surface md-fences ty-contain-cm";
 
-      const sourceBar = document.createElement("div");
-      sourceBar.className = "nota-diagram-source-bar";
-
-      const collapse2 = document.createElement("button");
-      collapse2.type = "button";
-      collapse2.className = "nota-code-btn";
-      collapse2.textContent = t("Collapse");
-      collapse2.title = t("Collapse this diagram source");
-
-      const copy = document.createElement("button");
-      copy.type = "button";
-      copy.className = "nota-code-btn";
-      copy.textContent = t("Copy");
-      copy.title = t("Copy diagram source");
-
       const language = document.createElement("span");
-      language.className = "nota-diagram-language";
-      language.textContent = String(initialNode.attrs.language ?? "mermaid");
+      language.className = "nota-code-lang-wrap";
 
-      sourceBar.append(collapse2, copy, language);
-      sourceShell.append(sourceBox, sourceBar);
+      sourceShell.append(sourceBox, language);
       body.append(sourceShell, preview);
       dom.append(body);
 
@@ -192,6 +202,60 @@ function createFullDiagramView(
 
 
       let current = initialNode;
+
+      const readCurrentLanguage = () =>
+        String(current.attrs.language ?? "mermaid");
+
+      const convertToCodeBlock = (languageName: string) => {
+        const pos = getPos();
+        if (typeof pos !== "number") return;
+        const node = view.state.doc.nodeAt(pos);
+        const codeType = view.state.schema.nodes.code_block;
+        if (!node || !codeType) return;
+        const sourceText = codeEditor?.getText() ?? sourceBootstrap.value;
+        const codeNode = codeType.create(
+          { language: languageName, meta: "" },
+          sourceText ? view.state.schema.text(sourceText) : undefined,
+        );
+        view.dispatch(
+          view.state.tr
+            .replaceWith(pos, pos + node.nodeSize, codeNode)
+            .scrollIntoView(),
+        );
+        queueMicrotask(() => requestCodeBlockFocus(view, pos));
+      };
+
+      const applyDiagramLanguage = (languageName: string) => {
+        const languageNameNormalized = diagramLanguageFromFence(languageName);
+        if (!languageNameNormalized) {
+          convertToCodeBlock(languageName);
+          return;
+        }
+        firstDispatch();
+        const pos = getPos();
+        if (typeof pos !== "number") return;
+        const node = view.state.doc.nodeAt(pos);
+        if (!node || node.type.name !== nodeName) return;
+        view.dispatch(
+          view.state.tr.setNodeMarkup(pos, undefined, {
+            ...node.attrs,
+            language: languageNameNormalized,
+          }),
+        );
+        languagePicker.setLanguage(languageNameNormalized);
+      };
+
+      const languagePicker = createLanguagePicker({
+        allLanguages,
+        searchSearchLanguage: searchLanguages,
+        prepare: awaitLanguageTable,
+        distinguishName: relatedLanguages,
+        currentLanguage: readCurrentLanguage,
+        selectLanguage: applyDiagramLanguage,
+        restoreFocus: () =>
+          codeEditor?.clusterFocus() ?? sourceBootstrap.focus(),
+      });
+      language.append(languagePicker.dom);
 
       let mostAfterDispatch = readSource(initialNode);
 
@@ -272,9 +336,6 @@ function createFullDiagramView(
       function leaveEditing(): void {
         firstDispatch();
         dom.classList.remove("nota-diagram-editing");
-        sourceShell.classList.remove("is-collapsed");
-        collapse2.textContent = t("Collapse");
-        collapse2.title = t("Collapse this diagram source");
       }
 
       function focusSource(): void {
@@ -288,6 +349,8 @@ function createFullDiagramView(
           }
         });
       }
+
+      dom.addEventListener("nota-code-block-focus", focusSource);
 
 
       function descriptionCard(markTitle: string, body2: string, PressButton: string | null): HTMLElement {
@@ -330,22 +393,30 @@ function createFullDiagramView(
         rendered = true;
         diagramImage = null;
         preview.style.removeProperty("min-height");
+        preview.removeAttribute("title");
         preview.replaceChildren();
 
         if (result2 === null) {
           preview.dataset.state = "empty";
-          preview.append(
-            descriptionCard(
-              t("There is no diagram source here yet"),
-              t("Write Mermaid in the code box above, for example:\ngraph TD; A[Start] --> B[End]"),
-              null,
-            ),
-          );
+          const empty = document.createElement("div");
+          empty.className = "nota-diagram-empty";
+          empty.textContent = t("Empty");
+          preview.append(empty);
           return;
         }
 
         if (result2.state === "error") {
           preview.dataset.state = "error";
+          preview.title = result2.clearMessage;
+          if (result2.imageShape) {
+            preview.innerHTML = result2.imageShape;
+            const image = preview.querySelector("svg");
+            if (image instanceof SVGSVGElement) {
+              diagramImage = image;
+              fitDiagramToPreview();
+              return;
+            }
+          }
           preview.append(
             descriptionCard(
               t("The diagram has a syntax error and cannot be drawn (your source is untouched in the document)."),
@@ -394,7 +465,7 @@ function createFullDiagramView(
       async function sameStep(): Promise<void> {
         const source2 = readSource(current);
         const languageName = String(current.attrs.language ?? "mermaid");
-        language.textContent = languageName;
+        languagePicker.setLanguage(languageName);
         const theme = readDiagramTheme(dom, view.dom);
         renderedTheme = theme.key;
 
@@ -464,6 +535,8 @@ function createFullDiagramView(
         dispatch(codeEditor?.getText() ?? sourceBootstrap.value);
       }
 
+      pendingDiagramFlushes.add(firstDispatch);
+
       function leaveDiagram(side: CodeBlockExitSide): void {
         firstDispatch();
         const pos = getPos();
@@ -496,6 +569,10 @@ function createFullDiagramView(
       sourceBootstrap.addEventListener("focusin", () => ensureDiagramEditor());
       sourceBootstrap.addEventListener("keydown", (event) => {
         if (event.isComposing || event.keyCode === 229) return;
+        if (isSaveShortcut(event)) {
+          firstDispatch();
+          return;
+        }
         if (event.key === "Escape") {
           event.preventDefault();
           firstDispatch();
@@ -551,8 +628,19 @@ function createFullDiagramView(
             codeEditor = editor;
             sourceBox.replaceChildren(editor.view.dom);
             editor.view.contentDOM.setAttribute("aria-label", t("Diagram source"));
+            if (dom.classList.contains("nota-diagram-editing")) {
+              requestAnimationFrame(() => {
+                if (!editorDisposed && dom.classList.contains("nota-diagram-editing")) {
+                  editor.clusterFocus();
+                }
+              });
+            }
             editor.view.dom.addEventListener("keydown", (event) => {
               if (event.isComposing || event.keyCode === 229 || editor.view.composing) {
+                return;
+              }
+              if (isSaveShortcut(event)) {
+                firstDispatch();
                 return;
               }
               if (event.key !== "Escape") return;
@@ -603,10 +691,6 @@ function createFullDiagramView(
 
 
 
-      for (const PressButton of [collapse2, copy]) {
-        PressButton.addEventListener("mousedown", (e) => e.preventDefault());
-      }
-
       preview.addEventListener("mousedown", (event) => {
         if (!view.editable) return;
         event.preventDefault();
@@ -615,26 +699,12 @@ function createFullDiagramView(
       });
 
       sourceShell.addEventListener("focusin", enterEditing);
-      sourceShell.addEventListener("focusout", () => {
+      sourceShell.addEventListener("focusout", (event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node) || !dom.contains(next)) firstDispatch();
         window.setTimeout(() => {
           if (!dom.contains(document.activeElement)) leaveEditing();
         }, 0);
-      });
-
-      collapse2.addEventListener("click", () => {
-        const collapsed = sourceShell.classList.toggle("is-collapsed");
-        collapse2.textContent = collapsed ? t("Expand") : t("Collapse");
-        collapse2.title = collapsed ? t("Expand this diagram source") : t("Collapse this diagram source");
-      });
-
-      copy.addEventListener("click", () => {
-        void writeClipboard(codeEditor?.getText() ?? sourceBootstrap.value ?? readSource(current)).then((ok) => {
-          if (!ok) return;
-          copy.textContent = t("Copied");
-          window.setTimeout(() => {
-            copy.textContent = t("Copy");
-          }, 1200);
-        });
       });
 
 
@@ -670,6 +740,14 @@ function createFullDiagramView(
       }
 
       sameStepEditable();
+
+      const initialSelection = view.state.selection;
+      if (
+        initialSelection instanceof NodeSelection &&
+        initialSelection.from === getPos()
+      ) {
+        queueMicrotask(focusSource);
+      }
 
       return {
         dom,
@@ -725,6 +803,8 @@ function createFullDiagramView(
 
         destroy: () => {
           editorDisposed = true;
+          dom.removeEventListener("nota-code-block-focus", focusSource);
+          pendingDiagramFlushes.delete(firstDispatch);
           stopViewportObserver?.();
           stopViewportObserver = null;
           previewResizeObserver?.disconnect();
@@ -734,6 +814,7 @@ function createFullDiagramView(
 
           firstDispatch();
           codeEditor?.cancelDestroy();
+          languagePicker.cancelDestroy();
           distinguishAgainFollowDone(followTheme);
         },
       };

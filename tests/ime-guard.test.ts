@@ -30,18 +30,56 @@ testCase("restores a textblock pruned by deleteCompositionText", () => {
   }
 });
 
-testCase("clears the stale WebKit post-composition timestamp for ordinary keys", () => {
+testCase("ordinary input clears both the post-composition grace and stuck composition", () => {
+  if (!source.includes("input.composing = false")) {
+    throw new Error("a missed compositionend leaves ProseMirror composing forever");
+  }
   if (!source.includes("compositionEndedAt = -2e8")) {
     throw new Error("the stale post-composition timestamp is not cleared");
   }
-  if (!source.includes("event.keyCode === 229")) {
-    throw new Error("consumed IME keys are not excluded");
+  if (
+    !source.includes("function printableKeydown") ||
+    !source.includes('event.inputType === "insertText"')
+  ) {
+    throw new Error("line-start English keys still carrying stale IME metadata are swallowed");
   }
-  if (!source.includes("event.isComposing")) {
-    throw new Error("active IME keyboard events are not excluded");
+  if (
+    !source.includes('new EventConstructor("compositionend"') ||
+    !source.includes('view.dom.addEventListener("beforeinput", beforeinput, true)') ||
+    !source.includes('view.dom.addEventListener("blur", blur, true)')
+  ) {
+    throw new Error("companion IME plugins are not reset on stale composition");
   }
   if (source.includes("linuxWebKit") || !source.includes("webkitImeKeyGuard")) {
     throw new Error("the post-composition guard is still limited to Linux");
+  }
+});
+
+testCase("keys and input events still owned by the IME remain untouched", () => {
+  for (const marker of [
+    'event.key === "Process"',
+    'event.key === "Unidentified"',
+    "event.isComposing",
+    '"insertCompositionText"',
+    '"deleteCompositionText"',
+    '"insertFromComposition"',
+  ]) {
+    if (!source.includes(marker)) {
+      throw new Error(`IME-owned input is no longer excluded: ${marker}`);
+    }
+  }
+});
+
+testCase("real WebKit E2E covers missed compositionend, blur and immediate English handoff", () => {
+  const webkit = read("e2e/webkit.mjs");
+  for (const marker of [
+    "ordinary English input was swallowed after a missed compositionend",
+    "blur left ProseMirror stuck in composition state",
+    "the first ordinary English key on a new line after compositionend was swallowed",
+  ]) {
+    if (!webkit.includes(marker)) {
+      throw new Error(`WebKit regression coverage is missing: ${marker}`);
+    }
   }
 });
 

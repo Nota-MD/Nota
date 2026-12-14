@@ -91,6 +91,16 @@ pub fn nota_plugin_trust_remove(state: State<'_, AppState>, key_id: String) -> R
 }
 
 #[tauri::command]
+pub fn nota_plugin_trust_rename(
+    state: State<'_, AppState>,
+    key_id: String,
+    name: String,
+) -> Result<bool> {
+    let mut host = plugin_lock(&state)?;
+    host.rename_trust(&key_id, &name)
+}
+
+#[tauri::command]
 pub async fn nota_plugin_export(
     app: tauri::AppHandle,
     id: String,

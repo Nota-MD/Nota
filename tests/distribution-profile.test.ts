@@ -114,6 +114,14 @@ testCase("profile build reuses Tauri's config merge path and preserves a dry-run
       !preview.includes("run: npx tauri build"),
     "preview packages still bypass the distribution build",
   );
+  const draftGate = release.slice(
+    release.indexOf("Create draft release"),
+    release.indexOf("Build distribution packages"),
+  );
+  assert(
+    draftGate.includes("shell: bash"),
+    "Windows matrix jobs run the bash draft-release script in PowerShell",
+  );
 });
 
 testCase("distribution profiles apply one or more source diffs in an isolated copy", () => {

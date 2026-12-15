@@ -5,6 +5,7 @@ import { useT } from "@/i18n";
 import type { pluginAction } from "@/ui/usePlugins";
 import {
   ableForceName,
+  capabilityDescription,
   languageHint,
   languageMismatch,
   languageTag,
@@ -48,6 +49,7 @@ export function ExtensionsPane({
   const t = useT();
   const [tab, setTab] = useState<ExtensionsTab>("installed");
   const [settingsPluginId, setSettingsPluginId] = useState<string | null>(null);
+  const [permissionPluginId, setPermissionPluginId] = useState<string | null>(null);
   const busy = action.busy;
   const disabled = busy !== null;
   const updateTable = new Map(updates.map((update) => [update.id, update]));
@@ -86,9 +88,6 @@ export function ExtensionsPane({
             <span>{label}</span>
             {id === "updates" && updatable.length > 0 && (
               <span className="extension-manager-count">{updatable.length}</span>
-            )}
-            {id === "trust" && messageTask.length > 0 && (
-              <span className="extension-manager-count">{messageTask.length}</span>
             )}
           </button>
         ))}
@@ -154,7 +153,16 @@ export function ExtensionsPane({
                       </div>
                     </div>
 
-                    <ExtensionDetails plugin={plugin} update={update} />
+                    <ExtensionDetails
+                      plugin={plugin}
+                      update={update}
+                      permissionsOpen={permissionPluginId === plugin.id}
+                      onTogglePermissions={() =>
+                        setPermissionPluginId((current) =>
+                          current === plugin.id ? null : plugin.id,
+                        )
+                      }
+                    />
 
                     <div className="extension-card-footer">
                       <div className="extension-card-actions">
@@ -356,9 +364,13 @@ export function ExtensionsPane({
 function ExtensionDetails({
   plugin,
   update,
+  permissionsOpen,
+  onTogglePermissions,
 }: {
   plugin: PluginInfo;
   update?: PluginUpdateInfo;
+  permissionsOpen: boolean;
+  onTogglePermissions: () => void;
 }) {
   const t = useT();
   const apiHint = pluginApiHintKey(plugin.api, plugin.host_api);
@@ -396,16 +408,51 @@ function ExtensionDetails({
         <span className="plugin-error">{t("Please contact the developer.")}</span>
       )}
 
-      {plugin.capabilities.length > 0 ? (
-        <span className="plugin-caps">
-          {plugin.capabilities.map((capability) => (
-            <span key={capability} className="cap" title={capability}>
-              {ableForceName(capability) ?? capability}
-            </span>
-          ))}
-        </span>
-      ) : (
-        <span className="plugin-desc">{t("It asks for no capabilities.")}</span>
+      <div className="extension-permission-summary">
+        {plugin.capabilities.length > 0 ? (
+          <span className="plugin-caps">
+            {plugin.capabilities.map((capability) => (
+              <span key={capability} className="cap" title={capability}>
+                {ableForceName(capability) ?? capability}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span className="plugin-desc">{t("It asks for no capabilities.")}</span>
+        )}
+        {plugin.capabilities.length > 0 && (
+          <button
+            type="button"
+            className="extension-permission-toggle"
+            aria-expanded={permissionsOpen}
+            onClick={onTogglePermissions}
+          >
+            {permissionsOpen
+              ? t("Hide permission list")
+              : t("Show permission list")}
+          </button>
+        )}
+      </div>
+      {permissionsOpen && plugin.capabilities.length > 0 && (
+        <div className="extension-permission-list">
+          <p className="extension-permission-heading">
+            {t("Permissions requested by this extension")}
+          </p>
+          <ul>
+            {plugin.capabilities.map((capability) => (
+              <li key={capability}>
+                <div className="extension-permission-title">
+                  <strong>{ableForceName(capability) ?? capability}</strong>
+                  <code>{capability}</code>
+                </div>
+                <span>
+                  {capabilityDescription(capability) ??
+                    t("This permission is declared by the extension.")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

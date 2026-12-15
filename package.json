@@ -1,7 +1,7 @@
 {
   "name": "nota",
   "private": true,
-  "version": "0.21.1-unstable-rc3",
+  "version": "0.21.1-unstable",
   "type": "module",
   "workspaces": [
     "packages/*"

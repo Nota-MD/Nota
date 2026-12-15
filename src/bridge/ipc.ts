@@ -151,7 +151,7 @@ export const api = {
     close: (id: DocId) => invoke<void>("nota_doc_close", { id }),
 
     delete: (id: DocId) => invoke<void>("nota_doc_delete", { id }),
-    setActive: (id: DocId) => invoke<void>("nota_doc_set_active", { id }),
+    setActive: (id: DocId) => invoke<void>("nota_doc_set_active", { id }), setReadOnly: (readOnly: boolean) => invoke<void>("nota_doc_set_read_only", { readOnly }),
     get: (id: DocId) => invoke<Document>("nota_doc_get", { id }),
     list: () => invoke<Document[]>("nota_doc_list"),
     reload: (id: DocId) => invoke<Document>("nota_doc_reload", { id }),

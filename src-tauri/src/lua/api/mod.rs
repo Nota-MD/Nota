@@ -12,14 +12,21 @@ pub mod json;
 pub mod review;
 pub mod settings;
 pub mod time;
+pub mod timer;
 pub mod ui;
 pub mod unified_diff;
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use mlua::{Lua, Table, Value};
 
 use crate::error::NotaError;
 use crate::lua::HostContext;
 use crate::plugin::manifest::{Capability, Manifest, NOTA_PLUGIN_API_VERSION};
+
+pub(crate) const EVENT_HANDLERS_REGISTRY: &str = "nota_event_handlers";
+const MAX_EVENT_SUBSCRIPTIONS: usize = 64;
 
 pub fn lua_err(e: NotaError) -> mlua::Error {
     mlua::Error::RuntimeError(e.to_string())
@@ -76,6 +83,7 @@ pub fn build(
     )?;
 
     set(nota.set("time", time::build(lua)?), lua)?;
+    set(nota.set("timer", timer::build(lua, ctx.worker.clone())?), lua)?;
 
     if manifest.has(Capability::AiContextRead) || manifest.has(Capability::AiContextWrite) {
         set(nota.set("ai", ai::build(lua, manifest, ctx)?), lua)?;
@@ -160,14 +168,29 @@ fn event_table(lua: &Lua, ctx: &HostContext) -> Result<Table, NotaError> {
     use tauri::Emitter;
 
     let t = lua.create_table().map_err(mlua_to_nota)?;
+    if lua
+        .named_registry_value::<Table>(EVENT_HANDLERS_REGISTRY)
+        .is_err()
+    {
+        lua.set_named_registry_value(
+            EVENT_HANDLERS_REGISTRY,
+            lua.create_table().map_err(mlua_to_nota)?,
+        )
+        .map_err(mlua_to_nota)?;
+    }
 
     let app = ctx.app.clone();
+    let worker = ctx.worker.clone();
 
     let plugin_id = crate::plugin::manifest::channel_id(&ctx.plugin_id);
     let emit = lua
         .create_function(move |lua, (name, payload): (String, Value)| {
+            validate_event_name(&name)?;
             let channel = format!("plugin:{plugin_id}:{name}");
             let json = lua_to_json(lua, payload)?;
+            if let Some(worker) = &worker {
+                worker.events.emit(channel.clone(), json.clone());
+            }
             app.emit(&channel, json).map_err(|e| {
                 mlua::Error::RuntimeError(format!("Could not emit event {channel}: {e}"))
             })?;
@@ -176,7 +199,141 @@ fn event_table(lua: &Lua, ctx: &HostContext) -> Result<Table, NotaError> {
         .map_err(mlua_to_nota)?;
 
     set(t.set("emit", emit), lua)?;
+
+    let next_id = Arc::new(AtomicU64::new(1));
+    let on_worker = ctx.worker.clone();
+    let on = lua
+        .create_function(move |lua, (channel, callback): (String, mlua::Function)| {
+            validate_channel(&channel)?;
+            let worker = on_worker.as_ref().ok_or_else(|| {
+                mlua::Error::RuntimeError(
+                    "Event subscriptions are available only in the extension worker runtime"
+                        .to_owned(),
+                )
+            })?;
+            let handlers: Table = lua.named_registry_value(EVENT_HANDLERS_REGISTRY)?;
+            if handlers
+                .pairs::<Value, Value>()
+                .filter_map(|pair| pair.ok())
+                .count()
+                >= MAX_EVENT_SUBSCRIPTIONS
+            {
+                return Err(mlua::Error::RuntimeError(format!(
+                    "The extension already has {MAX_EVENT_SUBSCRIPTIONS} event subscriptions"
+                )));
+            }
+            let id = next_id.fetch_add(1, Ordering::Relaxed);
+            let entry = lua.create_table()?;
+            entry.set("channel", channel.clone())?;
+            entry.set("callback", callback)?;
+            handlers.raw_set(id, entry)?;
+            worker.events.subscribe(worker.worker_id, channel);
+            Ok(id)
+        })
+        .map_err(mlua_to_nota)?;
+    set(t.set("on", on), lua)?;
+
+    let off_worker = ctx.worker.clone();
+    let off = lua
+        .create_function(move |lua, id: u64| {
+            let handlers: Table = lua.named_registry_value(EVENT_HANDLERS_REGISTRY)?;
+            let entry: Option<Table> = handlers.get(id)?;
+            let Some(entry) = entry else {
+                return Ok(false);
+            };
+            let channel: String = entry.get("channel")?;
+            handlers.raw_set(id, Value::Nil)?;
+            if let Some(worker) = &off_worker {
+                let still_subscribed = handlers
+                    .pairs::<Value, Value>()
+                    .filter_map(|pair| pair.ok())
+                    .any(|(_, value)| {
+                        value
+                            .as_table()
+                            .and_then(|entry| entry.get::<String>("channel").ok())
+                            .is_some_and(|other| other == channel)
+                    });
+                if !still_subscribed {
+                    worker.events.unsubscribe(worker.worker_id, channel);
+                }
+            }
+            Ok(true)
+        })
+        .map_err(mlua_to_nota)?;
+    set(t.set("off", off), lua)?;
+
     Ok(t)
+}
+
+pub(crate) fn dispatch_event(
+    lua: &Lua,
+    channel: &str,
+    payload: &serde_json::Value,
+) -> Result<(), NotaError> {
+    let handlers: Table = match lua.named_registry_value(EVENT_HANDLERS_REGISTRY) {
+        Ok(handlers) => handlers,
+        Err(_) => return Ok(()),
+    };
+    let mut callbacks = Vec::new();
+    for pair in handlers.pairs::<Value, Value>() {
+        let Ok((_, value)) = pair else {
+            continue;
+        };
+        let Some(entry) = value.as_table() else {
+            continue;
+        };
+        if entry.get::<String>("channel").ok().as_deref() != Some(channel) {
+            continue;
+        }
+        if let Ok(callback) = entry.get::<mlua::Function>("callback") {
+            callbacks.push(callback);
+        }
+    }
+
+    let mut first_error = None;
+    for callback in callbacks {
+        let value = json_to_lua(lua, payload).map_err(mlua_to_nota)?;
+        crate::lua::rearm_lua_execution_budget(lua)?;
+        if let Err(error) = callback.call::<()>(value) {
+            let rendered = format!("Event {channel} handler failed: {error}");
+            crate::debug_log!("[nota] {rendered}");
+            first_error.get_or_insert(rendered);
+        }
+    }
+    match first_error {
+        Some(error) => Err(NotaError::other(error)),
+        None => Ok(()),
+    }
+}
+
+fn validate_event_name(name: &str) -> mlua::Result<()> {
+    if name.is_empty()
+        || name.len() > 120
+        || !name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || "-_/:".contains(ch))
+    {
+        return Err(mlua::Error::RuntimeError(
+            "Event names may contain ASCII letters, digits, `-`, `_`, `/`, and `:`".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_channel(channel: &str) -> mlua::Result<()> {
+    if channel.is_empty()
+        || channel.len() > 160
+        || !channel
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || "-_/:".contains(ch))
+        || !(channel.starts_with("plugin:") || channel.starts_with("host:"))
+    {
+        return Err(mlua::Error::RuntimeError(
+            "Event channels must begin with `plugin:` or `host:` and use ASCII letters, digits, `-`, `_`, `/`, and `:`"
+                .to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn set(r: mlua::Result<()>, _lua: &Lua) -> Result<(), NotaError> {

@@ -18,7 +18,7 @@ organization onboarding modes enter the guide before or after the editor.
 Usage notice and license content belong to About pages, while embedded code
 editors and source mode share the Markdown line-number setting.
 
-The current release source identity is `0.21.1-unstable-rc3`; `package.json`,
+The current release source identity is `0.21.1-unstable`; `package.json`,
 `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` must remain identical.
 
 ---
@@ -68,7 +68,7 @@ without Nota or `mockIPC`. See `docs/16-nota-core.md`.
 │  AppState（四把锁）                        │   │  EditorPane（Milkdown/CodeMirror）│
 │  DocumentStore（文档镜像）                 │◄─►│  **编辑器里的文本 = 真相**（注¹）  │
 │  Settings（设置）                          │   │  Sidebar / StatusBar / Toasts      │
-│  PluginHost → LuaPlugin → Lua 状态         │   │                                   │
+│  PluginHost → worker thread → Lua state    │   │                                   │
 │  磁盘、`git` 子进程                        │   │                                   │
 └───────────────────────────────────────────┘   └───────────────────────────────────┘
         ▲                                                        ▲
@@ -229,8 +229,8 @@ The real-window pass verified that the default whitelist creates separate
 | ② Compute the **UI language** | Scan installed external pack ids, add them to the built-in candidate list, then call `lang::effective_language_from_candidates(setting, system locale)` → `application language` | ⚠️ **Computed once and never changed afterward**: plugins select their own text tables according to this language at load time; changing it at runtime would produce an intermediate state like "shell in Chinese, plugins in English". Therefore changing the language requires a **restart** (see §UI Language). Malformed external packs are skipped and logged; they cannot replace built-ins or `dev` |
 | ②a Developer language overlay commands | `commands/language_dev.rs` is registered in the same handler list; the commands remain unavailable unless both developer mode and language-pack development mode are enabled | The persistent `dev` pack lives under the data directory and is loaded by the frontend after settings are available. It is deliberately not part of plugin language negotiation |
 | ②b External language-pack commands | `commands/language_packs.rs` installs, lists, loads base translation entries and opens the ordinary language-pack directory | `data_dir()/languages/<id>/pack.toml` is validated host-side. The Settings language dropdown may choose an installed id, but plugin language negotiation still changes only after restart. The developer editor uses the entries command when its `dev` pack was based on an external language |
-| ③ Create shared state + load plugins | Three `Arc<Mutex<_>>` → assemble `HostContext` (with `应用语言`) → `PluginHost::discover(resource_dir, &base)` | A plugin's `nota.ui.*` needs to emit events to the frontend, which requires `AppHandle` — so it **must come after Tauri is up**. ⚠️ At `general.extensions_enabled = false` the manifests are still scanned, but all are accepted as `LuaPlugin::disabled`, and **not a single line of plugin code is executed**; toggling the master switch at runtime does not change the original `plugins.toml` per-item ledger |
-| ④ Manage | `app.manage(AppState { documents, settings, workspace, plugins, settings_problem, app_lang })` | Both the command layer and `unload_all` obtain handles from managed state, so this must be done last. ⚠️ `AppState` is a **hand-written literal** — it **has no constructor** (the uncalled `AppState::new` was deleted on 2026-09-24; see `docs/02` for the reason). ⚠️ `app_lang` uses the **same value** as plugin loading (the one computed in ③), not a separately computed one |
+| ③ Create shared state + load plugins | Three `Arc<Mutex<_>>` → create the shared `PluginEventBus` → assemble `HostContext` (with `应用语言`) → `PluginHost::discover(resource_dir, &base)` | A plugin's `nota.ui.*` needs to emit events to the frontend, which requires `AppHandle` — so it **must come after Tauri is up**. ⚠️ At `general.extensions_enabled = false` the manifests are still scanned, but every plugin is represented as a disabled `PluginEntry`, and **not a single line of plugin code is executed**; toggling the master switch at runtime does not change the original `plugins.toml` per-item ledger |
+| ④ Manage | `app.manage(AppState { documents, settings, workspace, plugins, plugin_events, settings_problem, app_lang })` | Both the command layer and `unload_all` obtain handles from managed state, so this must be done last. ⚠️ `AppState` is a **hand-written literal** — it **has no constructor** (the uncalled `AppState::new` was deleted on 2026-09-24; see `docs/02` for the reason). ⚠️ `app_lang` uses the **same value** as plugin loading (the one computed in ③), not a separately computed one |
 | ⑤ Another **five** managed states | `DevServerState` (dev server) + `ReviewState` (the panel laid out in the editing area) + `ProbeCache` (cache of probe conclusions) + **`Heartbeat`** (panel heartbeat, added 2026-09-26) + **`FocusState`** (forced-focus ledger, added 2026-09-26) | ⚠️ **None of them go into `AppState`**: none of the five is on the "plugins → documents → settings" lock order, and none should be queued into that order. `ReviewState` is especially explicit — **obtaining it does not require the `plugins` lock**, because while a plugin is running (the host holds that lock), the "back to body" button must still be pressable. ⚠️ `ProbeCache` is the same, and **it must be a separate lock**: the panel's `render` runs inside the `plugins` lock, and the probe's finalization (the background thread's `收下` conclusion) **must not wait for that lock** — otherwise "non-blocking" would be wasted (`docs/12`). ⚠️ `Heartbeat` and `FocusState` are the same — `Heartbeat` **grabs the `plugins` lock once per second and releases it after reading**, and `FocusState`'s ledger has its own lock (reads settings once per tick, also "read then release, then touch its own ledger"); neither is queued into that order |
 | ⑥ Start two **background threads** | `heartbeat::起()` (panel heartbeat, one tick per second) + `focus::起()` (forced-focus ledger, one tick per second) | ⚠️ **Both are bare `std::thread`, not `tokio::time`** (there is not a single tokio timer in this repo). ⚠️ **The thread-starting step is done only once**; there is no such thing as "restart"; heartbeat exit relies on `Heartbeat::stop()` (`RunEvent::Exit`, at most one tick late), and the ledger thread checks for itself whether the managed state still exists. ⚠️ **Forced focus is not a plugin** — the user's exact words: "Note, this is not a plugin. This is a core feature." It needs window focus, needs to open a topmost window, and needs to make sound; all three are outside the plugin sandbox |
 | ⑦ Single-instance receive side | `app.manage(single_instance::Endpoint::default())` and `single_instance::start(app.handle().clone(), listener)` | Register the endpoint before the receive thread emits frontend events. |
@@ -432,7 +432,7 @@ the documentation comment of the `lang.rs` constant. **Both** fallbacks must app
 
 ## Shared State and Lock Order
 
-`AppState` (`src-tauri/src/state.rs`) has only four handles:
+`AppState` (`src-tauri/src/state.rs`) has these shared handles:
 
 | Field | Type | Locked at the outermost layer? |
 |---|---|---|
@@ -440,6 +440,7 @@ the documentation comment of the `lang.rs` constant. **Both** fallbacks must app
 | `documents` | `Arc<Mutex<DocumentStore>>` | No |
 | `settings` | `Arc<Mutex<Settings>>` | No |
 | `workspace` | `Arc<Mutex<Option<PathBuf>>>` | No (does not participate in lock order) |
+| `plugin_events` | `Arc<PluginEventBus>` | No (dedicated router thread; never held across Lua execution) |
 
 ### Invariant
 
@@ -454,8 +455,8 @@ Why this direction, and where crossings actually happen today:
 
 | Path | Holds what → then acquires what |
 |---|---|
-| `nota_plugin_call` | Holds `plugins` → inside the Lua closure acquires `documents` (`nota.document.*`), may acquire `settings`/`workspace` |
-| Window-destroyed `unload_all` | Holds `plugins` → the plugin's `on_unload` may acquire `documents`/`settings` |
+| `nota_plugin_call` | Briefly locks `plugins` to obtain a cloned `PluginClient`; the plugin worker executes Lua and acquires `documents`/`settings`/`workspace` without holding the `plugins` lock |
+| Window-destroyed `unload_all` | Locks `plugins` and shuts down workers; each worker runs `on_unload` on its own thread and may acquire `documents`/`settings` |
 | **Reverse direction** | **Not once today** (no path first holds `documents` and then acquires `plugins`) |
 
 In other words: this invariant is **not violated** today; its real value is to block future changes—for example, "when saving, read settings"
@@ -468,9 +469,7 @@ Three accompanying conventions:
 1. **Before acquiring multiple locks, be clear about which layer this path is at.**
 2. **Do not hold locks across `.await`.** All host commands today are synchronous `fn` (there is no `async fn`), so
 this cannot currently be violated; it is reserved for future asynchronous commands.
-3. ⚠️ **During plugin command execution, the `plugins` lock is held the whole time** (`nota_plugin_call` holds it throughout).
-Therefore, inside a plugin command, **you must not** trigger another path that needs the `plugins` lock—that would self-lock.
-Today the Lua side cannot obtain `invoke` and cannot reach this, but this precondition still holds when adding new Lua APIs.
+3. **During plugin command execution, the `plugins` lock is not held.** Each loaded plugin has a dedicated worker thread and queue in `plugin/worker.rs`; commands, panel renders, timers and event callbacks execute on that worker. `PluginHost` only serializes short metadata, enable/disable, install and reload operations.
 
 ### Why `documents` is `Arc<Mutex<_>>` rather than `Mutex<_>`
 
@@ -802,8 +801,7 @@ this sentence has been said many times in this repo, and this time we fell into 
 | Event name | Who emits | Payload | Does the frontend receive it today |
 |---|---|---|---|
 | `nota:notify` | `lua/api/ui.rs:68` (`nota.ui.notify`) | `{plugin, message, level}`, `level ∈ info/warn/error/success` | ✅ subscribed → `toast()` |
-| `nota:document-changed` | `lua/api/document.rs:126` (`nota.document.set_text` / `append_text`) | `{id, text, origin: "plugin"}` | ✅ subscribed → `editorRef.setMarkdown` |
-| `nota:document-edit` | `lua/api/document.rs` (`nota.document.insert_at_cursor`, item 14, 2026-10-04) | `{id, op: "insert-at-cursor", text}`—⚠️ **it is an "intent", not an "occurrence"**: the host **cannot make the change**, please have the editor commit a real transaction | ✅ subscribed → `ui/useAppEvents.ts` → `editorRef.插入在光标处` (⚠️ **may be dropped**: if the editor is not attached, or that document has been switched away from, it is void) |
+| `nota:document-edit` | `lua/api/document.rs` and `mcp/host.rs` | `{id, op: "insert-at-cursor" | "replace-all", text, origin}`. Both are editor intents: `insert-at-cursor` inserts at the live selection; `replace-all` commits one undoable transaction. | ✅ subscribed → `ui/useAppEvents.ts` → `EditorPaneHandle`; non-active ids refresh document metadata for the next mount |
 | `nota:plugin-panel` | `lua/api/ui.rs:249` (`nota.ui.refresh`) | **empty**—"this panel's content changed, pull it again" | ✅ subscribed → `pluginPanelContent(…)` |
 | `nota:plugin-panel-focus` | `lua/api/ui.rs` (`nota.ui.show`) | `{plugin, id}`—"Please open the right panel and switch to this page" | ✅ Subscribed → `ui/usePlugins.ts` → `PluginDock` |
 | `nota:plugin-review` | `lua/api/ui.rs:300` (`nota.ui.review`) + `commands/plugin.rs:209` + `plugin/mod.rs:456` | **Empty**—"the block laid out in the edit area changed" | ✅ Subscribed → `api.plugin.review()` |
@@ -814,7 +812,7 @@ this sentence has been said many times in this repo, and this time we fell into 
 | `nota:second-instance` | `single_instance.rs:307` (the route handed over by the second process) + `mcp/host.rs:204` (reusing the same name) | Three kinds: "raise window" / "open a certain path" / report error (see `bridge/payloads.ts`) | ✅ Subscribed → `ui/useAppEvents.ts` |
 | `nota:format-key` | `format_keys.rs:175`—⚠️ **the GTK capture-phase layer, neither a command nor Lua** (2026-09-28, **BUG-49**) | Command name (`bold` / `italic`) | ✅ Subscribed → `ui/useMenus.ts` (uses **exactly the same** criterion as `keydown`). ⚠️⚠️ **Measured on 2026-09-29: this event never fired even once in the real program** (the producer never triggers in the real program); the frontend subscription is a **fallback**, see item 3 below |
 | `nota:update-progress` | `commands/update.rs` (app update install thread, 2026-10-19) | `{phase, downloaded, total}`; `phase` is `downloading` / `installing` | ✅ Subscribed → `ui/SoftwareUpdatePane.tsx`, draws determinate or indeterminate progress; it is a "happening" event and does not carry list state |
-| `plugin:<channel_id>:<name>` | `lua/api/mod.rs:217` (`nota.event.emit`) | Plugin-defined (Lua value → JSON) | ❌ The name is decided by the plugin; the frontend can only `listen` after the fact; nobody subscribes today ⚠️ |
+| `plugin:<channel_id>:<name>` | `lua/api/mod.rs:217` (`nota.event.emit`) | Plugin-defined (Lua value → JSON) | ✅ Routed through `PluginEventBus` to Lua subscribers of that exact channel; the same payload is also emitted to the frontend for future listeners |
 
 ⚠️ **There used to be two more, `nota:plugin-menu` and `nota:slidev-stopped`, both deleted.**
 The former is a **declaration (state)**; sending it as an event is bound to miss—registration happens at plugin load, subscription after mount,
@@ -825,10 +823,7 @@ push **the action "it changed just now"** (the payload is empty; on receipt, re-
 
 Four things to explain about the table above:
 
-1. **The only sender of `nota:document-changed` today is the plugin route.** The comment saying "consistent with the host's own
-`nota:document-changed`" is a **convention** (the frontend need not distinguish who changed it); the host's own path for sending this
-event does not exist today. The frontend only recognizes the branch where `origin === "plugin"` and the id equals the current active document,
-so before the host starts sending it itself, this gap will not cause duplicate overwrites.
+1. **`nota:document-changed` is retired.** Plugin and MCP writes now use `nota:document-edit` with `op = "replace-all"`. The frontend commits that replacement as one editor transaction, so undo still works; `document-changed` remains only as a legacy event constant and has no producer.
 2. **`<name>` in `plugin:<channel_id>:<name>` is the original text given by the plugin and is not normalized.**
 Only the plugin id section goes through `channel_id()`. If `name` contains `.`, `emit` will error on the spot
 (`only alphanumeric, '-', '/', ':', '_' permitted`). Built-in plugins use names like `git:status`
@@ -1114,15 +1109,15 @@ So the menu bar (rendered in `App.tsx`) can modify them directly—this is why "
   → api.doc.save(id, target)         → 写盘、dirty 归零、revision+1
   → refreshDocs() + toast(已保存到 …)
 
-插件改文档（**整篇替换**）
+Plugin document replacement:
   Lua nota.document.set_text / append_text
-  → DocumentStore::sync（改的是后端镜像）
-  → 发 nota:document-changed {origin:"plugin"}
-  → ui/useAppEvents.ts → editorRef.setMarkdown(text)   ← 前端编辑器这才知道
+  -> DocumentStore::sync updates the backend mirror immediately
+  -> emit nota:document-edit { op: "replace-all", origin: "plugin" }
+  -> ui/useAppEvents.ts -> EditorPaneHandle.replaceAllFromHost
+  -> one ProseMirror/CodeMirror transaction, undoable in one step
 ```
 
-The third chain is the **cost** of the "frontend is the truth" rule: when a plugin changes the backend mirror, the frontend will not know by itself,
-so an event must be emitted after every write. The symptom of a missed emission is "what you see in the editor and what is saved are not the same thing".
+The third chain is the **cost** of the "frontend is the truth" rule: when a plugin changes the backend mirror, the frontend will not know by itself, so an edit intent must be emitted after every write. Before plugin commands and panel renders run, the frontend flushes the live editor text and the active document id to the backend. A missed emission still means "what you see in the editor and what is saved are not the same thing".
 
 ### The third-and-a-half chain: a plugin asks the editor to **make an edit for you** (`nota:document-edit`, item 14, 2026-10-04)
 

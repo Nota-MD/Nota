@@ -197,6 +197,15 @@ async function main() {
     assert.equal(emptySource.markdown, "", JSON.stringify(emptySource));
     assert.equal(emptySource.lines, 1, JSON.stringify(emptySource));
     assert.deepEqual(emptySource.numbers, ["1"], JSON.stringify(emptySource));
+
+    await execute("window.__notaWebkitProbe.mountSource('中文');");
+    await press(["a"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 80));
+    assert.equal(
+      await execute("return window.__notaWebkitProbe.sourceMarkdown();"),
+      "a中文",
+      "typing English at the start of a source line was swallowed",
+    );
     await execute("window.__notaWebkitProbe.destroySource();");
 
     let editor = await mount("abcdefghijklmnopqrstuvwxyz");
@@ -248,6 +257,21 @@ async function main() {
       "typing English at the start of an empty paragraph was swallowed",
     );
 
+    editor = await mount("");
+    const bridgeMounted = await execute(
+      "return window.__notaWebkitProbe.mountImeBridge();",
+    );
+    assert.equal(bridgeMounted, true, "the real IME cursor bridge did not mount");
+    await press(["b"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    current = await state();
+    assert.equal(
+      current.md,
+      "b",
+      "the IME cursor bridge swallowed the first English key on an empty line",
+    );
+    await execute("window.__notaWebkitProbe.destroyImeBridge();");
+
     editor = await mount("abc");
     await execute("window.__notaWebkitProbe.restoreSelection(4,4);");
     await press([key.enter]);
@@ -258,6 +282,20 @@ async function main() {
       current.md,
       "abc\n\nx",
       "typing English at the start of a newly entered line was swallowed",
+    );
+
+    editor = await mount("中文", {
+      autoPair: true,
+      keyboardExperience: true,
+    });
+    await execute("window.__notaWebkitProbe.restoreSelection(1,1);");
+    await press(["a"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 80));
+    current = await state();
+    assert.equal(
+      current.md,
+      "a中文",
+      "typing English at the start of an existing WYSIWYG line was swallowed",
     );
 
     editor = await mount("");
@@ -283,6 +321,31 @@ async function main() {
       current.md,
       "a",
       "the first English character after IME handoff was swallowed at line start",
+    );
+
+    editor = await mount("");
+    await execute(`
+      const prose=document.querySelector('.ProseMirror');
+      prose.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:''}));
+      prose.dispatchEvent(new KeyboardEvent('keydown',{
+        key:'Process',bubbles:true,cancelable:true,isComposing:false
+      }));
+    `);
+    inputState = await execute(
+      "return window.__notaWebkitProbe.inputState();",
+    );
+    assert.equal(
+      inputState.composing,
+      false,
+      "a Process-labelled English key did not clear a stale composition flag",
+    );
+    await press(["a"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 80));
+    current = await state();
+    assert.equal(
+      current.md,
+      "a",
+      "a Process-labelled English key at line start was swallowed",
     );
 
     editor = await mount(

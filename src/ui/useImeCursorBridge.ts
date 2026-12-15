@@ -77,20 +77,17 @@ function contentEditableLineCaretRect(
 
   const rect = line.getBoundingClientRect();
   if (!(rect.width > 0) || !(rect.height > 0)) return null;
-  const trailingBreak = Array.from(line.children).find((child) =>
-    child.classList.contains("ProseMirror-trailingBreak"),
+  const trailingBreak = line.querySelector<HTMLElement>(
+    ".ProseMirror-trailingBreak",
   );
-  const probeText = document.createTextNode("\u200b");
-  // ProseMirror keeps an empty paragraph open with a trailing <br>. Appending
-  // after it measures the next visual line, placing the native IME window one
-  // line too low. Put the caret probe in the paragraph's real inline flow.
-  line.insertBefore(probeText, trailingBreak ?? null);
-  const probeRange = document.createRange();
-  probeRange.selectNodeContents(probeText);
-  const probe = probeRange.getBoundingClientRect();
-  probeText.remove();
-  const top = probe.height > 0 ? probe.top : rect.top;
-  const height = probe.height > 0 ? probe.height : rect.height;
+  // Measure ProseMirror's existing trailing <br> directly. Mutating the live
+  // contenteditable DOM here (even inserting and removing a temporary text
+  // node) runs during beforeinput on an empty line and makes WebKit discard
+  // the first English character. The existing break already exposes the same
+  // first-line glyph box without touching the document.
+  const anchor = trailingBreak?.getBoundingClientRect();
+  const top = anchor && anchor.height > 0 ? anchor.top : rect.top;
+  const height = anchor && anchor.height > 0 ? anchor.height : rect.height;
   return normalizeRect({
     left: rect.left,
     top,

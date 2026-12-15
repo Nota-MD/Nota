@@ -68,6 +68,7 @@ use std::sync::{Arc, Mutex};
 
 use lua::HostContext;
 use plugin::PluginHost;
+use plugin::events::PluginEventBus;
 use settings::Settings;
 use state::AppState;
 use tauri::{Emitter, Manager};
@@ -318,6 +319,7 @@ pub fn run() {
             let settings_arc = Arc::new(Mutex::new(settings));
             let workspace = Arc::new(Mutex::new(None));
             let ai_context = Arc::new(Mutex::new(lua::api::ai::ContextRegistry::default()));
+            let plugin_events = PluginEventBus::new();
 
 
 
@@ -373,6 +375,8 @@ pub fn run() {
                 ai_context,
                 plugin_id: String::new(),
                 application_language: application_language.clone(),
+                worker: None,
+                plugin_events: plugin_events.clone(),
             };
 
 
@@ -385,6 +389,7 @@ pub fn run() {
                 settings: settings_arc,
                 workspace,
                 plugins: Mutex::new(plugins),
+                plugin_events,
                 settings_problem: start_dynamic_is_text_question,
 
                 app_language: application_language,
@@ -519,6 +524,7 @@ pub fn run() {
             commands::document::nota_doc_close,
             commands::document::nota_doc_delete,
             commands::document::nota_doc_set_active,
+            commands::document::nota_doc_set_read_only,
             commands::document::nota_doc_get,
             commands::document::nota_doc_list,
             commands::document::nota_doc_reload,

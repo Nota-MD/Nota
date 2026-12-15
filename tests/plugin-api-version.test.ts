@@ -25,7 +25,7 @@ console.log("\n[Extension API compatibility]");
 testCase("manifest inspection rejects incompatible directories without hiding them", () => {
   const source = readFileSync("src-tauri/src/plugin/mod.rs", "utf8");
   assert(source.includes("Manifest::load_unchecked"), "incompatible plugin id cannot be recovered");
-  assert(source.includes("LuaPlugin::rejected"), "incompatible directory is not kept as a failed plugin");
+  assert(source.includes("PluginEntry::failed"), "incompatible directory is not kept as a failed plugin");
   assert(source.includes("PluginApiMismatch"), "startup scan does not special-case API mismatch");
 });
 
@@ -33,7 +33,7 @@ testCase("host accepts lower compatible minors and rejects newer or foreign majo
   const source = readFileSync("src-tauri/src/plugin/manifest.rs", "utf8");
   assert(source.includes("requested.minor <= self.minor"), "minor compatibility is not one-way");
   assert(source.includes("self.major == requested.major"), "major compatibility is not enforced");
-  assert(source.includes('PluginApiVersion::new(2, 6)'), "host API is not v2.6");
+  assert(source.includes('PluginApiVersion::new(2, 7)'), "host API is not v2.7");
 });
 
 testCase("existing incompatible directories stay as red list entries", () => {

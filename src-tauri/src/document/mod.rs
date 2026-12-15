@@ -117,6 +117,7 @@ pub struct DocumentStore {
     untitled_count: u64,
 
     strict_markdown: bool,
+    read_only: bool,
 }
 
 impl DocumentStore {
@@ -392,6 +393,14 @@ impl DocumentStore {
             let idx = doc.untitled_index;
             doc.title = derive_title(&doc.text, doc.path.as_deref(), idx, strict);
         }
+    }
+
+    pub fn set_read_only(&mut self, read_only: bool) {
+        self.read_only = read_only;
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
     }
 
     pub fn has_unsaved(&self) -> bool {

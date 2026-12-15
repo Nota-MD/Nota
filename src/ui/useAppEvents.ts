@@ -113,17 +113,16 @@ export function useAppEvents(w: EventWiring): void {
 
 
         on<DocumentEditPayload>(events.documentEdit, (p) => {
-          if (p.id !== activeIdRef.current) return;
-
-
-
-
-
-          if (p.op !== "insert-at-cursor") return;
-
-
-
-          editorRef.current?.insertAtCursorPlace(p.text);
+          if (p.id !== activeIdRef.current) {
+            void refreshDocs();
+            return;
+          }
+          if (p.op === "insert-at-cursor") {
+            editorRef.current?.insertAtCursorPlace(p.text);
+          } else if (p.op === "replace-all") {
+            editorRef.current?.replaceAllFromHost(p.text);
+            void refreshDocs();
+          }
         }),
 
         // A plugin graph or index can ask to open a document it already listed

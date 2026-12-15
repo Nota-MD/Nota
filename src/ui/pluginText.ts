@@ -108,15 +108,44 @@ export function ableForceName(tag: string): string | undefined {
     "process.git": t("Run git"),
     "process.devserver": t("Start a dev server"),
     "network.http": t("Make network requests"),
+    "ai.context.read": t("Read its own AI context"),
+    "ai.context.write": t("Write its own AI context"),
     "ui.notify": t("Show notifications"),
     "ui.open_url": t("Open the browser"),
     "ui.panel": t("Add sidebar panels"),
     "ui.menu": t("Add menu entries"),
+    "editor.input": t("Provide an editor input adapter"),
     "settings.own": t("Read and write its own settings"),
 
 
 
     "data.own": t("Read/write its own data"),
+  };
+  return table2[tag];
+}
+
+export function capabilityDescription(tag: string): string | undefined {
+  const table2: Record<string, string> = {
+    "document.read": t("Read the current document, its path and selection."),
+    "document.write": t("Edit the current document through undoable editor changes."),
+    "fs.read": t("Read files inside the current workspace."),
+    "fs.write": t("Write files inside the current workspace."),
+    "process.git": t("Run git commands in the current workspace."),
+    "process.devserver": t(
+      "Start the local development server declared in the extension manifest.",
+    ),
+    "network.http": t(
+      "Make network requests to origins allowed by the extension.",
+    ),
+    "ai.context.read": t("Read the extension's own AI context."),
+    "ai.context.write": t("Write the extension's own AI context."),
+    "ui.notify": t("Show notifications."),
+    "ui.open_url": t("Open HTTPS addresses in the system browser."),
+    "ui.panel": t("Show a panel in the sidebar."),
+    "ui.menu": t("Add entries to menus."),
+    "editor.input": t("Provide an editor input adapter, such as Vim."),
+    "settings.own": t("Read and write the extension's own settings."),
+    "data.own": t("Read and write the extension's own data folder."),
   };
   return table2[tag];
 }

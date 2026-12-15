@@ -1,6 +1,6 @@
 # Current status and execution queue
 
-Last synchronized: 2026-12-13
+Last synchronized: 2026-12-15
 
 This file is the current execution view. Permanent identifiers, evidence and
 historical decisions remain in [`07-feature-status.md`](07-feature-status.md).
@@ -11,7 +11,7 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.21.1-unstable-rc3` |
+| Source version | `0.21.1-unstable` |
 | Supported release platforms | Linux, Windows and unsigned macOS preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
@@ -85,7 +85,9 @@ verification is missing.
 | P2 | IBM-THEME | Document theme | Complete | IBM line numbers now target the dark code surface while source gutters use the page surface | Code line numbers remain clearly readable in light, dark and OS-auto IBM variants |
 | P3 | WEB-DEMO | Website | Complete | Removed the generated browser editor, site iframe, deployment assets and build command | The website contains no live demo payload or iframe; the static typing recording remains |
 | P2 | PRINT-THEME | Printing | Complete | Print with an explicit light theme and with an adaptive theme while Nota is in light mode; export a PDF from a dark theme | Printer flow rejects only dark print output; PDF keeps the active theme |
-| P2 | ANIMATION-SPIKE | Editor motion | Complete | Observe caret fade and focus enter/leave continuously in a real window | Opacity changes monotonically without briefly resetting to fully visible |
+| P2 | ANIMATION-SPIKE | Caret motion | Complete | Observe caret fade continuously in a real window | Caret opacity changes monotonically without briefly resetting to fully visible |
+| P2 | FOCUS-FADE | Focus mode | Workaround shipped | WYSIWYG paragraph focus uses a hard switch in 0.21.1-unstable; later replace `transition: none` with a monotonic cross-fade | Paragraph switches never flash to opacity 1 in Chromium or WebKitGTK while keeping smooth fade |
+| P2 | ASCII-CODE | Source policy | Deferred | After the 0.21.1-unstable release, remove non-ASCII characters from every tracked code file except Markdown, tests, localization data and explicit content assets | Repository code audit reports zero non-ASCII outside its allowlist |
 | P3 | DEVKIT-INPUT | Developer tooling | Complete | Live recording and replay were verified; DevKit saves playback-compatible JSON | Trusted text, keys, shortcuts and pauses replay into the intended live document |
 
 ## Long-document performance baseline
@@ -133,7 +135,7 @@ no installer is produced by that command.
 
 ## Current migration baseline
 
-The source-language audit currently records:
+The incremental source-language audit currently records:
 
 ```text
 0 Chinese-containing production-source lines
@@ -145,6 +147,10 @@ The source-language audit currently records:
 
 User-facing Chinese copy remains supported through localization resources.
 Production source, identifiers and comments are English-only.
+The stricter whole-repository ASCII cleanup (including legacy tools, string
+data and comments) is tracked separately as `ASCII-CODE`; the pre-cleanup
+inventory is 123 code files and 3,683 non-ASCII lines, including 1,564 lines
+in localization tables and 504 in emoji data.
 
 ## Remaining manual review gaps
 

@@ -64,6 +64,8 @@ export interface PluginsWiring {
   setDockOpen: (open: boolean) => void;
 
   extensionsEnabled: boolean;
+
+  prepareDocument: () => Promise<void>;
 }
 
 /** One panel reveal request. `serial` distinguishes repeated requests for the same panel. */
@@ -182,6 +184,8 @@ export interface PluginsState {
   focusPanel: (plugin: string, id: string) => void;
 
   openPanelFull: (plugin: string, id: string) => Promise<void>;
+
+  prepareDocument: () => Promise<void>;
 }
 
 export function usePlugins({
@@ -190,6 +194,7 @@ export function usePlugins({
   askConfirm,
   setDockOpen,
   extensionsEnabled,
+  prepareDocument,
 }: PluginsWiring): PluginsState {
 
 
@@ -444,6 +449,7 @@ export function usePlugins({
     async (plugin: string, command: string, args?: unknown): Promise<boolean> => {
       if (!extensionsEnabled) return false;
       try {
+        await prepareDocument();
         const result = await api.plugin.call(plugin, command, args);
         if (
           result &&
@@ -461,13 +467,14 @@ export function usePlugins({
         return false;
       }
     },
-    [extensionsEnabled, toast],
+    [extensionsEnabled, prepareDocument, toast],
   );
 
   const runSettingsCommand = useCallback(
     async (id: string, command: string, args?: unknown): Promise<boolean> => {
       if (!extensionsEnabled) return false;
       try {
+        await prepareDocument();
         const result = await api.plugin.call(id, command, args);
         if (
           result &&
@@ -486,7 +493,7 @@ export function usePlugins({
         return false;
       }
     },
-    [extensionsEnabled, heavyPull, toast],
+    [extensionsEnabled, heavyPull, prepareDocument, toast],
   );
 
   const editorInput = useEditorInput(extensionsEnabled ? plugins : []);
@@ -935,6 +942,7 @@ export function usePlugins({
     panelFocus,
     focusPanel,
     openPanelFull,
+    prepareDocument,
   };
 }
 

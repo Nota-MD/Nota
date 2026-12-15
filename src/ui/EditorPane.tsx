@@ -68,6 +68,7 @@ export interface EditorPaneHandle {
   getMarkdown: () => string | undefined;
   setMarkdown: (markdown: string) => void;
   setMarkdownFromHost: (markdown: string) => void;
+  replaceAllFromHost: (markdown: string) => boolean;
 
 
   runCommand: (name: EditorCommand, payload?: CommandPayload) => boolean;

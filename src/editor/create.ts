@@ -18,8 +18,9 @@
 
 
 
-import { editorViewCtx, serializerCtx } from "@milkdown/kit/core";
+import { editorViewCtx, parserCtx, serializerCtx } from "@milkdown/kit/core";
 import { replaceAll as replaceAllContent } from "@milkdown/kit/utils";
+import { Slice } from "@milkdown/kit/prose/model";
 import { NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 
 
@@ -401,6 +402,32 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
             .scrollIntoView(),
         );
       });
+    },
+
+    replaceAllFromHost: (markdown: string) => {
+      if (readOnly) return false;
+      const next = splitFrontMatter(markdown);
+      let applied = false;
+      editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        const parser = ctx.get(parserCtx);
+        const doc = parser(next.body2);
+        if (!doc) return;
+        const previous = view.state.selection.from;
+        const tr = view.state.tr.replace(
+          0,
+          view.state.doc.content.size,
+          new Slice(doc.content, 0, 0),
+        );
+        const position = Math.min(previous, tr.doc.content.size);
+        tr.setSelection(
+          TextSelection.near(tr.doc.resolve(position), 1),
+        ).scrollIntoView();
+        view.dispatch(tr);
+        frontMatter = next.frontMatter;
+        applied = true;
+      });
+      return applied;
     },
 
     focus: clusterFocus,

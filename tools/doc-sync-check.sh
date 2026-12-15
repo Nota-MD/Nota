@@ -99,7 +99,7 @@ PAIRS=(
   # ⚠️ 与 `themes.rs` 是**两条并行的机制**（文档主题 / 界面风格），细节差别写在
   # `ui_styles.rs` 头上那张对照表里。⛔ 别把两份合成一份。
   "src-tauri/src/ui_styles.rs                     02,03,04,08"
-  "src-tauri/src/plugin/mod.rs                    01,02,11"
+  "src-tauri/src/plugin/mod.rs                    01,02,11" "src-tauri/src/plugin/worker.rs 01,02,11,12" "src-tauri/src/plugin/events.rs 01,02,11,12,13"
   "src-tauri/src/plugin/watch.rs                  04,06,11,12"
   # 2026-09-29：那一份当时 819 行，按"说给别人的形状 / 宿主自己的动作"拆出这一份。
   "src-tauri/src/plugin/types.rs                  03,05,11"
@@ -156,7 +156,7 @@ PAIRS=(
   "src-tauri/src/mcp/tools.rs                      02,07"
   "src-tauri/src/lua/api/mod.rs 12,13"
   "src-tauri/src/lua/api/ai.rs                    13,11,10"
-  "src-tauri/src/lua/api/document.rs              13,05"
+  "src-tauri/src/lua/api/document.rs              13,05" "src-tauri/src/lua/api/timer.rs 11,12,13"
   "src-tauri/src/lua/api/fs.rs                    13"
   "src-tauri/src/lua/api/git.rs                   13,11"
   "src-tauri/src/lua/api/ui.rs                    13,04"

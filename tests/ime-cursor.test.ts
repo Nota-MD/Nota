@@ -54,16 +54,19 @@ testCase("an empty contenteditable line does not fall back to the whole editor b
   if (!source.includes("line.getBoundingClientRect()")) {
     throw new Error("the fallback does not use the focused paragraph or line");
   }
-  if (!source.includes('document.createTextNode("\\u200b")')) {
-    throw new Error("the empty-line fallback does not measure a real glyph box");
+  if (
+    source.includes('document.createTextNode("\\u200b")') ||
+    source.includes("line.insertBefore(")
+  ) {
+    throw new Error("the empty-line fallback mutates the live editor during beforeinput");
   }
-  if (!source.includes('child.classList.contains("ProseMirror-trailingBreak")')) {
+  if (!source.includes('".ProseMirror-trailingBreak"')) {
     throw new Error("the caret probe does not account for ProseMirror's trailing break");
   }
-  if (!source.includes("line.insertBefore(probeText, trailingBreak ?? null)")) {
-    throw new Error("the caret probe is appended below an empty paragraph");
+  if (!source.includes('line.querySelector<HTMLElement>(\n    ".ProseMirror-trailingBreak",\n  )')) {
+    throw new Error("the fallback does not measure ProseMirror's existing trailing break");
   }
-  if (!source.includes("probe.height > 0 ? probe.top : rect.top")) {
+  if (!source.includes("anchor && anchor.height > 0 ? anchor.top : rect.top")) {
     throw new Error("the fallback still anchors to the whole line box top");
   }
 });

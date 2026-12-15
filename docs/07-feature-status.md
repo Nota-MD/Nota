@@ -1,6 +1,21 @@
 # 07 · Feature Status, Defect List, and Backlog
 
-> Last synced: 2026-12-14
+> Last synced: 2026-12-15
+
+**2026-12-15 plugin runtime and release batch:** each loaded extension now runs
+on its own worker thread with a per-plugin request queue, so slow Lua commands
+no longer hold the global plugin host lock. API v2.7 adds `nota.timer`,
+`nota.event.on/off`, host document/workspace/settings/read-only events, an
+independent plugin event bus, read-only write rejection, optional expected
+revision checks, and legacy single-argument compatibility for
+`set_text`/`append_text`. Plugin and MCP whole-document writes now use one
+undoable `nota:document-edit` `replace-all` transaction. Extension cards expose
+an expandable permission list, Trust no longer shows a permanent count badge,
+and the spell-check "Follow the system" control matches the native settings
+switch. WYSIWYG paragraph focus switches immediately in 0.21.1-unstable to remove the
+full-opacity flash; restoring a monotonic fade is tracked as `FOCUS-FADE`.
+Mermaid frames now enter editing when their lower edge is left-clicked.
+The release workflow uses macOS Bash 3.2-compatible asset selection.
 
 **2026-12-14 diagram and editor settings batch:** source mode uses the full
 editor width, places its gutter inside the content margin, aligns wrapped-line
@@ -50,8 +65,9 @@ static editing recording remains.
 **2026-12-13 print and motion correction:** real printer output now accepts an
 explicit light theme or a light-mode adaptive theme, while PDF export keeps the
 active theme even when it is dark. Caret fades no longer restart on unchanged
-position refreshes, and focus dimming keeps its opacity transition declared in
-both directions.
+position refreshes. Focus dimming originally kept its opacity transition in
+both directions; that paragraph transition was replaced by a hard switch in
+0.21.1-unstable pending `FOCUS-FADE`.
 
 **2026-12-13 release alignment batch:** HTML tag completion now follows
 Typora's close-tag granularity in WYSIWYG paragraphs, whole-document source

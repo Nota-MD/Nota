@@ -83,6 +83,10 @@ pub fn nota_workspace_open(state: State<'_, AppState>, path: String) -> Result<S
 
     let canonical_string = crate::paths::path_to_string(&canonical)?;
     *state.workspace.lock().unwrap() = Some(canonical.clone());
+    state.plugin_events.emit(
+        "host:workspace-changed",
+        serde_json::json!({ "path": &canonical_string }),
+    );
 
     if let Err(e) = crate::session::save_workspace(Some(&canonical_string)) {
         crate::debug_log!("[nota] workspace not saved to session: {e}");
@@ -94,6 +98,10 @@ pub fn nota_workspace_open(state: State<'_, AppState>, path: String) -> Result<S
 #[tauri::command]
 pub fn nota_workspace_close(state: State<'_, AppState>) -> Result<()> {
     *state.workspace.lock().unwrap() = None;
+    state.plugin_events.emit(
+        "host:workspace-changed",
+        serde_json::json!({ "path": serde_json::Value::Null }),
+    );
 
     if let Err(e) = crate::session::save_workspace(None) {
         crate::debug_log!("[nota] failed to clear workspace from session: {e}");

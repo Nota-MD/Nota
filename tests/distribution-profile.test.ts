@@ -127,6 +127,14 @@ testCase("profile build reuses Tauri's config merge path and preserves a dry-run
     draftGate.includes("shell: bash"),
     "Windows matrix jobs run the bash draft-release script in PowerShell",
   );
+  const macUpload = release.slice(
+    release.indexOf("Upload macOS package"),
+    release.indexOf("Create Windows portable EXE"),
+  );
+  assert(
+    !macUpload.includes("mapfile") && macUpload.includes("-print -quit"),
+    "macOS Bash 3.2 cannot execute a mapfile-based DMG upload",
+  );
 });
 
 testCase("distribution profiles apply one or more source diffs in an isolated copy", () => {

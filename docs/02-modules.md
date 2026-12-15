@@ -31,7 +31,7 @@ that is the concern of `docs/01-architecture.md` and `docs/03-data-structures.md
 The real-window pass also exercised the WebView round trip: `commands.invoke`
 returned direct command results rather than the legacy MCP content envelope,
 and `preview.render` produced a complete HTML document from the live renderer.
-| `state.rs` | Four handles for `AppState` + `settings_problem` (read-only) + `app_lang` (**computed once at startup, unchanged afterward**) + lock-order invariants. ⚠️ `DevServerState` and `plugin::ReviewState` are **deliberately not here** (see `docs/01` §② step ⑤) |
+| `state.rs` | Shared `documents`, `settings`, `workspace`, `plugins`, and `plugin_events` handles for `AppState`, plus `settings_problem` and `app_lang` (computed once at startup). `plugin_events` is a dedicated router-thread handle and never participates in the `plugins -> documents -> settings` lock order. ⚠️ `DevServerState` and `plugin::ReviewState` remain deliberately separate |
 | `settings/mod.rs` | `Settings` and three mutually independent appearance axes, persisted in kebab-case; unparseable original files are first backed up as `.bak`. Split into a module directory on 2026-09-24; `download.rs` (advanced download replacement rules) added on 2026-10-18, now eleven settings domain files in total |
 | `themes.rs` | Discovery and disk reading of **document themes**: `DocThemeInfo` / `discover()` / `css_of()` / `user_themes_dir()` / fenced `check_id()`. Both traditional Nota themes and native Typora collections participate in discovery; `css_of()` expands `@import` at load time and inlines relative resources. ⛔ **Does not bundle external editor themes**, but users can directly import local themes. ⚠️ The input parameter is an **id, not a path** |
 | `ui_styles.rs` | Discovery and disk reading of **interface styles**, parallel to `themes.rs`: `UiStyleInfo { id, builtin }` / `discover()` / `css_of()` / `user_styles_dir()` / `BUILTIN_IDS`. ⚠️ **Not domain-limited** (what it changes is the entire shell). Relative icons, fonts, and images in user CSS are uniformly inlined by `theme_assets.rs`; the `主题id/icons/` directory is no longer mandatory. The seven built-in concrete styles have no standalone CSS files; external styles such as CDE are not registered into `BUILTIN_IDS`. `--icon-nota-*` declarations are copied to a leading rule so oversized embedded font stylesheets do not strand theme icons under Windows |
@@ -45,7 +45,7 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `diagnostics.rs` | **The two groups of information needed by "About → Troubleshooting"**: **build information** (`version` / `build_time` / `build_host` / `build_platform` / `target` / `profile` / `rustc` / `cargo` / `node` / `npm` / `tauri` / `webkit_crate` / `gtk_crate` / `mlua`) + **local machine information** (`os_pretty` / `kernel` / `arch` / `gtk_runtime` / `webkit_runtime`). ⚠️ **The two groups are facts about two different machines**. At compile time `build.rs` writes `OUT_DIR/build_info.rs`; since 2026-10-25, Build platform preferentially records the Cargo `HOST`, and Windows hosts use `cmd /C ver`, avoiding misreporting MSYS `uname` as Linux. ⚠️ **If unavailable, write an empty string**, but the standalone debug window hides nonexistent GTK / WebKitGTK lines by platform |
 | `commands/diagnostics.rs` | `nota_diagnostics` (runtime information for the About page), `nota_debug_log_read` (debug log increments), and `nota_debug_log_write` (frontend lifecycle events). The former is asynchronous + `spawn_blocking`; reading and log writing share a lock, and the frontend polls every 400ms. The write command flattens control characters and limits scope / message length, accepting only phase and failure context. |
 | `file_move.rs` | **The sole implementation of rename / move** (2026-09-27, the cell in `docs/10` §1, 418 lines): only one entry point, `移动(从, 到)`. ⚠️ **Three hard rules**: **never overwrite** (if the target exists, report an error and do not touch a single byte; **a broken link also counts as "exists"**), **must work across devices** (if `rename` fails, degrade to "temp file → copy → rename → delete source"), **failure leaves no half-finished thing** (the temp file is placed in the target's directory level, and is deleted in place if the copy fails). ⚠️ The cross-device criterion is `ErrorKind::CrossesDevices`, **do not write the bare error code 18**—the equivalent error on Windows is 17, while the kind is the same on both sides. ⚠️ When the delete-source step fails, **explicitly state "both copies exist"** and do not pretend success (that is a situation the user can clean up themselves). ⚠️ **Three things not done**: do not guess filenames (on name collision report an error, do not automatically append `-1`), do not move directories, do not follow symlinks (judged by `symlink_metadata`; following the link would move the wrong thing). 12 test cases, of which the "truly cross-device" one **was actually run on this machine** (`/tmp` and `/dev/shm` are two devices) |
-| `document/mod.rs` | `DocId` / `Document` / `DocumentStore` (+ `选区快照`). ⚠️ **The batch for item 14 on 2026-10-04**: `Document` gains one more `选区` field (`#[serde(skip)]`, **interface state is not document content**) and `DocumentStore::记选区`; ⚠️ **the title family (the `derive_title` family) was split out into `document/title.rs` in the same batch** (this file had passed 800 lines at the time), and a single line `pub use` is left in `mod.rs` to preserve the old path. ⚠️ **`移到(id, 目标)` was added on 2026-09-27** (rename / move goes through it): the order is **first move the file on disk, and only after success change the path and title**—the reverse would leave a record where "the ledger has already been renamed but the file is still in the old place" if the move fails. ⚠️ It **only touches** `path`/`title`/`revision`, and does not touch `text`/`clean_text`/`dirty` at all (renaming should not make unsaved changes disappear) |
+| `document/mod.rs` | `DocId` / `Document` / `DocumentStore` plus the global read-only flag used by plugin and MCP writes. Selected-text snapshots are interface state and use `#[serde(skip)]`. Title derivation lives in `document/title.rs`. The document store remains the backend mirror of the frontend editor; plugin/MCP replacements reach the editor as undoable edit intents |
 | `document/draft_tests.rs` | **Document persistence tests** (2026-11-01): unedited saves are byte-for-byte stable (LF / CRLF / UTF-8 BOM), CRLF files are written back as CRLF after editing, new files adopt the configured line ending, draft recovery does not overwrite the source file, and when the source file is missing it degrades to an untitled tab. |
 | `document/title.rs` | **Where the title comes from** (split out of `document/mod.rs` on 2026-10-04, 114 lines): `derive_title` + three private helpers (`front_matter_title` / `first_heading` / `strip_atx`). ⚠️ **Plain text in, title out**—does not recognize `DocId`, does not take locks, does not touch disk; this is the seam that allowed it to be split out. ⚠️ `front_matter_title` / `strip_atx` and the frontend `src/editor/atx.ts` are **isomorphic, both sides must be changed together** |
 | `draft.rs` | **Recoverable draft storage** (2026-11-01): `data_dir()/drafts/*.json`; the body is stored separately from the source file, with a stable draft id, original path, title, encoding, line ending, and time. Writes first land in a temp file in the same directory and then rename; bad records are skipped, and at most 100 are kept. Recovery only produces a dirty tab; the original file is written only when the user saves. |
@@ -56,7 +56,7 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `commands/native_dialog.rs` | **System-native file picker** (2026-10-23; updated 2026-11-14): `nota_dialog_native` uniformly handles open, save, and directory selection. On Linux it first calls a standalone `nota-gtk4-dialogs` helper; when the helper is unavailable it goes directly through the XDG Desktop Portal. Under GNOME it is drawn by the GTK4 portal, under KDE it follows Plasma, and search, recent files, bookmarks, and common locations are all maintained by the system. Windows/macOS use `rfd` to invoke their respective native dialogs. On Linux both the helper and the portal are asynchronous paths and do not block the Tauri main thread. |
 | `commands/image.rs` | `nota_image_place` and `nota_image_data_url` both go asynchronously through `spawn_blocking`. The former places the image according to host rules and returns a Markdown address; the latter displays a local image in the editor area, limited to 32MB, read-only access to the home directory/Documents/Desktop/Downloads, and returns a data URL. The rules and document locations are not supplied by the frontend. |
 | `commands/image_upload.rs` | The three "upload image" commands (`nota_image_upload_get` / `_set` / `_one`) are **all asynchronous + `spawn_blocking`** (disk reads and network up to 60 seconds). ⚠️ **The manual and automatic paths share the same single upload**, but in opposite directions: manual **uploads first and only writes to disk on failure**, automatic **writes to disk first and keeps the local address on failure**. ⚠️ **All three gates are indispensable** (`enabled` / `auto` / `nota-auto-upload` in the document YAML) |
-| `commands/document.rs` | `nota_doc_*` **fifteen** commands (⚠️ **current count as of 2026-10-04**: `nota_doc_cursor` added). ⚠️ **This layer receives "a name segment" or "a directory entry", not a full path**—the `path` held by the frontend is lossy (non-UTF-8 directory names become `?`). Since 2026-11-01, save / reload / delete also clean up the corresponding draft, and the new-file line ending is passed in from `editor.line_ending`. `nota_doc_open` runs incoming paths through `paths::local_path()` first |
+| `commands/document.rs` | `nota_doc_*`, including `nota_doc_set_read_only` and the document lifecycle events on `PluginEventBus`. This layer receives a name or directory entry rather than a lossy frontend path. Save, reload and delete clean up drafts; open, create, close, activation, read-only changes, workspace changes and settings saves publish host events for extensions |
 | `commands/draft.rs` | `nota_draft_*` **five** commands (2026-11-01): save / list / restore / discard a single entry / discard the current document draft. Restore preferentially opens the original file if it still exists and overwrites the editor memory; if the original file is missing or unreadable, it creates an unnamed dirty tab. The list filters out drafts that have already been restored |
 | `text_encoding.rs` | **Document encoding detection and codec** (created 2026-10-16, integrated 2026-11-01): BOM, valid UTF-8, and `chardetng` are checked in order; `Document.encoding` stores the canonical encoding name, open/reload auto-detect, and save writes back in the original encoding. UTF-16 is explicitly encoded and writes a BOM. |
 | `commands/workspace.rs` | `nota_workspace_*` five commands + `TreeNode` / `WorkspaceExcerpt` + file tree traversal. ⚠️ Since 2026-09-28, `tree` accepts one more `TreeOptions` (sort / filter / hidden files), and the two dead switches `show_hidden` / `tree_filter` have been wired up. 📌 **2026-10-23 added `nota_workspace_excerpts`**: the file list requests titles and the next paragraph of text in visible batches of 24; it reads only the first 16 KiB of each file, goes through `spawn_blocking` and the workspace fence, and does not read entire document bodies into the startup path. 📌 **2026-12-06**: workspace open, delete and tree roots use `paths::local_path()`, so the stored canonical root is not the Windows `\\?\` form; no platform-specific type remains imported on non-Windows builds |
@@ -86,8 +86,10 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `devserver.rs` | **Dev server: the host starts a local process for the plugin, then hands the address to the UI** (extracted from `slidev.rs` on 2026-09-25; the criterion is **ownership**, not line count): pick a free port · write the entry file · start the process (in its own process group) · probe whether the port is reachable · kill the entire process tree · log ring (last 30 lines) · `填_frame` (fill the address into the panel's `frame` block). ⚠️ **Not a single command is registered**—the initiating path is the plugin's command (`nota_plugin_call`). ⚠️ **The capability grants the one command declared as `[devserver]` in the manifest**, not "any command" (the same criterion as `process.git`). ⚠️ **One plugin has at most one session** (the key of `HashMap` is the plugin id). ⚠️ `start` **blocks** (default 180 seconds waiting for the port), which is **deliberately the opposite** of its predecessor: the predecessor was called by a synchronous command, and waiting there would freeze the UI. ⚠️ On exit, `RunEvent::Exit` → `stop_all()` as a fallback (not collecting them is a leak: child processes are outside Tauri's management scope, and they keep running once the main process exits). ⚠️ On 2026-09-26 it broke 1000 lines, and **the probing half was split out into `devserver/probe.rs`** ("asking" and "running" are two different things) |
 | `devserver/probe.rs` | **The probing half** (split out from `devserver.rs` on 2026-09-26): run `<命令> --version` once to see whether it is installed · whether `project_marker` exists in the project root (and each parent directory level) · `need`'s "what is this document still missing" (§the "probe cache" section below, `docs/13` §13.3b). ⚠️ **Pure functions, no state retained, no server started**, cleanly separated from that half's session state/`Drop`/log ring |
 | `proc.rs` (supplement) | ⚠️ Before 2026-09-25, `proc.rs` was described as "extracted from `slidev.rs`"; that sentence now needs to be changed to "**extracted from the predecessor of `devserver.rs`**"—`slidev.rs` no longer exists, but this layer's ownership has not changed |
-| `heartbeat.rs` | **Panel heartbeat** (2026-09-26, 105 lines): for panels that declare `live = true` (`register_panel{ live = true }`), the host sends a `EVENT_PANEL_DIRTY` **every second** telling the frontend to re-fetch—that is the entire mechanism of "real-time". ⚠️ **Not adding a timer to Lua** is deliberate: that would change "the plugin is called to run" into "the plugin can wake itself up", and all four of locks / threads / error throwing / disabling would need to be redefined (`docs/12` §4.7a). ⚠️ The heartbeat **is not a content channel** (dropping this event entirely still leaves the panel showing the correct thing when opened); ⚠️ it only calls the pages of `live` (calling all of them would make a git-type panel spawn a child process every second); ⚠️ the `plugins` lock **is held only for the instant of fetching the list**, and is never carried into `sleep`; ⚠️ bare `std::thread`, exit relies on `Heartbeat::stop()` (`RunEvent::Exit`), at most one beat late |
-| `plugin/mod.rs` | `PluginHost`: the **entry points** for discover → load → dispatch → disable/uninstall. The install/uninstall and signature section was split out into `plugin/install.rs` (2026-09-25), and the `PluginInfo` / `PluginPanel` / `PluginMenuItem` shapes were split out into `plugin/types.rs` (2026-09-29). 📌 **2026-11-01 added a global extension master switch**: `set_extensions_enabled(false)` actually unloads all loaded Lua states and reclaims the dev server/editor-area preview, but **does not modify the per-item enable/disable ledger in `Installed`**; re-enabling restores according to the original ledger |
+| `heartbeat.rs` | **Panel heartbeat** for panels that declare `live = true`: the host sends `EVENT_PANEL_DIRTY` once per second so the frontend re-pulls the panel. Plugins now also have explicit `nota.timer` callbacks in their own worker; heartbeat remains the host-owned refresh path for live declarative panels |
+| `plugin/mod.rs` | `PluginHost` owns discovery, metadata, enable/disable, install, uninstall and reload. Loaded plugins are represented by `PluginEntry`, which owns a `PluginRuntime` worker and cached `PluginMetadata`; host registry reads never execute Lua |
+| `plugin/worker.rs` | One worker thread and mpsc queue per loaded plugin. Commands, panel renders, event callbacks and timers run serially on that plugin's thread, so a slow or looping extension no longer holds the global `plugins` lock while Lua executes. Shutdown notifies the worker, runs `on_unload`, and removes its event subscriptions |
+| `plugin/events.rs` | `PluginEventBus`: a dedicated router thread with worker registration, channel subscriptions, unsubscribe-on-remove, and non-blocking event delivery. It carries `plugin:*` and `host:*` events between workers |
 | `plugin/watch.rs` | **Lua extension self-refresh** (2026-11-01): starts only in developer mode and when "Lua extension self-refresh" is enabled; polls the user plugin directory and the repository plugin directory of debug builds, and debounce-reloads after `.lua` / `plugin.toml` change. When the new version fails to load, it keeps the old Lua state and sends an error event. |
 | `plugin/updater.rs` | **Plugin repository update**: collects `[update] manifest` from the installed plugin list, deduplicates by address and reads multi-plugin `latest.json`, compares versions, and validates HTTPS, SHA-256, and continuity of the original signer; since 0.8 it shares the download-replace rules with the main updater. Installation still reuses `PluginHost::装` |
 | `plugin/install.rs` | Install/uninstall one-stop: `装` / `装_检查完再搬` / `装_记账并加载` / `卸` / `信` / `信任表`; pure functions `把包写进` / `搬进落点` (move the old one aside first to make room, and roll back on failure) |
@@ -98,9 +100,10 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `plugin/types.rs` | **The shapes a plugin declares externally** (split out from `mod.rs` on 2026-09-29): `PluginInfo` / `信任记录` / `PluginPanel` / `PluginMenuItem` / `PluginPrompt` / `ReviewKind` / `ReviewAction` / `ReviewState`. ⚠️ `REG_*` / `EVENT_*` remain in `mod.rs` |
 | `plugin/manifest.rs` | `Capability` / `PluginMeta` / `Manifest` / `channel_id()`. ⚠️ The `SettingDecl` section was split out into `plugin/settings_decl.rs` on 2026-10-04 (`pub use` is kept here, and the old path remains the same) |
 | `plugin/settings_decl.rs` | **The `[[settings]]` slot: plugin declares, host draws** (split out from `manifest.rs` on 2026-10-04, 391 lines): `SettingDecl` (`key` / `kind` / `label` / `help` / `min` / `max` / `default` / `step` / `unit`) / `check_settings()` (five hard rules) / `夹紧()` + `小数位()`. ⚠️ Currently there is only one kind of control, `range`; ⚠️ writing `[[settings]]` **must** also request `settings.own` (the reverse direction is not reported; AI-type plugins are normal). The conventions and "which places to touch when adding a control" are in [docs/11](11-writing-a-plugin.md) §2.5 |
-| `lua/mod.rs` | `HostContext` / `LuaPlugin` / `PluginState`; one `Lua` per plugin |
-| `lua/api/mod.rs` | Construction of the `nota` table: build the table according to capabilities |
+| `lua/mod.rs` | `HostContext` / `LuaWorkerBridge` / `LuaPlugin` / `PluginState`; each plugin has one Lua state, and the worker bridge routes timers and events back to its own queue |
+| `lua/api/mod.rs` | Construction of the `nota` table by capability. `nota.event` exposes frontend `emit` plus worker-only `on`/`off`; `nota.timer` exposes bounded timers |
 | `lua/api/document.rs` | `nota.document` |
+| `lua/api/timer.rs` | `nota.timer.after`, `every`, and `cancel`. Delays are 10 ms through 24 hours, each plugin may keep at most 32 active timers, callbacks rearm the 10-million-instruction Lua budget, and unload/reload drops all timers with the worker |
 | `lua/api/fs.rs` | `nota.fs` + pure functions `resolve_in()` (workspace fence) |
 | `lua/api/git.rs` | `nota.git`, child process runs `git`; on Windows, starting from the unified `background_command`, no console black box pops up |
 | `lua/api/ui.rs` | `nota.ui`, **seven members**: `notify` (push events) / `open_url` (**only recognizes `https://`**, the only opening that "lets the user break out of Nota") / `register_panel` (includes `wide`) / `register_menu` / `refresh` / `review` / **`stream`** (added 2026-10-04, item 58 — the last five are all under `ui.panel`). ⚠️ Panels/menus **store** into the registry for the host to pull; ⚠️⚠️ **`stream` is the only exception**: it **pushes content** (event `nota:plugin-stream`), because while it is running the host holds the lock and the pull path of `refresh` cannot come back ([docs/13](13-lua-api.md) §8.6) |
@@ -244,7 +247,7 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `styles/sidebar.css` | **Left sidebar**: the bar itself + file tree + outline. 📌 **On 2026-10-23 the navigation layer was redone to match Typora**: the file list shows "file name + first body heading + next paragraph of text", falling back to the relative directory before the summary loads; the file tree uses SVG icons with directory expansion state and 18px hierarchy indentation, no longer building squares with CSS. 📌 **On 2026-10-25 aligned with Typora's empty state**: when the file list or outline is empty, the hint appears only when the sidebar is hovered or has internal keyboard focus. The file tree and outline are each independent scrolling pages; switching tabs does not unmount them. |
 | `styles/overlay.css` | **The overlay family** (313 lines, split out from `app.css` on 2026-09-27 under the 1000-line rule — that file was 1040 lines after the Emoji picker was added): confirmation dialog / input dialog / image-insert dialog / Emoji picker / Emoji completion panel. ⚠️ **The four dialogs must stay in the same file** (they share the mask and stacking order; "when two dialogs pop up together, which covers which" must have a unique answer). ⚠️ **It must load after `app.css`**: `.emoji-cat` needs to override `.btn`'s padding, relying on "later wins" |
 | `styles/bars.css` | Styles for **the two horizontal bars** (format toolbar + find bar), split out from `app.css` on 2026-09-24 under the 1000-line rule (at that time `app.css` was over 880 lines and climbing toward 931). ⚠️ They were split out because they **hug the editing area and follow the editing mode**, whereas those in `app.css` are shell skeleton. ⚠️ **On 2026-10-04 `.format-bar-close` was added** (the × from item 49): `position: sticky; right: 0` + an opaque background color (sticky elements must cover the buttons scrolling underneath them) |
-| `styles/editor.css` | The shell and layout of the body editing area (346 lines). ⚠️ Typography is **written with tokens** — changing the document theme's tokens swaps it out, with no need to fight over selector specificity. ⚠️ On 2026-09-29 it was split into three parts (shell / inline / block-level). 📌 2026-11-04: `.ProseMirror` explicitly `width: 100%`, preventing Typora themes' `margin: 0 auto` from shrinking the empty-document body root to the center. 📌 **2026-11-28**: typewriter mode applies measured half-viewport top and bottom padding to ProseMirror and CodeMirror content, including short documents. |
+| `styles/editor.css` | The shell and layout of the body editing area. Typography is written with tokens. As of 0.21.1-unstable, WYSIWYG paragraph focus uses immediate opacity switches (`transition: none`) while the monotonic fade fix is tracked as `FOCUS-FADE`; source lines and embedded code lines retain their shared opacity transition. |
 | `styles/editor-inline.css` | The inline layer (226 lines, split out on 2026-09-29): highlight, superscript, subscript, underline, raw HTML, footnotes, smart punctuation display only |
 | `styles/editor-blocks.css` | The block-level layer (split out on 2026-09-29): code blocks, task lists, plain tables, horizontal rules and blockquotes. The column-width drag handle has been removed. 📌 2026-11-04: all `.nota-source-surface` CodeMirror source surfaces are forced to left-align, to prevent Typora's `.md-diagram-panel { text-align:center }` from centering Mermaid/LaTeX/HTML source; the rendered preview may still be centered |
 | `styles/marks.css` | **The "draw the markers back semi-transparently" family**: `.nota-srcmark` (block-level markers) + `.nota-markhint` (inline delimiters) + the heading three-state classes. Blockquotes, unordered lists and code fences use theme-overridable self-drawn SVG, with icons vertically centered relative to the whole block; must be loaded after `editor.css` |
@@ -257,12 +260,12 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `styles/diagram.css` | **Diagram block** (` ```mermaid `）的样式：CodeMirror 源码区、渲染区、说明卡。⚠️ 渲染出来那张 `<svg>` 的宽度上限**主要不在 CSS 里**（`diagram-view.ts` 按 `viewBox` 自然宽取 `min(100%, natural width)`；只写 `max-width: 100%` would scale small diagrams up proportionally to the container width) |
 | `styles/math.css` | **The formula tree** (2026-09-26): panel / semi-transparent delimiters / source box / rendered area's three `data-state` / description card. Formula source and empty-state descriptions use `--font-math`'s math serif font stack; KaTeX rendering continues to use its own bundled math serif glyphs. ⚠️ Open/close goes through **the two classes on the root** (`.nota-math-editing` / `.nota-math-readonly`); do not write another `display: none` on `.nota-math-panel` |
 | `styles/settings.css` | The preferences dialog's **shell and layout**: the dialog body + the eleven pages in the left column + the right column's "label on the left, control on the right" rows (479 lines). Split out of `app.css` on 2026-09-23, changed to the VMark layout later the same day; **split into three by function again on 2026-09-29** |
-| `styles/settings-controls.css` | The **control primitives** in the settings dialog (297 lines, split out of `settings.css` on 2026-09-29): dropdown, toggle, slider, radio, input, button row, light/dark thumbnails |
+| `styles/settings-controls.css` | Control primitives in the settings dialog: dropdown, toggle, slider, radio, input, button row, light/dark thumbnails and spell-language rows. Follow-the-system uses the shared native `.stg-switch` control rather than a checkbox. |
 | `styles/settings-widgets.css` | The three **specialized widgets** in the settings dialog (234 lines, split out of `settings.css` on 2026-09-29): the `?` bubble, the keyboard shortcuts page |
 | `styles/dock.css` | **The skeleton of the right-side plugin sidebar** (256 lines, split out of `app.css` on 2026-09-24, then split into four by function on 2026-09-29): header, tabs, in-sidebar sections, panel container, `frame` block; the left sidebar is separately in `sidebar.css` |
 | `styles/panel.css` | **Panel content blocks** (327 lines, split out of `dock.css` on 2026-09-29): the set drawn by `ui/PanelBody.tsx` (headings, field tables, lists, the three conversation blocks, tone colors, error blocks)—⚠️ the landing spot for JSON supplied by plugins |
 | `styles/panel-data.css` | **Data blocks inside panels** (419 lines, split out of `dock.css` on 2026-09-29; the record-card family was added on 2026-10-04): commit tree (`kind = "graph"`), curve scale (`kind = "chart"`) and **record cards** (`kind = "cards"`) |
-| `styles/plugin-list.css` | **Installed plugin list** (176 lines, split out of `dock.css` on 2026-09-29): `.plugin-*` + trusted signers (`.trust-*`). ⚠️ The preferences "Extensions" page uses the same set of class names |
+| `styles/plugin-list.css` | Installed plugin list and extension-manager cards, including the expandable permission summary/list and the shared `.trust-*` signer styles |
 | `styles/gate.css` | Styles for the **"installed or not" gate panels** (`.gate-panel` / `.gate-status` / `.gate-mark` / `.gate-facts` / `.gate-side`, renamed from `slidev.css` on 2026-09-25—**two** panels use it now: the pandoc one and the preview one in the plugin). ⚠️ **Must be loaded after `app.css`**: `.gate-panel` needs to override `.confirm-dialog`'s 440px width (same specificity, so order decides) |
 | `styles/diff.css` | Styles for **change blocks** (shared by the `nota-diff` fence and the `kind = "diff"` block): **deletion = red background + strikethrough, insertion = green background + underline** (the user's exact words, 2026-09-25). ⚠️ Colors go through CSS variables, one set per theme |
 | `styles/review.css` | **The panel laid out in the editor area** (the `.app-main[data-review]` set): body **makes way** (not unmounted), preview area width, the two buttons in the title bar |
@@ -282,7 +285,7 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `ui/settings/primitives.tsx` | Preferences primitives: `SettingRow` · `SettingsGroup` · `Select` · `Toggle` · `Radio` · `TextInput` · `NumberInput` · `Range` · `ActionButton` · `HelpDot` · `Value` · `Note` · `SearchField` · `QueryProvider` / `useQuery` / `hits()`. ⚠️ Filtering has only one predicate: `SettingRow` (and `Note`) calls `hits()` with `query`; on no match it returns `null` and does not enter the DOM; there is no second index; ⚠️ since 2026-09-24 all icons come from `ui/Icon.tsx`, and the few previously hand-written here have been deleted ⚠️ since 2026-10-10 `TextInput` recognizes `secret`: `true` is drawn as a password field (**display only**—the plugin settings file is plaintext) |
 | `ui/settings/HelpDot.tsx` | Settings description trigger and portaled tooltip. It measures both trigger and popup, flips or clamps within every viewport edge, follows resize/scroll, and waits briefly on mouse leave so the scrollable description can be entered. |
 | `ui/settings/panes/` | **Eleven pages** of content, one file per page (split out of the single file `panes.tsx` on 2026-09-24): `FilesPane` · `EditorPane` · `ImagePane` · `MarkdownPane` · `ExportPane` · `AppearancePane` · `DocThemePane` · `ShortcutsPane` · **`FocusPane`** · `GeneralPane` · `ExtensionsPane`. ⚠️ `FocusPane` (forced focus) is **a settings page for a core feature, not a plugin**. This page **does not show session state** (balance, number of responses), which is in-memory state changing every second; its outlet is the status bar cell `ui/FocusMeter.tsx`. `props.ts` shares `PaneProps` and `paneWriter`. ⚠️ The `STYLES` table is in `AppearancePane.tsx`, written as `Record<UiStyle, …>`, so adding a style cannot be missed **at compile time**. 📌 **2026-11-01**: "Restore Draft" is now wired up, and the save & restore group no longer has a "not yet implemented" gray button; the six invalid editor fields and controls have been removed |
-| `ui/settings/panes/ExtensionsPane.tsx` | **Chrome-style extension manager** with top tabs for Extensions, Updates and Trust management. Extension cards present identity, signature/origin, capabilities and errors in a grid, use a direct enable switch, keep install/export/remove/update actions, and open declared `[[settings]]` in a per-extension subview through `PluginSettingsPane`. Signer records can be renamed locally and no longer display trust dates or inherit extension names. Data and actions still come from `usePlugins` so the right extension dock has one source of truth. |
+| `ui/settings/panes/ExtensionsPane.tsx` | Chrome-style extension manager with Extensions, Updates and Trust tabs. Trust no longer shows a permanent count badge. Each extension card includes a "Show permission list" toggle that expands localized capability names, raw identifiers and descriptions. Cards keep direct enable switches, install/export/remove/update actions and per-extension settings |
 | `ui/LanguageDevLayer.tsx` | In-place interface translation editor (2026-12-06). The overlay is active only when developer mode, language-development mode and the explicit `dev` language selection are all present. A primary-pointer hold of 700 ms opens a Folio-style editor. Enabling development selects `dev`; users can switch back to the base language or reselect `dev-<base>` from Interface Language. Cards form a stack, are viewport-bound and scrollable, preserve their source menu, avoid auto-focusing menu-origin fields, flush accepted translations, and support local undo/redo |
 | `ui/useLanguageDev.ts` | Loads the `dev` pack when both developer mode and language-pack development mode are enabled, installs it as the frontend overlay, and removes the overlay when either switch is off. Creation is idempotent |
 | `ui/useLanguagePackFiles.ts` | Shared main-window/settings-window import and export actions. Import asks before replacing an existing `dev`; export never changes the active pack |
@@ -297,13 +300,13 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `ui/SidebarFiles.tsx` | **The flat list on the sidebar Files page** (split out of `Sidebar.tsx` on 2026-10-23): recursive workspace scan, loading `WorkspaceExcerpt` in batches of 24, the new-file input row, and the filename/summary search box. The context menu is in `Sidebar.tsx` and handles creating files/folders, search, list/tree toggle, and file path actions. |
 | `ui/file-icon.ts` | **Sidebar file type icons** (2026-11-01): five categories — Markdown, code, images, ordinary documents, unknown files — mapped to existing built-in SVGs, with fallbacks retained for hidden files and files without a suffix. |
 | `ui/DeferredUi.tsx` | Large interfaces loaded on demand at first screen: the settings dialog, the right extension bar, and the file picker. The corresponding chunk is requested only when actually opened |
-| `ui/PluginDock.tsx` | Right plugin bar (⚠️ since 2026-10-04 the tabs have ←→/Home/End, `useTablistKeys`, item 50): **tabbed, only one page drawn at a time** (user requirement of 2026-09-24: "one extension occupies one page, two cannot be open at the same time") plus the "Plugins" page's list and "no place to land". Since 2026-10-31 the active panel's title bar has a generic "Open in editing area" button that goes through the host `nota_plugin_review_open`, so plugins need not add their own enlarge command. ⚠️ **Only the active page is pulled** — the pages not shown do not even run `render` (cost: pulling once when switching over, so slow interfaces briefly flash "Reading…"). ⚠️ The panel **content** is not in its hands; content is pulled and drawn on the fly by `ui/PanelBody.tsx` |
+| `ui/PluginDock.tsx` | Right plugin bar with keyboard tab navigation and one active panel rendered at a time. Before pulling panel content it asks the application to flush the active document id and live editor text to the backend, so `nota.document.get_text()` matches what the user is viewing. Only the active page runs Lua `render` |
 | `ui/pluginText.ts` | **Those few human-readable strings of the plugin in the UI** (created 2026-09-27, 136 lines): source / signature / language / capability name / location name. ⚠️ The reason: the same string "self-installed · verified" has to appear in **two interfaces** (the right plugin bar + the "Extensions" page in settings); whoever copies a second version will thereafter have "change one place, the other does not move", and that kind of inconsistency **does not report an error**. ⚠️ **Text only** (no JSX, no state, does not touch `api`); ⚠️ **all functions, not a module-level constant table** — at module-level evaluation `t` has not subscribed yet, and `tools/i18n-check.sh` only counts `t(…)` written as literals |
 | `ui/PanelBody.tsx` | **The body of one plugin panel** (2026-09-24): pull `nota_plugin_panel_content` → hand to `panel-nodes.ts` to recognize the shape → draw according to the whitelist. Live `nota.ui.stream` messages use the generic smooth renderer: the latest snapshot is the target, `smooth-stream.ts` releases code points through rAF, reduced motion jumps directly to the target, and manual scrolling pauses bottom-follow. |
 | `ui/panel-nodes.ts` | **Shape criteria of the panel DSL** (2026-09-24): `normalise` recognizes the JSON given by the backend as **sixteen** node kinds (`heading`/`text`/`fields`/`list`/`buttons`/`empty`/`separator` + `message`/`diff`/`input`/`frame` + `graph` + `chart`/`heatmap`/`share`/`cards`); anything unrecognized faithfully becomes `unknown`. ⚠️ **Shape validation is only here** — the Rust side only cares about "is JSON, has limits", not shape. ⚠️ `消息上限 = 20000` and the host's `面板文本上限` are the same number; change them together. ⚠️ The shape criteria are those tests **that can run without React** (the record card one is `tests/panel-cards.test.ts` with **37 cases**, the heatmap one is `tests/heatmap.test.ts` with **20 cases**); the rest are mostly only watched via `tsc` + opening a window |
 | `ui/pluginMenus.ts` | **Merge plugin menu items into the menu table** (2026-09-24, backlog item 42): synthesized id `__plugin:<plugin>:<command>`, the plugin column is inserted before `help`. ⚠️ The **first-come-first-served** shortcut index ⇒ built-ins always win (`docs/13` §8.3). 📌 At `extensionsEnabled = false`, "View → Extension Bar" is removed as well, and the shortcut index disappears with it |
 | `ui/plugin-prompt.ts` | **The unified entry point for "ask before clicking"** (2026-09-24): both the menu item's `prompt` and the panel button's `prompt` converge into `问参数`. ⚠️ Cancel ⇒ **the command is not called at all** (not called with an empty argument) |
-| `ui/usePlugins.ts` | **Those three plugin states and four commands** (moved out of `App.tsx` on 2026-09-24): list / panel list / menu items + refresh. ⚠️ Same kind as `ui/useMenus.ts` — both are "wiring layers moved out of `App.tsx`". ⚠️ The dependencies of that `useMemo` in `menus` include **language** (added 2026-09-26) ⚠️ It also manages **the settings cell that writes the plugin declaration** (the `设置` action, added 2026-10-04): first land a cell locally (all three controls are controlled; without landing first they "cannot be dragged/typed into"), and pull it back on failure; **change the corresponding field according to `kind`** (`range` → `value`, `toggle` → `on`, `text` → `text`). 📌 Since 2026-11-01 it receives `extensionsEnabled`: on close it clears plugins/panels/menus/trust/updates and preview, stops the Vim input adapter and closes the right extension bar; it sends no commands to the backend, and on re-enable it re-pulls everything uniformly |
+| `ui/usePlugins.ts` | Orchestrates extension lists, panels, menus, settings, updates, trust and command actions. Before running a column/menu command or declared settings command it flushes the active document through `prepareDocument`. The shared `prepareDocument` is also exposed to `PluginDock` and `ReviewPane` for panel renders |
 | `ui/FormatBar.tsx` | Format toolbar (2026-09-24, item 2 of `docs/07`): a row of buttons, **highlight reads `commandState`, clicks go through `runCommand`**. ⚠️ **It has no state of its own** — all data comes from outside. Since 2026-10-25 all buttons use SVG; H1/H2/H3 are also changed to Nota's own drawn icons, no longer depending on UI fonts. ⚠️ The 15-name `TITLES` table for hover tooltips was **moved from module level into the component body** on 2026-09-26 and `t(...)` item by item. ⚠️ **On 2026-10-04 an × was added at the right end** (item 49): `.format-bar-close`, `title`/`aria-label` are all "collapse format toolbar", and the callback is this component's `onHide` prop — ⚠️ **it is the only one in this row of buttons that does not go through `runCommand`**; its landing point is `ui/useChromeVisibility.ts::收起工具栏`. ⚠️ It is **inside** `.format-bar` + `position: sticky` |
 | `ui/Icon.tsx` | **UI icons**: by default the icon from `src/assets/icons/` is used as a mask, with color going through `currentColor`. ⚠️ Each `<span data-icon="逻辑名">` line provides both `--icon-base` and `--icon-override: var(--icon-<逻辑名>, --icon-base)` — theme CSS only needs to declare `--icon-<逻辑名>: url(...)` to override. 📌 2026-10-23 added three for the file tree; 2026-10-25 added H1/H2/H3 and source-mark SVGs for quote/unordered list/code fence, with hard-edged pixel versions for CDE. |
 | `ui/FindBar.tsx` | Find-and-replace bar (2026-09-24, `docs/07` item 4). ⚠️ It is the **display side + input side**, not the implementation of find: the hit count is always what the editor reports | ⚠️ **2026-10-06 (item 95)**: one more `显示替换` prop—`Ctrl+F` turns on "find only" (does not draw the replace row), `Ctrl+H` is the one that carries it; and **when regex is on, the "whole word" button is greyed out and its value genuinely does not participate** (`\b` does the same thing, and two rulers measuring one thing will inevitably conflict). ⚠️ The pass that computes the options does normalization (`wholeWord: options.regex ? false : …`), which happens only on **the reporting pass**; after regex is turned off, the switches come back exactly as they were.
@@ -354,7 +357,7 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `ui/useToasts.ts` | **Host of the toast** (47 lines, moved out of `App.tsx` on 2026-09-25, when this file was 958 lines): `toasts` array + `toast(msg, level?, ttlMs?)` + `dismiss`. ⚠️ The text is still supplied by the caller; this only handles "when it disappears" — that rule has two counter-intuitive branches: `error` stays 8 seconds (the other 3.2 seconds), **`ttlMs === 0` does not auto-dismiss** (for toasts that "describe a state, not the thing just done", e.g. failing to read settings at startup) |
 | `ui/ErrorBoundary.tsx` | Render error fallback + global error hook. Besides "Try to continue", the error page also offers "Quit Nota", which goes straight through `api.window.quit()`, avoiding a deadlock in the app shutdown flow on an invisible confirmation dialog when the frontend has already crashed |
 | `ui/outline.ts` | Pure functions for word count (`countText` / `Counts` / `isCjk`). ⚠️ Since 2026-09-27 **the outline half has moved to `editor/headings.ts`**; 📌 **2026-10-25 large-file optimization**: no longer `spread` the whole text and hand every Latin character to a Unicode regex; instead a single UTF-16 pass, an ASCII integer fast path, and surrogate-pair merging. The 5.18 MB sample went from about **1.89 seconds down to about 0.12 seconds**; character count is still by Unicode code point, and CJK is still counted word by word. Criteria `tests/count-text.test.ts`: 9 items |
-| `ui/ReviewPane.tsx` | **The plugin panel laid out in the editor area** (2026-09-25, the frontend half of `nota.ui.review`): it pulls "which page" from the host `ReviewState`, then looks up the name from the plugin manifest and that page from the panel manifest, and then **reuses `PanelBody` to draw it**. Since 2026-10-31 the title bar has one more generic "Sidebar" button, which collapses fullscreen and navigates back to the same panel on the right. ⚠️ It **only draws**; opening/closing belongs to host state; ⚠️ the title and the sentence "This plugin does not support your language" are both composed here (two tables must be looked up), so `App.tsx` only passes the two manifests in |
+| `ui/ReviewPane.tsx` | Plugin panel displayed in the editor area. It looks up the panel title and reuses `PanelBody`; pull refreshes first flush the active document through the same `prepareDocument` callback used by the dock and command actions |
 | `i18n/index.ts` | **Frontend i18n** (2026-09-25): `t(原文, …参数)` / `语言()` / `定语言()` / `useT()` / **`use语言()`**. ⚠️ **The key is the source text** (same language as the plugin system), so an untranslated string resolves to itself; ⚠️ **since 2026-09-28 the "source text" is English** (the direction the user set: English is the primary language, Chinese is a translation pack), translations are in `i18n/zh*.ts`, and the four `en*.ts` files were deleted; ⚠️ the module-level **fallback is `en`** (same value as the host's `lang.rs::应用兜底`, the two comments point back at each other) — the UI cannot be blank before the language has been fetched, and since English is the source text this landing spot is **always complete**; ⚠️ components **must** call `useT()`; the module-level `t` **will not** trigger a re-render; ⚠️ when you **are not drawing text but using the language as a dependency** (pushing native menus, recomputing memos), use `use语言()`; ⚠️ `{0}` / `{1}` are placeholders |
 | `i18n/zh.ts` | **Main entry point** for the Chinese tables (**four tables**, split on 2026-09-26, renamed on the 2026-09-28 flip): this file is now only the file header + the aggregate export `中文表 = { ...界面表, ...设置表, ...运行表 }`; the real entries are in `i18n/zh-ui.ts` (UI skeleton) · `i18n/zh-settings.ts` (ten settings pages) · `i18n/zh-runtime.ts` (hooks and runtime errors). ⚠️ Coverage **has been the entire UI since 2026-09-26** (previously only the plugin area). ⚠️ For the entry count, **run `bash tools/i18n-check.sh` and look** — don't copy the number from the docs; it moves with the code on its own |
 | `ui/PandocPanel.tsx` | The panel shown when pandoc **is not detected** (2026-09-25, written against the `SlidevPanel.tsx` of that time, **sharing the same set of CSS classes** — ⚠️ that file was deleted on 2026-09-25 together with the Slidev split into a plugin, see `docs/04` §2.6c). ⚠️ Appears only in `missing` / `unknown`; ⚠️ it must make clear that **PDF has a second path** (when pandoc is not installed but `fallback_pdf` is true, the primary button is "Export typeset by Nota itself" rather than "Go to the website"); ⚠️ in all other cases **always keep one more "Try anyway"** |
@@ -370,7 +373,7 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `ui/WindowIdOverlay.tsx` | **Semi-transparent window ID overlay while the shortcut key is held**, disappearing immediately on release, focus loss, or when the page is not visible. |
 | `src-tauri/src/window_registry.rs` / `commands/window_registry.rs` | **Window registration and transfer channel**: Atomic request/confirm files in the runtime directory; closed IDs are left empty and existing windows are not renumbered; a window releases its own ID on exit. |
 | `ui/useDocuments.ts` | **Document lifecycle** (moved out of `App.tsx` on 2026-09-25): new / open / save / save as / close / reload / **switch page**. ⚠️ `saveDoc` **returns a boolean**—"did the save succeed" is the caller's (close flow's) criterion; it must not rely on reading state afterward. ⚠️ **Page switching always goes through `切换文档`**; "auto-save when switching files" lives there (it must save **before** `setActiveId`; reversing the order swaps the bodies of the two documents); ⚠️ **the identity of `openPath` is load-bearing**; the startup effect of `App.tsx` depends on it, so `saveDoc` / `切换文档` reading the document list **must go through `docsRef`**. `newDoc(name)` is the sidebar path for creating a real file: write to disk on the host side, refresh the workspace tree, then switch. |
-| `ui/useAppEvents.ts` | Two application-level effects (moved out of `App.tsx` on 2026-09-26, 168 lines): **events pushed from the host** + **notify the backend when the active document changes**. ⚠️ Do not merge into `ui/usePlugins.ts`: that one manages the three plugin things (manifest/panel/menu items); these two are unrelated to plugins. ⚠️ **Starting 2026-10-04 (item 14), there is one more: `nota:document-edit`**: that is the **"please change it for me" intent** (the host cannot make the change), materialized as `editorRef.插入在光标处(p.text)`; ⚠️ **unrecognized `op` are always dropped**—never use `p.text` as an insert |
+| `ui/useAppEvents.ts` | Application-level host event wiring and active-document notification. `nota:document-edit` handles `insert-at-cursor` and `replace-all`: insertion commits at the live selection, while replacement cancels pending synchronization and applies one undoable editor transaction via `replaceAllFromHost`. Unknown operations are dropped |
 | `ui/useAutosave.ts` | **The timer half of auto-save** (2026-09-25): `autosave_seconds` (N seconds after typing stops) decides at expiry whether to write the original file. ⚠️ The original file still only goes through `saveDoc`, same path as `Ctrl+S`; the new independent draft timer writes a `draft` copy 1.5 seconds after typing stops, as a fallback for untitled documents and scenarios where auto-save is off. ⚠️ The activity signal is still provided by the `EditorPane` change callback |
 | `ui/useClipboard.ts` | **The four clipboard items** (moved out of `App.tsx` on 2026-09-25, 164 lines): copy / cut / paste + **copy as Markdown**. ⚠️ The first three read the **selection**; the fourth takes the **entire source** (`getMarkdown()`)—it is not the same category as the other three; see the file header for details |
 | `ui/useForceFocus.ts` | **Forced-focus wiring** (2026-09-26, 126 lines): subscribe to `nota:focus-state` + the four commands `get` / `start` / `stop` / `ack`; also export `说时长(毫秒)` (`mm:ss` / `h:mm:ss`, `Math.max(0, …)`). ⚠️ The state has **two kinds of empty**: `null` (not yet fetched) and `running: false` (fetched but not running)—the UI must not merge the two into one "not running" |
@@ -1958,31 +1961,23 @@ No tests (the logic is all in `themes.rs`, and the tests are there too).
 | `pub fn nota_plugin_trust_list(state: State<'_, AppState>) -> Result<Vec<TrustRecord>>` | Returns the trusted signers shown in Settings. |
 | `pub fn nota_plugin_menus(state: State<'_, AppState>) -> Result<Vec<PluginMenuItem>>` | `host.menus()`. 📌 **Has a caller since 2026-09-24** (backlog item 42): the entry is under the "Plugins" section of the native menu bar |
 
-### The four steps of `nota_plugin_call`
+### Dispatch through a plugin worker
 
-1. `plugins.lock()`, `host.get(&plugin)` — none → `other("没有这个插件：{plugin}")`
-2. **JSON → Lua value**: `plugin.lua.to_value(&v)`. ⚠️ This step **must** be done on the plugin's own `Lua` state,
-because mlua's `to_value` needs that state's allocator. `args` is `None` when using `mlua::Value::Nil`.
-Conversion failure → `other("参数转 Lua 失败：{e}")`
-3. `host.call_command(&plugin.manifest.meta.id, &command, lua_args)?` — dispatch
-4. **Lua value → JSON**: `plugin.lua.from_value::<serde_json::Value>(result)`.
-Failure → `other("返回值转 JSON 失败：{e}")`
+1. Lock `plugins` briefly, validate the plugin state, and clone its `PluginClient`.
+2. Send a `Call { command, args }` request to that plugin's queue and wait for its reply.
+3. On the worker thread, convert JSON to Lua on the plugin's own state, invoke the command, and convert the result back to JSON.
+4. Refresh cached panels, menus and commands after the call. The same worker consumes `RenderPanel`, `Event`, `ScheduleTimer`, `CancelTimer`, `RefreshMetadata` and `Shutdown`.
 
-⚠️ Three things to note:
+The plugin host lock is not held while Lua executes. A plugin therefore cannot block another plugin's commands or makes the UI unable to inspect metadata; each worker still executes its own callbacks serially and keeps the same 10-million-instruction execution budget.
 
-- **Holds the `plugins` lock throughout** (not released between steps 1 and 4). So while a plugin command is executing,
-no other thread can acquire the `plugins` lock. This is exactly the mechanism by which "lock order `plugins → documents → settings`"
-holds, but it also means **a plugin command must not trigger another path that needs the `plugins` lock** (it would self-deadlock).
+Additional notes:
 - Parameters and return values **go directly through JSON rather than custom types**: the command's inputs and outputs are decided by the plugin itself,
 and the host should not, and cannot, define shapes for them. JSON is the only common language on this boundary that doesn't require changing both sides.
 - ⚠️ When the frontend calls this command it **must** use the `nota_plugin_call(owner, name, args)` form, `owner`
 brought over from the list **pulled** from `api.plugin.menus()` (before BUG-13 it was taken from
 the `nota:plugin-menu` event, which has been deleted). **Do not let the frontend guess which plugin it is from the command name** —
 when two plugins share a name, guessing wrong silently runs in someone else's home. `nota_plugin_find_command` exists for this reconciliation.
-- ⚠️ **`call` is now truly asynchronous**, so the return value of `nota_plugin_call` is wrapped in
-`spawn_blocking(...).await` — that layer adds one more failure mode: the blocking thread pool itself dying
-(`"插件命令的执行线程挂了：{e}"`). ⚠️ **Moving it out did not change the lock semantics**:
-it is still "hold the `plugins` lock the whole time this plugin's code runs", so the lock-order invariant still holds.
+- `nota_plugin_call` and `nota_plugin_panel_content` still use `spawn_blocking` for the Tauri command boundary, but the lock is released before waiting for the worker reply.
 - Caller status (reviewed 2026-10-31): `panels` / `menus` / `call` / `panelContent` /
 `review` / `reviewOpen` / `reviewClose` **all have callers**; only `findCommand` is **declared but uncalled**
 (it exists for the "two plugins with the same name" reconciliation, not the main path).
@@ -3137,9 +3132,9 @@ for an unsigned package all three provenance columns are empty, forgetting also 
 
 Parsing and validation of the plugin manifest (`plugin.toml`). The file header contains a complete manifest example and the meaning of each field.
 
-### `pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 6);`
+### `pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 7);`
 
-The current host API is `v2.6`. API versions use `vMAJOR.MINOR`. Minor releases
+The current host API is `v2.7`. API versions use `vMAJOR.MINOR`. Minor releases
 are backward compatible; major releases are not. A plugin is accepted only when
 its major matches the host and its minor is not newer than the host minor.
 
@@ -3147,7 +3142,7 @@ its major matches the host and its minor is not newer than the host minor.
 
 | Change | Change the number? |
 |---|---|
-| **Add** members to the `nota.*` table on the Lua side | **No** (old plugins still run) |
+| **Add** backward-compatible members to the `nota.*` table on the Lua side | **Minor** (old plugins still run, new plugins can require the added surface) |
 | **Rename** a `nota.*` member, or **change its semantics** | **Yes** (old plugins will silently get something else) |
 | Add or remove values in `capabilities` and make them affect admission | **Yes** |
 
@@ -3765,12 +3760,9 @@ while on the panel side it becomes `null` (the panel is a human-facing interface
 
 - Read methods require `document.read`, write methods require `document.write`; the two install their tables separately,
 and a plugin that only requested read access gets a `nota.document` that **does not have** the `set_text` cell.
-- **What happens after writing**: `set_text` / `append_text` modify the backend mirror,
-**the frontend editor will not know on its own**. So after every write, an event is emitted to `nota:document-changed`,
-and when the frontend receives it, it replaces the editor contents and places the cursor at a reasonable position.
-- ⚠️ Write operations **default to whole-document replacement semantics** (`set_text` / `append_text` receive the full text).
-📌 **2026-10-04 (item 14) added a "change one place" path**: `insert_at_cursor`—
-but it is an **intent**, not a whole-document replacement (see below).
+- Writes are rejected while the global read-only mode is active. `set_text` and `append_text` update the backend mirror and then emit `nota:document-edit` with `op = "replace-all"`. The frontend applies the replacement as one undoable ProseMirror or CodeMirror transaction instead of calling `setMarkdown`.
+- `set_text` and `append_text` accept their legacy single argument and an optional second `expected_revision`. When supplied, the write fails if the active document revision changed, preventing stale whole-document writes.
+- `insert_at_cursor` and `replace-all` are both edit intents. `insert_at_cursor` does not touch the backend mirror at all; `replace-all` updates the mirror first so immediate plugin reads observe the written text.
 - ⚠️ **Offsets are intentionally not provided here** (there is no `get_offset` / `insert_at(pos, text)` or the like).
 Measurement proves that Markdown character offsets **do not exist** at block boundaries: inserting text at the start of a list item adds `- `,
 inserting text between paragraphs adds blank lines, and doing string concatenation with offsets **will inevitably** mismatch the editor's actual result.
@@ -3796,26 +3788,21 @@ Same semantics, different notation.
 | `get_selection` | `() -> table \| nil` | **The text the user currently has selected** (added 2026-10-04, item 14): `{text, empty}`. ⚠️ **Returning `nil` has three meanings** (all uniformly mean "I don't know"): no active document / the editor has never reported / the document has just opened and has not settled yet. ⚠️ **`text` being an empty string does not mean nothing is selected**—when an atom (image, formula) is selected, `text` is empty while `empty` is false, so **use `empty` to check**, not `text == ""`. ⚠️ What is read is **the 250ms debounced copy** (`ui/EditorPane.tsx::CURSOR_DEBOUNCE_MS`) |
 | `stats` | `() -> table` | A snapshot of "how big it is now, how long it has been" (added 2026-09-26, for "writing statistics"): `chars` (**code point count**) / `words` (**character/word count**, added 2026-09-27) / `lines` / `revision` / `path` / `clock_ms`. ⚠️ `clock_ms` is a **monotonic clock** (milliseconds since startup, the only origin in `OnceLock`), **not a wall clock**—there is no `os` in the sandbox, and this is the only time a plugin can obtain. ⚠️ The rule for `words` (one Chinese character counts as 1 + consecutive English/numbers count as 1 word) is in the doc comment of `fn 词数`; for why both coexist, see `docs/13` §5.1a |
 
-⚠️ The first five methods all read the **backend's "active document"**, and the frontend **does not notify the backend** when switching tabs
-(see the frontend legacy item in `docs/01-architecture.md`). So what the plugin gets is very likely not the one the user is currently viewing.
-
-⚠️ `get_text` reads the **300ms debounced mirror**, which may be missing the last few keystrokes compared to the editor.
-Plugins making "based on current content" judgments need to know this (`docs/03`'s "where the truth is").
+The frontend synchronizes the backend active document id and flushes the live editor Markdown before plugin commands and panel renders. Direct backend callers should still supply an expected revision when correctness depends on a specific snapshot. Outside those controlled entry points, the mirror remains debounced by up to 300 ms (1000 ms for large documents).
 
 **When `can_write` (`document.write`):**
 
 | Method | Signature | Behavior |
 |---|---|---|
-| `set_text` | `(text: string) -> ()` | Replaces the entire text of the active document |
-| `append_text` | `(tail: string) -> ()` | Reads the current mirror, `push_str(&tail)`, then writes the whole thing back |
-| `insert_at_cursor` | `(text: string) -> boolean` | **Inserts a segment at the user's cursor** (replacing the selection; added 2026-10-04, item 14). ⚠️ **This is not the same as the two above**: the two above modify the **host mirror** and then emit `nota:document-changed` to have the frontend replace the whole document; this one **does not change a single byte on the host**, it only emits a `nota:document-edit` **asking the editor to commit a real transaction itself**—the undo stack, cursor, scroll position, and table column widths all follow along. ⚠️ **The return value only means "the intent has been dispatched"**: when there is no active document, or `text` is an empty string, it returns `false` (⚠️ **empty strings are not dispatched**—dispatching an empty transaction into the user's undo stack would make them press Ctrl+Z and feel "nothing was undone"). ⚠️ **This event is allowed to be dropped**: if the editor is not mounted, or the user has already switched away from that document, it is discarded (`docs/03` §9.2) |
+| `set_text` | `(text: string, expected_revision?: integer) -> ()` | Replaces the active document and emits an undoable `replace-all` edit intent. A missing second argument keeps the legacy v2.6 call shape compatible; a mismatched revision raises an error |
+| `append_text` | `(tail: string, expected_revision?: integer) -> ()` | Appends to the current mirror under one lock and emits an undoable `replace-all` edit intent |
+| `insert_at_cursor` | `(text: string) -> boolean` | Inserts at the live selection through `nota:document-edit` with `op = "insert-at-cursor"`. It does not mutate the mirror. Empty text or no active document returns `false`; read-only mode raises an error |
 
-The implementations of `set_text` / `append_text` are the same three steps:
+The implementations of `set_text` / `append_text` are:
 
-1. `docs.lock()`, get `store.active_id()` — if none → **raise a Lua error** (`NoActiveDocument`,
-"no active document")
-2. `store.sync(id, text)` — raise on failure too (`DocumentStore::sync` only fails when the id cannot be found)
-3. **Explicitly `drop(store)` to release the lock**, then `emit_changed(&app, id, &text)`
+1. Parse the text and optional expected revision; the parser still accepts the historical single-argument call.
+2. Lock `documents`, reject read-only mode, verify the active document and optional revision, and update the mirror with `DocumentStore::sync`.
+3. Release the document lock, then emit `nota:document-edit` with `op = "replace-all"`, `origin = "plugin"`, and the complete text.
 
 ⚠️ The `drop(store)` in step 3 cannot be omitted: `emit_changed` needs to emit an event, and although it does not take the document lock itself,
 keeping the discipline of "not holding a lock while emitting events" guards against pitfalls when `emit` is replaced with something else in the future.
@@ -3823,15 +3810,16 @@ keeping the discipline of "not holding a lock while emitting events" guards agai
 ⚠️ `append_text` reads-modifies-writes **within a single lock hold**, so no intermediate state leaks out; but it reads the mirror,
 not the live content in the frontend editor—**characters the user has just typed but that have not yet been debounced and pushed over are not in it**.
 
-### `fn emit_changed(app: &tauri::AppHandle, id: crate::document::DocId, text: &str)` (private)
+### `fn emit_replace(app: &tauri::AppHandle, id: crate::document::DocId, text: &str)` (private)
 
 ```rust
-fn emit_changed(app: &tauri::AppHandle, id: crate::document::DocId, text: &str) {
+fn emit_replace(app: &tauri::AppHandle, id: crate::document::DocId, text: &str) {
     use tauri::Emitter;
     let _ = app.emit(
-        "nota:document-changed",
+        crate::document::EVENT_EDIT,
         serde_json::json!({
             "id": id.0,
+            "op": "replace-all",
             "text": text,
             "origin": "plugin",
         }),
@@ -3839,15 +3827,11 @@ fn emit_changed(app: &tauri::AppHandle, id: crate::document::DocId, text: &str) 
 }
 ```
 
-Tells the frontend that "the document was modified by a plugin". The event name is the same as the host's own `nota:document-changed`—
-**the frontend does not need to distinguish** whether it was modified by a plugin or elsewhere—both cases mean "the backend copy is inconsistent with the frontend and needs to be re-fetched".
+Tells the frontend to commit a single replacement transaction while the backend mirror already holds the new text. The frontend cancels queued synchronization before dispatching, so a stale debounce cannot overwrite the plugin write.
 
 ⚠️ Two details:
-- **The `Err` of the return value is discarded by `let _ =`**. When it cannot be sent (theoretically only when the event name is invalid), it fails silently,
-and the plugin's `set_text` still returns success. The frontend manifestation is "this change did not appear in the editor".
-(The same thing in `ui.rs` is thrown by `map_err(...)?`; the two are inconsistent.)
-- `origin` is fixed as `"plugin"`, and **the path where the host itself emits this event does not exist today**
-(see `docs/01-architecture.md`).
+- The event emission error is discarded because the worker cannot roll back a completed mirror write at this point. Tests and logs cover the channel contract.
+- `origin` is `"plugin"` for Lua callers and `"mcp"` for MCP callers.
 
 ### `fn emit_edit(app: &tauri::AppHandle, id: crate::document::DocId, text: &str)` (private)
 
@@ -3856,27 +3840,24 @@ fn emit_edit(app: &tauri::AppHandle, id: crate::document::DocId, text: &str) {
     use tauri::Emitter;
     let _ = app.emit(
         crate::document::EVENT_EDIT,          // "nota:document-edit"
-        serde_json::json!({ "id": id.0, "op": "insert-at-cursor", "text": text }),
+        serde_json::json!({ "id": id.0, "op": "insert-at-cursor", "text": text, "origin": "plugin" }),
     );
 }
 ```
 
-⚠️ **It and the `emit_changed` above are things in two different directions; do not merge them**:
+⚠️ **The two operations share one event name, not one implementation**:
 
-| | `nota:document-changed` | `nota:document-edit` |
+| | `nota:document-edit` with `insert-at-cursor` | `nota:document-edit` with `replace-all` |
 |---|---|---|
-| What it is | A **state**—"the body text **has already** changed" | An **intent**—"**please** change it for me" |
-| Who changed the body text | **The host** (the mirror has already changed) | **The editor** (the host cannot change it) |
-| What the frontend does on receipt | Replace the whole document with `setMarkdown(text)` | Commit **a real transaction** (`插入在光标处`) |
-| Consequence of dropping it | ⚠️ **Permanent divergence**—the body text on the two sides is different from then on | ⚠️ **No problem**—the user happened to switch away that second, and this insertion is simply discarded |
+| Host mirror | Unchanged | Already synchronized to the replacement text |
+| Frontend action | Insert at the live selection | Cancel pending sync, dispatch one replacement transaction, then allow normal sync |
+| Undo behavior | Reverts the inserted text | Reverts the entire replacement in one step |
 
-⚠️ The `op` field is **for the future**: today there is only `insert-at-cursor`, and the frontend
-**must discard any `op` it does not recognize**, and must never use `text` as an insertion (that line in `ui/useAppEvents.ts`).
+The frontend must still discard any unrecognized `op` and must never treat `text` as an insertion by default.
 
 ### Tests
 
-None (all 6 test cases in this file are for the pure function `词数`; the API layer requires a real `AppHandle`, which cannot be constructed in unit tests—
-same criterion as `lua/api/ui.rs`).
+Unit tests cover `word_count` and `parse_write_args`, including the legacy single-argument and optional expected-revision forms. The API layer itself needs a real `AppHandle` and is covered by the editor and plugin integration paths instead.
 
 ---
 
@@ -5126,13 +5107,16 @@ The entry points for the UI axes (style, light/dark, theme color) are in `ui/set
 ```text
 await Promise.all([
   on<NotifyPayload>(events.notify, (p) => toast(p.message, p.level)),
-  on<DocumentChangedPayload>(events.documentChanged, (p) => {
-    if (p.origin !== "plugin") return;              // 不是插件发的 → 早退
-    if (p.id === activeIdRef.current) {
-      editorRef.current?.setMarkdown(p.text);        // 命中活动文档 → 整篇覆盖
+  on<DocumentEditPayload>(events.documentEdit, (p) => {
+    if (p.id !== activeIdRef.current) {
+      void refreshDocs();
       return;
     }
-    void refreshDocs();                              // 不是活动文档 → 让 state 跟上
+    if (p.op === "insert-at-cursor") editorRef.current?.insertAtCursorPlace(p.text);
+    if (p.op === "replace-all") {
+      editorRef.current?.replaceAllFromHost(p.text);
+      void refreshDocs();
+    }
   }),
 ])
 ```
@@ -5140,7 +5124,8 @@ await Promise.all([
 - Use `alive` + the `unlisteners` array to handle "unmounted before subscription completes": on completion, if `alive`, put the
 unsubscribe functions into the array; otherwise **unsubscribe each immediately**
 - In `return`, unsubscribe all
-- ⚠️ **Only 2 events are subscribed here** (`notify` and `documentChanged`), while `bridge/ipc.ts`'s
+- Host apply events are synchronized before plugin commands and panel pulls, so `nota.document` reads the document the user is viewing rather than a previously active tab.
+- ⚠️ **Only 2 document-side events are subscribed here** (`notify` and `documentEdit`), while `bridge/ipc.ts`'s
 `events` table has several more—plugin-related events each have their own subscription point: `pluginPanel` is in
 `ui/PluginDock.tsx` (`ui/ReviewPane.tsx` subscribes once more, but only recognizes its own cell),
 `pluginReview` / `pluginPanelFocus` are in `ui/usePlugins.ts`, `nativeMenu` is in `ui/useMenus.ts`,
@@ -5459,7 +5444,8 @@ writing it that way yields `undefined is not a function`. The actual keys in `ap
 | `AppLang` | `{setting, effective, display, available: {tag, label, external}[], entries, problems}` | `commands/settings.rs::AppLang`. `setting` is the raw settings value, `effective` is the language fixed at process startup, `display` is the user-facing actual mode (`dev-<base>` while the dev overlay is active), `available` is host-provided, `entries` is the active external table, and `problems` lists rejected pack directories |
 | `PluginReview` | `{plugin, kind: "panel", panel}` \| `{plugin, kind: "diff", title, text, accept, reject}` | `plugin::PluginReview` (the return of `nota_plugin_review`). ⚠️ **Panel form does not return a title**—the frontend looks up the title from the panel list; form changes carry their own title |
 | `NotifyPayload` | `{plugin, message, level: "info"\|"warn"\|"error"\|"success"}` | The payload of `nota:notify` |
-| `DocumentChangedPayload` | `{id: DocId, text: string, origin?: string}` | The payload of `nota:document-changed` |
+| `DocumentChangedPayload` | `{id: DocId, text: string, origin?: string}` | Retained legacy type for `nota:document-changed`; no current producer |
+| `DocumentEditPayload` | `{id: DocId, op: "insert-at-cursor"\|"replace-all", text: string, origin?: string}` | The payload of `nota:document-edit`; plugin and MCP writes use these editor intents |
 | `PluginPanel` | `{plugin, id, title, icon: string\|null, location: string, wide: boolean, live: boolean}` | The return of `nota_plugin_panels` (**a command, not an event**). ⚠️ `location` **is not narrowed into a union type**—unrecognized anchors are put by `PluginDock` into the "no place to land" group; narrowing would instead require dropping the unrecognized ones |
 | `PluginPanelFocusPayload` | `{plugin, id}` | The payload of `nota:plugin-panel-focus`; the frontend only uses it to open the plugin bar and switch tabs |
 | `PluginMenuItem` | `{plugin, label, command, menu, accelerator: string\|null, prompt: PluginPrompt\|null}` | The return of `nota_plugin_menus` (same as above) |
@@ -5467,7 +5453,7 @@ writing it that way yields `undefined is not a function`. The actual keys in `ap
 | `PanelDirtyPayload` | `{plugin, id: string\|null}` | The payload of `nota:plugin-panel`. ⚠️ `id` being `null` = **all panels of that plugin** should be refetched. ⚠️ The event contains **not a single byte of content** |
 | `DocThemeInfo` | `{id, name, builtin}` | `themes::DocThemeInfo`. ⚠️ **`id` is the key, `name` is the display name**, and the two may differ (the three built-in ones do); `id` will only be ASCII letters, digits, and `-` `_`. `builtin` being true means "one of the three built-in ones (and not overridden by the user)" |
 
-⚠️ **The four event payloads (`NotifyPayload` / `PanelDirtyPayload` / `DocumentChangedPayload` /
+⚠️ **The event payloads (`NotifyPayload` / `PanelDirtyPayload` / `DocumentChangedPayload` / `DocumentEditPayload` /
 `FileChangedPayload`) have lived in `bridge/payloads.ts` since 2026-09-27** (the table above keeps them for
 the readability of "a command next to its corresponding type"): that section and the command return types are two different things—commands are
 "I ask, the host answers", events are "something happened just now", and when `types.ts` exceeded 1000 lines the seam was
@@ -5565,7 +5551,7 @@ will have several listeners, and one notification will pop up several times. `Un
 export const events = {
   notify: "nota:notify",
   documentChanged: "nota:document-changed",
-  documentEdit: "nota:document-edit",      // 2026-10-04 加，第 14 项
+  documentEdit: "nota:document-edit",      // insert-at-cursor and replace-all intents
   // …⚠️ 这一段是**摘要、不是全文**：本文件里那个对象已经长到十几条
   //（每条都带一段"这是什么、谁发的、能不能丢"的注释），
   // 逐条的账在 `docs/03` §9.2；改这里时**以文件本身为准**
@@ -9145,25 +9131,26 @@ The two application-level effects (moved out of `App.tsx` on 2026-09-26): **even
 | Channel | What to do upon receipt |
 |---|---|
 | `nota:notify` | `onToast(message, level)` |
-| `nota:document-changed` | If `id` is the current document, reload the whole `editorRef.setMarkdown(text)` |
-| `nota:document-edit` | **Added 2026-10-04 (item 14)**: see below |
+| `nota:document-edit` | Apply `insert-at-cursor` at the selection or `replace-all` as one undoable transaction; unknown ops are dropped |
 | `nota:second-instance` | Raise window + `openPath` (path handed over by the second process) |
 
-### ⚠️ The two criteria of the `nota:document-edit` section
+### Criteria of the `nota:document-edit` section
 
 ```ts
-if (p.id !== activeIdRef.current) return;     // ① 不是当前这份 → 丢掉
-if (p.op !== "insert-at-cursor") return;      // ② 不认识的 op → 丢掉
-editorRef.current?.插入在光标处(p.text);
+if (p.id !== activeIdRef.current) {
+  void refreshDocs();                         // Let a future tab mount with fresh text.
+  return;
+}
+if (p.op === "insert-at-cursor") editorRef.current?.insertAtCursorPlace(p.text);
+else if (p.op === "replace-all") {
+  editorRef.current?.replaceAllFromHost(p.text);
+  void refreshDocs();
+}
 ```
 
-- **① Check the document first**: the user has already switched away, so this intent is void (it refers to "the cursor position of **the current document**").
-- **② Then check `op`**: ⚠️⚠️ **Any unrecognized `op` is discarded outright; never use `p.text` as an insert**.
-In the future, when the host sends an additional kind of `op` (and this UI has not caught up), "insert anyway" means stuffing a piece of text at
-the user's cursor — and it may have nothing to do with the semantics of this `op`.
-- **No other fallback**: this event **is allowed to be dropped** (editor not mounted, just switched away); dropping it means this
-insert is not voided, and no one reports an error — exactly the opposite of `nota:document-changed`'s "dropping it means permanent divergence"
-. The comparison table is in `docs/05` §5.2b.
+- **Check the document first**: an insertion aimed at a non-active tab cannot be applied to the live selection; replacement still refreshes document metadata so the next mount sees the new text.
+- **Then check `op`**: any unrecognized operation is discarded outright; `text` must never be inserted as a fallback.
+- `insertAtCursorPlace` and `replaceAllFromHost` both dispatch real editor transactions, so normal editor history and the next debounced synchronization remain authoritative. The comparison table is in `docs/05` §5.2b.
 
 ⚠️ `activeIdRef` is a ref, not state: these two effects subscribe only once, and reading state in the callback would
 always read the value at mount time (rationale written in the file header).
@@ -9509,8 +9496,8 @@ add a trait method for it; bypassing the trait to touch `AppState` directly will
 the "green in unit tests, never run on a real machine" kind of half-green.
 
 ⚠️ Every real implementation lands on a path **something else is already using**: reading documents = `DocumentStore`
-(the writing statistics plugin reads it too), writing documents = `sync()` ＋ `nota:document-changed`
-(Not a single character differs from the Lua plugin `document.write`).
+(the writing statistics plugin reads it too), while plugin and MCP writes share the undoable
+`replace-all` edit intent instead of a whole-document `setMarkdown` replacement.
 
 ---
 

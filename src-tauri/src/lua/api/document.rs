@@ -1,4 +1,4 @@
-use mlua::{Lua, Table};
+use mlua::{Lua, MultiValue, Table, Value};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -115,15 +115,14 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> Result<Table,
         let docs = ctx.documents.clone();
         let app = ctx.app.clone();
         let set_text = lua
-            .create_function(move |_, text: String| {
+            .create_function(move |_, args: MultiValue| {
+                let (text, expected) = parse_write_args(args)?;
                 let mut store = docs.lock().unwrap();
-                let id = store
-                    .active_id()
-                    .ok_or_else(|| lua_err(NotaError::NoActiveDocument))?;
+                let id = writable_active(&store, expected).map_err(lua_err)?;
                 store.sync(id, text.clone()).map_err(lua_err)?;
                 drop(store);
 
-                emit_changed(&app, id, &text);
+                emit_replace(&app, id, &text);
                 Ok(())
             })
             .map_err(mlua_to_nota)?;
@@ -132,17 +131,16 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> Result<Table,
         let docs = ctx.documents.clone();
         let app = ctx.app.clone();
         let append_text = lua
-            .create_function(move |_, tail: String| {
+            .create_function(move |_, args: MultiValue| {
+                let (tail, expected) = parse_write_args(args)?;
                 let mut store = docs.lock().unwrap();
-                let id = store
-                    .active_id()
-                    .ok_or_else(|| lua_err(NotaError::NoActiveDocument))?;
+                let id = writable_active(&store, expected).map_err(lua_err)?;
                 let mut text = store.active().map(|d| d.text.clone()).unwrap_or_default();
                 text.push_str(&tail);
                 store.sync(id, text.clone()).map_err(lua_err)?;
                 drop(store);
 
-                emit_changed(&app, id, &text);
+                emit_replace(&app, id, &text);
                 Ok(())
             })
             .map_err(mlua_to_nota)?;
@@ -158,6 +156,9 @@ pub fn build(lua: &Lua, manifest: &Manifest, ctx: &HostContext) -> Result<Table,
 
                 let id = {
                     let store = docs.lock().unwrap();
+                    if store.is_read_only() {
+                        return Err(lua_err(NotaError::other("The document is read-only")));
+                    }
                     match store.active_id() {
                         Some(id) => id,
                         None => return Ok(false),
@@ -213,12 +214,65 @@ fn word_count(text: &str) -> usize {
     cjk + WORD_SEPARATOR.split(&framed).count() - 2
 }
 
-fn emit_changed(app: &tauri::AppHandle, id: crate::document::DocId, text: &str) {
+fn writable_active(
+    store: &crate::document::DocumentStore,
+    expected: Option<u64>,
+) -> Result<crate::document::DocId, NotaError> {
+    if store.is_read_only() {
+        return Err(NotaError::other("The document is read-only"));
+    }
+    let document = store.active().ok_or(NotaError::NoActiveDocument)?;
+    if let Some(expected) = expected {
+        if document.revision != expected {
+            return Err(NotaError::other(format!(
+                "Document revision is {}, not {expected}; read it again before writing",
+                document.revision
+            )));
+        }
+    }
+    Ok(document.id)
+}
+
+fn parse_write_args(args: MultiValue) -> mlua::Result<(String, Option<u64>)> {
+    let mut values = args.into_iter();
+    let text = match values.next() {
+        Some(Value::String(value)) => value.to_string_lossy().to_owned(),
+        _ => {
+            return Err(mlua::Error::RuntimeError(
+                "Expected document text as the first argument".to_owned(),
+            ));
+        }
+    };
+    let expected = match values.next() {
+        None | Some(Value::Nil) => None,
+        Some(Value::Integer(value)) if value >= 0 => Some(value as u64),
+        Some(Value::Integer(value)) => {
+            return Err(mlua::Error::RuntimeError(format!(
+                "Expected a non-negative revision, got {value}"
+            )));
+        }
+        Some(other) => {
+            return Err(mlua::Error::RuntimeError(format!(
+                "Expected a non-negative integer revision, got {}",
+                other.type_name()
+            )));
+        }
+    };
+    if values.next().is_some() {
+        return Err(mlua::Error::RuntimeError(
+            "Too many arguments: expected text and an optional revision".to_owned(),
+        ));
+    }
+    Ok((text, expected))
+}
+
+fn emit_replace(app: &tauri::AppHandle, id: crate::document::DocId, text: &str) {
     use tauri::Emitter;
     let _ = app.emit(
-        "nota:document-changed",
+        crate::document::EVENT_EDIT,
         serde_json::json!({
             "id": id.0,
+            "op": "replace-all",
             "text": text,
             "origin": "plugin",
         }),
@@ -233,13 +287,15 @@ fn emit_edit(app: &tauri::AppHandle, id: crate::document::DocId, text: &str) {
             "id": id.0,
             "op": "insert-at-cursor",
             "text": text,
+            "origin": "plugin",
         }),
     );
 }
 
 #[cfg(test)]
 mod tests {
-    use super::word_count;
+    use super::{parse_write_args, word_count};
+    use mlua::{Lua, MultiValue, Value};
 
     #[test]
     fn counts_cjk_by_character() {
@@ -287,5 +343,28 @@ mod tests {
         assert_eq!(word_count("---\n#"), 0);
         assert_eq!(word_count("foo_bar"), 2);
         assert_eq!(word_count("foo.bar a/b"), 2);
+    }
+
+    #[test]
+    fn document_writes_accept_the_legacy_single_argument_form() {
+        let lua = Lua::new();
+        let mut args = MultiValue::new();
+        args.push_back(Value::String(lua.create_string("updated").unwrap()));
+
+        let (text, revision) = parse_write_args(args).unwrap();
+        assert_eq!(text, "updated");
+        assert_eq!(revision, None);
+    }
+
+    #[test]
+    fn document_writes_accept_an_optional_expected_revision() {
+        let lua = Lua::new();
+        let mut args = MultiValue::new();
+        args.push_back(Value::String(lua.create_string("updated").unwrap()));
+        args.push_back(Value::Integer(7));
+
+        let (text, revision) = parse_write_args(args).unwrap();
+        assert_eq!(text, "updated");
+        assert_eq!(revision, Some(7));
     }
 }

@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use crate::document::DocumentStore;
+use crate::plugin::events::PluginEventBus;
 use crate::plugin::PluginHost;
 use crate::settings::Settings;
 
@@ -30,6 +31,8 @@ pub struct AppState {
     pub workspace: Arc<Mutex<Option<PathBuf>>>,
 
     pub plugins: Mutex<PluginHost>,
+
+    pub plugin_events: Arc<PluginEventBus>,
     ///
 
     ///

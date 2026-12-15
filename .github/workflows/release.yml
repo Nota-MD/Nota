@@ -216,9 +216,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
-          mapfile -d '' packages < <(find "$bundle" -type f -name '*.dmg' -print0)
-          test "${#packages[@]}" -gt 0
-          gh release upload "$GITHUB_REF_NAME" "${packages[@]}" \
+          dmg=$(find "$bundle" -type f -name '*.dmg' -print -quit)
+          test -n "$dmg"
+          gh release upload "$GITHUB_REF_NAME" "$dmg" \
             --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Create Windows portable EXE

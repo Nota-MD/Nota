@@ -86,9 +86,11 @@ export interface DocumentChangedPayload {
 export interface DocumentEditPayload {
   id: DocId;
 
-  op: "insert-at-cursor";
+  op: "insert-at-cursor" | "replace-all";
 
   text: string;
+
+  origin?: string;
 }
 
 

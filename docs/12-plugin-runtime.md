@@ -131,7 +131,7 @@ mlua = { version = "0.12", features = ["lua54", "vendored", "serialize", "send"]
 
 ### 3.1 The precise causal chain
 
-1. `LuaPlugin` exists in `PluginHost`;
+1. `PluginHost` stores lightweight `PluginEntry` records; loaded entries own a `PluginRuntime` whose Lua state is created inside that plugin's worker thread;
 2. `PluginHost` goes into Tauri's managed state (`app.manage(...)` in `lib.rs`);
 3. Tauri's managed state requires `Send + Sync`;
 4. **Without `send`, `mlua::Lua` is not `Send`** → step 2 does not compile.
@@ -156,12 +156,10 @@ What actually governs concurrency is these three things, all written by this rep
 |---|---|
 | `Arc<Mutex<DocumentStore>>` / `Arc<Mutex<Settings>>` / `Arc<Mutex<Option<PathBuf>>>` | `HostContext` (`struct HostContext` of `lua/mod.rs`), `HostContext` itself is `#[derive(Clone)]`—each closure clones one copy, **what is shared inside is the same batch of `Arc`** |
 | **Lock-order invariant**: `plugins → documents → settings`, only from left to right | Written once in the `struct HostContext` doc comment of `lua/mod.rs` and once in the file header of `state.rs` |
-| Command invocation goes through the lock of `PluginHost` | `plugin/mod.rs` |
+| One worker queue per loaded plugin | `plugin/worker.rs`: commands, renders, timers and event callbacks for one plugin execute serially on its own thread |
+| Shared event router | `plugin/events.rs`: registrations, subscriptions and non-blocking delivery happen on a separate router thread |
 
-⚠️ **The lock-order point deserves a separate explanation**: violating it results in **deadlock, and the hardest kind to diagnose**—
-it does not trigger normally, only when a plugin's Lua callback (holding `plugins`, needing to read `documents`) and the save flow
-(holding `documents`, needing to read `settings`) **happen to run at the same time**.
-It does not report an error; it just leaves the UI stuck there.
+The `plugins` host lock is now held only for short metadata and lifecycle operations. Lua execution, host calls and timers run on the plugin worker without holding it. The `plugins -> documents -> settings` order remains a defensive rule for cross-state host operations, but plugin command execution no longer blocks other plugins behind a global lock.
 
 ### 3.3 `vendored` is another "no choice"
 
@@ -351,12 +349,8 @@ undeclared ones are entirely unaffected.
 
 Three costs that plugin authors must know:
 
-1. ⚠️ **Its `render` is rerun once per second.** The line in §4.7a that "in a panel's `render` you may only ask 'what is known now,'
-you may not do 'go check now'" here goes from **experience** to **hard constraint**: running once in a `live` panel
-`git status` means starting a subprocess every second—and it runs while holding the `plugins` lock (§4.7),
-blocking **other plugins** behind it once per second.
-2. **It is not a timer.** On the plugin side there is still no timer, and the plugin still receives no host events; the code is still "run once,
-return a block of content"—do not use it as `setInterval`.
+1. ⚠️ **Its `render` is rerun once per second.** Running `git status` in a `live` panel starts a subprocess every second on that plugin's worker. API v2.7 adds explicit timers, but live panels should still keep `render` cheap.
+2. **It is not the timer API.** The host still pulls declarative panel content; plugins that need their own delayed or periodic work should use `nota.timer.after` / `every` / `cancel` instead of treating `live = true` as `setInterval`.
 3. **Nothing guarantees "one second means exactly one tick."** That beat only starts counting after `sleep(1s)`, and it drifts when the machine is busy,
 so **time must be taken from what the host provides**; do not accumulate your own counter in the plugin. ⚠️ The host provides **two** times with different uses: `nota.document.stats().clock_ms` is the **monotonic clock** (counted from startup; use it for "how much time has passed," unaffected by system time changes), `nota.time.now()` is the **wall clock** (added 2026-09-27, answers "what day/time is it now," see `docs/13` §16.1).
 
@@ -383,26 +377,22 @@ is said by the plugin—see `docs/13` §8.5).
 
 ### 4.7 ⚠️ Which thread plugin code runs on
 
-**It runs on a background blocking thread, not the main thread**, and **not the plugin's own thread**:
+**Each loaded plugin runs Lua on its own worker thread**, not on the Tauri main thread:
 
 | Thing | Fact |
 |---|---|
-| Thread | Tauri's blocking thread pool (`tauri::async_runtime::spawn_blocking`) |
-| Why | Synchronous Tauri commands run on the main thread; the plugin's Lua starts `git` subprocesses and sends HTTP, and running that on the main thread **freezes the UI**—the window does not repaint, buttons do not respond, and the symptom is an unresponsive interface |
-| What makes it movable | mlua's `send` feature (§3) |
-| Lock semantics | ⚠️ **Moving it out did not change the lock**: it is still "hold the `plugins` lock the whole time this plugin's code runs," so the lock-order invariant of `docs/03` still holds |
+| Thread | One `nota-plugin-<id>` thread and mpsc queue per plugin (`plugin/worker.rs`) |
+| Why | Synchronous Tauri commands run on the main thread; plugin code can run git, HTTP, filesystem and rendering work. A worker keeps the UI responsive and isolates one plugin's slow call from every other plugin |
+| Lock semantics | `nota_plugin_call` and `nota_plugin_panel_content` hold `PluginHost` only long enough to clone a `PluginClient`; the worker acquires `documents`, `settings` and `workspace` as needed without holding `plugins` |
 | How long one call takes | Every host entry rearms a 10,000,000-instruction Lua VM budget. Infinite Lua loops and runaway created coroutines fail with a budget error instead of hanging the IPC forever (§6.1). Time spent inside blocking host functions is governed by each API's own limits |
 
 📌 **Windows subprocess windows**: `git`, `nota.devserver` sessions, and other host external commands in `render`
 are uniformly launched from `proc::background_command`, using `CREATE_NO_WINDOW`. Therefore background work will not
 continuously flash console black boxes on the Windows desktop; thread and lock semantics are unchanged.
 
-⚠️ **Corollary: commands from multiple plugins run in a queue.** If one plugin's `render` gets stuck
-(for example, git on a huge repository), other plugins' commands all have to wait—**this is not a bug,
-it is a direct consequence of "one `plugins` lock,"** but it determines the experience rule "do not do heavy work in panels."
+⚠️ Commands, renders, timers and event callbacks for the **same** plugin are serialized on its worker: if that plugin is stuck, only its own requests wait. Another plugin's worker continues independently. Keep heavy work out of renders anyway, because a plugin cannot answer its own next request while the current call is running.
 
-⚠️ Another corollary: `on_load` runs **synchronously** (at load time, serially), so it **must not send HTTP**.
-If you need networking, do it in a command or in `render`, which is where the blocking thread pool is.
+⚠️ `on_load` still runs before the worker is reported ready, so it must not perform long network work. Use a command, panel render, or explicit timer callback instead.
 
 ### 4.7a ⚠️ The experience rule "do not do heavy work in panels" became a mechanism on 2026-09-26
 
@@ -411,10 +401,7 @@ The line in §4.7 that "commands from multiple plugins run in a queue" **is not 
 20 seconds if it hangs), so **the first time that tab was opened, nothing could be drawn**—no spinner, not a single "checking,"
 and during that time **other plugins' commands queued up too** (`docs/07` BUG-36).
 
-**The shape of the fix is worth remembering: the plugin cannot solve this itself.**
-We considered "draw the panel in two passes, and when the probe finishes the plugin shouts `nota.ui.refresh`," but **it cannot be done**—
-**the Lua sandbox has no timer, and the plugin receives no host events** (it can only use `nota.event` to send to the **frontend**),
-so **nobody can draw the second pass**. Therefore **the probe moved back to the host**, with an extra piece of managed state:
+**The shape of the fix is worth remembering.** At the time the plugin had neither timers nor host events, so a two-pass draw could not wake itself after an asynchronous host probe finished. API v2.7 now provides `nota.timer` and `nota.event.on`, but the probe cache remains in the host so a panel render can return immediately without blocking a worker for up to 20 seconds:
 
 | Thing | Where |
 |---|---|
@@ -427,6 +414,12 @@ so **nobody can draw the second pass**. Therefore **the probe moved back to the 
 are in the `lua/api/devserver.rs` section of `docs/02`**; the semantics of the four `state` tiers are in `docs/13` §13.3a.
 ⚠️ One-sentence version: **in a panel's `render` you may only ask "what is known now," you may not do "go check now"**—
 if you really need to check, hand it to the host to start one, and let the UI draw first.
+
+### 4.7b Timers and event subscriptions (API v2.7)
+
+`nota.timer.after(ms, callback)`, `nota.timer.every(ms, callback)` and `nota.timer.cancel(id)` run callbacks on the same worker as commands and renders. Delays are bounded to 10 ms through 24 hours, each plugin may hold 32 active timers, and every callback rearms the 10,000,000-instruction execution budget before entering Lua. Disabling, reloading or uninstalling a plugin destroys its worker and all timers.
+
+`nota.event.on(channel, callback)` and `nota.event.off(id)` connect a plugin to the shared `PluginEventBus`. Channels must start with `plugin:` or `host:`, subscriptions are capped at 64 per plugin, and handlers for one event run one at a time with a fresh execution budget. `nota.event.emit` delivers to exact plugin subscribers and also preserves the frontend Tauri event. Event delivery is asynchronous and does not block the emitter; a lost subscriber or handler error is logged on the receiving side.
 
 ### 4.8 Plugin language: manifest declaration + negotiation **at load time** (2026-09-25)
 

@@ -243,6 +243,12 @@ testCase("Up and Down enter a diagram from either adjacent paragraph", () => {
       view.includes('dom.removeEventListener("nota-code-block-focus", focusSource)'),
     "diagram keyboard entry does not focus and clean up its source editor",
   );
+  assert(
+    view.includes("dom.addEventListener(\"mousedown\", handleDiagramMouseDown)") &&
+      view.includes("dom.removeEventListener(\"mousedown\", handleDiagramMouseDown)") &&
+      view.includes("sourceShell.contains(target)"),
+    "left-clicking the diagram frame outside its preview does not enter source mode",
+  );
 });
 
 testCase("diagram errors keep the native bomb and never discard invalid source", () => {

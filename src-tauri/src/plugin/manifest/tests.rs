@@ -79,7 +79,7 @@ fn api_minor_compatibility_is_one_way() {
 
     write_manifest(
         &dir,
-        "[plugin]\nid = \"x.y\"\nname = \"X\"\napi = \"v2.7\"\n",
+        "[plugin]\nid = \"x.y\"\nname = \"X\"\napi = \"v2.8\"\n",
     );
     assert!(Manifest::load(&dir.join("plugin.toml")).is_err());
 

@@ -178,7 +178,7 @@ These three items are available without requesting any capability (`api/mod.rs:4
 | Field | Type | Value | Source |
 |---|---|---|---|
 | `nota.version` | string | The version of the **host application**, currently `"0.1.0"` | `env!("CARGO_PKG_VERSION")`, fixed at compile time |
-| `nota.api_version` | string | The **API version**, currently `"v2.6"` | `NOTA_PLUGIN_API_VERSION` |
+| `nota.api_version` | string | The **API version**, currently `"v2.7"` | `NOTA_PLUGIN_API_VERSION` |
 | `nota.plugin_id` | string | The id declared in the manifest **verbatim** (`"nota.git"`, **not normalized**) | Manifest |
 
 ⚠️ Three "versions" need to be distinguished: the `api` field and `nota.api_version` in the manifest are **the same thing** (ABI),
@@ -282,7 +282,7 @@ Inferring which plugin it is from the command name means that when two plugins h
 
 ---
 
-## 4. `nota.event.emit(name, payload)` (always available)
+## 4. `nota.event` (always available)
 
 ```lua
 nota.event.emit("git:status", { is_repo = true, branch = "main", entries = {} })
@@ -294,7 +294,7 @@ nota.event.emit("git:status", { is_repo = true, branch = "main", entries = {} })
 | `payload` | any Lua value | Goes through `lua_to_json` (§0.5) |
 
 **Return value**: none.
-**Failure**: throws an error, with the original text `发事件 {channel} 失败：{e}` (`api/mod.rs:183`).
+**Failure**: invalid event names throw before dispatch; a Tauri frontend emit failure is returned as a Lua error. Plugin subscribers receive delivery through the independent event bus.
 
 ### 4.1 ⚠️ Channel name = `plugin:<归一化 id>:<name>`
 
@@ -321,37 +321,39 @@ everything looks normal in the plugin list, and the error only appears the first
 ⚠️ **Normalization causes name collisions**: `nota.git` and `nota-git`, two valid ids, occupy the same channel,
 so `discover()` will **directly judge the later one as a load failure** (`docs/11` §1.4).
 
-### 4.2 ⚠️⚠️ The frontend **is currently not listening** to plugin channels
+### 4.2 Plugin subscriptions and host events
 
-The host itself has only two events, both in the frontend's event table (`src/bridge/ipc.ts:199-202`):
+```lua
+local subscription = nota.event.on("host:document-activated", function(payload)
+  nota.log.info("active document " .. tostring(payload.id))
+end)
+nota.event.off(subscription)
+```
 
-| Key | Event name |
+`nota.event.on(channel, callback)` accepts an exact channel beginning with `plugin:` or `host:`. A plugin may keep at most 64 subscriptions. `nota.event.off(id)` returns `true` when a subscription existed and unsubscribes the worker only if no other handler still uses that channel.
+
+Host channels currently published are:
+
+| Channel | Payload |
 |---|---|
-| `notify` | `nota:notify` |
-| `documentChanged` | `nota:document-changed` |
+| `host:document-opened` | `{id, path}` |
+| `host:document-activated` | `{id}` |
+| `host:document-closed` | `{id}` |
+| `host:workspace-changed` | `{path}` or `null` |
+| `host:settings-changed` | `{}` |
+| `host:read-only-changed` | `{readOnly}` |
 
-⚠️ **There used to be four**; the other two were `nota:plugin-panel` / `nota:plugin-menu`—
-those two **were wrong and have been deleted** (BUG-13): panels and menus are **declarations (state)**,
-registration happens at plugin load time and subscription happens after mount, so **pushing will always miss**. They now go through the registry and are **pulled**
-(§8.2 / §8.3). **Criterion: a declaration is state → pull; an occurrence is an event → push.**
+The event bus delivers to subscribed workers asynchronously. `nota.event.emit` sends to both plugin subscribers and the frontend event channel. `plugin:*` and `host:*` are public collaboration channels; do not put secrets in payloads.
 
-**Not a single `plugin:<id>:<名字>` sent by plugins is in there.** That is to say:
-today `nota.event.emit` **can be sent out, but nobody receives it**—no error, nothing happens.
+### 4.3 `nota.timer` (always available)
 
-⚠️ This is not "used incorrectly"; it is that **the other end of the wiring has not been built yet** (backlog item 17).
-⚠️ **Note that the conclusion of item 17 differs from items 16/38**: those two are about "**declaration-type** things going through the wrong channel"
-(already fixed); this item is about "**data-type** events having no consumer"—the `plugin:<id>:<name>` channel
-**is the correct solution** for **occurrence-type** data; what is missing is only the subscription end on the frontend side.
-**The conclusion must not be generalized to "the event mechanism should not be used."**
+| Function | Behavior |
+|---|---|
+| `nota.timer.after(ms, callback)` | Run `callback()` once after `ms` milliseconds. Returns a timer id |
+| `nota.timer.every(ms, callback)` | Run `callback()` repeatedly. Returns a timer id |
+| `nota.timer.cancel(id)` | Cancel one timer; returns whether it existed |
 
-`plugins/ai/main.lua:26-32` was written according to this current state: it wants to ask the git plugin for a diff via events,
-and the comment says "for this round, return nil directly and let the caller fall back to the full text."
-**So when writing plugins, do not stake the logic on "the other side received the event."**
-
-### 4.3 There is only one direction
-
-`nota.event` has only one function, **`emit`**: **plugin → frontend**.
-The **frontend → plugin** path goes through **commands** (§3); the two paths each handle one direction and must not be conflated (`api/mod.rs:143-147`).
+Delays must be 10 ms through 86,400,000 ms (24 hours). Each plugin may keep at most 32 active timers. Callbacks run on the plugin worker, not on the UI thread, and each callback rearms the 10,000,000-instruction execution budget. Disabling, reloading or uninstalling a plugin discards all of its timers.
 
 ---
 
@@ -361,11 +363,7 @@ The **frontend → plugin** path goes through **commands** (§3); the two paths 
 **the members in the table** are each checked again (in `document.rs`, one `if` each for read and write).
 Therefore, a plugin that requests only `document.read` gets a `nota.document` that does **not** have the `set_text` member.
 
-⚠️ **Writing is not just "modifying the mirror"** (2026-10-04, from item 14): `set_text` / `append_text` are
-**whole-document replacement** (modify the backend mirror + send `nota:document-changed`), whereas `insert_at_cursor`
-**does not change a single byte of the mirror**—what it sends is an **edit intent** `nota:document-edit`,
-and the one that lands it is the frontend editor. For why the two paths must be separated, and why plugins cannot be given offsets,
-see `docs/05` §5.2b.
+Writing uses `nota:document-edit` intents. `set_text` / `append_text` synchronize the mirror and emit `replace-all`; `insert_at_cursor` does not touch the mirror and emits `insert-at-cursor`. The frontend commits one real ProseMirror or CodeMirror transaction for either operation.
 
 ### 5.1 Read (`document.read`)
 
@@ -449,35 +447,25 @@ code and URLs are not recognized (`https://a.b/c` will be split into several wor
 ⚠️ **Do not display the two mixed together**: on the same UI area, either use all "characters/words" or all "N characters."
 
 
-⚠️ **BUG-6: The "active document" given by `get_text()` may not be the same one the user is currently viewing**.
-When switching tabs, the frontend only `setActiveId(id)` and never calls `api.doc.setActive`, so the backend's active document
-is only changed by `new` / `open` / `close`. **The consequence is real for plugins**: the user is looking at A with tab A selected,
-but `nota.document.get_text()` returns **the one most recently created/opened**—
-if the AI assistant writes back according to this path, it will **modify the wrong document**. Before writing a plugin that modifies documents, read `docs/07` BUG-6 first.
+The frontend synchronizes `nota_doc_set_active` and flushes the live editor text before plugin commands and panel renders, so the normal UI entry points return the document the user is viewing. Direct calls that bypass those entry points can still observe the debounced mirror; use `get_revision()` and the optional expected revision when a stale snapshot must be rejected.
 
 ### 5.2 Write (`document.write`)
 
 | Function | Parameter | Returns | Failure |
 |---|---|---|---|
-| `nota.document.set_text(text)` | string | none | no active document → **throws** `没有活动文档` |
-| `nota.document.append_text(tail)` | string | none | same as above |
-| `nota.document.insert_at_cursor(text)` | string | **boolean** | **does not throw** (returns `false` when it cannot be sent, see below) |
+| `nota.document.set_text(text, expected_revision?)` | string, optional integer | none | No active document, read-only mode or revision mismatch throws |
+| `nota.document.append_text(tail, expected_revision?)` | string, optional integer | none | Same as above |
+| `nota.document.insert_at_cursor(text)` | string | **boolean** | Returns `false` when not sent; read-only mode throws |
 
-**Side effects (only for `set_text` / `append_text`)**: after modifying the backend mirror → send a
-`nota:document-changed`（`document.rs::emit_changed`）：
+**Side effects (only for `set_text` / `append_text`)**: after modifying the backend mirror, emit:
 
 ```json
-{ "id": <文档 id>, "text": "<改完之后的全文>", "origin": "plugin" }
+{ "id": <document id>, "op": "replace-all", "text": "<complete text>", "origin": "plugin" }
 ```
 
-⚠️ The event name is **exactly the same** as the one the host itself sends (the `origin` field is used to distinguish who made the change).
-**The frontend does not need to distinguish**—both mean "the backend copy and the frontend are now inconsistent, come fetch it" (`document.rs:120-123`).
+The frontend cancels queued synchronization and applies the replacement as one undoable transaction. The optional `expected_revision` must come from `get_revision()` or `stats().revision`; omitting it preserves the single-argument v2.6 API shape.
 
-⚠️ **`set_text` has whole-document replacement semantics**: the undo stack is broken, the cursor jumps away, and layout state such as table column widths is all lost.
-⚠️ "Insert a paragraph at the cursor" **now has a proper path** (item 14, 2026-10-04):
-`nota.document.insert_at_cursor(text)`. It **does not modify the mirror**; it only sends an edit intent
-(`nota:document-edit`), which the frontend lands with **a real ProseMirror transaction**—
-the undo stack, cursor, and scroll position all remain alive.
+Whole-document replacement is now undoable in one step. For "insert a sentence at the cursor", use `nota.document.insert_at_cursor(text)`: it does not modify the mirror and lets the editor commit a real transaction, preserving undo, cursor and scroll position.
 
 ⚠️ But **plugins still cannot obtain the cursor offset**; this is **deliberate**: the Markdown character offset coordinate system
 **does not exist** at block boundaries (inserting text at the start of a list item adds `- `, and inserting text between two paragraphs adds a blank line),
@@ -494,8 +482,7 @@ but it should not be used for "insert a sentence at the cursor."
 (`document/mod.rs:228` calls `derive_title`), and sets `dirty` to `true`.
 So when a plugin writes the document once, **the tab title may change along with it** (in cases where the first `# ` heading in the body changes).
 
-⚠️ **The implementation of `append_text` is "read the full text + `push_str` + `sync`"** (`document.rs:100-113`),
-not a true append. When the document is large, it is O(full text) every time.
+⚠️ `append_text` still reads the full mirror, appends in memory, synchronizes it, and emits a replacement. For large documents this remains O(full text) per call.
 
 ---
 
@@ -847,11 +834,8 @@ would spawn a subprocess every second (`docs/12` §4.6). Keep three costs in min
 1. **Things in `render` run once per second.** What runs in `plugins/stats` is a few arithmetic operations
 (all in memory), so it doesn't matter; if someday you want to add a subprocess or network request to `render`,
 look back at this line first.
-2. **It runs inside the `plugins` lock** (`docs/12` §4.7a), so the shorter the better—
-every second it is slow, everything else waits an extra second.
-3. ⚠️⚠️ **It is not a timer.** The plugin still receives no host events and still has no time of its own;
-"how much time has passed" can only be obtained from `nota.document.stats().clock_ms` (§5.1),
-**and must not be counted by "add 1 each time"**—nothing guarantees "exactly one second".
+2. **It runs on the plugin worker** (`docs/12` §4.7), so the shorter the better—a slow live render delays that plugin's own next request.
+3. ⚠️ **Live-panel refresh is not the timer API.** API v2.7 provides explicit `nota.timer` callbacks (`§4.3`); `live = true` remains the host-owned invalidation path. For elapsed time use `nota.document.stats().clock_ms`, not an incrementing counter.
 
 **Return value**: none. **Failure**: missing `id` → throws (table above); **`id` duplicates one already declared by this plugin → throws**
 `插件 {id} 重复注册面板 \`{id}\``.
@@ -1650,10 +1634,7 @@ shell and always remain one argv item.
 (cause: a synchronous probe in the panel's `render` would make that page **render nothing**, normally 1.3 seconds,
 worst case 20 seconds, `docs/07` BUG-36):
 
-- **`probe{}` does not wait.** If there is a conclusion, return it; otherwise **return a `state = "checking"`** and start
-one in the background; when probing finishes, **the host emits an event** to make the frontend refetch that page. So "probing finished" **can only be signaled by the host**—
-⚠️ **the Lua sandbox has no timer, and plugins cannot receive host events** (host plugins can only `nota.event`
-to the **frontend**), so "probe and then redraw by itself" is **impossible**.
+- **`probe{}` does not wait.** If there is a conclusion, return it; otherwise return `state = "checking"` and start the probe in the background. When it finishes, the host emits a panel invalidation and the frontend refetches that page. API v2.7 now provides `nota.timer` and `nota.event.on` for plugin-owned delayed work and host notifications, but this probe cache remains host-owned so a panel render never blocks for a probe.
 - **`probe{force=true}` waits** (at most 20 seconds). Used when "the user just clicked" (`start`,
 the "recheck" button on the panel): the conclusion given at that moment must be **the current one**.
 
@@ -1959,10 +1940,10 @@ the recipe is in `docs/06` §5.13); **the logic of the streaming path** is addit
 
 | Capability (literal in the manifest) | Unlocks |
 |---|---|
-| *(Not required)* | `nota.version` / `nota.api_version` / `nota.plugin_id` / **`nota.assets.read`** (§1.1) / `nota.log.{info,warn,error}` / `nota.command.register` / `nota.event.emit` / `nota.diff.parse` / `nota.diff.apply` / `nota.diff.parse_unified` (§11) / **`nota.i18n.*`** (§12) / **`nota.time.now()`** (§16.1) / **`nota.json.decode`** (§17) |
+| *(Not required)* | `nota.version` / `nota.api_version` / `nota.plugin_id` / **`nota.assets.read`** (§1.1) / `nota.log.{info,warn,error}` / `nota.command.register` / `nota.event.{emit,on,off}` / `nota.timer.{after,every,cancel}` / `nota.diff.parse` / `nota.diff.apply` / `nota.diff.parse_unified` (§11) / **`nota.i18n.*`** (§12) / **`nota.time.now()`** (§16.1) / **`nota.json.decode`** (§17) |
 | **`data.own`** | **`nota.data.dir` / `read` / `write` / `remove`** (§16.2) — ⚠️ only the **plugin's own** directory is allowed through; this is not the same thing as `fs.*`
 | `document.read` | `nota.document.get_text` / `get_path` / `get_title` / `get_revision` / `is_dirty` / **`stats`** / **`get_selection`** (§5.1; ⚠️ returns the **selected text segment**, not an offset) |
-| `document.write` | `nota.document.set_text` / `append_text` (**whole-document replacement**) / **`insert_at_cursor`** (⚠️ **does not modify the mirror** — it emits an edit intent, and the editor commits a real transaction; §5.2 + `docs/05` §5.2b) |
+| `document.write` | `nota.document.set_text(text, expected_revision?)` / `append_text(tail, expected_revision?)` (undoable `replace-all`) / `insert_at_cursor` (does not modify the mirror; editor commits a real transaction) |
 | `fs.read` | `nota.fs.read` / `exists` / `list` / `root` / `relative` / `open` |
 | `fs.write` | `nota.fs.write` / `remove` |
 | `process.git` | `nota.git.run` / `status` / `parse_status` / `log_graph` / `diff` / `repo_root` |

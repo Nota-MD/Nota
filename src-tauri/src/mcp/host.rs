@@ -121,6 +121,9 @@ impl Host for AppHost {
                     .active_id()
                     .ok_or_else(|| "Nota has no open documents".to_string())?,
             };
+            if store.is_read_only() {
+                return Err("The document is read-only".to_owned());
+            }
             let revision = store
                 .sync(need, body_2.to_string())
                 .map_err(|e| e.to_string())?;
@@ -128,8 +131,13 @@ impl Host for AppHost {
         };
 
         let _ = self.app.emit(
-            "nota:document-changed",
-            json!({ "id": document_number, "text": body_2, "origin": "mcp" }),
+            crate::document::EVENT_EDIT,
+            json!({
+                "id": document_number,
+                "op": "replace-all",
+                "text": body_2,
+                "origin": "mcp",
+            }),
         );
         Ok((document_number, revision))
     }

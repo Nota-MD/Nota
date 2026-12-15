@@ -102,15 +102,10 @@ impl PluginHost {
 
         let manifest_2 = Manifest::load(&target_3.join(package::MANIFEST_FILE))?;
         if let Some(i) = self.position_only(id) {
-            self.plugins[i].unload();
+            self.plugins[i].shutdown();
             self.plugins.remove(i);
         }
-        let ctx = self.upper_lower_text(id);
-        self.plugins.push(if self.extensions_enabled {
-            LuaPlugin::load(manifest_2, ctx)
-        } else {
-            LuaPlugin::disabled(manifest_2, &self.base.application_language)
-        });
+        self.plugins.push(self.make_entry(manifest_2));
         self.plugins
             .sort_by(|a, b| a.manifest.meta.id.cmp(&b.manifest.meta.id));
         Ok(())
@@ -122,13 +117,13 @@ impl PluginHost {
             .ok_or_else(|| NotaError::other(format!("Extension not found: {id}")))?;
         let dir = self.plugins[i].manifest.dir.clone();
         if !is_inside_user_plugin_directory(&dir) {
-            self.plugins[i].unload();
+            self.plugins[i].shutdown();
             self.receive_probe(id);
             self.installed.mark_removed(id)?;
             self.plugins.remove(i);
             return Ok(());
         }
-        self.plugins[i].unload();
+        self.plugins[i].shutdown();
 
         self.receive_probe(id);
         std::fs::remove_dir_all(&dir)

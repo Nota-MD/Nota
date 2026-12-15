@@ -186,25 +186,6 @@ function clearCompositionGrace(view: EditorView): void {
   }
 }
 
-function ordinaryKeydown(event: KeyboardEvent): boolean {
-  if (event.isComposing || event.key === "Process" || event.key === "Unidentified") {
-    return false;
-  }
-  if (!event.key || modifierKeys.has(event.key)) return false;
-  return true;
-}
-
-function printableKeydown(event: KeyboardEvent): boolean {
-  return (
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    event.key.length === 1 &&
-    event.key !== "Process" &&
-    event.key !== "Unidentified"
-  );
-}
-
 function ordinaryInput(rawEvent: Event): boolean {
   const event = rawEvent as InputEvent;
   if (!event.inputType || compositionInputTypes.has(event.inputType)) return false;
@@ -227,14 +208,17 @@ export const webkitImeKeyGuard = $prose(
       view(view) {
         if (!webKit) return {};
         const keydown = (event: KeyboardEvent) => {
+          if (!event.key || modifierKeys.has(event.key)) return;
           if (view.composing) {
-            if (!ordinaryKeydown(event)) return;
+            // A genuine key owned by an active IME carries isComposing (and
+            // often Unidentified/229). When WebKit instead delivers an
+            // ordinary key while the internal flag is stale, release it even
+            // if the key's label is Process/Unidentified.
+            if (event.isComposing) return;
             releaseStaleComposition(view);
             return;
           }
-          if (printableKeydown(event) || ordinaryKeydown(event)) {
-            clearCompositionGrace(view);
-          }
+          clearCompositionGrace(view);
         };
         const beforeinput = (event: Event) => {
           if (!ordinaryInput(event)) return;

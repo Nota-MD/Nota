@@ -1,11 +1,11 @@
 # 06 · Dependencies, Build, Run, Debug, and Test
 
-> Last synced: 2026-12-13
+> Last synced: 2026-12-15
 >
 > This document is an **expansion** of `AGENTS.md` §3. §3 gives the "three commands"; here we explain **why these three**,
-> the known pitfalls of each step, how to view the UI without a monitor, and what each of the 599 entries in `cargo test` pins down.
+> the known pitfalls of each step, how to view the UI without a monitor, and what each of the current `cargo test` entries pins down.
 >
-> ⚠️ **Test counts are recorded only in this document (Rust currently 808 / frontend currently 186 suites)**; everywhere else write "see `docs/06`".
+> ⚠️ **Test counts are recorded only in this document (Rust currently 826 / frontend currently 190 suites)**; everywhere else write "see `docs/06`".
 
 ## 2026-12-13 current build notes
 
@@ -29,13 +29,29 @@
   `tools/i18n-check.sh` and `tools/doc-sync-check.sh` after changing these
   contracts. Packaging changes still require the normal native builds.
 
+## 2026-12-15 release notes
+
+- The release source version is `0.21.1-unstable`. The earlier
+  `v0.21.1-unstable-rc3` test build is superseded by `v0.21.1-unstable`.
+- macOS release jobs avoid Bash 4-only `mapfile`; the final DMG selection uses
+  `find ... -print -quit`, which works with the Bash 3.2 shipped by macOS.
+- Focused browser E2E covers one-step undo of host `replace-all` transactions,
+  immediate WYSIWYG paragraph focus switching, Mermaid lower-edge left-click
+  entry, and the WebKit IME handoff at an empty line start.
+- Verification on this release: `tsc`, `npm run audit:all`, `npm run build`,
+  `npm test` (190 suites / 2460 assertions), `cargo test --lib` (826 passed),
+  and WebKit E2E (25/25) pass. Focused Chromium E2E for the new scenarios
+  passes. The complete Chromium suite reports 157/181; representative failures
+  reproduce unchanged on the pre-release HEAD, so they are existing debt rather
+  than regressions from this release.
+
 Cloud test artifacts use the `<next-patch>-unstable-rcN` version pattern. The
 preview workflow builds the macOS Intel unsigned DMG. Windows x64 test packages
 (`setup.exe` and a single-file portable EXE) are built locally. A Linux host can verify
 Rust/frontend output but cannot produce a DMG; use a macOS host or the
 `macos-15-intel` runner.
 
-The current release source version is `0.21.1-unstable-rc3`. Its
+The current release source version is `0.21.1-unstable`. Its
 focused regression set covers heading edit state (`tests/heading-on-enter.test.ts`,
 28 cases), file-kind fallback (`tests/file-kind.test.ts`, 14 cases), split-mode
 removal, source-mode paper gutters, and the virtual final line
@@ -294,6 +310,8 @@ The release workflow patches Tauri's linuxdeploy GTK hook after packaging,
 rewrites the AppDir, and replaces the draft release asset. Patching the Tauri
 tool cache before packaging is not sufficient because the bundler can copy a
 fresh hook into the AppDir.
+macOS jobs use Bash 3.2-compatible shell constructs; in particular, release
+asset collection must not rely on `mapfile`.
 The hook forces GDK to X11, so it must also replace an inherited
 `GTK_IM_MODULE=wayland` with the bundled XIM module. It also restricts GIO to
 the modules inside the AppDir. Without those two steps, a Debian or Fedora host

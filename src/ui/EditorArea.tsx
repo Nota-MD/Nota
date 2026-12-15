@@ -318,6 +318,7 @@ export function EditorArea({ wiring }: { wiring: EditorAreaWiring }) {
           onClose={() => void plugin.receivePreview()}
           onOpenSidebar={() => plugin.focusPanel(panelPreview.plugin, panelPreview.panel)}
           onCall={plugin.configure}
+          prepareDocument={plugin.prepareDocument}
           askPrompt={dialog.askPrompt}
         />
       )}

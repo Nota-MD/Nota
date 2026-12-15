@@ -43,6 +43,7 @@ interface Props {
   onOpenSidebar: () => void;
 
   onCall: (plugin: string, command: string, args?: unknown) => Promise<unknown>;
+  prepareDocument: () => Promise<void>;
   askPrompt: (req: PromptRequest) => Promise<{ value: string; second: string } | null>;
 }
 
@@ -60,6 +61,7 @@ export function ReviewPane({
   onClose,
   onOpenSidebar,
   onCall,
+  prepareDocument,
   askPrompt,
 }: Props) {
 
@@ -82,6 +84,7 @@ export function ReviewPane({
     const thisCount = (index.current += 1);
     setContent((oldValue) => (oldValue.state === "ok" ? oldValue : { state: "loading" }));
     try {
+      await prepareDocument();
       const nodes = normalise(await api.plugin.panelContent(plugin, panel));
       if (index.current !== thisCount) return;
       setContent({ state: "ok", nodes });
@@ -91,7 +94,7 @@ export function ReviewPane({
       if (index.current !== thisCount) return;
       setContent({ state: "error", message: String(e) });
     }
-  }, [plugin, panel]);
+  }, [panel, plugin, prepareDocument]);
 
 
   useEffect(() => {

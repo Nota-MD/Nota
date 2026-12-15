@@ -38,7 +38,7 @@ import { api, type SpellcheckDictionary } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import { languageName } from "@/ui/spell-langs";
 
-import { TextInput } from "../primitives";
+import { TextInput, Toggle } from "../primitives";
 
 
 
@@ -154,15 +154,14 @@ export function SpellLangPicker({
 
   return (
     <div className="stg-langs">
-      <label className="stg-lang">
-        <input
-          type="checkbox"
+      <div className="stg-lang stg-lang-follow">
+        <Toggle
           checked={value.length === 0}
-
-          onChange={() => onChange([])}
+          aria-label={t("Follow the system")}
+          onChange={(checked) => checked && onChange([])}
         />
         <span className="stg-lang-tag">{t("Follow the system")}</span>
-      </label>
+      </div>
 
       <div className="stg-lang-list">
         {candidate.map((tag) => {

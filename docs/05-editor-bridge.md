@@ -517,8 +517,11 @@ export interface EditorHandle {
   /* 当前选中的内容（`ui/useClipboard.ts` 要它）。⚠️ 空选区给 `null`，不是一对空串。 */
   选区: () => 选区内容 | null;
 
-  /* 替插件在光标处落一笔（2026-10-04 加，`docs/07` 第 14 项）。⚠️ 只读实例返 `false`。 */
+  /* Commit one transaction at the cursor for a plugin. Read-only instances return false. */
   插入在光标处: (text: string) => boolean;
+
+  /* Host replacement: cancel pending sync and dispatch one undoable transaction. */
+  replaceAllFromHost: (markdown: string) => boolean;
  }
 ```
 
@@ -530,7 +533,8 @@ See §4.1 for the rationale.
 | Method | Semantics | Implementation | Actual call sites |
 |---|---|---|---|
 | `getMarkdown()` | **Get the current markdown text** (serialize `view.state.doc`, via `serializerCtx`) | `editor.action(...)` | `ui/useDocuments.ts::saveDoc()` (**force a sync once before saving**, §5.1 countermeasure ②; **autosave also goes through it**), `ui/useClipboard.ts`'s "Copy as Markdown" |
-| `setMarkdown(md)` | **Replace the whole document**, backed by `editor.action(replaceAll(md))` | Executed synchronously | When `App.tsx` receives `nota:document-changed` and `origin === "plugin"`, and when `reloadDoc()` hits the active document. ⚠️ The comment in `create.ts` says it is also used for "open file"—**that path remounts the component** (`key={doc.id}`) and does not call it |
+| `setMarkdown(md)` | **Replace the whole document** for disk reload, backed by `editor.action(replaceAll(md))` | Executed synchronously | `reloadDoc()` when it hits the active document; opening a file remounts the component instead |
+| `replaceAllFromHost(md)` | Apply a host document replacement as one normal editor transaction while preserving undo history and mapping the selection into the new document | ProseMirror `view.dispatch(tr.replace(...))`; CodeMirror `view.dispatch({changes})` | `nota:document-edit` with `op = "replace-all"` from plugins and MCP; source mode shares the same contract |
 | `focus()` | Hand focus to the editing area | `editorViewCtx.focus()` | After `EditorPane` finishes mounting |
 | `focusAtStart()` | Hand over focus **and place the insertion point at the start of the document**. ⚠️ Only for the one time "just opened / just switched to this document" | Explicitly set selection + `scrollIntoView` | Called once after `EditorPane` finishes loading. ⚠️ If merged with `focus`, every menu command would jump back to the start of the document—the "default cursor position changes" reported by the user on 2026-09-26 is exactly the result of these two mechanisms being separated |
 | `runCommand(name)` | Run an editing command | See §4.1 | **All three entry points converge on `menuHandlers`**: custom-drawn menu selection, shortcut hit (table lookup), native menu event (`nota:native-menu` → `resolvePick` → `menuHandlers`). `Ctrl+1..6` / `Ctrl+0` go through here |
@@ -3866,49 +3870,42 @@ in source mode this step is meaningless, see §3.1.
 will not enter the mirror**. Before going through `closeDoc` there is no extra forced sync (`saveDoc` has one). So in the path "type → immediately
 Ctrl+W to confirm close", the last few keystrokes do not enter the backend.
 
-### 5.2 Backend → Frontend (`nota:document-changed`)
+### 5.2 Backend → Frontend (`nota:document-edit` replacement)
 
 | Item | Value |
 |---|---|
-| Event name | `nota:document-changed` (`events.documentChanged`, `src/bridge/ipc.ts`) |
-| payload | `{ id: DocId, text: string, origin?: string }`（`DocumentChangedPayload`） |
-| Who sends | Only `lua/api/document.rs::emit_changed()`: after the plugin's `nota.document.set_text` / `append_text` finishes writing the mirror |
-| Who receives | The event subscription effect of `App.tsx` |
-| After receiving | `p.origin === "plugin" && p.id === activeId` → `editorRef.current?.setMarkdown(p.text)` |
+| Event name | `nota:document-edit` (`events.documentEdit`, `src/bridge/ipc.ts`) |
+| payload | `{ id: DocId, op: "replace-all", text: string, origin: "plugin" | "mcp" }` (`DocumentEditPayload`) |
+| Who sends | `lua/api/document.rs::emit_replace()` after `nota.document.set_text` / `append_text`; `mcp/host.rs` after MCP writes |
+| Who receives | `ui/useAppEvents.ts` |
+| After receiving | For the active id, cancel pending debounce and call `replaceAllFromHost(p.text)`, then refresh metadata; for a non-active id, refresh metadata so the next mount reads the replacement |
 
 Three deliberate design choices:
 
-1. **The event name matches the host's channel name**, so `origin` distinguishes the source—the frontend does not need two branches for "who changed it",
-both cases are "the backend copy and the frontend copy are inconsistent, fetch it again".
+1. **The editor remains the source of truth**: the replacement is not a `setMarkdown` reset. It is one undoable transaction, and the normal debounced synchronization returns the settled text to the mirror.
 2. **`drop(store)` before emitting the event** (release the `documents` lock first, then `emit`). This is the model for the rule "do not hold
 the `.await`/callback lock across calls" (`docs/03` §2.2).
-3. **The frontend does not compare `revision`, it overwrites directly**. Reaching this branch means the change was not initiated by this editor
-(the one it initiated itself will not loop back).
+3. **The active document is flushed before plugin commands and panel renders**, so plugin reads and writes target the current tab instead of a stale mirror.
 
 ⚠️ The push-back will not shake out a second event: `setMarkdown` → `replaceAll` → `markdownUpdated` → after the 300ms debounce
 `sync` the same text once again, and `DocumentStore::sync` sees the text is identical and **directly returns the old
 `revision`**, without emitting an event (`docs/03` §4.2).
 
-⚠️ **When `id` and `activeId` differ, the frontend discards directly**, without queuing, caching, or triggering `refreshDocs()`.
-Two consequences (`docs/03` §11 item 2): when a plugin changes the background document, the UI is completely unaware; when switching back to that document later,
-`EditorPane` builds the editor with the stale `doc.text` in `App`, and the next debounced sync pushes the old text back to the backend,
-**overwriting the plugin's changes**.
+When `id` and `activeId` differ, the replacement cannot be dispatched into the live editor, but the handler calls `refreshDocs()` so the next tab mount reads the updated backend mirror. This preserves background-document writes without overwriting them.
 
 ### 5.2b Backend → Frontend (2): `nota:document-edit` — "please make an edit for me" (2026-10-04, `docs/07` item 14)
 
 ⚠️ **This one is opposite in direction to the one in §5.2; it is the second downstream channel newly opened this round, do not mix the two up.**
 
-| Item | `nota:document-changed` (§5.2, the old one) | `nota:document-edit` (this section, the new one) |
+| Item | `insert-at-cursor` intent | `replace-all` intent |
 |---|---|---|
-| What it says | **"The body text has changed"**—a piece of **state** | **"Please make an edit for me"**—an **intent** |
-| Who changed the body text | The host itself (`DocumentStore::sync` changed the mirror) | **The editor** (the frontend lands a real ProseMirror transaction) |
-| After the frontend receives it | Replace the whole `setMarkdown(p.text)` | `editorRef.current?.插入在光标处(p.text)` |
-| Consequence of dropping it | Not allowed—dropping it means the two texts **diverge permanently** | **Dropping it is fine** (the host has not changed anything) |
-| Shape of failure | Must retry | **May be silently voided** |
+| What it says | "Insert this text at the live selection" | "Replace the whole document with this text" |
+| Host mirror | Unchanged | Already synchronized |
+| Frontend action | `insertAtCursorPlace(p.text)` | `replaceAllFromHost(p.text)` after canceling queued sync |
+| Undo | One undo reverts the insertion | One undo reverts the whole replacement |
+| When non-active | Void for the live editor | Refresh metadata for the next mount |
 
-**Only one function emits this event**: `lua/api/document.rs::emit_edit()`, called by the plugin's
-`nota.document.insert_at_cursor(text)` (requires the `document.write` permission). The payload is
-`{ id, op: "insert-at-cursor", text }`（`DocumentEditPayload`）。
+`lua/api/document.rs::emit_edit()` emits `insert-at-cursor`; `emit_replace()` emits `replace-all`; MCP uses the same `replace-all` payload with `origin = "mcp"`.
 
 ⚠️ **Any `op` the frontend does not recognize is discarded**, and `p.text` must not be used as an insertion. Today there is only one kind of `op`,
 but on the day a second kind is added (replace selection, wrap selection), an old frontend inserting as usual would execute "replace the whole block" as
@@ -4156,8 +4153,8 @@ developer overlay is active.
 
 | API | What it actually does |
 |---|---|
-| `nota.document.set_text(text)` | `store.sync(id, text)`—replaces the entire mirror |
-| `nota.document.append_text(tail)` | First reads out the current full text, `push_str(&tail)`, **then `sync` the whole thing back** |
+| `nota.document.set_text(text, expected_revision?)` | `store.sync(id, text)` replaces the mirror and emits an undoable `replace-all` intent |
+| `nota.document.append_text(tail, expected_revision?)` | Reads the current mirror, appends `tail`, synchronizes it, and emits an undoable `replace-all` intent |
 | `nota.document.insert_at_cursor(text)` | **Does not change a single byte of the mirror**—emits a `nota:document-edit` to let the editor commit a real transaction |
 | `nota.document.get_selection()` | Reads `Document::选区` (reported by the editor), returns `{ text, empty }` or `nil` |
 
@@ -4170,10 +4167,7 @@ the only side that knows the structure (the editor).
 returning `true` only means "the intent was sent out" (the editor may not be mounted, the user may have already switched documents—that is not an error),
 **and it does not touch `revision`** (the mirror is unchanged; the body is later pushed up by the editor via `nota_doc_sync`).
 
-⚠️ The frontend-side `setMarkdown(md)` is still `replaceAll(md)`: no diff merging, and no extra
-cursor restoration code (the cursor position is determined by ProseMirror's default mapping of this replacement transaction). **The cost of whole-document replacement
-is not reduced at all there**—so "insert a sentence at the cursor" should not use it (the undo stack breaks, the cursor jumps away,
-and layout state such as table column widths is all lost); this is exactly why `insert_at_cursor` exists.
+Whole-document replacement now uses `replaceAllFromHost(md)`: the replacement is one editor transaction, undo restores the previous document, and the selection is mapped into the new document. Disk reload still uses `setMarkdown`; plugin selection edits should continue to use `insert_at_cursor`.
 
 ---
 

@@ -70,6 +70,13 @@ export function useEditorSentenceHandle({
         mostNewTextLocalRef.current = markdown;
         mainSentenceHandleRef.current?.setMarkdown(markdown);
       },
+      replaceAllFromHost: (markdown: string) => {
+        cancelPendingSync();
+        const applied =
+          mainSentenceHandleRef.current?.replaceAllFromHost(markdown) ?? false;
+        if (applied) mostNewTextLocalRef.current = markdown;
+        return applied;
+      },
       runCommand: (name: EditorCommand, payload?: CommandPayload) =>
         mainSentenceHandleRef.current?.runCommand(name, payload) ?? false,
 

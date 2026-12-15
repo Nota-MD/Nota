@@ -34,6 +34,7 @@ interface Props {
   messageTask: trustRecord[];
 
   onCall: (plugin: string, command: string, args?: unknown) => Promise<unknown>;
+  prepareDocument: () => Promise<void>;
 
   onResize: (width: number) => void;
   onCollapse: () => void;
@@ -62,6 +63,7 @@ export function PluginDock({
   panels,
   messageTask,
   onCall,
+  prepareDocument,
   onResize,
   onCollapse,
   askPrompt,
@@ -195,6 +197,7 @@ export function PluginDock({
     }));
 
     try {
+      await prepareDocument();
       const nodes = normalise(await api.plugin.panelContent(plugin, id));
       if (index.current[key] !== thisCount) return;
       setContentTable((m) => ({ ...m, [key]: { state: "ok", nodes, busy: null } }));
@@ -210,7 +213,7 @@ export function PluginDock({
         [key]: { state: "error", message: String(e), busy: null },
       }));
     }
-  }, []);
+  }, [prepareDocument]);
 
 
   useEffect(() => {

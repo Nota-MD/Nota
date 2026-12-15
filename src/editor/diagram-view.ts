@@ -691,12 +691,21 @@ function createFullDiagramView(
 
 
 
-      preview.addEventListener("mousedown", (event) => {
-        if (!view.editable) return;
+      const handleDiagramMouseDown = (event: MouseEvent) => {
+        if (!view.editable || event.button !== 0) return;
+        const target = event.target;
+        if (
+          !(target instanceof Element) ||
+          sourceShell.contains(target) ||
+          target.closest("button, a, input, textarea, select") !== null
+        ) {
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         focusSource();
-      });
+      };
+      dom.addEventListener("mousedown", handleDiagramMouseDown);
 
       sourceShell.addEventListener("focusin", enterEditing);
       sourceShell.addEventListener("focusout", (event) => {
@@ -804,6 +813,7 @@ function createFullDiagramView(
         destroy: () => {
           editorDisposed = true;
           dom.removeEventListener("nota-code-block-focus", focusSource);
+          dom.removeEventListener("mousedown", handleDiagramMouseDown);
           pendingDiagramFlushes.delete(firstDispatch);
           stopViewportObserver?.();
           stopViewportObserver = null;

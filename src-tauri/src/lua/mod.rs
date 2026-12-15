@@ -8,8 +8,17 @@ use mlua::{HookTriggers, Lua, MultiValue, Table, Thread, VmState};
 
 use crate::document::DocumentStore;
 use crate::error::{NotaError, Result};
+use crate::plugin::events::PluginEventBus;
 use crate::plugin::manifest::Manifest;
+use crate::plugin::worker::WorkerRequest;
 use crate::settings::Settings;
+
+#[derive(Clone)]
+pub struct LuaWorkerBridge {
+    pub worker_id: u64,
+    pub events: Arc<PluginEventBus>,
+    pub sender: std::sync::mpsc::Sender<WorkerRequest>,
+}
 
 #[derive(Clone)]
 pub struct HostContext {
@@ -24,6 +33,10 @@ pub struct HostContext {
     pub plugin_id: String,
 
     pub application_language: String,
+
+    pub worker: Option<Arc<LuaWorkerBridge>>,
+
+    pub plugin_events: Arc<PluginEventBus>,
 }
 
 const REQUIRE_CACHE_REGISTRY_KEY: &str = "nota_require_cache";

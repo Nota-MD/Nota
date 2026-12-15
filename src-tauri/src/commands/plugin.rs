@@ -1,4 +1,3 @@
-use mlua::LuaSerdeExt;
 use tauri::{Manager, State};
 
 use crate::error::{NotaError, Result};
@@ -153,13 +152,13 @@ pub fn nota_plugin_setting_set(
 ) -> Result<()> {
     use tauri::Emitter;
 
-    let declaration_2 = {
+    let (declaration_2, client) = {
         let state = app.state::<AppState>();
         let host = plugin_lock(&state)?;
-        let p = host
+        let declaration = host
             .get(&plugin)
-            .ok_or_else(|| NotaError::other(format!("Extension not found: {plugin}")))?;
-        p.manifest
+            .ok_or_else(|| NotaError::other(format!("Extension not found: {plugin}")))?
+            .manifest
             .settings
             .iter()
             .find(|s| s.key == key)
@@ -168,32 +167,21 @@ pub fn nota_plugin_setting_set(
                 NotaError::other(format!(
                     "Extension {plugin} does not declare setting `{key}` in its manifest (see `[[settings]]` in docs/11)"
                 ))
-            })?
+            })?;
+        let client = host.command_client(&plugin)?;
+        (declaration, client)
     };
 
     let receive_3 = declaration_2.receive_value(&value)?;
     crate::lua::api::settings::write_plugin_setting(&plugin, &key, receive_3)?;
 
     if !declaration_2.change_command.is_empty() {
-        let state = app.state::<AppState>();
-        let host = plugin_lock(&state)?;
-        let extension = host
-            .get(&plugin)
-            .ok_or_else(|| NotaError::other(format!("Extension not found: {plugin}")))?;
-        let lua_args = extension
-            .lua
-            .to_value(&serde_json::json!({ "value": value }))
-            .map_err(|error| {
-                NotaError::other(format!(
-                    "Could not convert the setting value to Lua: {error}"
-                ))
-            })?;
-        host.call_command(
-            &extension.manifest.meta.id,
+        client.call_command(
             &declaration_2.change_command,
-            lua_args,
+            serde_json::json!({ "value": value }),
         )?;
     }
+    client.refresh_metadata()?;
 
     app.emit(
         crate::plugin::EVENT_PANEL_DIRTY,
@@ -296,28 +284,11 @@ pub async fn nota_plugin_call(
 ) -> Result<serde_json::Value> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let host = plugin_lock(&state)?;
-
-        let plug = host
-            .get(&plugin)
-            .ok_or_else(|| NotaError::other(format!("Extension not found: {plugin}")))?;
-
-        let lua_args = match args {
-            Some(v) => plug.lua.to_value(&v).map_err(|error| {
-                NotaError::other(format!("Could not convert arguments to Lua: {error}"))
-            })?,
-            None => mlua::Value::Nil,
+        let client = {
+            let host = plugin_lock(&state)?;
+            host.command_client(&plugin)?
         };
-
-        let result = host.call_command(&plug.manifest.meta.id, &command, lua_args)?;
-
-        plug.lua
-            .from_value::<serde_json::Value>(result)
-            .map_err(|error| {
-                NotaError::other(format!(
-                    "Could not convert the return value to JSON: {error}"
-                ))
-            })
+        client.call_command(&command, args.unwrap_or(serde_json::Value::Null))
     })
     .await
     .map_err(|error| NotaError::other(format!("Could not run the extension command: {error}")))?
@@ -331,10 +302,11 @@ pub async fn nota_plugin_panel_content(
 ) -> Result<serde_json::Value> {
     tauri::async_runtime::spawn_blocking(move || -> Result<serde_json::Value> {
         let state = app.state::<AppState>();
-        let mut content_2 = {
+        let client = {
             let host = plugin_lock(&state)?;
-            host.panel_content(&plugin, &id)?
+            host.panel_client(&plugin)?
         };
+        let mut content_2 = client.render_panel(&id)?;
         crate::lua::api::devserver::field_frame(&app, &plugin, &mut content_2);
         Ok(content_2)
     })

@@ -535,6 +535,9 @@ pub(crate) fn save_settings(
     }
     app.emit("nota:settings-changed", &settings_snapshot)
         .map_err(|e| NotaError::other(format!("Could not broadcast settings update: {e}")))?;
+    state
+        .plugin_events
+        .emit("host:settings-changed", serde_json::json!({}));
     Ok(())
 }
 

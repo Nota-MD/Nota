@@ -137,6 +137,7 @@ export interface SourceHandle {
   getMarkdown: () => string;
 
   setMarkdown: (markdown: string) => void;
+  replaceAllFromHost: (markdown: string) => boolean;
   focus: () => void;
 
 
@@ -643,6 +644,22 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
         selection: { anchor: 0 },
         scrollIntoView: true,
       });
+    },
+
+    replaceAllFromHost: (md: string) => {
+      if (readOnly) return false;
+      const next = sourceWithTrailingLine(md);
+      if (next === view.state.doc.toString()) return true;
+      const current = view.state.selection.main;
+      const contentLength = sourceWithoutTrailingLine(next).length;
+      const anchor = Math.min(current.anchor, contentLength);
+      const head = Math.min(current.head, contentLength);
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: next },
+        selection: { anchor, head },
+        scrollIntoView: true,
+      });
+      return true;
     },
 
     focus: () => view.focus(),

@@ -331,13 +331,20 @@ testCase("source mode tracks its bright line with CodeMirror", () => {
   );
 });
 
-testCase("focus dimming fades smoothly in both directions", () => {
+testCase("paragraph focus switches immediately while the monotonic fade fix is pending", () => {
   assertValue(
-    css.includes(".editor-mount .ProseMirror > *") &&
-      css.includes(".editor-mount .ProseMirror .nota-focus-container > *") &&
+    css.includes(".editor-mount .ProseMirror.nota-focus-mode > *") &&
+      css.includes(".editor-mount .ProseMirror.nota-focus-mode .nota-focus-container > *") &&
+      css.includes("transition: none !important") &&
       css.includes(".cm-editor.nota-focus .cm-line") &&
       css.includes("transition: opacity var(--focus-fade-duration, 180ms) ease"),
-    "focus targets snap because the base opacity transition is missing in one direction",
+    "WYSIWYG paragraph focus must hard-switch until the monotonic fade fix lands",
+  );
+  assertValue(
+    /\.editor-mount \.ProseMirror\.nota-focus-mode \.nota-focus-path\s*\{[^}]*opacity:\s*1\s*;/s.test(
+      css,
+    ),
+    "focused blocks need an explicit opacity target so switching paragraphs interpolates from the dim state",
   );
 });
 

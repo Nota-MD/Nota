@@ -444,6 +444,15 @@
   background: var(--bg-hover);
 }
 
+.stg-lang-follow {
+  cursor: default;
+}
+
+.stg-lang-follow .stg-lang-tag {
+  font-family: inherit;
+  font-size: inherit;
+}
+
 .stg-lang input[type="checkbox"] {
   margin: 0;
 }

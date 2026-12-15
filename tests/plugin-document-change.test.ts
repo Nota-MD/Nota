@@ -21,13 +21,21 @@ const review = readFileSync("src/styles/review.css", "utf8");
 const theme = readFileSync("src/styles/theme/base.css", "utf8");
 
 ok(
-  events.includes("setMarkdownFromHost(p.text)") && events.includes("void refreshDocs()"),
-  "plugin and MCP document changes use the host replacement path and refresh metadata",
+  events.includes('p.op === "replace-all"') &&
+    events.includes("replaceAllFromHost(p.text)") &&
+    events.includes("void refreshDocs()"),
+  "plugin and MCP document changes use the undoable host transaction path and refresh metadata",
 );
 ok(
   editor.includes("sourceSnapshotRef.current?.cancel()") &&
-    handle.includes("cancelPendingSync();"),
-  "host replacement cancels queued editor synchronization first",
+    handle.includes("cancelPendingSync();") &&
+    handle.includes("replaceAllFromHost(markdown)"),
+  "host replacement cancels queued synchronization and applies through the editor handle",
+);
+ok(
+  readFileSync("src/editor/create.ts", "utf8").includes("view.state.tr.replace(") &&
+    readFileSync("src/editor/create.ts", "utf8").includes("new Slice(doc.content, 0, 0)"),
+  "WYSIWYG host replacement is one undoable ProseMirror transaction",
 );
 ok(
   editorArea.includes("const succeeded = await plugin.configure") &&

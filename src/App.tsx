@@ -102,6 +102,13 @@ export default function App() {
   );
 
   const { toasts, toast, dismiss } = useToasts();
+  const preparePluginDocument = useCallback(async () => {
+    const id = activeIdRef.current ?? activeId;
+    if (id === null) return;
+    await api.doc.setActive(id);
+    const markdown = editorRef.current?.getMarkdown();
+    if (markdown !== undefined) await api.doc.sync(id, markdown);
+  }, [activeId]);
   useSelectableUiText(settings);
   useImeCursorBridge(settings?.general.debug_mode ?? false);
   const settingsWindow = useSettingsWindow();
@@ -165,7 +172,14 @@ export default function App() {
 
   //
 
-  const plugin = usePlugins({ toast, askPrompt, askConfirm, setDockOpen, extensionsEnabled });
+  const plugin = usePlugins({
+    toast,
+    askPrompt,
+    askConfirm,
+    setDockOpen,
+    extensionsEnabled,
+    prepareDocument: preparePluginDocument,
+  });
 
   const {
     plugins, panels, panelFocus, openPanelFull, messageTask: trustTable, pluginUpdate,
@@ -379,6 +393,12 @@ export default function App() {
   const activeDoc = docs.find((d) => d.id === activeId) ?? null;
   const windowRegistry = useAppWindowRegistry({ enabled: !settingsOnly && !aboutOnly, windowIdAccel: findMenuAccel(menu, "view.windowId"), activeDoc, focusTarget: settings?.appearance.focus_after_window_transfer ?? true, showFilenameInTitlebar: settings?.appearance.show_filename_in_titlebar ?? true, openPath, newDocWithText, transferDocToWindow, askWindowPick, toast, t });
   const menuFeatures = useMenuFeatures({ docs, activeDoc, activeId, workspace, setActiveId, setSidebarOpen, setSidebarTab, refreshDocs, saveDoc, openFolder, openViaDialog, openNewWindow, windowRegistry, askConfirm, toast });
+  useEffect(() => {
+    if (settingsOnly || aboutOnly) return;
+    void api.doc.setReadOnly(menuFeatures.readOnly).catch((error) => {
+      toast(t("Could not change read-only mode: {0}", String(error)), "error");
+    });
+  }, [aboutOnly, menuFeatures.readOnly, settingsOnly, t, toast]);
   useDevBridgePreview({ markdown: getEditorMarkdown, themeId: slot.id, title: activeDoc?.title ?? "Nota", editorRef });
 
   //
@@ -739,6 +759,7 @@ export default function App() {
             <DeferredPluginDock
               open={dockOpen}
               plugins={plugins} panels={panels} focusRequest={panelFocus} onOpenFull={openPanelFull}
+              prepareDocument={plugin.prepareDocument}
               messageTask={trustTable} onResize={(width: number) => void updateSettings({ appearance: { ...settings!.appearance, dock_width: width } })} onCollapse={() => setDockOpen(false)}
 
               onCall={invokePlugin}

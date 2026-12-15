@@ -321,8 +321,9 @@ testCase("Mermaid source appears only while the active diagram has focus", () =>
     "the diagram view has no editing-state class",
   );
   assertValue(
-    diagrams.includes('preview.addEventListener("mousedown"'),
-    "clicking the rendered diagram cannot enter source editing",
+    diagrams.includes('dom.addEventListener("mousedown", handleDiagramMouseDown)') &&
+      diagrams.includes("sourceShell.contains(target)"),
+    "clicking the diagram frame cannot enter source editing",
   );
   assertValue(
     diagrams.includes("nativeLineNumbers: true"),

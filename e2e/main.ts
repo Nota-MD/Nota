@@ -25,6 +25,7 @@ import {
   type FrontMatterBannerHandle,
 } from "@/ui/FrontMatterBanner";
 import { showZoomHud } from "@/ui/zoom-hud-state";
+import { useImeCursorBridge } from "@/ui/useImeCursorBridge";
 import cathedralMarkdown from "../tests/fixtures/cathedral-bazaar/the-cathedral-and-the-bazaar.md?raw";
 import readmeMarkdown from "../README.md?raw";
 import adwaitaThemeCss from "../src/styles/themes/adwaita/theme.css?raw";
@@ -50,6 +51,11 @@ type TestResult = {
   passed: boolean;
   detail: string;
 };
+
+function ImeBridgeProbe() {
+  useImeCursorBridge(false);
+  return null;
+}
 
 const host = document.querySelector<HTMLElement>("#editor");
 const report = document.querySelector<HTMLElement>("#nota-e2e-report");
@@ -2697,7 +2703,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "Typora regression: entering an opaque editor widget keeps link source visible",
+    name: "entering a rendered diagram from its lower edge keeps link source visible",
     async run() {
       await mount(
         [
@@ -2719,8 +2725,12 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         "link source did not open",
       );
       const diagram = await waitFor<HTMLElement>(".nota-diagram-preview");
-      const rect = diagram.getBoundingClientRect();
-      diagram.dispatchEvent(
+      const diagramFrame = diagram.closest<HTMLElement>(".nota-diagram");
+      assert(diagramFrame, "the rendered diagram has no diagram frame");
+      const rect = diagramFrame.getBoundingClientRect();
+      const bottomTarget =
+        document.elementFromPoint(rect.left + 8, rect.bottom - 1) ?? diagramFrame;
+      bottomTarget.dispatchEvent(
         new MouseEvent("mousedown", {
           bubbles: true,
           cancelable: true,
@@ -2731,8 +2741,8 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       );
       await nextFrames(2);
       assert(
-        diagram.closest(".nota-diagram")?.classList.contains("nota-diagram-editing"),
-        "clicking the rendered diagram did not enter source mode",
+        diagramFrame.classList.contains("nota-diagram-editing"),
+        "left-clicking the lower edge of the rendered diagram did not enter source mode",
       );
       assert(
         !diagram.querySelector(".nota-code-bootstrap-error"),
@@ -6474,12 +6484,38 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     async run() {
       await mount("用Nota写作");
       const before = serialized();
-      editor!.setMarkdown("用 Nota 写作");
+      const applied = editor!.replaceAllFromHost("用 Nota 写作");
       await nextFrames();
+      assert(applied, "whole-document host replacement was not applied");
       assertEqual(serialized(), "用 Nota 写作", "whole-document replacement was not applied");
       editor!.runCommand("undo");
       await nextFrames();
       assertEqual(serialized(), before, "one undo did not restore the original document");
+    },
+  },
+  {
+    name: "paragraph focus switches opacity without a full-opacity flash",
+    async run() {
+      const prose = await mount("Paragraph one.\n\nParagraph two.\n\nParagraph three.");
+      editor!.setWritingModes({ focus: true, typewriter: false, focusScope: "paragraph" });
+      editor!.restoreSelection({ anchor: 1, head: 1 });
+      await nextFrames(16);
+
+      const paragraphs = Array.from(
+        prose.querySelectorAll<HTMLElement>(":scope > p"),
+      ).filter((paragraph) => paragraph.textContent?.trim() !== "");
+      assertEqual(paragraphs.length, 3, "paragraph focus fixture changed shape");
+      const opacity = (element: HTMLElement) =>
+        Number.parseFloat(getComputedStyle(element).opacity);
+      const settled = paragraphs.map(opacity);
+      assert(settled[0]! > 0.98, `focused paragraph started dim: ${settled[0]}`);
+      assert(settled[1]! < 0.5, `unfocused paragraph started bright: ${settled[1]}`);
+
+      const second = editorView!.state.doc.child(0).nodeSize + 1;
+      editor!.restoreSelection({ anchor: second, head: second });
+      await nextFrames(2);
+      assert(opacity(paragraphs[0]!) < 0.5, "previous paragraph did not settle dim");
+      assert(opacity(paragraphs[1]!) > 0.98, "focused paragraph did not settle bright");
     },
   },
 ];
@@ -6532,6 +6568,8 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
   let frontMatterHost: HTMLElement | null = null;
   let frontMatterBody = "";
   let webkitSource: ReturnType<typeof createSourceEditor> | null = null;
+  let imeBridgeRoot: ReturnType<typeof createRoot> | null = null;
+  let imeBridgeHost: HTMLElement | null = null;
   Object.assign(window, {
     __notaWebkitProbe: {
       async mount(markdown = "", options: Parameters<typeof mount>[1] = {}) {
@@ -6637,6 +6675,23 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
         };
       },
       sourceMarkdown: () => webkitSource?.getMarkdown() ?? null,
+      mountImeBridge() {
+        imeBridgeRoot?.unmount();
+        imeBridgeHost?.remove();
+        imeBridgeHost = document.createElement("div");
+        document.body.append(imeBridgeHost);
+        imeBridgeRoot = createRoot(imeBridgeHost);
+        flushSync(() =>
+          imeBridgeRoot!.render(createElement(ImeBridgeProbe)),
+        );
+        return "__TAURI_INTERNALS__" in window;
+      },
+      destroyImeBridge() {
+        imeBridgeRoot?.unmount();
+        imeBridgeRoot = null;
+        imeBridgeHost?.remove();
+        imeBridgeHost = null;
+      },
       setSourceOverflow(overflow: "wrap" | "horizontal") {
         webkitSource?.setSourceOverflow(overflow);
         return true;

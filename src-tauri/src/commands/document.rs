@@ -11,9 +11,16 @@ use crate::watch::FileWatcher;
 #[tauri::command]
 pub fn nota_doc_new(state: State<'_, AppState>) -> Result<DocId> {
     let line_ending = configured_line_ending(&state);
-    let mut docs = state.documents.lock().unwrap();
-    let id = docs.create_untitled();
-    docs.set_line_ending(id, line_ending)?;
+    let id = {
+        let mut docs = state.documents.lock().unwrap();
+        let id = docs.create_untitled();
+        docs.set_line_ending(id, line_ending)?;
+        id
+    };
+    state.plugin_events.emit(
+        "host:document-opened",
+        serde_json::json!({ "id": id.0, "path": null }),
+    );
     Ok(id)
 }
 
@@ -25,11 +32,18 @@ pub fn nota_doc_new_with_text(
 ) -> Result<DocId> {
     let use_configured_line_ending = text.is_empty();
     let line_ending = configured_line_ending(&state);
-    let mut docs = state.documents.lock().unwrap();
-    let id = docs.create_untitled_with_text(text, title_hint);
-    if use_configured_line_ending {
-        docs.set_line_ending(id, line_ending)?;
-    }
+    let id = {
+        let mut docs = state.documents.lock().unwrap();
+        let id = docs.create_untitled_with_text(text, title_hint);
+        if use_configured_line_ending {
+            docs.set_line_ending(id, line_ending)?;
+        }
+        id
+    };
+    state.plugin_events.emit(
+        "host:document-opened",
+        serde_json::json!({ "id": id.0, "path": null }),
+    );
     Ok(id)
 }
 
@@ -63,6 +77,13 @@ pub fn nota_doc_open(
         id.0,
         document_text.chars().count(),
         document_path.display()
+    );
+    state.plugin_events.emit(
+        "host:document-opened",
+        serde_json::json!({
+            "id": id.0,
+            "path": document_path.to_string_lossy(),
+        }),
     );
     Ok(id)
 }
@@ -231,8 +252,13 @@ fn move_to(
 
 #[tauri::command]
 pub fn nota_doc_close(state: State<'_, AppState>, id: DocId) -> Result<()> {
-    let mut docs = state.documents.lock().unwrap();
-    docs.close(id);
+    {
+        let mut docs = state.documents.lock().unwrap();
+        docs.close(id);
+    }
+    state
+        .plugin_events
+        .emit("host:document-closed", serde_json::json!({ "id": id.0 }));
     Ok(())
 }
 
@@ -262,13 +288,49 @@ pub fn nota_doc_delete(state: State<'_, AppState>, id: DocId) -> Result<()> {
         }
     }
     state.documents.lock().unwrap().close(id);
+    state
+        .plugin_events
+        .emit("host:document-closed", serde_json::json!({ "id": id.0 }));
     Ok(())
 }
 
 #[tauri::command]
 pub fn nota_doc_set_active(state: State<'_, AppState>, id: DocId) -> Result<()> {
-    let mut docs = state.documents.lock().unwrap();
-    docs.set_active(id)
+    let changed = {
+        let mut docs = state.documents.lock().unwrap();
+        if docs.active_id() == Some(id) {
+            false
+        } else {
+            docs.set_active(id)?;
+            true
+        }
+    };
+    if changed {
+        state
+            .plugin_events
+            .emit("host:document-activated", serde_json::json!({ "id": id.0 }));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn nota_doc_set_read_only(state: State<'_, AppState>, read_only: bool) -> Result<()> {
+    let changed = {
+        let mut docs = state.documents.lock().unwrap();
+        if docs.is_read_only() == read_only {
+            false
+        } else {
+            docs.set_read_only(read_only);
+            true
+        }
+    };
+    if changed {
+        state.plugin_events.emit(
+            "host:read-only-changed",
+            serde_json::json!({ "readOnly": read_only }),
+        );
+    }
+    Ok(())
 }
 
 #[tauri::command]

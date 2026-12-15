@@ -838,8 +838,11 @@ html[data-focus-dim="stronger"] {
   --focus-dim: 0.1;
 }
 
-.editor-mount .ProseMirror > *,
-.editor-mount .ProseMirror .nota-focus-container > *,
+.editor-mount .ProseMirror.nota-focus-mode > *,
+.editor-mount .ProseMirror.nota-focus-mode .nota-focus-container > * {
+  transition: none !important;
+}
+
 .cm-editor.nota-focus .cm-line,
 .editor-mount .ProseMirror .nota-code-cm .cm-line {
   transition: opacity var(--focus-fade-duration, 180ms) ease;
@@ -851,6 +854,10 @@ html[data-focus-dim="stronger"] {
   .nota-focus-container
   > :not(.nota-focus-path) {
   opacity: var(--focus-dim);
+}
+
+.editor-mount .ProseMirror.nota-focus-mode .nota-focus-path {
+  opacity: 1;
 }
 
 .cm-editor.nota-focus .cm-line:not(.cm-activeLine) {

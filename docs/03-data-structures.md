@@ -1,6 +1,6 @@
 # 03 — Data Structures, Constants, and the Two Source-of-Truth Rules
 
-> Last synced: 2026-11-14
+> Last synced: 2026-12-15
 
 This file is the **sole authority** for the following: the lock order of `AppState`, the document model (`Document` /
 `DocId` / `DocumentStore`), `Settings` and the four appearance axes, the plugin manifest
@@ -42,42 +42,31 @@ and guaranteeing synchronization — not worth it.
 ⚠️ **Do not directly modify anything on the frontend outside the backend mirror**: writing files and writing settings must go through the corresponding commands,
 otherwise the mirror and the actual on-disk state will diverge.
 
-### 1.2 Any path where "the backend modifies text" must emit an event to notify the frontend
+### 1.2 Backend document writes use editor intents
 
-The editor will not know on its own that the backend replaced the text. So **every backend path that modifies text must, after writing, emit
-`nota:document-changed`**; only when the frontend receives it does it replace the entire editor content.
+The editor will not know on its own that the backend replaced the text. Plugin and MCP writes therefore emit `nota:document-edit` with `op = "replace-all"`. The frontend cancels queued synchronization, applies one ProseMirror or CodeMirror transaction, and allows the normal debounced synchronization to return the settled text to the mirror.
 
-⚠️ **The reverse does not count** (2026-10-04, item 14): the plugin's `nota.document.insert_at_cursor(text)`
-**does not emit this event** — it did not change a single byte of the mirror; it emits another **edit intent**
-`nota:document-edit` (when the frontend receives it, it commits a real transaction, not a whole-document `setMarkdown`).
-For the division of labor between the two channels see `docs/05` §5.2b. **Do not merge the two**: one is "the state has already changed",
-the other is "please change it to this for me"; the latter's **authority to apply lies with the editor**.
-
-The implementation path of `nota:document-changed` is the plugin's `nota.document.set_text` / `append_text`
-(`src-tauri/src/lua/api/document.rs`'s `emit_changed()`):
+The same event with `op = "insert-at-cursor"` is emitted by `nota.document.insert_at_cursor(text)`; that path does not modify the mirror at all. For the division of labor between the two operations see `docs/05` §5.2b. The replacement path used by `set_text` and `append_text` is:
 
 ```text
-Lua 插件改文本
-  → DocumentStore::sync()（改镜像、revision += 1、dirty = true）
-  → 先 drop 掉 documents 锁
-  → app.emit("nota:document-changed", { id, text, origin: "plugin" })
-  → App.tsx 订阅处：origin === "plugin" 且 id === activeId 时才 setMarkdown(text)
-  → ProseMirror replaceAll → 又一次 markdownUpdated → 去抖后再 sync 回后端
+Lua plugin writes text
+  -> DocumentStore::sync updates the mirror, revision and dirty state
+  -> release the documents lock
+  -> emit "nota:document-edit" { id, op: "replace-all", text, origin }
+  -> active editor commits one undoable transaction
+  -> normal debounced sync returns the serialized text
 ```
 
 the last step **does not oscillate back and forth**: what is pushed back is the same text, and `DocumentStore::sync` sees the content unchanged
 and directly returns the old `revision`, without emitting a second event (see the `sync` semantics in §4).
 
-⚠️ **When the `id` in the event differs from the currently active document, the frontend discards it outright**, no queuing, no caching (see §11 item 2).
-
-⚠️ The frontend **does not compare `revision`**; it overwrites on receipt. Reason (the gist of the code comment): being able to reach this
-branch means the change was not initiated by this editor; the one it initiated itself will not loop back around.
+When the event id is not active, the frontend refreshes document metadata so the next tab mount reads the updated mirror. The plugin command entry point also flushes the active document id and live editor text before invoking Lua or rendering a panel. `set_text` and `append_text` accept an optional `expected_revision` so a stale plugin snapshot can fail instead of overwriting newer text; the legacy single-argument form remains valid.
 
 ---
 
 ## 2. Lock Order
 
-`AppState` is four shared handles; the lock order **may only go from left to right**:
+`AppState` has four ordered shared handles (`plugins`, `documents`, `settings`, `workspace`) plus `plugin_events`; the ordered lock rule **may only go from left to right**:
 
 ```text
 plugins  →  documents  →  settings
@@ -91,7 +80,7 @@ It was not arranged arbitrarily; it was determined by **calls that actually cros
 
 | Path | Holds what → then acquires what | Does it actually cross today |
 |---|---|---|
-| `nota_plugin_call` | Holds `plugins` → inside the plugin command's Lua closure acquires `documents` (`nota.document.*`), may acquire `workspace` | ✅ **Yes** (this is the only real crossing) |
+| `nota_plugin_call` | Briefly locks `plugins` to clone a worker client; the worker later acquires `documents` / `settings` / `workspace` without holding `plugins` | No longer crosses while Lua executes |
 | `unload_all()` on window destruction | Holds `plugins` → the plugin's `on_unload` may acquire `documents` / `workspace` | ✅ Yes (same direction) |
 | Save (`nota_doc_save`: holds `documents`) → read settings | `documents` → `settings` | ❌ **Not today** (`nota_doc_save` only ever locks the single `documents` throughout) |
 
@@ -104,9 +93,7 @@ to track down — **it does not trigger normally, only hangs when two commands h
 
 ⚠️ **Two accompanying conventions** (for per-command holding details see `docs/01` §Shared State and Lock Order):
 
-1. **The `plugins` lock is held the entire time a plugin command executes** (`nota_plugin_call` holds it throughout).
-Therefore the plugin command path **must not** trigger another action that needs the `plugins` lock — that would be self-deadlock.
-Today the Lua side cannot obtain `invoke`, so it cannot reach this; when adding new Lua APIs, first confirm this precondition still holds.
+1. **The `plugins` lock is not held while plugin code executes.** Each plugin runs in its own worker thread (`plugin/worker.rs`), and the host lock only covers short metadata and lifecycle operations. This removes the global plugin stall while preserving the lock order for any operation that still needs multiple state handles.
 2. **Do not hold locks across `.await`** (a hard rule of `AGENTS.md`). All host commands today are synchronous
 `fn` (no `async fn`), so this cannot currently be violated; it is reserved for future async commands.
 
@@ -129,7 +116,7 @@ about which layer you are standing on.
 
 ---
 
-## 3. The Four Handles of `AppState` (+ Two Read-Only Fields)
+## 3. The Handles of `AppState` (+ Read-Only Fields)
 
 Defined in `src-tauri/src/state.rs`:
 
@@ -139,6 +126,7 @@ Defined in `src-tauri/src/state.rs`:
 | `settings` | `Arc<Mutex<Settings>>` | User settings (the in-memory copy) |
 | `workspace` | `Arc<Mutex<Option<PathBuf>>>` | Current workspace root directory. `None` = no folder open (single-file mode) |
 | `plugins` | `Mutex<PluginHost>` | Plugin host. Locked at the outermost layer |
+| `plugin_events` | `Arc<PluginEventBus>` | Independent event router for `plugin:*` and `host:*` channels. It has its own queue and never waits for Lua execution |
 | `settings_problem` | `Option<String>` | Problems that occurred when reading settings at startup; on success it is `None`. **Written once, read-only thereafter, so it is not `Mutex`** |
 | `app_lang` | `String` | **Which language the host is currently speaking**. It may be a built-in tag or a validated external pack id; selection happens once at startup from built-ins plus discovered external ids. ⚠️ **Computed once at startup, read-only thereafter**. It is the **same value** the plugin gets at load time (one copy goes to `HostContext`, one here), so the frontend and plugin table selection stay consistent. ⚠️ **Do not recompute from settings inside a command**: after the user changes the setting but before restart, the plugin still uses the old language. The landing point for "takes effect after restart" is exactly this cell (see §5.1b and `settings/general.rs`) |
 
@@ -225,6 +213,7 @@ This one is pinned by a regression test (`装载时的规范化不算用户改�
 | `next_id` | `u64` | `alloc_id()` uses it to auto-increment and assign numbers |
 | `untitled_count` | `u64` | Used only to generate "Untitled N" |
 | `strict_markdown` | `bool` | **Mirror of strict mode** (default `false` = lenient). It is fixed by `new(strict_markdown)` when the repository is created, and afterward only `nota_settings_set` changes it. ⚠️ It affects **how titles are guessed** (`derive_title`), so both places must follow it: repository creation parameters + recalculation when settings are changed |
+| `read_only` | `bool` | Global read-only mode mirrored from the View menu. Plugin document writes and MCP writes reject mutation while it is set; frontend synchronization remains allowed so the backend can track the current text |
 
 Method table:
 
@@ -242,6 +231,7 @@ Method table:
 | `close(id)` | Removes from `docs`; **if the active document is being closed, the active document switches to the last one in `docs`** (or `None` if there is none) |
 | `get` / `get_mut` / `active` / `active_id` / `list` | Read |
 | `set_active(id)` | Reports an error if the document does not exist |
+| `set_read_only(value)` / `is_read_only()` | Update and query the global read-only guard. `nota_doc_set_read_only` emits `host:read-only-changed` only when the value changes |
 | `has_unsaved()` | True if any `dirty` (`nota_doc_has_unsaved` uses it) |
 
 ⚠️ `close` only removes the record and **does not ask about unsaved changes** — that is the frontend's job (only it knows what the user clicked).
@@ -1189,7 +1179,7 @@ Defined in `src-tauri/src/plugin/manifest.rs`. The manifest contains **strings**
 | String in manifest | Enum variant | What it means |
 |---|---|---|
 | `document.read` | `DocumentRead` | Read the current document: `nota.document.get_text / get_path / get_title / get_revision / is_dirty` |
-| `document.write` | `DocumentWrite` | Modify the current document: `set_text` / `append_text` (**whole-document replacement semantics**, emits `nota:document-changed` after writing) / **`insert_at_cursor`** (⚠️ **does not modify the mirror**—emits an edit intent `nota:document-edit`, and the editor commits a real transaction; item 14, 2026-10-04) |
+| `document.write` | `DocumentWrite` | Modify the current document. `set_text` / `append_text` check read-only mode and an optional expected revision, update the mirror, and emit `replace-all`; `insert_at_cursor` emits an insertion intent without modifying the mirror |
 | `fs.read` | `FsRead` | Read files **inside the workspace** (anything outside is rejected) |
 | `fs.write` | `FsWrite` | Write files **inside the workspace** |
 | `process.git` | `ProcessGit` | Spawn a subprocess to run `git`. ⚠️ **Only the git command is allowed**, not a general subprocess |
@@ -1381,11 +1371,11 @@ show "Unknown signer" again without being uninstalled.
 ## 8. `NOTA_PLUGIN_API_VERSION`
 
 ```rust
-pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 6);
+pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 7);
 pub const NOTA_PLUGIN_API_INTRODUCED_VERSION: &str = "0.19.3-beta";
 ```
 
-The current version is `v2.6`. Plugins must use the same major version and may
+The current version is `v2.7`. Plugins must use the same major version and may
 request an older or equal minor version. Legacy integer `api = 2` is read as
 `v2.0`.
 
@@ -1393,7 +1383,7 @@ request an older or equal minor version. Legacy integer `api = 2` is read as
 
 | Change | Bump the number? | Why |
 |---|---|---|
-| **Adding** members to the `nota.*` table | **No** | Old plugins still run (they will not call something they have never seen) |
+| **Adding** backward-compatible members to the `nota.*` table | **Minor** | Old plugins still run; plugins that opt into the new surface can require the newer minor |
 | **Renaming** a `nota.*` member, or **changing its semantics** | **Yes** | Old plugins would silently get something else |
 | Adding or removing values in `capabilities` and making them affect admission | **Yes** | The admission surface has changed |
 
@@ -1448,8 +1438,8 @@ All in `src-tauri/src/image/`, **the only copy**:
 | Key | String | Who emits | Does the frontend listen? |
 |---|---|---|---|
 | `events.notify` | `nota:notify` | `nota.ui.notify`（`lua/api/ui.rs`） | ✅ `App.tsx` → toast |
-| `events.documentChanged` | `nota:document-changed` | `nota.document.set_text` / `append_text` | ✅ `App.tsx` → `setMarkdown` |
-| `events.documentEdit` | `nota:document-edit` | `nota.document.insert_at_cursor` (item 14, 2026-10-04) | ✅ `ui/useAppEvents.ts` → `editorRef.插入在光标处(p.text)` (**commits a real transaction**, not `setMarkdown`) |
+| `events.documentChanged` | `nota:document-changed` | Retained legacy event name; no current producer | Legacy compatibility constant only |
+| `events.documentEdit` | `nota:document-edit` | `nota.document.set_text` / `append_text` (`replace-all`), `insert_at_cursor`, and MCP writes | ✅ `ui/useAppEvents.ts` → `replaceAllFromHost` or `insertAtCursorPlace`, each a real editor transaction |
 | `events.themesChanged` | `nota:themes-changed` | `theme_watch.rs` after a debounced user-theme change | ✅ UI style, active document CSS and document-theme inventory reload from disk |
 
 ⚠️ The row above is **not an "occurrence-type" event** — it is an **intent** ("please change this for me").
@@ -1462,7 +1452,7 @@ dropping one means a fact is truly lost — **these two categories cannot be han
 panels and menus are **declarations (state)**, fetched via `api.plugin.panels()` / `menus()` **pull**.
 For the criterion and rationale, see `docs/05` §5.3.
 
-The channel for plugin-defined events is `plugin:<channel_id>:<名字>` (§7.5), which is not in this table;
+The channel for plugin-defined events is `plugin:<channel_id>:<name>` (§7.5). `PluginEventBus` also carries host events such as `host:document-opened`, `host:document-activated`, `host:document-closed`, `host:workspace-changed`, `host:settings-changed`, and `host:read-only-changed`.
 ⚠️ That channel **is the right answer for "occurrence-type" data**, but the frontend does not yet have a subscriber (`docs/07` item 17).
 
 ### 9.3 Claimed Markdown suffixes (`is_markdown()`)

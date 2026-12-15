@@ -238,6 +238,8 @@ export interface EditorHandle {
 
   setMarkdown: (markdown: string) => void;
 
+  replaceAllFromHost: (markdown: string) => boolean;
+
   focus: () => void;
 
 

@@ -270,8 +270,9 @@ testCase("the extension master switch hides entries, stops runtime work and pres
   assertValue(host.includes("pub fn set_extensions_enabled"), "the host has no global extension switch");
   assertValue(host.includes("self.extensions_enabled && self.installed.is_enabled(id)"), "the master switch is not part of callability");
   assertValue(
-    host.includes("LuaPlugin::disabled(manifest, &self.base.application_language)"),
-    "disabling extensions does not unload Lua states",
+    host.includes("self.plugins[i].shutdown()") &&
+      host.includes("PluginEntry::disabled(manifest, language_2)"),
+    "disabling extensions does not stop plugin workers",
   );
   assertValue(host.includes("self.installed.is_enabled(&id)"), "re-enabling does not restore the saved enabled state");
 

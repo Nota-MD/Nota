@@ -188,7 +188,7 @@ side, only "how the host reads them" remains, in three sentences:
 
 ⚠️ **The currently empty `resources` is intentional**, not a missing config; directory mapping only needs handling if bundling is decided again.
 
-The cross-repository contract is in the plugin repository's `compatibility.json`: host `api = "v2.6"`, and the official plugins' versions must match their respective
+The cross-repository contract is in the plugin repository's `compatibility.json`: host `api = "v2.7"`, and the official plugins' versions must match their respective
 `plugin.toml`; `Nota-plugins/tools/check-compatibility.sh` and both repositories' CI check this.
 The main repository's verification workflow checks out the sibling plugin repository and runs its `tools/check.sh`.
 
@@ -347,7 +347,7 @@ in place, finally delete the old one; if any step in between fails, move the old
 - **`plugin-settings/<id>.toml` is untouched** (the AI plugin's API key lives there): that is **the user's**
 property, not part of the plugin. It is kept on uninstall and upgrade.
 - **Built-in plugins cannot be uninstalled** (`removable == false`; the "Uninstall" button does not appear).
-- ⚠️ **A disabled plugin does not create a new Lua state at startup** (`LuaPlugin::disabled`),
+- ⚠️ **A disabled plugin does not create a new Lua state at startup** (`PluginEntry::disabled`),
 so it "really does not exist"—this is exactly the requirement "delete the extension and that feature completely ceases to exist."
 
 #### 1.6.7 ⚠️ Disable = real unload: `on_load` must be able to run a second time
@@ -838,14 +838,14 @@ discovering problems during development (they fail only after writing everything
 
 | Literal in `capabilities` | Which members of `nota.*` it exposes | **Granting it = trusting the plugin to do these** |
 |---|---|---|
-| `document.read` | `nota.document.get_text()` / `.get_path()` / `.get_title()` / `.get_revision()` / `.is_dirty()` / **`.get_selection()`** (`lua/api/document.rs`) | **Read** the full text, disk path, title, version number, dirty flag, and **the text the user currently has selected** of the current active document. ⚠️ **"Current active document" is the backend's active document**, which may differ from the one the user is currently viewing (`docs/07` BUG-6). ⚠️ `get_selection()` gives `{ text, empty }` (or `nil` = unknown), **not an offset** — for the reason see the next cell |
-| `document.write` | `nota.document.set_text(text)` / `.append_text(tail)` / **`.insert_at_cursor(text)`** (`lua/api/document.rs`) | `set_text` / `append_text` **replace the entire text** of the active document (after writing, emit an event so the frontend swaps out the editor content). ⚠️ **`.insert_at_cursor(text)` is different** (item 14, 2026-10-04): it **does not change a single byte of the mirror**; it only emits an edit intent so the editor lands a **real ProseMirror transaction** — undo stack, cursor, and scroll position all stay alive, so "insert a sentence at the cursor" should use it, not splice the full text yourself. ⚠️⚠️ **A plugin can never get the cursor offset; this is measured, not unimplemented**: Markdown character offsets do not exist at block boundaries (the table in `docs/05` §5.2b), and if given they would certainly be used to splice incorrectly |
+| `document.read` | `nota.document.get_text()` / `.get_path()` / `.get_title()` / `.get_revision()` / `.is_dirty()` / **`.get_selection()`** (`lua/api/document.rs`) | Read the current document, path, title, revision, dirty flag and selected text. Host command and panel entry points flush the active document id and live editor text before invoking the plugin, so long as calls use the normal frontend entry points |
+| `document.write` | `nota.document.set_text(text, expected_revision?)` / `.append_text(tail, expected_revision?)` / **`.insert_at_cursor(text)`** | `set_text` and `append_text` reject read-only mode, accept the legacy single argument and an optional expected revision, update the mirror, and emit `replace-all`; the frontend commits one undoable transaction. `insert_at_cursor` does not mutate the mirror and inserts at the live selection. A plugin still cannot obtain a Markdown cursor offset |
 | `fs.read` | `nota.fs.read(path)` / `.exists(path)` / `.list(path)` (`lua/api/fs.rs`) | Read file and directory names **inside the fence**. ⚠️ The fence is adjudicated in `resolve_in()`: only relative paths are accepted, `..` is resolved before touching the filesystem, and symlink escapes are rejected. ⚠️ **Since 2026-10-10 the fence root is "workspace root → directory containing the active document"** (same as `nota.git`): it still works when only a document is open and no folder is open; it rejects only when **neither** exists (the document has never been saved to disk either) — see `docs/13` §6.1 for details |
 | `fs.write` | `nota.fs.write(path, text)` / `.remove(path)` (`lua/api/fs.rs:74-98`) | **Create/overwrite/delete files within the workspace** (writes automatically create parent directories). ⚠️ This is **destructive**: `remove` deletes real files, with no recycle bin |
 | `process.git` | `nota.git.run(argv)` / `.status()` / `.diff(staged)` / `.repo_root()` (`lua/api/git.rs:55-137`) | **Start the single subprocess `git`**, with the working directory locked inside the fence, and reject `-C` / `--git-dir` / `--work-tree` / `--namespace`. ⚠️ **Known boundary (not a vulnerability, but recorded)**: subcommands like `git config --global` that write user global config cannot be blocked — at the argument level they cannot be distinguished from legitimate `git config --get`. So this capability amounts to "**can do to this machine what git can do**", and plugins should be trusted at that scale when installed (`git.rs:25-27`). ⚠️ It is not a general-purpose subprocess; **read this paragraph before adding other processes** |
 | `process.devserver` | `nota.devserver.probe/start/status/open_in_browser/log/stop` (`lua/api/devserver.rs`) | **Start the one command declared in the `[devserver]` section of the manifest** (`cmd` / `args` / `entry` / `probe_args` / `project_marker`…), and embed its `http://localhost:<port>` into the panel's `frame` block. ⚠️ Same criterion as `process.git`: what is allowed is **that one command**, not "arbitrary commands" — `nota.devserver.start` supplies only the document and optional `vars` for manifest-declared argv placeholders; it cannot supply a program name. ⚠️ `start` is **blocking** (up to 180 s), so never call it from `on_load`. ⚠️ `probe` has two modes: `probe{}` does not wait, while `probe{force=true}` waits up to 20 s. Panel `render` may only use the non-waiting mode (`docs/07` BUG-36). ⚠️ Host `state` has four values (`ready` / `missing` / `unknown` / `checking`); `checking` is not a conclusion. The plugin-level `notheme` state is derived from `need`. ⚠️ `probe{need="node_modules/@slidev/theme-default"}` asks whether that relative package is present in the document directory or any parent. `need_found` has three states: not asked (`nil`), found, or missing. ⚠️ A plugin has one managed dev-server session at a time. ⚠️ `process.devserver` without `[devserver]` is a manifest error (`manifest.rs:419`). |
 | `ui.open_url` | `nota.ui.open_url(url)` (`lua/api/ui.rs:101-148`) | **Open the user's system browser to some address** — ⚠️ **this is the only opening through which a plugin can make the user leave Nota**, so the boundary is drawn at the **protocol**: **only `https://` is accepted**, all other schemes are rejected (`file:` / a custom scheme amounts to sending the user elsewhere). Its purpose is "go to the official site to read docs" — ⚠️ **`plugins/slidev` uses it to go to the installation guide** (`https://sli.dev/guide/`, appearing only in the button group of the two tiers where probing says "this machine cannot run it"), **not** "open the preview in a browser": that goes through `nota.devserver.open_in_browser` (for the difference between the two gates see `docs/13` §13.4). To speak inside Nota, still use `nota.ui.notify` |
-| `network.http` | `nota.http.request(spec)` / `.get(url或表)` / `.post(url或表)` / **`.stream(spec, on_chunk)`** (`lua/api/http.rs`) | Declaring it means trusting the plugin to **send document content to arbitrary addresses** — this is the heaviest item in the whole table. **Two fences**: `https://` is unrestricted, `http://` **allows only loopback** (for local LLM services); response body capped at 2 MiB, request body at 1 MiB. ⚠️ **It is blocking** (runs on the `spawn_blocking` thread, so the UI does not freeze) — if you do not want to wait for it all at once, use `.stream` (added 2026-10-04, contract in `docs/13` §9.1): read a chunk and hand over a chunk, ⚠️ **chunk boundaries are neither line boundaries nor character boundaries** (cross-UTF-8 is handled by the host, so the smallest unit is one character), and a single `data:` line spanning two chunks is common. ⚠️ It **is not responsible for drawing text on the UI**; to "display while generating" you must also call `nota.ui.stream` in the callback (`docs/13` §8.6) — that is a **push**, because while it is running the host holds the lock and the pull path `refresh` cannot return. ⚠️ Do not hard-code keys in the plugin — store them with `settings.own` |
+| `network.http` | `nota.http.request(spec)` / `.get(url或表)` / `.post(url或表)` / **`.stream(spec, on_chunk)`** (`lua/api/http.rs`) | Declaring it means trusting the plugin to **send document content to arbitrary addresses** — this is the heaviest item in the whole table. **Two fences**: `https://` is unrestricted, `http://` **allows only loopback** (for local LLM services); response body capped at 2 MiB, request body at 1 MiB. ⚠️ **It is blocking on the plugin's own worker** (the UI does not freeze) — if you do not want to wait for it all at once, use `.stream`: read a chunk and hand over a chunk. ⚠️ Chunk boundaries are neither line nor character boundaries (the host handles cross-UTF-8), and `data:` lines can span chunks. To "display while generating", call `nota.ui.stream`; it is a push because the same worker cannot answer a pull until the current command returns. ⚠️ Do not hard-code keys in the plugin — store them with `settings.own` |
 | **`ai.context.write`** | `nota.ai.add_format_context(text)` / `.clear_format_context()` | Register a piece of this plugin's documentation with Nota AI's **appended format context**. The AI plugin reads it on every request and puts it into the system message; the content may only supplement Markdown syntax or formatting conventions, and must not override identity, system rules, evidence priority, or the document modification protocol. Capped at 20,000 bytes per plugin and 80,000 bytes total; registrations are stably sorted by plugin id. ⚠️ This is an independent data channel and **grants no document, network, or settings permissions** |
 | **`ai.context.read`** | `nota.ai.format_context()` | Read the appended format notes registered by all enabled plugins, returning `{ { plugin, text }, ... }`. ⚠️ Contains only appended notes and **never exposes the full system prompt, the current document, or plugin private settings**. This is the one AI plugins request; other extensions usually only need `ai.context.write` |
 | `ui.notify` | `nota.ui.notify(msg, level)` (`lua/api/ui.rs:35-53`) | Pop up a notification bar in the UI. ⚠️ It can **impersonate the host's voice** when speaking to the user (the notification does not show that it came from a plugin), so do not use it for misleading copy. ⚠️ This is the **only one of the three that pushes an event** (`nota:notify`), so **calling it in `on_load`, before the frontend is up, silently drops the notification** (Tauri's `emit` silently succeeds for channels with no listener) |
@@ -868,12 +868,14 @@ give them a piece of text and they give back a piece of text):
 | Name | What it is |
 |---|---|
 | `nota.version` | Host version string (`env!("CARGO_PKG_VERSION")`, currently `"0.1.0"`) |
-| `nota.api_version` | API version string, currently `"v2.6"` |
+| `nota.api_version` | API version string, currently `"v2.7"` |
 | `nota.i18n` | `{app_lang, lang, ok, text(s)}` — the plugin's own **copy table** (2026-09-25). ⭐ **No capability required**: the path is assembled by the host from the plugin's own directory, and the plugin supplies only the **key**. The key is "the original sentence the author wrote"; if not found, returns `nil` (standard usage `nota.i18n.text(s) or s`). The contract is §2.4, the code is in `lua/api/i18n.rs` |
 | `nota.plugin_id` | The id this plugin declares in the manifest (**as-is**, e.g. `nota.git` — not normalized) |
 | `nota.log.info/warn/error(msg)` | Print a line to the host stderr (⚠️ **not printed by default**; requires `NOTA_DEBUG=1`, see §6.3), prefixed with `[nota:<插件 id>]` + level |
 | `nota.command.register(name, fn)` | Register a command for the host/frontend to call |
-| `nota.event.emit(name, payload)` | Emit an event to the frontend |
+| `nota.event.emit(name, payload)` | Emit `plugin:<normalized-id>:<name>` to subscribed plugins through the event bus and to the frontend event channel |
+| `nota.event.on(channel, callback)` / `nota.event.off(id)` | Subscribe to or unsubscribe from an exact `plugin:*` or `host:*` channel; at most 64 subscriptions per plugin |
+| `nota.timer.after(ms, callback)` / `every(ms, callback)` / `cancel(id)` | Schedule delayed or repeating callbacks on the plugin worker. Delays are 10 ms through 24 hours, each plugin has at most 32 active timers, and every callback receives a fresh 10-million-instruction budget |
 | `nota.diff.parse(回答)` / `nota.diff.apply(文档, hunks)` | Parsing and applying **change blocks** (2026-09-24). For the contract and examples see `docs/13` §11 — plugins that want to write "suggest changing the document to this" rely on it |
 | `nota.time.now()` | **What time it is now** (2026-09-27). ⭐ **No capability required**: it returns a **calendar reading** (year, month, day, hour, minute, second, weekday, timezone offset, today's midnight), not "where the user is" — apart from "the user's timezone" itself, it exposes no environment information, and that offset exists precisely so the date **falls on the user's day** (a date written into a share image for people to see must not be UTC). ⭐ One call = **one instant** (all eleven fields are computed from the same moment, never crossing a second). See `docs/13` §16.1 |
 
@@ -952,11 +954,11 @@ that is where panels and menu items come from. They **do not go through `nota.ev
 |---|---|---|
 | `nota.command.register(name, fn)` | once in `on_load` | the host **pulls** by name |
 | `nota.ui.register_panel({…, render = fn})` | once in `on_load` | after the frontend mounts, `nota_plugin_panels` **pulls**; the content is fetched fresh each time via `render` |
-| `nota.ui.register_panel({…, live = true})` | once in `on_load` | same as above, **but it has one extra thing**: the host's once-per-second heartbeat thread **only calls out to pages of `live` "time to re-pull"**, so its `render` runs once per second (`docs/12` §4.7a). ⚠️ **This is not a timer** — the plugin still receives no host events and still has no time of its own; "how much time has passed" can only be obtained from `nota.document.stats().clock_ms`; for the three costs see `docs/13` §8.2 |
+| `nota.ui.register_panel({…, live = true})` | once in `on_load` | same as above, **but the host's once-per-second heartbeat thread asks the frontend to re-pull `live` panels**. This remains separate from explicit `nota.timer` callbacks; plugin code can now schedule its own work, but live panels should still keep `render` cheap |
 | `nota.ui.register_menu({…})` | once in `on_load` | after the frontend mounts, `nota_plugin_menus` **pulls**, composing the "Plugins" column |
 | `nota.ui.refresh([id])` | **when it wants to call out** (the plugin itself knows the content changed) | push a `nota:panel-refresh` event, and the frontend re-pulls that panel upon receiving it. ⚠️ What it pushes is **the action "go re-pull"**, not the content itself — so it does not violate the rule above about "don't use push to send state". The symptom of omitting it is: the panel shows what it looked like at the last pull, and the user has to manually switch away and back |
 | `nota.ui.review([id])` | **when it wants to expand/collapse** | expand an **already-registered panel** into the editing area (`nil` collapses it). ⚠️ **The panel is responsible for collapsing itself** (the user clicks "Done" → the plugin calls `nota.ui.review(nil)`): the host does not know what those buttons mean (`ui.rs:258-269`). See `docs/13` §8.6 |
-| ⚠️⚠️ `nota.ui.stream(text)` | **while generating** (a dozen-plus times per second) | push a `nota:plugin-stream` event, **and the payload carries that text** (empty string = done). ⚠️ **This is the only exception to the rule above**, and the only interface that **pushes content**: it is not a "declaration", just a **temporary display slot** — while it is running, the host holds the plugin lock, and the **pull** path of `refresh` cannot return in the meantime (`docs/13` §8.6 has that diagram). ⚠️ So it may only send "write-as-you-go" things that are **glanced at and thrown away**, and the host keeps only the last 8000 characters; **on completion it still must `refresh()` once** |
+| ⚠️⚠️ `nota.ui.stream(text)` | **while generating** (a dozen-plus times per second) | push a `nota:plugin-stream` event, **and the payload carries that text** (empty string = done). This temporary display slot is required because the busy plugin worker cannot answer another pull until the current command returns. The host keeps only the last 8000 characters; **on completion call `refresh()` once** |
 
 ⚠️ **The "states" above do not go through events** (the `stream` in the last row is **the only exception**,
 and what it sends is not state but **a temporary display slot that is thrown away after one use** — for the reason see that row).
@@ -968,10 +970,17 @@ The criterion in one sentence: **a design that needs "idempotence" or "replay" a
 ⚠️ **No caching is allowed in `render`**: it must be computed fresh every time it is called (`docs/13` §8.2).
 The symptom of storing a snapshot is "the panel shows something from a few minutes ago, and it looks correct".
 
-⚠️ **Before writing `live = true`, think clearly about how heavy `render` is**: from that moment on it **runs once per second**,
-and **it runs inside the `plugins` lock** (`docs/12` §4.7a).
+⚠️ **Before writing `live = true`, think clearly about how heavy `render` is**: from that moment on it **runs once per second on the plugin's worker thread**.
 What runs in `plugins/stats` is a few additions, subtractions, multiplications, and divisions (all in memory), so it does not matter;
 if someday a subprocess or network request is to be added to `render`, look back at this line first.
+
+### 3.6 Worker isolation, timers and host events
+
+Each loaded extension runs in its own worker thread and request queue. Commands, panel renders, timers and event callbacks for one extension execute serially on that worker; a slow extension no longer holds the shared plugin-host lock or blocks other extensions. Registry reads use cached metadata and do not execute Lua.
+
+`nota.event.on(channel, callback)` accepts channels beginning with `plugin:` or `host:`. The event bus validates the channel, routes only to exact subscribers, and removes all subscriptions when the worker exits. Host events currently published include `host:document-opened`, `host:document-activated`, `host:document-closed`, `host:workspace-changed`, `host:settings-changed` and `host:read-only-changed`.
+
+Timers use `nota.timer.after(ms, callback)`, `nota.timer.every(ms, callback)` and `nota.timer.cancel(id)`. A timer callback runs on the same worker as commands and receives a fresh execution budget. Disabling, reloading or uninstalling a plugin discards its timers with its worker.
 
 ⚠️ **`command` in `register_menu` does not validate**, so writing an unregistered name will not report an error on the spot,
 and only after clicking does one get `插件 {id} 没有注册命令 \`{name}\``. **Commands must be registered before registering menu items.**
@@ -1056,10 +1065,10 @@ Ctrl+Z" is the worst kind of error.
 ### 4.1 Format and compatibility
 
 ```toml
-api = "v2.6"
+api = "v2.7"
 ```
 
-The host currently supports `v2.6`. A plugin is accepted only when:
+The host currently supports `v2.7`. A plugin is accepted only when:
 
 1. its major version equals the host major version;
 2. its minor version is not newer than the host minor version.
@@ -1099,11 +1108,11 @@ API says "Please contact the developer."
 
 | Name | Where | What it is |
 |---|---|---|
-| `api` field / `nota.api_version` | In the manifest / Lua side | **API version**, currently `"v2.6"` |
+| `api` field / `nota.api_version` | In the manifest / Lua side | **API version**, currently `"v2.7"` |
 | `nota.version` | Lua side | **Host application version** (`0.1.0`, from `Cargo.toml`'s `package.version`) |
 | `version` field / `PluginInfo.version` | In the manifest / frontend | **The plugin's own version**. The comment on `plugin.toml:12` explicitly states: **does not represent the ABI** |
 
-⚠️ So a plugin writing `version = "9.9.9"` while `api = "v2.6"` is **perfectly legal**.
+⚠️ So a plugin writing `version = "9.9.9"` while `api = "v2.7"` is **perfectly legal**.
 
 ---
 
@@ -1382,19 +1391,14 @@ File watching stops after the switch is turned off or developer mode is exited.
 
 ## 7. How plugins collaborate (current state)
 
-**There is currently no formal collaboration mechanism.** Only two paths are available, and both are only half-implemented:
+Plugins can cooperate through commands and the event bus:
 
 | Path | Current state |
 |---|---|
 | **Calling someone else's command** | The host has `find_command_owner()` (`plugin/mod.rs`, "first match" for now). ⚠️ But when the frontend calls a command it **must explicitly pass the `plugin` parameter** (the registrant's id); it cannot infer which plugin it belongs to from the command name — when two plugins share a name, guessing wrong means **silently calling the other plugin** (`commands/plugin.rs:36-38`) |
-| **Subscribing to someone else's events** | ⚠️ **Nobody is listening on the plugin channel**. The frontend's event table has **ten** host events (`src/bridge/ipc.ts:654-772`: notify / document-changed / plugin-panel / plugin-review / native-menu / focus-state / focus-beep / file-changed / second-instance / format-key); the `plugin:<id>:<名字>` emitted by plugins (channel assembly in `lua/api/mod.rs:217`) are all **discarded as soon as they are emitted** |
+| **Subscribing to events** | `nota.event.on(channel, callback)` subscribes to an exact `plugin:*` or `host:*` channel. `nota.event.emit(name, payload)` fans out to plugin subscribers and the frontend. `nota.event.off(id)` removes one subscription; unloading the plugin removes all of its subscriptions |
 
-⚠️ **That number was recounted on 2026-09-28**: this section originally said "five", and those five were counted on 2026-09-25;
-the **five** added later (`focus-state` / `focus-beep` /
-`file-changed` / `second-instance` / `format-key`) **were not reflected by a single one in this section**.
-⚠️ They **do not affect this section's conclusion** (those five are all the host's own channels, unrelated to "what plugins emit is unheard"),
-but a miscount is still a miscount — **aligned on the same day and in the same batch as the `docs/01` channel B master table**,
-and for the same reason: **a number like "N in total" should either be counted on the spot or not written at all**.
+The bus is independent of the Tauri frontend event channel. Plugin-to-plugin delivery is validated as `plugin:*` or `host:*`, supports at most 64 subscriptions per plugin, and never lets a slow receiver hold the sender. The host currently publishes document open/activate/close, workspace change, settings change and read-only change events.
 
 ⚠️ **Where those "five" came from (counted on 2026-09-25)**: it used to be **six**;
 the first one deleted was `slidev-stopped` (`nota:slidev-stopped`) — its only emitter was the `Destroyed` branch
@@ -1409,10 +1413,7 @@ and `plugin-review` (`nota.ui.review` expanding/collapsing the editor area) — 
 side by side. **Go by "the one that emits"** — a subscription with no producer will never fire, and a `emit` with no listener
 **silently succeeds** in Tauri; neither side reports an error.
 
-So the path of "having another plugin compute on your behalf" is currently **not viable**: the AI plugin **no longer attempts it** as of its big 2026-09-24 overhaul —
-if it needs a document, it just fetches the whole thing via `nota.document.get_text()` (`plugins/ai/main.lua:371`);
-the old `scope = "diff"` that "asks the git plugin for a diff, and falls back to the full text if unavailable" has been deleted.
-To truly do "only local changes", what needs to be added is the subscription side on the frontend, which is backlog **item 17** (the Git plugin's frontend panel).
+Plugins can expose public `plugin:<normalized-id>:<name>` events and subscribe to each other or to host lifecycle events. Because delivery is asynchronous, emitters cannot observe subscriber errors; errors are logged on the receiving worker.
 
 ⚠️ **Note that item 17 and items 16/38 do not share the same root cause** (this was once recorded incorrectly):
 item 16 is about "**declaration-type** events going through the wrong channel" — already fixed per "declaration is state → pull" (BUG-13),

@@ -1,4 +1,5 @@
 pub mod export;
+pub mod events;
 pub mod installed;
 
 mod install;
@@ -13,22 +14,24 @@ pub mod watch;
 pub mod trust;
 
 pub mod types;
+pub mod worker;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use mlua::{Lua, Value};
+use mlua::Lua;
 use serde::Serialize;
 
 use tauri::Manager;
 
 use crate::error::{NotaError, Result};
 use crate::lua::api::i18n::LanguagePack;
-use crate::lua::{HostContext, LuaPlugin, PluginState};
+use crate::lua::{HostContext, PluginState};
 use install::is_inside_user_plugin_directory;
 use installed::{InstallSource, Installed, Signature};
 use manifest::{find_manifests, Manifest, NOTA_PLUGIN_API_VERSION};
+use worker::{PluginClient, PluginMetadata, PluginRuntime};
 
 pub use types::*;
 
@@ -99,7 +102,7 @@ impl DeferredDiscovery {
 }
 
 pub struct PluginHost {
-    plugins: Vec<LuaPlugin>,
+    plugins: Vec<PluginEntry>,
 
     installed: Installed,
 
@@ -108,6 +111,67 @@ pub struct PluginHost {
     ready: bool,
 
     extensions_enabled: bool,
+}
+
+pub(crate) struct PluginEntry {
+    pub(crate) manifest: Manifest,
+    language: LanguagePack,
+    state: PluginState,
+    runtime: Option<PluginRuntime>,
+    metadata: PluginMetadata,
+}
+
+impl PluginEntry {
+    fn loaded(manifest: Manifest, language: LanguagePack, runtime: PluginRuntime) -> Self {
+        Self {
+            manifest,
+            language,
+            state: PluginState::Loaded,
+            runtime: Some(runtime),
+            metadata: PluginMetadata::default(),
+        }
+    }
+
+    fn disabled(manifest: Manifest, language: LanguagePack) -> Self {
+        Self {
+            manifest,
+            language,
+            state: PluginState::Disabled,
+            runtime: None,
+            metadata: PluginMetadata::default(),
+        }
+    }
+
+    fn failed(manifest: Manifest, language: LanguagePack, reason: String) -> Self {
+        Self {
+            manifest,
+            language,
+            state: PluginState::Failed(reason),
+            runtime: None,
+            metadata: PluginMetadata::default(),
+        }
+    }
+
+    fn is_loaded(&self) -> bool {
+        self.runtime.is_some() && self.state == PluginState::Loaded
+    }
+
+    fn metadata(&self) -> PluginMetadata {
+        self.runtime
+            .as_ref()
+            .map(|runtime| runtime.client.metadata())
+            .unwrap_or_else(|| self.metadata.clone())
+    }
+
+    fn client(&self) -> Option<PluginClient> {
+        self.runtime.as_ref().map(|runtime| runtime.client.clone())
+    }
+
+    fn shutdown(&mut self) {
+        if let Some(mut runtime) = self.runtime.take() {
+            runtime.shutdown();
+        }
+    }
 }
 
 impl PluginHost {
@@ -134,7 +198,7 @@ impl PluginHost {
         let mut seen: HashSet<String> = HashSet::new();
 
         let mut channels: HashMap<String, String> = HashMap::new();
-        let mut plugins: Vec<LuaPlugin> = Vec::new();
+        let mut plugins: Vec<PluginEntry> = Vec::new();
         let mut errors: Vec<String> = Vec::new();
 
         let mut roots = vec![(crate::paths::user_plugins_dir().unwrap_or_default(), true)];
@@ -159,10 +223,14 @@ impl PluginHost {
                             );
                                 errors.push(format!("{}\u{ff1a}{reason}", manifest_path.display()));
                                 if seen.insert(manifest.meta.id.clone()) {
-                                    plugins.push(LuaPlugin::rejected(
-                                        manifest,
-                                        reason,
+                                    let language_2 = crate::lua::api::i18n::install_2(
+                                        &manifest,
                                         &base.application_language,
+                                    );
+                                    plugins.push(PluginEntry::failed(
+                                        manifest,
+                                        language_2,
+                                        reason,
                                     ));
                                 }
                                 continue;
@@ -192,10 +260,10 @@ impl PluginHost {
                         "Event channel `plugin:{channel}:...` is already used by `{holder}`; choose another extension ID"
                     );
                     errors.push(format!("{}\u{ff1a}{reason}", manifest.meta.id));
-                    plugins.push(LuaPlugin::rejected(
-                        manifest,
+                    plugins.push(PluginEntry::failed(
+                        manifest.clone(),
+                        crate::lua::api::i18n::install_2(&manifest, &base.application_language),
                         reason,
-                        &base.application_language,
                     ));
                     continue;
                 }
@@ -205,10 +273,19 @@ impl PluginHost {
                     ..base.clone()
                 };
 
+                let language_2 =
+                    crate::lua::api::i18n::install_2(&manifest, &base.application_language);
                 let plugin_2 = if extensions_enabled && installed.is_enabled(&manifest.meta.id) {
-                    LuaPlugin::load(manifest, ctx)
+                    match PluginRuntime::spawn(
+                        manifest.clone(),
+                        ctx,
+                        base.plugin_events.clone(),
+                    ) {
+                        Ok(runtime) => PluginEntry::loaded(manifest, language_2, runtime),
+                        Err(reason) => PluginEntry::failed(manifest, language_2, reason),
+                    }
                 } else {
-                    LuaPlugin::disabled(manifest, &base.application_language)
+                    PluginEntry::disabled(manifest, language_2)
                 };
                 plugins.push(plugin_2);
             }
@@ -268,14 +345,14 @@ impl PluginHost {
                 PluginInfo {
                     id: m.id.clone(),
 
-                    name: p.language_2.name_2().unwrap_or(&m.name).to_owned(),
+                    name: p.language.name_2().unwrap_or(&m.name).to_owned(),
                     version: m.version.clone(),
                     api: m.api.to_string(),
                     host_api: NOTA_PLUGIN_API_VERSION.to_string(),
                     api_supported: NOTA_PLUGIN_API_VERSION.supports(m.api),
 
                     description: p
-                        .language_2
+                        .language
                         .description_data()
                         .unwrap_or(&m.description)
                         .to_owned(),
@@ -287,8 +364,8 @@ impl PluginHost {
                     state: state.to_owned(),
                     error,
                     langs: m.langs.clone(),
-                    language: p.language_2.language.clone(),
-                    language_ok: p.language_2.ok,
+                    language: p.language.language.clone(),
+                    language_ok: p.language.ok,
                     origin: if is_inside_user_plugin_directory(&p.manifest.dir) {
                         "user"
                     } else {
@@ -312,13 +389,13 @@ impl PluginHost {
                     key_id: record.and_then(|r| r.key_id.clone()),
                     removable: true,
 
-                    settings: settings(p, &p.language_2),
+                    settings: settings(p),
                 }
             })
             .collect()
     }
 
-    pub fn get(&self, id: &str) -> Option<&LuaPlugin> {
+    pub(crate) fn get(&self, id: &str) -> Option<&PluginEntry> {
         self.plugins.iter().find(|p| p.manifest.meta.id == id)
     }
 
@@ -330,6 +407,25 @@ impl PluginHost {
         HostContext {
             plugin_id: id.to_owned(),
             ..self.base.clone()
+        }
+    }
+
+    fn make_entry(&self, manifest: Manifest) -> PluginEntry {
+        let language = crate::lua::api::i18n::install_2(
+            &manifest,
+            &self.base.application_language,
+        );
+        if !self.extensions_enabled {
+            return PluginEntry::disabled(manifest, language);
+        }
+        let id = manifest.meta.id.clone();
+        match PluginRuntime::spawn(
+            manifest.clone(),
+            self.upper_lower_text(&id),
+            self.base.plugin_events.clone(),
+        ) {
+            Ok(runtime) => PluginEntry::loaded(manifest, language, runtime),
+            Err(reason) => PluginEntry::failed(manifest, language, reason),
         }
     }
 
@@ -363,26 +459,31 @@ impl PluginHost {
         }
 
         let enabled = self.extensions_enabled && self.installed.is_enabled(&id);
+        let language_2 = crate::lua::api::i18n::install_2(&manifest, &self.base.application_language);
         let replacement = if enabled {
-            LuaPlugin::load(manifest, self.upper_lower_text(&id))
-        } else {
-            LuaPlugin::disabled(manifest, &self.base.application_language)
-        };
-        if let PluginState::Failed(reason) = &replacement.state {
-            if let Some(text) = previous_ai_context {
-                if let Ok(mut context) = self.base.ai_context.lock() {
-                    let _ = context.add(&id, &text);
+            match PluginRuntime::spawn(
+                manifest.clone(),
+                self.upper_lower_text(&id),
+                self.base.plugin_events.clone(),
+            ) {
+                Ok(runtime) => PluginEntry::loaded(manifest, language_2, runtime),
+                Err(reason) => {
+                    if let Some(text) = previous_ai_context {
+                        if let Ok(mut context) = self.base.ai_context.lock() {
+                            let _ = context.add(&id, &text);
+                        }
+                    }
+                    return Err(NotaError::other(format!(
+                        "extension {id} failed to hot reload; keeping the previous version: {reason}"
+                    )));
                 }
             }
-            return Err(NotaError::other(format!(
-                "extension {id} failed to hot reload; keeping the previous version: {reason}"
-            )));
-        }
+        } else {
+            PluginEntry::disabled(manifest, language_2)
+        };
 
-        let old = std::mem::replace(&mut self.plugins[i], replacement);
-        if old.state == PluginState::Loaded {
-            old.unload();
-        }
+        let mut old = std::mem::replace(&mut self.plugins[i], replacement);
+        old.shutdown();
         self.receive_probe(&id);
         crate::debug_log!("[nota] plugin hot reloaded: {id}");
         Ok(Some(id))
@@ -409,18 +510,26 @@ impl PluginHost {
             if enabled {
                 if self.installed.is_enabled(&id) && self.plugins[i].state != PluginState::Loaded {
                     let manifest = self.plugins[i].manifest.clone();
-                    let ctx = self.upper_lower_text(&id);
-                    self.plugins[i] = LuaPlugin::load(manifest, ctx);
+                    let language_2 = self.plugins[i].language.clone();
+                    self.plugins[i] = match PluginRuntime::spawn(
+                        manifest.clone(),
+                        self.upper_lower_text(&id),
+                        self.base.plugin_events.clone(),
+                    ) {
+                        Ok(runtime) => PluginEntry::loaded(manifest, language_2, runtime),
+                        Err(reason) => PluginEntry::failed(manifest, language_2, reason),
+                    };
                     changed += 1;
                 }
             } else {
                 if self.plugins[i].state == PluginState::Loaded {
-                    self.plugins[i].unload();
+                    self.plugins[i].shutdown();
                     changed += 1;
                 }
                 self.receive_probe(&id);
                 let manifest = self.plugins[i].manifest.clone();
-                self.plugins[i] = LuaPlugin::disabled(manifest, &self.base.application_language);
+                let language_2 = self.plugins[i].language.clone();
+                self.plugins[i] = PluginEntry::disabled(manifest, language_2);
             }
         }
         crate::debug_log!(
@@ -445,8 +554,18 @@ impl PluginHost {
 
             if self.plugins[i].state != PluginState::Loaded {
                 let manifest = self.plugins[i].manifest.clone();
-                let ctx = self.upper_lower_text(id);
-                self.plugins[i] = LuaPlugin::load(manifest, ctx);
+                let language_2 = crate::lua::api::i18n::install_2(
+                    &manifest,
+                    &self.base.application_language,
+                );
+                self.plugins[i] = match PluginRuntime::spawn(
+                    manifest.clone(),
+                    self.upper_lower_text(id),
+                    self.base.plugin_events.clone(),
+                ) {
+                    Ok(runtime) => PluginEntry::loaded(manifest, language_2, runtime),
+                    Err(reason) => PluginEntry::failed(manifest, language_2, reason),
+                };
             }
         } else {
             self.installed.set_enabled(id, false)?;
@@ -454,11 +573,12 @@ impl PluginHost {
                 context.remove(id);
             }
             if self.plugins[i].state == PluginState::Loaded {
-                self.plugins[i].unload();
+                self.plugins[i].shutdown();
             }
             self.receive_probe(id);
             let manifest = self.plugins[i].manifest.clone();
-            self.plugins[i] = LuaPlugin::disabled(manifest, &self.base.application_language);
+            let language_2 = self.plugins[i].language.clone();
+            self.plugins[i] = PluginEntry::disabled(manifest, language_2);
         }
         Ok(())
     }
@@ -481,7 +601,7 @@ impl PluginHost {
         }
     }
 
-    fn loaded_plugin_for_command(&self, plugin_id: &str) -> Result<&LuaPlugin> {
+    fn active_plugin(&self, plugin_id: &str) -> Result<&PluginEntry> {
         let plugin = self
             .get(plugin_id)
             .ok_or_else(|| NotaError::other(format!("Extension not found: {plugin_id}")))?;
@@ -490,7 +610,10 @@ impl PluginHost {
             _ if !self.is_enabled(plugin_id) => Err(NotaError::other(format!(
                 "Extension {plugin_id} is disabled"
             ))),
-            PluginState::Loaded => Ok(plugin),
+            PluginState::Loaded if plugin.runtime.is_some() => Ok(plugin),
+            PluginState::Loaded => Err(NotaError::other(format!(
+                "Extension {plugin_id} has no running worker"
+            ))),
             PluginState::Failed(e) => Err(NotaError::other(format!(
                 "Extension {plugin_id} failed to load and cannot run the command: {e}"
             ))),
@@ -500,22 +623,17 @@ impl PluginHost {
         }
     }
 
-    pub fn call_command(
-        &self,
-        plugin_id: &str,
-        command: &str,
-        args: mlua::Value,
-    ) -> Result<mlua::Value> {
-        self.loaded_plugin_for_command(plugin_id)?
-            .call_command(command, args)
+    pub fn command_client(&self, plugin_id: &str) -> Result<PluginClient> {
+        self.active_plugin(plugin_id)?
+            .client()
+            .ok_or_else(|| NotaError::other(format!("Extension {plugin_id} has no running worker")))
     }
 
-    pub fn panel_content(&self, plugin_id: &str, panel_id: &str) -> Result<serde_json::Value> {
-        let plugin = self.loaded_plugin_for_command(plugin_id)?;
-        crate::lua::api::ui::render_panel_content(&plugin.lua, plugin_id, panel_id)
+    pub fn panel_client(&self, plugin_id: &str) -> Result<PluginClient> {
+        self.command_client(plugin_id)
     }
 
-    fn generate_small(&self) -> impl Iterator<Item = &LuaPlugin> {
+    fn generate_small(&self) -> impl Iterator<Item = &PluginEntry> {
         self.plugins
             .iter()
             .filter(|p| p.is_loaded() && self.is_enabled(&p.manifest.meta.id))
@@ -523,18 +641,13 @@ impl PluginHost {
 
     pub fn find_command_owner(&self, command: &str) -> Option<&str> {
         self.generate_small()
-            .find(|p| {
-                p.lua
-                    .named_registry_value::<mlua::Table>("nota_commands")
-                    .map(|t| t.contains_key(command).unwrap_or(false))
-                    .unwrap_or(false)
-            })
+            .find(|p| p.metadata().commands.contains(command))
             .map(|p| p.manifest.meta.id.as_str())
     }
 
     pub fn panels(&self) -> Vec<PluginPanel> {
         self.generate_small()
-            .flat_map(|p| read_panels(&p.lua, &p.manifest.meta.id))
+            .flat_map(|p| p.metadata().panels)
             .collect()
     }
 
@@ -542,7 +655,8 @@ impl PluginHost {
         self.generate_small()
             .flat_map(|p| {
                 let id = p.manifest.meta.id.clone();
-                read_panels(&p.lua, &id)
+                p.metadata()
+                    .panels
                     .into_iter()
                     .filter(|panel| panel.live)
                     .map(|panel| (id.clone(), panel.id))
@@ -553,7 +667,7 @@ impl PluginHost {
 
     pub fn menus(&self) -> Vec<PluginMenuItem> {
         self.generate_small()
-            .flat_map(|p| read_registered_menu_items(&p.lua, &p.manifest.meta.id))
+            .flat_map(|p| p.metadata().menus)
             .collect()
     }
 
@@ -562,8 +676,8 @@ impl PluginHost {
     }
 
     pub fn unload_all(&mut self) {
-        for p in &self.plugins {
-            p.unload();
+        for p in &mut self.plugins {
+            p.shutdown();
         }
     }
 
@@ -583,13 +697,15 @@ fn extensions_enabled_from(base: &HostContext) -> bool {
         .unwrap_or(true)
 }
 
-fn settings(plugin: &LuaPlugin, language_2: &LanguagePack) -> Vec<PluginSetting> {
+fn settings(plugin: &PluginEntry) -> Vec<PluginSetting> {
     let manifest = &plugin.manifest;
+    let language_2 = &plugin.language;
     if manifest.settings.is_empty() {
         return Vec::new();
     }
 
     let file_inner = crate::lua::api::settings::read_all_plugin_settings(&manifest.meta.id);
+    let metadata = plugin.metadata();
 
     manifest
         .settings
@@ -623,7 +739,11 @@ fn settings(plugin: &LuaPlugin, language_2: &LanguagePack) -> Vec<PluginSetting>
                 placeholder: value_3(language_2, &s.placeholder),
                 multiline: s.multiline && s.kind == "text",
                 options: if s.kind == "select" {
-                    setting_options(plugin, &s.options_command)
+                    metadata
+                        .setting_options
+                        .get(&s.key)
+                        .cloned()
+                        .unwrap_or_default()
                 } else {
                     Vec::new()
                 },
@@ -631,44 +751,6 @@ fn settings(plugin: &LuaPlugin, language_2: &LanguagePack) -> Vec<PluginSetting>
                 rename_command: s.rename_command.clone(),
                 delete_command: s.delete_command.clone(),
             }
-        })
-        .collect()
-}
-
-fn setting_options(plugin: &LuaPlugin, command: &str) -> Vec<PluginSettingOption> {
-    if command.is_empty() {
-        return Vec::new();
-    }
-    let Ok(Value::Table(items)) = plugin.call_command(command, Value::Nil) else {
-        return Vec::new();
-    };
-    items
-        .sequence_values::<mlua::Table>()
-        .filter_map(|item| {
-            let item = item.ok()?;
-            let value = item.get::<String>("value").ok()?;
-            if value.is_empty() && item.get::<Option<String>>("label").ok().flatten().is_none() {
-                return None;
-            }
-            let label = item
-                .get::<Option<String>>("label")
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| value.clone());
-            Some(PluginSettingOption {
-                value,
-                label,
-                editable: item
-                    .get::<Option<bool>>("editable")
-                    .ok()
-                    .flatten()
-                    .unwrap_or(false),
-                deletable: item
-                    .get::<Option<bool>>("deletable")
-                    .ok()
-                    .flatten()
-                    .unwrap_or(false),
-            })
         })
         .collect()
 }

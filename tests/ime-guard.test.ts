@@ -38,7 +38,7 @@ testCase("ordinary input clears both the post-composition grace and stuck compos
     throw new Error("the stale post-composition timestamp is not cleared");
   }
   if (
-    !source.includes("function printableKeydown") ||
+    !source.includes("if (!event.key || modifierKeys.has(event.key)) return;") ||
     !source.includes('event.inputType === "insertText"')
   ) {
     throw new Error("line-start English keys still carrying stale IME metadata are swallowed");
@@ -57,8 +57,6 @@ testCase("ordinary input clears both the post-composition grace and stuck compos
 
 testCase("keys and input events still owned by the IME remain untouched", () => {
   for (const marker of [
-    'event.key === "Process"',
-    'event.key === "Unidentified"',
     "event.isComposing",
     '"insertCompositionText"',
     '"deleteCompositionText"',

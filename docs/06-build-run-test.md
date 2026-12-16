@@ -51,11 +51,10 @@ preview workflow builds the macOS Intel unsigned DMG. Windows x64 test packages
 Rust/frontend output but cannot produce a DMG; use a macOS host or the
 `macos-15-intel` runner.
 
-The current release source version is `0.21.1-unstable`. Its
-focused regression set covers heading edit state (`tests/heading-on-enter.test.ts`,
-28 cases), file-kind fallback (`tests/file-kind.test.ts`, 14 cases), split-mode
-removal, source-mode paper gutters, and the virtual final line
-(`tests/trailing-line.test.ts`, 6 cases).
+The current release source version is `0.21.2-unstable`. It carries the
+`0.21.1-unstable` feature set plus two packaging fixes: profile builds keep a
+relative `frontendDist` so Windows executables embed the frontend, and the
+Debian synopsis no longer starts with the package name.
 
 Tagged releases with a hyphen-free version publish to the stable channel.
 Prerelease versions remain on `unstable`. Linux normalization names the Debian

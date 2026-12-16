@@ -234,6 +234,14 @@ jobs:
           # itself the complete single-file portable application. The file
           # name marks portable mode for update delivery.
           Copy-Item "$releaseDir/nota.exe" $exePath -Force
+          # v0.21.1 shipped a 4.5 MB smaller exe because the frontend asset table
+          # was empty and the app exited immediately. Reject that build here
+          # instead of relying on someone launching the installer.
+          $text = [Text.Encoding]::GetEncoding(28591).GetString(
+            [IO.File]::ReadAllBytes($exePath))
+          if (-not $text.Contains("assets/")) {
+            throw "nota.exe has no embedded frontend assets"
+          }
 
       - name: Upload Windows packages
         if: startsWith(matrix.platform, 'windows') && startsWith(github.ref, 'refs/tags/')

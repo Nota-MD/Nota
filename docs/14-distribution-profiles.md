@@ -37,6 +37,8 @@ The profile controls:
 - package metadata: the product name replaces the description, but the Debian
   synopsis never starts with it because `lintian` rejects a synopsis that begins
   with the package name; the long description keeps the product name;
+- the base `build.frontendDist` stays relative (`../dist`): an absolute Windows
+  path is parsed as a URL and produces a binary without embedded frontend assets;
 - application icon, About logo, platform UI style and default accent;
 - first-run defaults;
 - optional embedded settings backup;

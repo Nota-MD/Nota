@@ -100,7 +100,15 @@ testCase("profile build reuses Tauri's config merge path and preserves a dry-run
   assert(build.includes('["tauri", "build", "--config", configPath'), "tauri merge path");
   assert(build.includes("NOTA_DISTRIBUTION_PROFILE"), "build-time profile injection");
   assert(build.includes("--dry-run"), "dry-run validation");
-  assert(build.includes('join(buildRoot, "dist")'), "production frontend build reuse");
+  assert(
+    !build.includes("config.build.frontendDist =") &&
+      read("src-tauri/tauri.conf.json").includes('"frontendDist": "../dist"'),
+    "frontendDist keeps the base config's relative path; an absolute Windows path becomes a URL",
+  );
+  assert(
+    release.includes("nota.exe has no embedded frontend assets"),
+    "Windows packaging rejects an executable without the embedded frontend",
+  );
   assert(build.includes("prepareDistributionSource"), "build does not prepare patched source");
   assert(build.includes("cwd: buildRoot"), "Tauri still compiles the unpatched source tree");
   assert(

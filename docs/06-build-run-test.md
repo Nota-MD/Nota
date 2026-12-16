@@ -332,6 +332,14 @@ as `Nota, a WYSIWYG Markdown editor` fails the gate. `tools/build-dist.mjs`
 therefore writes a neutral synopsis and keeps the product name in the long
 description.
 
+Profile builds keep the base config's relative `build.frontendDist` (`../dist`).
+Never make it absolute: Tauri parses a Windows path such as `D:\a\Nota\Nota\dist`
+as a URL with the `d:` scheme, embeds an empty asset table, and the resulting
+`nota.exe` starts and exits at once. That regression shipped in the first
+v0.21.1-unstable build and shrank the exe by about 4.5 MB. The Windows packaging
+step now decodes the binary and fails when `assets/` is absent, so an empty
+frontend cannot reach a release again.
+
 #### Why each item in the `bundle` section is the way it is
 
 | Key | Value | Why |

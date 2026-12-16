@@ -129,7 +129,11 @@ const config = structuredClone(base);
 config.productName = profile.identity.productName;
 config.identifier = profile.identity.identifier;
 config.mainBinaryName = profile.identity.binaryName;
-config.build.frontendDist = join(buildRoot, "dist");
+// Keep the base config's relative `frontendDist` ("../dist"). The build always
+// starts in `buildRoot`, so the same relative path resolves inside the isolated
+// copy. Never make this absolute: a Windows path such as `D:\a\Nota\Nota\dist`
+// parses as a URL with the `d:` scheme, Tauri then treats the frontend as a
+// remote URL, embeds an empty asset table and ships an app that exits at once.
 config.app.windows[0].title = profile.identity.productName;
 config.bundle.publisher = profile.identity.publisher;
 config.bundle.homepage = profile.identity.website;

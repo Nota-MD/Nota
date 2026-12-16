@@ -1,6 +1,6 @@
 # Current status and execution queue
 
-Last synchronized: 2026-12-15
+Last synchronized: 2026-12-16
 
 This file is the current execution view. Permanent identifiers, evidence and
 historical decisions remain in [`07-feature-status.md`](07-feature-status.md).
@@ -89,6 +89,8 @@ verification is missing.
 | P2 | FOCUS-FADE | Focus mode | Workaround shipped | WYSIWYG paragraph focus uses a hard switch in 0.21.1-unstable; later replace `transition: none` with a monotonic cross-fade | Paragraph switches never flash to opacity 1 in Chromium or WebKitGTK while keeping smooth fade |
 | P2 | ASCII-CODE | Source policy | Deferred | After the 0.21.1-unstable release, remove non-ASCII characters from every tracked code file except Markdown, tests, localization data and explicit content assets | Repository code audit reports zero non-ASCII outside its allowlist |
 | P3 | DEVKIT-INPUT | Developer tooling | Complete | Live recording and replay were verified; DevKit saves playback-compatible JSON | Trusted text, keys, shortcuts and pauses replay into the intended live document |
+| P1 | RELEASE-DEB-DESC | Linux packages | Complete | Keep the Debian synopsis free of a leading product name in every profile build | `lintian --fail-on error,warning` accepts both DEBs and the release reaches publication |
+| P1 | DOC-GATE-FLAKY | CI gate | Complete | Keep BUG-reference lookups off `printf \| grep -q` so `pipefail` cannot turn a match into 141 | Twenty-five consecutive `doc-sync-check.sh --ci` runs exit 0 with no missing-reference FAIL |
 
 ## Long-document performance baseline
 

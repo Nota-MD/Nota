@@ -6,7 +6,8 @@
 #
 # 查八件事：
 #   ① 行数上限   任何 .rs/.ts/.tsx/.lua/.css/.sh 不得 >= 1000 行（>= 800 报 WARN，
-#                 2026-09-29 起从 900 收到 800：用户要的是 300–800，不是"贴着 1000"）
+#                 2026-09-29 起从 900 收到 800：用户要的是 300–800，不是"贴着 1000"；
+#                 白名单见 LINE_LIMIT_WHITELIST，目前只有本脚本自己）
 #   ② 文档新鲜度 §2 映射表里的源文件改了、映射到的文档没跟
 #   ③ 引用存在性 代码/AGENTS.md 里 docs/NN-*.md 的引用必须指到真文件
 #   ④ 编号存在性 代码里「docs/07 第 N 项」与「BUG-N」的编号必须在 docs/07 里存在
@@ -694,8 +695,26 @@ doc_file() {
 head_ "① 行数上限（硬线 1000 行，> 800 报 WARN）"
 
 OVER=0
+# ⛔ 行数白名单：只收「按职责拆不动」的文件，每一条都要在下面写明理由。
+# 2026-12-16（用户裁定）：`tools/doc-sync-check.sh` 自己不按这把尺子裁——它是
+#   ①~⑧ 的机读副本，`PAIRS` 与 `docs/09` §2 逐行对应，拆成两份只会让同一条规则
+#   要改两处，而漏改一处就是"闸看起来是绿的"。这是例外，不是让长文件停放的车位。
+LINE_LIMIT_WHITELIST=(
+  "tools/doc-sync-check.sh"
+)
+line_limit_exempt() {
+  local f
+  for f in "${LINE_LIMIT_WHITELIST[@]}"; do
+    [ "$f" = "$1" ] && return 0
+  done
+  return 1
+}
 while IFS= read -r f; do
   n=$(wc -l <"$f")
+  if line_limit_exempt "$f"; then
+    [ "$n" -gt 800 ] && warn "$f has $n lines; whitelisted from the hard limit (docs/09 §4)"
+    continue
+  fi
   if [ "$n" -ge 1000 ]; then
     fail "$f has $n lines and exceeds the hard limit; split it by responsibility (docs/09 §4)"
     OVER=$((OVER + 1))
@@ -799,9 +818,11 @@ else
              | grep -oE '\*\*BUG-[0-9]+\*\*' | grep -oE '[0-9]+' | sort -u)
 
   BAD_REF=0
+  # ⚠️ 判定必须用 here-string：`printf … | grep -q` 命中即退会让 `printf` 收到
+  # SIGPIPE，`pipefail` 把「命中」记成 141，随机编号被误报缺失（CI 时红时绿）。
   # 代码与文档里所有「docs/07 … 第 N 项」的引用
   while IFS= read -r n; do
-    printf '%s\n' "$backlog_nums" | grep -qx "$n" \
+    grep -qx "$n" <<< "$backlog_nums" \
       || { fail "docs/07 item $n is referenced, but it is missing from the backlog"; BAD_REF=$((BAD_REF + 1)); }
   done < <(grep -rhE '07-feature-status|docs/07' \
              src-tauri/src src plugins tools AGENTS.md docs 2>/dev/null \
@@ -809,13 +830,11 @@ else
 
   # 代码里所有 BUG-N 的引用（BUG-5 这种占位也算，所以只查编号在不在表里）
   while IFS= read -r n; do
-    printf '%s\n' "$bug_nums" | grep -qx "$n" \
+    grep -qx "$n" <<< "$bug_nums" \
       || { fail "BUG-$n is referenced, but it is missing from the bug list"; BAD_REF=$((BAD_REF + 1)); }
   done < <(grep -rhoE 'BUG-[0-9]+' src-tauri/src src plugins tools AGENTS.md docs 2>/dev/null \
            | sort -u | grep -oE '[0-9]+' | sort -u)
-
-  # ⚠️ 计数要 `printf '%s\n'`：`printf '%s'` 不带尾换行时 `wc -l` 会少算一行，
-  # 于是"27 项"被报成"26 项"——一个只会让人对不上号的假信息。
+  # ⚠️ 计数要 `printf '%s\n'`：不带尾换行时 `wc -l` 会少算一行（"27 项"报成 26）。
   [ "$BAD_REF" -eq 0 ] && ok "all backlog and BUG references resolve (backlog: $(printf '%s\n' "$backlog_nums" | wc -l), bugs: $(printf '%s\n' "$bug_nums" | wc -l))"
 fi
 
@@ -941,9 +960,9 @@ else
   IDS_OK=1
   while IFS= read -r id; do
     [ -z "$id" ] && continue
-    printf '%s\n' "$CSS_IDS" | grep -qx "$id" \
+    grep -qx "$id" <<< "$CSS_IDS" \
       || { fail "UI style id '$id' is built in but has no [data-ui-style] shape block"; IDS_OK=0; }
-    printf '%s\n' "$TS_IDS" | grep -qx "$id" \
+    grep -qx "$id" <<< "$TS_IDS" \
       || { fail "UI style id '$id' is built in but missing from STYLE_ORDER"; IDS_OK=0; }
   done <<< "$RUST_IDS"
   if [ "$IDS_OK" -eq 1 ]; then

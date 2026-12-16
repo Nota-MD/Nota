@@ -324,6 +324,14 @@ The artifact collection path also **uses the artifact directory** (`src-tauri/ta
 rather than `target/release/bundle` — with `--target` Tauri switches directories,
 and a hardcoded path on CI will collect zero files.
 
+`package-lint` validates the two DEBs with `lintian --fail-on error,warning` and
+the two RPMs with `rpmlint` before checksums and publication. Lintian's
+`description-starts-with-package-name` is why the Debian synopsis must not begin
+with the product name: the package name is derived from it, so a synopsis such
+as `Nota, a WYSIWYG Markdown editor` fails the gate. `tools/build-dist.mjs`
+therefore writes a neutral synopsis and keeps the product name in the long
+description.
+
 #### Why each item in the `bundle` section is the way it is
 
 | Key | Value | Why |

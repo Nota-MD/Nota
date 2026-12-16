@@ -134,7 +134,12 @@ config.app.windows[0].title = profile.identity.productName;
 config.bundle.publisher = profile.identity.publisher;
 config.bundle.homepage = profile.identity.website;
 config.bundle.copyright = profile.legal.copyright ?? undefined;
-config.bundle.shortDescription = `${profile.identity.productName}, a WYSIWYG Markdown editor`;
+// The Debian synopsis is this short description. Lintian rejects a synopsis
+// that starts with the package name (`description-starts-with-package-name`),
+// and every profile's package name is derived from `productName`, so the
+// product name must stay out of the leading position. The long description
+// still names the product.
+config.bundle.shortDescription = "WYSIWYG Markdown editor with Lua extensions";
 config.bundle.longDescription = `${profile.identity.productName} is a WYSIWYG Markdown editor with Lua extensions.`;
 config.bundle.icon = iconFiles;
 config.bundle.resources = { [resourceRoot]: "distribution" };

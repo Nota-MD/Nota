@@ -34,6 +34,9 @@ temporary Tauri configuration without compiling. Generated files are kept under
 The profile controls:
 
 - product name, binary name, identifier, publisher and data directory;
+- package metadata: the product name replaces the description, but the Debian
+  synopsis never starts with it because `lintian` rejects a synopsis that begins
+  with the package name; the long description keeps the product name;
 - application icon, About logo, platform UI style and default accent;
 - first-run defaults;
 - optional embedded settings backup;

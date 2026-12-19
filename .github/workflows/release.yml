@@ -45,11 +45,13 @@ jobs:
             label: windows-arm64
           - platform: macos-15-intel
             target: x86_64-apple-darwin
-            bundles: dmg
+            # `app` must be bundled too: a dmg-only build deletes the
+            # intermediate .app, so the updater ZIP has nothing to archive.
+            bundles: dmg,app
             label: macos-x86_64
           - platform: macos-latest
             target: aarch64-apple-darwin
-            bundles: dmg
+            bundles: dmg,app
             label: macos-arm64
     runs-on: ${{ matrix.platform }}
 

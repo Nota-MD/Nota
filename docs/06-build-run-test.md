@@ -7335,7 +7335,10 @@ as a visual-only defect.
 
 The public macOS download remains a `.dmg`. Each release also publishes
 `Nota_<version>_x64-mac.zip` and `Nota_<version>_aarch64-mac.zip` for the
-application updater. The ZIP is built with `ditto -c -k --keepParent` so the
+application updater. The two macOS matrix cells therefore request
+`--bundles dmg,app`: a dmg-only build removes the intermediate `Nota.app` after
+the disk image is written, which leaves the archive step with no bundle to
+sign and zip. The ZIP is built with `ditto -c -k --keepParent` so the
 `.app` bundle keeps its symlinks, permissions and code signature. Without a
 Developer ID certificate, the CI step ad-hoc signs the bundle
 (`codesign --force --deep --sign -`) before archiving; with a Developer ID

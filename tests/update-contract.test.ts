@@ -98,6 +98,10 @@ testCase("macOS 自更新使用带 Ed25519 签名的 app ZIP", () => {
   assertValue(keygen.includes("NOTA_APP_UPDATE_PRIVATE_KEY"), "缺少更新签名密钥生成器");
   assertValue(signing.includes('"ed25519"'), "更新签名工具不是 Ed25519");
   assertValue(workflow.includes("-mac.zip"), "Release 没有生成 macOS 自更新 ZIP");
+  assertValue(
+    (workflow.match(/bundles: dmg,app/g) ?? []).length === 2,
+    "macOS matrix must bundle dmg and app together; a dmg-only build deletes the .app",
+  );
   assertValue(update.includes("InstallKind::MacApp"), "宿主没有 macOS 安装类型");
   assertValue(update.includes("signature::verify"), "宿主安装前没有验证更新签名");
   assertValue(signature.includes("verify_strict"), "Ed25519 验证没有走严格模式");

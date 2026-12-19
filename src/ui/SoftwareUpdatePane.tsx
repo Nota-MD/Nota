@@ -14,6 +14,7 @@ import {
   events,
   on,
   type UpdateDownloadProgress,
+  type UpdateInstallBlocker,
   type UpdatePackageKind,
   type UpdateStatus,
 } from "@/bridge/ipc";
@@ -164,7 +165,7 @@ export function SoftwareUpdatePane({ autoCheck = true }: { autoCheck?: boolean }
       )}
       {status?.available && !status.canInstall && status.packageKind !== "dev" && (
         <p className="about-err">
-          {t("The update repository has no package for this installation type.")}
+          {blockedUpdateMessage(status.installBlocker, t)}
         </p>
       )}
 
@@ -254,6 +255,23 @@ function byte(value2: number | null | undefined): string {
   return `${number2 >= 10 || level === 0 ? number2.toFixed(0) : number2.toFixed(1)} ${singlePosition[level]}`;
 }
 
+function blockedUpdateMessage(
+  blocker: UpdateInstallBlocker | null,
+  t: (source: string) => string,
+): string {
+  switch (blocker) {
+    case "move-to-applications":
+      return t("Move Nota to the Applications folder to enable automatic updates.");
+    case "missing-signing-key":
+      return t("This build does not contain an update signing key.");
+    case "missing-signature":
+      return t("The update package is not signed.");
+    case "missing-package":
+    default:
+      return t("The update repository has no package for this installation type.");
+  }
+}
+
 function safeInstallDescription(
   kind: UpdatePackageKind,
   t: (source: string, ...parameter: (string | number)[]) => string,
@@ -283,6 +301,11 @@ function safeInstallDescription(
       return {
         label: t("Windows installer"),
         action: t("Launch the installer, overwrite the current installation, and restart."),
+      };
+    case "macapp":
+      return {
+        label: t("macOS application bundle"),
+        action: t("Replace this application bundle after Nota exits, then restart it."),
       };
     case "dev":
       return {

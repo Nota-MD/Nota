@@ -1,6 +1,8 @@
-/** 发行版 CSP 收紧后，运行时注入的主题样式必须继承页面 nonce。 */
+/** 发行版 CSP 收紧后，运行时注入的主题和 CodeMirror 样式必须继承页面 nonce。 */
 
-import { replaceInlineStyle } from "../src/styles/inline-style";
+import { readFileSync } from "node:fs";
+
+import { pageNonce, replaceInlineStyle } from "../src/styles/inline-style";
 
 let passed = 0;
 let failed = 0;
@@ -101,6 +103,28 @@ testCase("开发态没有 nonce 时仍可正常注入", () => {
   const style = byId.get("nota-doc-theme");
   assertValue(style?.isConnected, "开发态样式没有插入");
   assertValue(style.nonce === "", "开发态不应伪造 nonce");
+});
+
+testCase("pageNonce 从页面上现有的 style 读取 nonce", () => {
+  const { doc } = fakeDocument("tauri-style-nonce");
+  assertValue(
+    pageNonce(doc) === "tauri-style-nonce",
+    "没有读取到页面现有样式的 CSP nonce",
+  );
+});
+
+testCase("所有 CodeMirror 编辑器都传递页面 nonce", () => {
+  for (const file of [
+    "src/editor/source.ts",
+    "src/editor/code-block-cm.ts",
+    "src/ui/FrontMatterBanner.tsx",
+  ]) {
+    const source = readFileSync(file, "utf8");
+    assertValue(
+      source.includes('EditorView.cspNonce.of(pageNonce(document))'),
+      `${file} 没有把页面 nonce 交给 CodeMirror`,
+    );
+  }
 });
 
 console.log(`\n通过 ${passed} 条，失败 ${failed} 条`);

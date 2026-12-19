@@ -159,14 +159,26 @@ class CaretOverlay {
     this.stopBlink();
   }
 
-  private setPosition(cursor: HTMLSpanElement, box: CaretBox): void {
-    cursor.style.left = `${Math.round(box.left)}px`;
-    cursor.style.top = `${Math.round(box.top)}px`;
-    cursor.style.height = `${Math.max(1, Math.round(box.height))}px`;
-    this.applyClip(cursor, box);
+  private rootZoom(): number {
+    const value = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("zoom") || "1",
+    );
+    return Number.isFinite(value) && value > 0 ? value : 1;
   }
 
-  private applyClip(cursor: HTMLSpanElement, box: CaretBox): void {
+  private setPosition(cursor: HTMLSpanElement, box: CaretBox): void {
+    const zoom = this.rootZoom();
+    cursor.style.left = `${Math.round(box.left / zoom)}px`;
+    cursor.style.top = `${Math.round(box.top / zoom)}px`;
+    cursor.style.height = `${Math.max(1, Math.round(box.height / zoom))}px`;
+    this.applyClip(cursor, box, zoom);
+  }
+
+  private applyClip(
+    cursor: HTMLSpanElement,
+    box: CaretBox,
+    zoom = this.rootZoom(),
+  ): void {
     if (!this.clip) {
       cursor.style.clipPath = "";
       return;
@@ -178,8 +190,8 @@ class CaretOverlay {
       cursor.style.clipPath = "inset(100%)";
       return;
     }
-    const insetTop = Math.max(0, visibleTop - box.top);
-    const insetBottom = Math.max(0, box.top + height - visibleBottom);
+    const insetTop = Math.max(0, visibleTop - box.top) / zoom;
+    const insetBottom = Math.max(0, box.top + height - visibleBottom) / zoom;
     cursor.style.clipPath = `inset(${insetTop.toFixed(2)}px 0 ${insetBottom.toFixed(2)}px 0)`;
   }
 
@@ -213,6 +225,7 @@ class CaretOverlay {
     const deltaX = end.left - startX;
     const deltaY = end.top - startY;
     const startHeight = startRect.height;
+    const zoom = this.rootZoom();
     const sequence = this.motionSequence;
     const startedAt = performance.now();
 
@@ -223,17 +236,20 @@ class CaretOverlay {
       if (this.motionSequence !== sequence) return;
       const linear = Math.min(1, (now - startedAt) / motionDurationMs);
       const progress = cubicBezierEase(linear);
-      cursor.style.left = `${(startX + deltaX * progress).toFixed(2)}px`;
-      cursor.style.top = `${(startY + deltaY * progress).toFixed(2)}px`;
+      const left = startX + deltaX * progress;
+      const top = startY + deltaY * progress;
+      const height = startHeight + (end.height - startHeight) * progress;
+      cursor.style.left = `${(left / zoom).toFixed(2)}px`;
+      cursor.style.top = `${(top / zoom).toFixed(2)}px`;
       cursor.style.height = `${Math.max(
         1,
-        startHeight + (end.height - startHeight) * progress,
+        height / zoom,
       ).toFixed(2)}px`;
       this.applyClip(cursor, {
-        left: startX + deltaX * progress,
-        top: startY + deltaY * progress,
-        height: startHeight + (end.height - startHeight) * progress,
-      });
+        left,
+        top,
+        height,
+      }, zoom);
       if (linear < 1) {
         this.motionFrame = window.requestAnimationFrame(step);
         return;

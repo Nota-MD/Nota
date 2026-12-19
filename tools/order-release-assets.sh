@@ -22,15 +22,15 @@ mapfile -d '' linux_x64_deb < <(find_group -name '*_amd64.deb')
 mapfile -d '' linux_x64_rpm < <(find_group -name '*x86_64.rpm')
 mapfile -d '' linux_x64_appimage < <(find_group -name '*_amd64.AppImage')
 linux_x64=("${linux_x64_deb[@]}" "${linux_x64_rpm[@]}" "${linux_x64_appimage[@]}")
-mapfile -d '' macos_x64 < <(find_group -name '*_x64.dmg')
+mapfile -d '' macos_x64 < <(find_group -name '*_x64.dmg' -o -name '*_x64-mac.zip')
 mapfile -d '' win_arm64 < <(find_group -name '*_arm64-setup.exe' -o -name '*_arm64-portable.exe' -o -name '*_arm64-portable.zip')
 mapfile -d '' linux_arm64 < <(find_group -name '*_arm64.deb' -o -name '*aarch64.rpm' -o -name '*_aarch64.AppImage')
-mapfile -d '' macos_arm64 < <(find_group -name '*_aarch64.dmg')
+mapfile -d '' macos_arm64 < <(find_group -name '*_aarch64.dmg' -o -name '*_aarch64-mac.zip')
 
 for pair in "Windows x64:${#win_x64[@]}:2:required" "Linux x64:${#linux_x64[@]}:3:required" \
-            "macOS Intel:${#macos_x64[@]}:1:required" \
+            "macOS Intel:${#macos_x64[@]}:2:required" \
             "Windows ARM64:${#win_arm64[@]}:2:optional" "Linux ARM64:${#linux_arm64[@]}:3:optional" \
-            "macOS Apple Silicon:${#macos_arm64[@]}:1:required"; do
+            "macOS Apple Silicon:${#macos_arm64[@]}:2:required"; do
   IFS=: read -r label actual expected requirement <<<"$pair"
   if [[ "$actual" == "$expected" ]]; then
     continue

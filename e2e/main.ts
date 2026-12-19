@@ -82,6 +82,9 @@ Object.assign(window, {
     signalNativePointer(name: string) {
       nativeWaiters.get(name)?.();
     },
+    signalNativeDrag(name: string) {
+      nativeWaiters.get(name)?.();
+    },
   },
 });
 
@@ -256,6 +259,22 @@ async function requestNativePointer(x: number, y: number): Promise<void> {
   await sleep(100);
 }
 
+async function requestNativeDrag(
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number,
+): Promise<void> {
+  const requestId =
+    `drag:${startX},${startY},${endX},${endY}@${++nativeRequestSequence}`;
+  document.documentElement.dataset.e2eNativeDrag = requestId;
+  await new Promise<void>((resolveSignal) => nativeWaiters.set(requestId, resolveSignal));
+  nativeWaiters.delete(requestId);
+  delete document.documentElement.dataset.e2eNativeDrag;
+  await nextFrames();
+  await sleep(100);
+}
+
 async function openInlineMath(index = 0): Promise<HTMLInputElement> {
   const deadline = performance.now() + 5000;
   let render: HTMLElement | undefined;
@@ -317,6 +336,14 @@ async function clickOutsideEditor(): Promise<void> {
   );
   await nextFrames(4);
   outside.remove();
+}
+
+function installTestStyleNonce(nonce: string): () => void {
+  const source = document.createElement("style");
+  source.setAttribute("nonce", nonce);
+  source.nonce = nonce;
+  document.head.append(source);
+  return () => source.remove();
 }
 
 function assertEqual(actual: unknown, expected: unknown, message: string): void {
@@ -877,6 +904,261 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       } finally {
         applyDocTheme(null);
       }
+    },
+  },
+  {
+    name: "document selection clips formulas and diagrams while code keeps native selection",
+    async run() {
+      const previousLineNumbers =
+        document.documentElement.dataset.codeLineNumbers;
+      document.documentElement.dataset.codeLineNumbers = "on";
+      try {
+        await mount(
+          [
+            "Math, code, and diagrams.",
+            "",
+            "$$",
+            "\\int_0^1 x^2 dx = \\frac{1}{3}",
+            "$$",
+            "",
+            "```python",
+            "total = 1 + 2",
+            "total += 3",
+            "```",
+            "",
+            "```mermaid",
+            "flowchart LR",
+            "  A[Write] --> B[Render]",
+            "```",
+          ].join("\n"),
+        );
+        const svg = await waitFor<SVGSVGElement>(
+          ".nota-diagram-preview svg",
+          15_000,
+        );
+        await waitFor<HTMLElement>(
+          ".nota-code-cm .cm-content",
+          15_000,
+        );
+        const codePre = await waitFor<HTMLElement>(
+          ".nota-code-wrap > pre",
+          15_000,
+        );
+        const codeLine = await waitFor<HTMLElement>(
+          ".nota-code-cm .cm-line",
+          15_000,
+        );
+        const codeNumber = await waitFor<HTMLElement>(
+          ".nota-code-cm .cm-gutterElement",
+          15_000,
+        );
+        const mathRender = await waitFor<HTMLElement>(
+          ".nota-math-render",
+          15_000,
+        );
+        const mathBlock = mathRender.closest<HTMLElement>(".nota-math-block");
+        assert(mathBlock, "the rendered display formula has no block wrapper");
+
+        const view = editorView;
+        assert(view, "editor view is unavailable");
+        view.dispatch(
+          view.state.tr.setSelection(
+            TextSelection.create(
+              view.state.doc,
+              1,
+              view.state.doc.content.size - 1,
+            ),
+          ),
+        );
+        await nextFrames(4);
+
+        const probe = document.createElement("span");
+        probe.style.backgroundColor =
+          "var(--nota-selection-bg, var(--select-text-bg-color, Highlight))";
+        probe.style.color =
+          "var(--nota-selection-ink, var(--select-text-font-color, highlighttext))";
+        document.body.append(probe);
+        const expectedBackground = getComputedStyle(probe).backgroundColor;
+        const expectedInk = getComputedStyle(probe).color;
+        probe.remove();
+        const codeProbe = document.createElement("span");
+        codeProbe.style.backgroundColor =
+          "color-mix(in srgb, var(--fg) 16%, transparent)";
+        document.body.append(codeProbe);
+        const expectedCodeBackground =
+          getComputedStyle(codeProbe).backgroundColor;
+        codeProbe.remove();
+
+        const selectionBackground = (element: Element) =>
+          getComputedStyle(element, "::selection").backgroundColor;
+        const selectionInk = (element: Element) =>
+          getComputedStyle(element, "::selection").color;
+        const transparent = "rgba(0, 0, 0, 0)";
+
+        assertEqual(
+          selectionBackground(codePre),
+          transparent,
+          "the code fence itself still paints a document-wide selection bar",
+        );
+        assertEqual(
+          selectionBackground(codeLine),
+          expectedCodeBackground,
+          "embedded CodeMirror text does not use the code selection surface",
+        );
+        assertEqual(
+          selectionBackground(codeNumber),
+          transparent,
+          "a CodeMirror line number paints a selection background",
+        );
+        const foreign = svg.querySelector<SVGForeignObjectElement>("foreignObject");
+        const nodeLabel = foreign?.querySelector<HTMLElement>(".nodeLabel");
+        assert(foreign && nodeLabel, "the Mermaid label is not inside a foreignObject");
+        assertEqual(
+          selectionBackground(foreign),
+          transparent,
+          "the full Mermaid foreignObject paints a selection background",
+        );
+        assertEqual(
+          selectionBackground(nodeLabel),
+          expectedBackground,
+          "Mermaid node labels do not use the document selection color",
+        );
+        assertEqual(
+          selectionInk(nodeLabel),
+          expectedInk,
+          "Mermaid selected text does not use the selection ink",
+        );
+        const foreignBox = foreign.getBoundingClientRect();
+        const labelBox = nodeLabel.getBoundingClientRect();
+        assert(
+          labelBox.width > 0 && labelBox.width < foreignBox.width * 0.75,
+          `the Mermaid selection stayed as wide as its foreignObject: ` +
+            `label=${labelBox.width} foreign=${foreignBox.width}`,
+        );
+
+        assert(
+          mathRender.classList.contains("nota-in-text-selection"),
+          "the display formula was not marked as atomically selected",
+        );
+        const mathTarget =
+          mathRender.querySelector<HTMLElement>(
+            ":scope > mjx-container, :scope > .nota-math-result",
+          ) ?? mathRender;
+        assert(
+          mathTarget.getBoundingClientRect().width <
+            mathBlock.getBoundingClientRect().width * 0.8,
+          "the LaTeX selection covers the entire block instead of the formula",
+        );
+      } finally {
+        if (previousLineNumbers === undefined) {
+          delete document.documentElement.dataset.codeLineNumbers;
+        } else {
+          document.documentElement.dataset.codeLineNumbers = previousLineNumbers;
+        }
+        applyDocTheme(null);
+      }
+    },
+  },
+  {
+    name: "reverse pointer selection crosses an embedded code block",
+    async run() {
+      await mount(
+        [
+          "Before the blocks.",
+          "",
+          "```python",
+          "total = 1 + 2",
+          "total += 3",
+          "```",
+          "",
+          "After the blocks.",
+        ].join("\n"),
+      );
+      await nextFrames(4);
+      const codeContent = await waitFor<HTMLElement>(
+        ".nota-code-cm .cm-content",
+        15_000,
+      );
+      const codeLine = await waitFor<HTMLElement>(
+        ".nota-code-cm .cm-line",
+        15_000,
+      );
+      assertEqual(
+        codeContent.getAttribute("contenteditable"),
+        "false",
+        "an unfocused embedded CodeMirror remained a nested editing host",
+      );
+      const paragraphs = Array.from(
+        document.querySelectorAll<HTMLElement>(".ProseMirror > p"),
+      );
+      const before = paragraphs.find(
+        (paragraph) => paragraph.textContent?.includes("Before the blocks."),
+      );
+      const after = paragraphs.find(
+        (paragraph) => paragraph.textContent?.includes("After the blocks."),
+      );
+      assert(
+        before && after,
+        "the reverse-selection fixture did not render both surrounding paragraphs",
+      );
+      const start = after.getBoundingClientRect();
+      const end = before.getBoundingClientRect();
+      await requestNativeDrag(
+        start.right - 3,
+        start.top + start.height / 2,
+        end.left + 3,
+        end.top + end.height / 2,
+      );
+      await nextFrames(4);
+      const view = editorView;
+      assert(view, "editor view is unavailable");
+      const selection = view.state.selection;
+      const selectedText = view.state.doc.textBetween(
+        selection.from,
+        selection.to,
+        "\n",
+        "\n",
+      );
+      assert(
+        selectedText.includes("After the blocks.") &&
+          selectedText.includes("total = 1 + 2") &&
+          selectedText.includes("Before the blocks."),
+        `reverse pointer selection did not cross the code block: ` +
+          `range=${selection.from}-${selection.to} text=${JSON.stringify(selectedText)}`,
+      );
+      const domSelectedText = window.getSelection()?.toString() ?? "";
+      assert(
+        domSelectedText.includes("total = 1 + 2"),
+        `reverse pointer selection stopped at the code DOM boundary: ` +
+          `dom=${JSON.stringify(domSelectedText)}`,
+      );
+      assert(
+        document.querySelector(".ProseMirror .nota-text-selection") !== null,
+        "the custom text selection highlight did not render",
+      );
+      assertEqual(
+        codeContent.getAttribute("contenteditable"),
+        "false",
+        "crossing the code block incorrectly turned on its editing host",
+      );
+      const codeRect = codeLine.getBoundingClientRect();
+      await requestNativePointer(
+        codeRect.left + 8,
+        codeRect.top + codeRect.height / 2,
+      );
+      await nextFrames(4);
+      assertEqual(
+        codeContent.getAttribute("contenteditable"),
+        "true",
+        "clicking the code block did not restore its editable host",
+      );
+      assert(
+        codeContent === document.activeElement ||
+          codeContent.contains(document.activeElement),
+        `clicking the code block did not focus CodeMirror: active=${
+          document.activeElement?.className ?? document.activeElement?.tagName ?? "none"
+        }`,
+      );
     },
   },
   {
@@ -2982,7 +3264,19 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     async run() {
       await mount("");
       await nextFrames(3);
-      await typeText("```mermaid");
+      const fenceText = "```mermaid";
+      for (let index = 0; index < fenceText.length; index += 1) {
+        if (!document.execCommand("insertText", false, fenceText[index]!)) {
+          throw new Error(`Browser refused to insert ${JSON.stringify(fenceText[index])}`);
+        }
+        await sleep(12);
+        assertEqual(
+          serialized(),
+          fenceText.slice(0, index + 1),
+          `typing ${JSON.stringify(fenceText[index])} at index ${index} reordered the fence: ` +
+            `selection=${JSON.stringify(editor!.selectionRange())}`,
+        );
+      }
       await nextFrames(4);
       assertEqual(
         serialized(),
@@ -3060,6 +3354,39 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         !(view.state.selection instanceof NodeSelection),
         "Left selected the diagram instead of entering source mode",
       );
+      const codeView = CodeMirrorView.findFromDOM(source);
+      assert(codeView, "could not find the Mermaid CodeMirror view");
+      assertEqual(
+        source.getAttribute("contenteditable"),
+        "true",
+        "the focused Mermaid source was not an editable host",
+      );
+      codeView.dispatch({ selection: { anchor: 1 } });
+      await nextFrames();
+      await requestNativeKey("arrow-right-inside-mermaid-source");
+      assertEqual(
+        codeView.state.selection.main.head,
+        2,
+        "ArrowRight was intercepted instead of moving inside the Mermaid source",
+      );
+      await requestNativeKey("arrow-left-inside-mermaid-source");
+      assertEqual(
+        codeView.state.selection.main.head,
+        1,
+        "ArrowLeft was intercepted instead of moving inside the Mermaid source",
+      );
+      await requestNativeKey("arrow-down-inside-mermaid-source");
+      const afterDown = codeView.state.selection.main.head;
+      assert(
+        afterDown > 1,
+        `ArrowDown did not move inside the Mermaid source: cursor=${afterDown}`,
+      );
+      await requestNativeKey("arrow-up-inside-mermaid-source");
+      assertEqual(
+        codeView.state.selection.main.head,
+        1,
+        "ArrowUp did not return to the Mermaid source line",
+      );
     },
   },
   {
@@ -3123,6 +3450,21 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       assert(
         document.querySelector(".nota-link-source") !== null,
         "entering a Mermaid source editor collapsed the link source",
+      );
+      const diagramCode = CodeMirrorView.findFromDOM(diagramText);
+      assert(diagramCode, "could not find the clicked Mermaid CodeMirror view");
+      assertEqual(
+        diagramText.getAttribute("contenteditable"),
+        "true",
+        "the clicked Mermaid source was not an editable host",
+      );
+      diagramCode.dispatch({ selection: { anchor: 1 } });
+      await nextFrames();
+      await requestNativeKey("arrow-right-after-clicking-mermaid");
+      assertEqual(
+        diagramCode.state.selection.main.head,
+        2,
+        "arrow keys were intercepted after clicking into Mermaid",
       );
     },
   },
@@ -3834,82 +4176,75 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
   {
     name: "code blocks keep a visible caret and a stable mono font",
     async run() {
-      for (const zoom of [1, 1.25, 1.5]) {
-        document.documentElement.style.zoom = String(zoom);
-        await mount("```js\nABCD\n```");
-        editor!.restoreSelection({ anchor: 2, head: 2 });
-        const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content");
-        const line = await waitFor<HTMLElement>(".nota-code-cm .cm-line");
-        const before = getComputedStyle(line);
-        const beforeSize = before.fontSize;
-        const beforeFamily = before.fontFamily;
-        await nextFrames();
-        content.focus();
-        await nextFrames();
-        const after = getComputedStyle(line);
-        const ownCaret = await waitFor<HTMLElement>(
-          ".nota-code-caret-before, .nota-code-caret-after, .nota-code-empty-caret",
-        );
-        const caretStyle = getComputedStyle(ownCaret);
-        const caretPseudo = ownCaret.classList.contains("nota-code-caret-after")
-          ? "::after"
-          : "::before";
-        const paintedCaretStyle = getComputedStyle(ownCaret, caretPseudo);
-        const nativeCaret = getComputedStyle(content).caretColor;
-        assertEqual(
-          content.dataset.notaCaretBuild,
-          "inline-mark-v8",
-          `code block is missing the WebView2 inline caret guard at zoom=${zoom}`,
-        );
-        assertEqual(
-          after.fontSize,
-          beforeSize,
-          `code font size changed when the block gained focus at zoom=${zoom}`,
-        );
-        assertEqual(
-          after.fontFamily,
-          beforeFamily,
-          `code font family changed when the block gained focus at zoom=${zoom}`,
-        );
-        assert(
-          !ownCaret.hidden &&
-            caretStyle.display !== "none" &&
-            paintedCaretStyle.display !== "none",
-          `focused code block has no visible caret at zoom=${zoom} ` +
-            `(hidden=${ownCaret.hidden}, height=${ownCaret.style.height || "auto"}, ` +
-            `active=${document.activeElement?.className || document.activeElement?.tagName}, ` +
-            `selection=${JSON.stringify(editor!.selectionRange())}, ` +
-            `error=${ownCaret.dataset.error || "none"})`,
-        );
-        assert(
-          paintedCaretStyle.animationName === "nota-code-own-caret-blink",
-          `embedded code block caret is not blinking at zoom=${zoom}`,
-        );
-        assert(
-          nativeCaret === "transparent" ||
-            /^rgba\([^)]*,\s*0\)$/.test(nativeCaret),
-          `native code block caret is still visible at zoom=${zoom}: ${nativeCaret}`,
-        );
-        const caretHeight = Number.parseFloat(paintedCaretStyle.height);
-        const glyphLimit = Number.parseFloat(after.fontSize) * 1.2 + 0.5;
-        assert(
-          Number.isFinite(caretHeight) && caretHeight <= glyphLimit,
-          `embedded code block caret is taller than its glyph box at zoom=${zoom}: ` +
-            `caret=${paintedCaretStyle.height}, font=${after.fontSize}, limit=${glyphLimit}`,
-        );
-        const lineBox = line.getBoundingClientRect();
-        const caretBox = ownCaret.getBoundingClientRect();
-        assert(
-          caretBox.top >= lineBox.top - 1 &&
-            caretBox.bottom <= lineBox.bottom + 1 &&
-            caretBox.left >= lineBox.left - 1 &&
-            caretBox.left <= lineBox.right + 1,
-          `embedded code block caret escaped its source line at zoom=${zoom}: ` +
-            `line=${JSON.stringify(lineBox.toJSON())}, ` +
-            `caret=${JSON.stringify(caretBox.toJSON())}`,
-        );
+      try {
+        for (const zoom of [1, 1.25, 1.5]) {
+          document.documentElement.style.zoom = String(zoom);
+          await mount("```js\nABCD\n```");
+          editor!.restoreSelection({ anchor: 2, head: 2 });
+          const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content");
+          const line = await waitFor<HTMLElement>(".nota-code-cm .cm-line");
+          const before = getComputedStyle(line);
+          const beforeSize = before.fontSize;
+          const beforeFamily = before.fontFamily;
+          await nextFrames();
+          content.focus();
+          await sleep(260);
+          await nextFrames(4);
+          const after = getComputedStyle(line);
+          const ownCaret = await waitFor<HTMLElement>(
+            ".nota-blink-caret.nota-blink-caret-on",
+          );
+          const caretStyle = getComputedStyle(ownCaret);
+          const nativeCaret = getComputedStyle(content).caretColor;
+          assertEqual(
+            content.dataset.notaCaretBuild,
+            "inline-mark-v8",
+            `code block is missing the WebView2 inline caret guard at zoom=${zoom}`,
+          );
+          assertEqual(
+            after.fontSize,
+            beforeSize,
+            `code font size changed when the block gained focus at zoom=${zoom}`,
+          );
+          assertEqual(
+            after.fontFamily,
+            beforeFamily,
+            `code font family changed when the block gained focus at zoom=${zoom}`,
+          );
+          assert(
+            caretStyle.display !== "none" && ownCaret.getBoundingClientRect().width > 0,
+            `focused code block has no visible caret at zoom=${zoom} ` +
+              `(height=${ownCaret.style.height || "auto"}, ` +
+              `active=${document.activeElement?.className || document.activeElement?.tagName}, ` +
+              `selection=${JSON.stringify(editor!.selectionRange())})`,
+          );
+          assert(
+            nativeCaret === "transparent" ||
+              /^rgba\([^)]*,\s*0\)$/.test(nativeCaret),
+            `native code block caret is still visible at zoom=${zoom}: ${nativeCaret}`,
+          );
+          const caretHeight = Number.parseFloat(ownCaret.style.height);
+          const glyphLimit = Number.parseFloat(after.fontSize) * 1.25 + 0.5;
+          assert(
+            Number.isFinite(caretHeight) && caretHeight <= glyphLimit,
+            `embedded code block caret is taller than its glyph box at zoom=${zoom}: ` +
+              `caret=${ownCaret.style.height}, font=${after.fontSize}, limit=${glyphLimit}`,
+          );
+          const lineBox = line.getBoundingClientRect();
+          const caretBox = ownCaret.getBoundingClientRect();
+          assert(
+            caretBox.top >= lineBox.top - 2 &&
+              caretBox.bottom <= lineBox.bottom + 2 &&
+              caretBox.left >= lineBox.left - 2 &&
+              caretBox.left <= lineBox.right + 2,
+            `embedded code block caret escaped its source line at zoom=${zoom}: ` +
+              `line=${JSON.stringify(lineBox.toJSON())}, ` +
+              `caret=${JSON.stringify(caretBox.toJSON())}`,
+          );
+        }
+      } finally {
+        document.documentElement.style.zoom = "";
       }
-      document.documentElement.style.zoom = "";
     },
   },
   {
@@ -4116,48 +4451,49 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     name: "an empty code block starts its first caret at the text origin",
     async run() {
       document.documentElement.style.zoom = "1.25";
-      await mount("```js\n\n```");
-      editor!.restoreSelection({ anchor: 1, head: 1 });
-      const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content");
-      const line = await waitFor<HTMLElement>(".nota-code-cm .cm-line");
-      content.focus();
-      await nextFrames();
-      const ownCaret = await waitFor<HTMLElement>(".nota-code-empty-caret");
-      const deadline = performance.now() + 2000;
-      while (ownCaret.hidden && performance.now() < deadline) {
-        await nextFrames();
+      try {
+        await mount("```js\n\n```");
+        editor!.restoreSelection({ anchor: 1, head: 1 });
+        const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content");
+        const line = await waitFor<HTMLElement>(".nota-code-cm .cm-line");
+        content.focus();
+        await sleep(260);
+        await nextFrames(4);
+        const ownCaret = await waitFor<HTMLElement>(
+          ".nota-blink-caret.nota-blink-caret-on",
+        );
+        assert(
+          getComputedStyle(ownCaret).display !== "none" &&
+            ownCaret.getBoundingClientRect().width > 0,
+          `empty code block never displayed its first caret ` +
+            `(active=${document.activeElement?.className || document.activeElement?.tagName}, ` +
+            `selection=${JSON.stringify(editor!.selectionRange())})`,
+        );
+        const nativeCaret = getComputedStyle(content).caretColor;
+        assertEqual(
+          content.dataset.notaCaretBuild,
+          "inline-mark-v8",
+          "empty code block is missing the WebView2 inline caret guard",
+        );
+        assert(
+          nativeCaret === "transparent" ||
+            /^rgba\([^)]*,\s*0\)$/.test(nativeCaret),
+          `native caret is still visible in an empty code block: ${nativeCaret}`,
+        );
+        const lineBox = line.getBoundingClientRect();
+        const caretBox = ownCaret.getBoundingClientRect();
+        assert(
+          caretBox.top >= lineBox.top - 2 &&
+            caretBox.bottom <= lineBox.bottom + 2 &&
+            caretBox.left >= lineBox.left - 2 &&
+            caretBox.left <= lineBox.right + 2,
+          `empty code block caret started outside its text line: ` +
+            `line=${JSON.stringify(lineBox.toJSON())}, ` +
+            `caret=${JSON.stringify(caretBox.toJSON())}`,
+        );
+      } finally {
+        document.documentElement.style.zoom = "";
       }
-      assert(
-        !ownCaret.hidden,
-        `empty code block never displayed its first caret ` +
-          `(active=${document.activeElement?.className || document.activeElement?.tagName}, ` +
-          `selection=${JSON.stringify(editor!.selectionRange())}, ` +
-          `error=${ownCaret.dataset.error || "none"})`,
-      );
-      const nativeCaret = getComputedStyle(content).caretColor;
-      assertEqual(
-        content.dataset.notaCaretBuild,
-        "inline-mark-v8",
-        "empty code block is missing the WebView2 inline caret guard",
-      );
-      assert(
-        nativeCaret === "transparent" ||
-          /^rgba\([^)]*,\s*0\)$/.test(nativeCaret),
-        `native caret is still visible in an empty code block: ${nativeCaret}`,
-      );
-      await nextFrames();
-      const lineBox = line.getBoundingClientRect();
-      const caretBox = ownCaret.getBoundingClientRect();
-      assert(
-        caretBox.top >= lineBox.top - 1 &&
-          caretBox.bottom <= lineBox.bottom + 1 &&
-          caretBox.left >= lineBox.left - 1 &&
-          caretBox.left <= lineBox.right + 1,
-        `empty code block caret started outside its text line: ` +
-          `line=${JSON.stringify(lineBox.toJSON())}, ` +
-          `caret=${JSON.stringify(caretBox.toJSON())}`,
-      );
-      document.documentElement.style.zoom = "";
     },
   },
   {
@@ -4341,9 +4677,10 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "custom CHTML math keeps LaTeX glyph boxes from overlapping",
+    name: "custom CHTML math applies layout CSS and preserves LaTeX kerning",
     async run() {
       applyDocTheme(null);
+      const clearNonce = installTestStyleNonce("nota-e2e-nonce");
       try {
         await mount("before\n\n$$\n\\LaTeX\n$$");
         await waitFor<HTMLElement>(
@@ -4355,6 +4692,13 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           '.nota-math-block .nota-math-render mjx-container[jax="CHTML"]',
           15_000,
         );
+        const sheet = document.head.querySelector<HTMLStyleElement>(
+          'style[data-nota-mathjax="nota-mathjax-chtml"]',
+        );
+        assert(
+          sheet?.nonce === "nota-e2e-nonce",
+          `CHTML style lost the page CSP nonce: ${JSON.stringify(sheet?.nonce ?? null)}`,
+        );
         const glyphs = Array.from(
           document.querySelectorAll<HTMLElement>(
             ".nota-math-block .nota-math-render mjx-c",
@@ -4362,17 +4706,189 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         );
         assertEqual(glyphs.length, 5, "the LaTeX formula lost a glyph");
         await nextFrames(4);
+        const firstStyle = getComputedStyle(glyphs[0]!);
+        assertEqual(
+          firstStyle.display,
+          "inline-block",
+          "CHTML glyph layout CSS did not apply",
+        );
+        assertEqual(
+          firstStyle.textAlign,
+          "right",
+          "CHTML zero-width glyph boxes did not apply",
+        );
+        assertEqual(
+          firstStyle.clipPath,
+          "none",
+          "custom CHTML glyphs are still clipped to MathJax font metrics",
+        );
+        const mspaces = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            ".nota-math-block .nota-math-render mjx-mspace",
+          ),
+        );
+        assert(
+          mspaces.some(
+            (space) => Number.parseFloat(getComputedStyle(space).marginRight) < 0,
+          ),
+          "intentional negative TeX kerning did not apply",
+        );
         const boxes = glyphs.map((glyph) => glyph.getBoundingClientRect());
         for (let index = 1; index < boxes.length; index += 1) {
-          const previous = boxes[index - 1]!;
-          const current = boxes[index]!;
           assert(
-            current.left >= previous.right - 1,
-            `custom-font glyphs ${index - 1} and ${index} overlap: ` +
-              `${previous.right} > ${current.left}`,
+            boxes[index]!.left > boxes[index - 1]!.left,
+            `custom-font glyphs ${index - 1} and ${index} collapsed out of order`,
           );
         }
+        const fontSize = Number.parseFloat(firstStyle.fontSize);
+        const span = boxes.at(-1)!.right - boxes[0]!.left;
+        assert(
+          span < fontSize * 4.5,
+          `custom-font LaTeX wordmark expanded to ${span}px at ${fontSize}px`,
+        );
+        const render = document.querySelector<HTMLElement>(
+          ".nota-math-block .nota-math-render",
+        );
+        assert(render, "the rendered display formula is missing");
+        render.dispatchEvent(
+          new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+          }),
+        );
+        let shadowSheet: HTMLStyleElement | null = null;
+        for (let attempt = 0; attempt < 100 && !shadowSheet; attempt += 1) {
+          await nextFrames(1);
+          const preview = document.querySelector<HTMLElement>(
+            ".nota-math-block .nota-math-preview",
+          );
+          shadowSheet =
+            preview?.shadowRoot?.querySelector<HTMLStyleElement>(
+              'style[data-nota-mathjax="nota-mathjax-chtml"]',
+            ) ?? null;
+        }
+        assert(
+          shadowSheet?.nonce === "nota-e2e-nonce",
+          `CHTML shadow style lost the page CSP nonce: ${JSON.stringify(shadowSheet?.nonce ?? null)}`,
+        );
       } finally {
+        clearNonce();
+        applyDocTheme(null);
+      }
+    },
+  },
+  {
+    name: "CHTML and CodeMirror source styles survive a real Tauri-style CSP",
+    async run() {
+      const frame = document.createElement("iframe");
+      frame.title = "MathJax CSP regression";
+      frame.style.position = "fixed";
+      frame.style.left = "-10000px";
+      frame.style.width = "1000px";
+      frame.style.height = "700px";
+      frame.src = "/csp.html";
+      let status = "";
+      let detail = "";
+      try {
+        document.body.append(frame);
+        const deadline = Date.now() + 15_000;
+        while (Date.now() < deadline) {
+          const report =
+            frame.contentDocument?.querySelector<HTMLElement>("#nota-csp-report");
+          status = report?.dataset.status ?? "";
+          if (status === "passed") break;
+          if (status === "failed") {
+            detail = report?.dataset.report ?? report?.textContent ?? "unknown failure";
+            break;
+          }
+          await sleep(50);
+        }
+      } finally {
+        frame.remove();
+      }
+      assert(
+        status === "passed",
+        `MathJax CSP regression failed: ${detail || status || "timeout"}`,
+      );
+    },
+  },
+  {
+    name: "Windows LaTeX fence keeps CHTML styling across theme switches under a page CSP nonce",
+    async run() {
+      applyDocTheme(null);
+      const root = document.documentElement;
+      const previousPlatform = root.dataset.platform;
+      root.dataset.platform = "windows";
+      const clearNonce = installTestStyleNonce("nota-e2e-nonce");
+      try {
+        await mount("```math\n\\LaTeX\n```");
+        const ibmFontTheme =
+          ':root { --font-math: "DejaVu Math TeX Gyre", "Noto Sans Math", serif; }';
+        const pre = await waitFor<HTMLElement>(".nota-code-wrap.nota-code-math > pre");
+        pre.dispatchEvent(
+          new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+          }),
+        );
+        await waitFor<HTMLElement>(".nota-code-cm .cm-content", 10_000);
+        await waitFor<HTMLElement>(
+          '.nota-code-math-preview mjx-container[jax="SVG"]',
+          15_000,
+        );
+        applyDocTheme(ibmFontTheme);
+        const container = await waitFor<HTMLElement>(
+          '.nota-code-math-preview mjx-container[jax="CHTML"]',
+          15_000,
+        );
+        await nextFrames(6);
+        const glyphs = Array.from(container.querySelectorAll<HTMLElement>("mjx-c"));
+        assertEqual(glyphs.length, 5, "the LaTeX fence lost a glyph");
+        const sheet = document.head.querySelector<HTMLStyleElement>(
+          'style[data-nota-mathjax="nota-mathjax-chtml"]',
+        );
+        assert(
+          sheet?.nonce === "nota-e2e-nonce",
+          `CHTML fence style lost the page CSP nonce: ${JSON.stringify(sheet?.nonce ?? null)}`,
+        );
+        const style = getComputedStyle(glyphs[0]!);
+        assertEqual(style.display, "inline-block", "CHTML fence layout CSS did not apply");
+        assertEqual(style.textAlign, "right", "CHTML fence glyph boxes did not apply");
+        assertEqual(
+          style.clipPath,
+          "none",
+          "the LaTeX fence glyphs are still clipped to MathJax font metrics",
+        );
+        const mspaces = Array.from(container.querySelectorAll<HTMLElement>("mjx-mspace"));
+        assert(
+          mspaces.some(
+            (space) => Number.parseFloat(getComputedStyle(space).marginRight) < 0,
+          ),
+          "the LaTeX fence did not apply its negative kerning",
+        );
+        const boxes = glyphs.map((glyph) => glyph.getBoundingClientRect());
+        const fontSize = Number.parseFloat(style.fontSize);
+        const span = boxes.at(-1)!.right - boxes[0]!.left;
+        assert(
+          span < fontSize * 4.5,
+          `the LaTeX fence expanded to ${span}px at ${fontSize}px`,
+        );
+        applyDocTheme(null);
+        await waitFor<HTMLElement>(
+          '.nota-code-math-preview mjx-container[jax="SVG"]',
+          15_000,
+        );
+        applyDocTheme(ibmFontTheme);
+        await waitFor<HTMLElement>(
+          '.nota-code-math-preview mjx-container[jax="CHTML"]',
+          15_000,
+        );
+      } finally {
+        if (previousPlatform === undefined) delete root.dataset.platform;
+        else root.dataset.platform = previousPlatform;
+        clearNonce();
         applyDocTheme(null);
       }
     },
@@ -7429,6 +7945,20 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
             }
           : null,
       selectionRange: () => editor?.selectionRange() ?? null,
+      selectAll() {
+        const view = editorView;
+        if (!view) throw new Error("editor view is unavailable");
+        view.dispatch(
+          view.state.tr.setSelection(
+            TextSelection.create(
+              view.state.doc,
+              1,
+              view.state.doc.content.size - 1,
+            ),
+          ),
+        );
+        return true;
+      },
       restoreSelection: (anchor: number, head: number) =>
         editor?.restoreSelection({ anchor, head }),
       domSelection: () => {

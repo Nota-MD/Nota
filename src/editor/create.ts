@@ -143,7 +143,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
   const autoLinks = options.autoLinks ?? true;
   const autoPair = options.autoPair ?? false;
   const htmlTagAutocomplete = options.htmlTagAutocomplete ?? true;
-  const keyboardExperience = options.keyboardExperience ?? false;
+  const keyboardExperience = options.keyboardExperience ?? true;
   const defaultIndent = Math.max(1, Math.min(8, options.defaultIndent ?? 2));
 
 

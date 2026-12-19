@@ -94,6 +94,12 @@ export const codeBlockKeyboardEntry = $prose(
       view: (editorView) => {
         const onKeyDown = (event: KeyboardEvent) => {
           if (
+            event.target instanceof Element &&
+            event.target.closest(".cm-editor") !== null
+          ) {
+            return;
+          }
+          if (
             editorView.composing ||
             event.ctrlKey ||
             event.metaKey ||
@@ -842,6 +848,12 @@ export const codeBlockView = $view(
 
 
       syncChrome(initialNode);
+      const themeView = document.defaultView;
+      const onDocThemeChanged = () => {
+        if (editorDisposed) return;
+        syncChrome(currentNode);
+      };
+      themeView?.addEventListener("nota-doc-theme-changed", onDocThemeChanged);
       if (heavyPreviewStarted) preview.sameStep(initialNode, true);
 
       return {
@@ -932,6 +944,7 @@ export const codeBlockView = $view(
             document.removeEventListener("scroll", scheduleLanguageLayout, true);
           }
           mathSuggestions.destroy();
+          themeView?.removeEventListener("nota-doc-theme-changed", onDocThemeChanged);
           languagePicker?.cancelDestroy();
           codeEditor?.cancelDestroy();
 

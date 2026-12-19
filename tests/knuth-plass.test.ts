@@ -3,8 +3,12 @@ import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 
 import { canBreakBetween, isBreakableSpace, isCjkGrapheme } from "../src/editor/knuth-plass/rules";
 import { blockDecorations } from "../src/editor/knuth-plass/plugin";
-import { buildKpItems, solveKp } from "../src/editor/knuth-plass/solver";
-import type { KpUnit } from "../src/editor/knuth-plass/types";
+import {
+  buildKpItems,
+  KP_FORBIDDEN_PENALTY,
+  solveKp,
+} from "../src/editor/knuth-plass/solver";
+import type { KpItem, KpUnit } from "../src/editor/knuth-plass/types";
 
 let pass = 0;
 let fail = 0;
@@ -56,6 +60,40 @@ function units(
   return result;
 }
 
+function box(width: number): KpItem {
+  return {
+    kind: "box",
+    from: 0,
+    to: 0,
+    width,
+    stretch: 0,
+    shrink: 0,
+    whiteSpace: false,
+    cjk: false,
+    fontSize: 10,
+  };
+}
+
+function glue(
+  width: number,
+  stretch: number,
+  shrink: number,
+  penalty: number,
+): KpItem {
+  return {
+    kind: "glue",
+    from: 0,
+    to: 0,
+    width,
+    stretch,
+    shrink,
+    penalty,
+    whiteSpace: true,
+    cjk: false,
+    fontSize: 10,
+  };
+}
+
 testCase("CJK line-start and line-end rules block kinsoku breaks", () => {
   assert(canBreakBetween("\u4e2d", "\u6587"), "Han characters should have a break opportunity");
   assert(!canBreakBetween("\u4e2d", "\u3002"), "a closing full stop moved to the next line");
@@ -71,18 +109,86 @@ testCase("buildKpItems groups Latin words, spaces and CJK characters", () => {
   equal(latin[2]?.kind, "box", "second Latin word");
   equal(latin[0]?.width, 20, "first Latin word width");
   equal(latin[1]?.width, 5, "space width");
+  assert(latin[1]?.kind === "glue", "Latin word separator must be glue");
+  equal(latin[1].penalty, 0, "ordinary spaces should use the neutral penalty");
 
   const cjk = buildKpItems(units("\u4e2d\u6587"));
   equal(cjk.length, 3, "CJK break items");
   equal(cjk[1]?.kind, "glue", "a zero-width CJK break opportunity is missing");
   equal(cjk[1]?.width, 0, "CJK break glue should be zero width");
+  assert(cjk[1]?.kind === "glue", "CJK break opportunity must be glue");
+  equal(cjk[1].penalty, 0, "legal CJK breaks should use the neutral penalty");
+});
+
+testCase("forbidden and soft penalties control available breakpoints", () => {
+  const blocked = buildKpItems(units("a ?"));
+  const blockedGlue = blocked.find((item) => item.kind === "glue");
+  assert(blockedGlue?.kind === "glue", "the space before punctuation must remain glue");
+  equal(
+    blockedGlue.penalty,
+    KP_FORBIDDEN_PENALTY,
+    "a line-start punctuation guard should become a forbidden penalty",
+  );
+
+  const items: KpItem[] = [
+    box(10),
+    glue(20, 10, 6.67, 0),
+    box(10),
+    glue(10, 5, 3.33, 0),
+    box(10),
+    glue(20, 10, 6.67, 0),
+    box(10),
+    glue(10, 5, 3.33, 0),
+    box(10),
+  ];
+  const neutral = solveKp(items, 60, 0, "justify");
+  assert(neutral, "neutral penalty case should be solvable");
+  equal(neutral.lines[0]?.end, 5, "the zero-penalty plan should take the natural break");
+
+  const penalized = items.map((item, index) =>
+    index === 5 && item.kind === "glue" ? { ...item, penalty: 1_000 } : item,
+  );
+  const discouraged = solveKp(penalized, 60, 0, "justify");
+  assert(discouraged, "penalized case should be solvable");
+  equal(
+    discouraged.lines[0]?.end,
+    3,
+    "a large positive penalty should make the solver prefer the earlier break",
+  );
+
+  const encouraged = items.map((item, index) =>
+    index === 3 && item.kind === "glue" ? { ...item, penalty: -1_000 } : item,
+  );
+  const negative = solveKp(encouraged, 60, 0, "justify");
+  assert(negative, "negative penalty case should be solvable");
+  equal(
+    negative.lines[0]?.end,
+    3,
+    "a negative penalty should make an otherwise worse break preferable",
+  );
+
+  const forbidden = items.map((item, index) =>
+    index === 5 && item.kind === "glue"
+      ? { ...item, penalty: KP_FORBIDDEN_PENALTY }
+      : item,
+  );
+  const blockedPlan = solveKp(forbidden, 60, 0, "justify");
+  assert(blockedPlan, "forbidden-penalty case should still find another break");
+  equal(
+    blockedPlan.lines[0]?.end,
+    3,
+    "a penalty at the forbidden threshold must remove the breakpoint",
+  );
 });
 
 testCase("kinsoku punctuation remains with the preceding character", () => {
   const items = buildKpItems(units("\u4e2d\u3002\u6587"));
   const breakable = items
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => item.kind === "glue" && item.breakable);
+    .filter(
+      ({ item }) =>
+        item.kind === "glue" && item.penalty < KP_FORBIDDEN_PENALTY,
+    );
   equal(breakable.length, 1, "only one legal break is available after the full stop");
   equal(breakable[0]?.index, 2, "the legal break should follow the punctuation");
   const plan = solveKp(items, 22, 0, "ragged");

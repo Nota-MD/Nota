@@ -12,6 +12,10 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { loadDistributionProfile } from "./distribution-profile.mjs";
+import {
+  publicKeyBase64FromPrivateKey,
+  signUpdateBytes,
+} from "./update-signing.mjs";
 
 const args = process.argv.slice(2);
 const dir = args[0];
@@ -44,6 +48,25 @@ const files = 找文件(dir)
   .filter((path) => basename(path).includes(version))
   .sort();
 
+const privateKeyPem = process.env.NOTA_APP_UPDATE_PRIVATE_KEY
+  ?.replaceAll("\\n", "\n")
+  .trim();
+const configuredPublicKey = process.env.NOTA_APP_UPDATE_PUBLIC_KEY?.trim() ?? "";
+if (privateKeyPem) {
+  try {
+    const derivedPublicKey = publicKeyBase64FromPrivateKey(privateKeyPem);
+    if (configuredPublicKey && derivedPublicKey !== configuredPublicKey) {
+      console.error("update signing key does not match NOTA_APP_UPDATE_PUBLIC_KEY");
+      process.exit(2);
+    }
+  } catch (error) {
+    console.error(`invalid NOTA_APP_UPDATE_PRIVATE_KEY: ${error.message}`);
+    process.exit(2);
+  }
+} else if (configuredPublicKey) {
+  console.warn("NOTA_APP_UPDATE_PRIVATE_KEY is not configured; macOS update packages will not be signed");
+}
+
 const packages = {};
 for (const path of files) {
   const file = basename(path);
@@ -53,10 +76,18 @@ for (const path of files) {
   const releasePrefix =
     profile?.updates.releasePrefix ??
     "https://github.com/Nota-MD/Nota/releases/download/";
+  const signature =
+    entry.kind === "macapp" && privateKeyPem
+      ? signUpdateBytes(bytes, privateKeyPem)
+      : undefined;
+  if (entry.kind === "macapp" && !signature) {
+    console.warn(`macOS update package ${file} is unsigned`);
+  }
   packages[`${entry.kind}-${entry.arch}`] = {
     url: `${releasePrefix}${tag}/${encodeURIComponent(file)}`,
     sha256: createHash("sha256").update(bytes).digest("hex"),
     file,
+    ...(signature ? { signature } : {}),
   };
 }
 
@@ -68,6 +99,12 @@ if (requireAll) {
     const key = `${kind}-x86_64`;
     if (!packages[key]) {
       console.error(`missing x86_64 ${kind} asset for ${version}`);
+      process.exit(1);
+    }
+  }
+  for (const key of ["macapp-x86_64", "macapp-aarch64"]) {
+    if (!packages[key]) {
+      console.error(`missing ${key} asset for ${version}`);
       process.exit(1);
     }
   }
@@ -109,6 +146,8 @@ function classify(name, productName) {
   if (/^nota-.*\.aarch64\.rpm$/.test(name)) return { kind: "rpm", arch: "aarch64" };
   if (new RegExp(`^${escaped}_.*_amd64\\.AppImage$`).test(name)) return { kind: "appimage", arch: "x86_64" };
   if (new RegExp(`^${escaped}_.*_aarch64\\.AppImage$`).test(name)) return { kind: "appimage", arch: "aarch64" };
+  if (new RegExp(`^${escaped}_.*_x64-mac\\.zip$`).test(name)) return { kind: "macapp", arch: "x86_64" };
+  if (new RegExp(`^${escaped}_.*_aarch64-mac\\.zip$`).test(name)) return { kind: "macapp", arch: "aarch64" };
   if (new RegExp(`^${escaped}_.*_x64-portable\\.(?:exe|zip)$`).test(name)) return { kind: "exe", arch: "x86_64" };
   if (new RegExp(`^${escaped}_.*_arm64-portable\\.(?:exe|zip)$`).test(name)) return { kind: "exe", arch: "aarch64" };
   if (new RegExp(`^${escaped}_.*_x64-setup\\.exe$`).test(name)) return { kind: "exeinstall", arch: "x86_64" };

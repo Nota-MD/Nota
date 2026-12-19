@@ -98,6 +98,7 @@ import { wordRange, type range } from "./select";
 import { codeBlockSourceEdge } from "./code-block-boundary";
 import { registerCaretSurface } from "./caret-commander";
 import { completeHtmlTagInput, isHtmlTagLanguage } from "./html-tag-complete";
+import { pageNonce } from "@/styles/inline-style";
 
 export { codeBlockSourceEdge } from "./code-block-boundary";
 
@@ -616,6 +617,13 @@ export type codeBlockEditorOptions = {
 
 export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlockEditor {
   let alreadyCancelDestroy = false;
+  const setEditingHost = (target: EditorView, editable: boolean) => {
+    const value = editable ? "true" : "false";
+    if (target.contentDOM.tabIndex !== 0) target.contentDOM.tabIndex = 0;
+    if (target.contentDOM.getAttribute("contenteditable") !== value) {
+      target.contentDOM.setAttribute("contenteditable", value);
+    }
+  };
   const vimController = new CodeMirrorVimController(
     option.vimInput ?? null,
     option.vimHooks ?? {},
@@ -788,6 +796,7 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
     state: EditorState.create({
       doc: option.initialStartText,
       extensions: [
+        EditorView.cspNonce.of(pageNonce(document)),
         codeBracketLanguageData,
         vimController.extension(),
         EditorView.inputHandler.of((target, from, to, text) => {
@@ -865,11 +874,25 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
               u.state.selection.main.head,
             );
           }
-          if (u.focusChanged) (u.view.hasFocus ? option.clusterFocus : option.loseFocus)();
+          if (u.focusChanged) {
+            setEditingHost(u.view, u.view.hasFocus);
+            (u.view.hasFocus ? option.clusterFocus : option.loseFocus)();
+          }
         }),
       ],
     }),
   });
+  setEditingHost(view, view.hasFocus);
+  const activateEditingHost = () => setEditingHost(view, true);
+  const deactivateEditingHost = () => {
+    if (!view.hasFocus) setEditingHost(view, false);
+  };
+  view.dom.addEventListener("pointerdown", activateEditingHost, true);
+  view.dom.addEventListener("mousedown", activateEditingHost, true);
+  view.dom.addEventListener("focusin", activateEditingHost, true);
+  view.dom.addEventListener("focus", activateEditingHost, true);
+  view.dom.addEventListener("keydown", activateEditingHost, true);
+  view.dom.addEventListener("focusout", deactivateEditingHost);
 
   // WebView2 can retain a platform-drawn native caret even when an author
   // stylesheet sets transparent. Inline !important is the final precedence
@@ -946,6 +969,7 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
       vimController.setConfig(view, config);
     },
     clusterFocus: () => {
+      setEditingHost(view, true);
       view.requestMeasure();
       view.focus();
       requestAnimationFrame(() => {
@@ -955,6 +979,12 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
     hasFocusPoint: () => view.hasFocus,
     cancelDestroy: () => {
       alreadyCancelDestroy = true;
+      view.dom.removeEventListener("pointerdown", activateEditingHost, true);
+      view.dom.removeEventListener("mousedown", activateEditingHost, true);
+      view.dom.removeEventListener("focusin", activateEditingHost, true);
+      view.dom.removeEventListener("focus", activateEditingHost, true);
+      view.dom.removeEventListener("keydown", activateEditingHost, true);
+      view.dom.removeEventListener("focusout", deactivateEditingHost);
       unregisterCaretSurface();
       watchSettings.disconnect();
       view.destroy();

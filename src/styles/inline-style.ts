@@ -11,7 +11,7 @@
 
 
 
-function pageNonce(doc: Document): string {
+export function pageNonce(doc: Document = document): string {
   const source = doc.querySelector<HTMLStyleElement | HTMLScriptElement>(
     "style[nonce], script[nonce]",
   );

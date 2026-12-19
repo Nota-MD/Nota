@@ -85,6 +85,27 @@ testCase("宿主固定清单地址且不信任前端 URL", () => {
   );
 });
 
+testCase("macOS 自更新使用带 Ed25519 签名的 app ZIP", () => {
+  const manifest = read("tools", "make-update-manifest.mjs");
+  const keygen = read("tools", "update-keygen.mjs");
+  const signing = read("tools", "update-signing.mjs");
+  const workflow = read(".github", "workflows", "release.yml");
+  const update = read("src-tauri", "src", "update.rs");
+  const signature = read("src-tauri", "src", "update", "signature.rs");
+  const macos = read("src-tauri", "src", "update", "macos.rs");
+  assertValue(manifest.includes('kind: "macapp"'), "更新清单没有 macOS app 包类型");
+  assertValue(manifest.includes("signUpdateBytes"), "更新清单没有给 macOS 包签名");
+  assertValue(keygen.includes("NOTA_APP_UPDATE_PRIVATE_KEY"), "缺少更新签名密钥生成器");
+  assertValue(signing.includes('"ed25519"'), "更新签名工具不是 Ed25519");
+  assertValue(workflow.includes("-mac.zip"), "Release 没有生成 macOS 自更新 ZIP");
+  assertValue(update.includes("InstallKind::MacApp"), "宿主没有 macOS 安装类型");
+  assertValue(update.includes("signature::verify"), "宿主安装前没有验证更新签名");
+  assertValue(signature.includes("verify_strict"), "Ed25519 验证没有走严格模式");
+  assertValue(macos.includes("AppTranslocation"), "macOS 安装器没有拒绝 App Translocation");
+  assertValue(macos.includes("ditto"), "macOS 更新包没有使用 ditto 解包");
+  assertValue(macos.includes("open -n -W"), "macOS 更新器没有等待新版本启动确认");
+});
+
 testCase("应用更新可终止，并在安装后自动重启", () => {
   const source = read("src-tauri", "src", "update.rs");
   const commands = read("src-tauri", "src", "commands", "update.rs");

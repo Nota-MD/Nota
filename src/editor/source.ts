@@ -126,6 +126,7 @@ import {
   sourceWithTrailingLine,
   sourceWithoutTrailingLine,
 } from "@/editor/trailing-line";
+import { pageNonce } from "@/styles/inline-style";
 import {
   completeHtmlTagInput,
   insideMarkdownFence,
@@ -326,8 +327,14 @@ const notaTheme = EditorView.theme({
 
 
 
-  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection": {
-    backgroundColor: "var(--bg-active)",
+  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
+    backgroundColor:
+      "var(--nota-selection-bg, var(--select-text-bg-color, var(--bg-active)))",
+  },
+  "::selection": {
+    backgroundColor:
+      "var(--nota-selection-bg, var(--select-text-bg-color, var(--bg-active)))",
+    color: "var(--nota-selection-ink, var(--select-text-font-color, highlighttext))",
   },
 
 
@@ -494,6 +501,7 @@ export function createSourceEditor(options: CreateSourceOptions): SourceHandle {
     overflow === "wrap" ? EditorView.lineWrapping : [];
 
   const extensions: Extension[] = [
+    EditorView.cspNonce.of(pageNonce(document)),
     history(),
     drawSelection(),
     highlightActiveLine(),

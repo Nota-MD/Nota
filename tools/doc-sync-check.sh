@@ -330,6 +330,8 @@ PAIRS=(
   # 2026-11-01：浏览器 E2E 页面与调度器。它们加载真实编辑器，不是产品构建入口；
   # 改场景或运行方式时同步 docs/06 §5.74 与 docs/02 的测试说明。
   "e2e/main.ts                                  02,06"
+  "e2e/csp.html                                  02,06"
+  "e2e/csp-test.ts                               02,06"
   "e2e/index.html                               02,06"
   "e2e/run.mjs                                  06"
   "e2e/vite.config.ts                           06"
@@ -501,8 +503,10 @@ PAIRS=(
   "src/styles/editor-blocks.css                   04,05"
   "src/styles/bars.css                            04"
   # 2026-10-07（第 89 项）：`math-view.test.ts` 涨到 1024 行（而 ① 当时扫不到
-  # `tests/`），按职责拆成两份，地基抽成 `math-fixture.ts`——三行一起在这儿。
+  # `tests/`），按职责拆开，地基抽成 `math-fixture.ts`。
+  # NodeView cases moved again when the file crossed the 1000-line limit.
   "tests/math-view.test.ts                      02,06"
+  "tests/math-view-nodeview.test.ts             02,06"
   "tests/math-wiring.test.ts                    02,06"
   "tests/math-fixture.ts                        02,06"
   "tests/math-commands.test.ts                  02,06"

@@ -348,6 +348,7 @@ is exactly "**do not touch the original text**", so here a parse/serialize round
 |---|---|---|
 | `@codemirror/state` | `EditorState` | State container. ⚠️ `EditorState.readOnly.of(readOnly)` goes through here |
 | `@codemirror/view` | `EditorView` / `keymap` / `drawSelection` / `placeholder` | View. ⚠️ `EditorView.editable.of(!readOnly)` is **another matter** — it governs whether the DOM can be modified, `readOnly` governs whether transactions can be dispatched, and both must be provided |
+| `@codemirror/view` | `EditorView.cspNonce.of(pageNonce(document))` | Gives CodeMirror's runtime `<style>` the Tauri page nonce. Without it, WebKit and WebView2 drop the base theme's scroller and gutter layout, detaching source line numbers from the content. |
 | `@codemirror/commands` | `defaultKeymap` / `historyKeymap` / `history()` | Keymap and undo stack. **This is the only usable history in source mode** (it does not interoperate with Milkdown's). ⚠️ **These two tables must first have the entries that collide with UI shortcuts removed** (`source.ts`'s `撞车键位`, BUG-26) — CM only `preventDefault`, does not `stopPropagation`, so without removal **both sides execute on the same keypress**, and measurement found four cases of "a keypress moved something it should not have" (the most insidious: in source mode `Ctrl+/` **wraps the cursor's line in `<!-- -->`**). The criterion and the four-case comparison table are in `docs/02` §`src/editor/source.ts`; `Alt+↑` / `Alt+↓` are **deliberately not removed** (those two on the app side are not implemented yet), and must be filled in when they are wired up |
 | `@codemirror/lang-markdown` | `markdown()` | Tokenize according to CommonMark syntax (fed to highlighting) |
 | `@codemirror/language` | `syntaxHighlighting` | Map tokens to styles (`notaHighlight`) |
@@ -2653,7 +2654,7 @@ URL, the input rule waits 280ms before committing; continued typing during that 
 complete link, without leaving the final `m` outside the link. Continued typing shows the link in source state; moving outside the link
 restores the display state. The criterion `tests/url-link.test.ts` is now **51** items.
 
-After "keyboard experience optimization" (`settings.editor.keyboard_experience`, off by default) is enabled,
+After "keyboard experience optimization" (`settings.editor.keyboard_experience`, on by default) is enabled,
 when the cursor touches a link or the user single-clicks link text, `editor/link-source-reveal.ts` replaces the entire link mark
 in place with ordinary inline source `[标签](地址)`. It is not an input overlay: the label, URL, and punctuation are all
 real document characters; the arrow keys move character by character, and Delete, IME, Ctrl+A, and undo all use the native selection.
@@ -3391,6 +3392,18 @@ The approach set by the user on 2026-10-06: "**Introduce an open-source project:
 |---|---|---|---|
 | Hidden | `.nota-code-text` (`<code>`) | ProseMirror | This is contentDOM. **The document tree, undo stack, saving, and find read from it**; keep the layout box but move it outside the canvas and set it to `visibility: hidden`, not `display: none` (PM needs to map positions in by text offset, and elements without a layout box cannot be mapped). ⚠️ It also cannot stay at the origin disguised as zero-size: WebKitGTK will still count it into native selections spanning code blocks and draw the same text again below the visible code. External document themes may change `pre code` to inline display, so position, display, and selection-isolation properties all carry `!important` |
 | Visible | `.cm-editor` | CodeMirror | The layer the user sees and types in |
+
+CodeMirror injects its base and theme styles at runtime, so this embedded view
+also passes the page CSP nonce through `EditorView.cspNonce`. Without it,
+WebKit and WebView2 block the gutter layout CSS and line numbers no longer sit
+beside their source lines.
+
+Code-block selection stays a native range: when a selection crosses all lines,
+the browser paints full-line blocks rather than separate runs of selected
+characters. Do not override `pre.nota-source-surface::selection` or
+`.cm-line *::selection` in `code-block.css`; the embedded theme alone uses a
+foreground-mixed selection surface that stays visible in both light and dark
+document themes.
 
 ⚠️ **Inline marker re-parsing must exclude code blocks**: `code_block` is also `isTextblock`, and looking only at this item will cause `markHint` to re-pair `*` / `_` in code as if it were an ordinary paragraph and feed it back. On 2026-10-31 in the real window, every input in a code block copied the tail into a top-level paragraph below; the four inline rewrite entry points now uniformly use `parent.type.spec.code` to block it, and code blocks only go through the minimal text transaction from CodeMirror → ProseMirror.
 
@@ -4398,13 +4411,31 @@ MathJax 4 replaces KaTeX across inline math, display math, formula fences,
 review widgets and export. SVG is the default. When the effective `--font-math`
 differs from the root default, the runtime renders CHTML, injects the generated
 CHTML stylesheet into the target root, and re-measures glyph boxes against the
-theme font. `nota-doc-theme-changed` triggers a fresh render for connected
-targets.
+theme font after the configured fonts are available. `nota-doc-theme-changed`
+triggers a fresh render for connected targets, including formula-fence
+previews.
+MathJax's built-in CHTML glyph clip is calibrated to its bundled font metrics,
+so custom-font renders disable that `clip-path`; otherwise glyphs whose vertical
+metrics differ from MathJax's defaults, including `\LaTeX`, are cut off below
+the top half.
+
+Tauri injects a nonce into the initial page style and adds the matching source
+to `style-src`. WebView2 therefore ignores `unsafe-inline` for dynamically
+parsed styles. Generated CHTML `<style>` elements inherit the page nonce, and
+the inline `style` declarations emitted by MathJax for negative kerning and
+block positioning are re-applied through CSSOM after `innerHTML`. This keeps
+CHTML rendering working for themes such as IBM Documentation, while default and
+Adwaita themes continue to use SVG.
 
 The Knuth-Plass plugin adds node decorations only. It does not mutate the
 ProseMirror document or history; disabling the setting falls back to browser
 wrapping. Measurement pauses during composition and pointer capture, then
-schedules one refresh.
+schedules one refresh. Glue breakpoints carry TeX-style penalties: values at or
+above 10000 forbid a break, finite positive values add `penalty^2` to line
+demerits and negative values subtract `penalty^2`. Line demerits use
+`(10 + badness)^2`, adjacent fitness-class changes add 10000, and the short
+final-line preference remains a separate demerit. No discretionary hyphenation
+is generated.
 
 Formula fence languages are preserved exactly: `math`, `latex` and `tex` all
 route through the same LaTeX renderer and completion table, but the fence

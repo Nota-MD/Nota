@@ -12,6 +12,11 @@ const MAX_RATIO = 3;
 const MAX_ITEMS = 6_000;
 const MAX_CANDIDATES = 160_000;
 const MAX_ACTIVE = 512;
+export const KP_FORBIDDEN_PENALTY = 10_000;
+const LINE_PENALTY = 10;
+const ADJACENT_FITNESS_DEMERITS = 10_000;
+// Keep the previous short-last-line preference relative to line demerits.
+const SHORT_FINAL_LINE_DEMERITS = 100_000;
 
 interface RawLine {
   start: number;
@@ -45,7 +50,7 @@ function zeroGlue(
     width: 0,
     stretch: fontSize * 0.12,
     shrink: fontSize * 0.04,
-    breakable: true,
+    penalty: 0,
     whiteSpace: false,
     cjk: true,
     fontSize,
@@ -75,7 +80,7 @@ export function buildKpItems(units: readonly KpUnit[]): KpItem[] {
         index += 1;
       }
       const next = units[index] ?? null;
-      const breakable =
+      const legal =
         previousNonSpace !== null &&
         next !== null &&
         canBreakBetween(previousNonSpace.text, next.text);
@@ -86,7 +91,7 @@ export function buildKpItems(units: readonly KpUnit[]): KpItem[] {
         width,
         stretch: width * 0.5,
         shrink: width / 3,
-        breakable,
+        penalty: legal ? 0 : KP_FORBIDDEN_PENALTY,
         whiteSpace: true,
         cjk: false,
         fontSize: unit.fontSize,
@@ -102,7 +107,6 @@ export function buildKpItems(units: readonly KpUnit[]): KpItem[] {
         width: unit.width,
         stretch: 0,
         shrink: 0,
-        breakable: false,
         whiteSpace: false,
         cjk: true,
         fontSize: unit.fontSize,
@@ -141,7 +145,6 @@ export function buildKpItems(units: readonly KpUnit[]): KpItem[] {
       width,
       stretch: 0,
       shrink: 0,
-      breakable: false,
       whiteSpace: false,
       cjk: false,
       fontSize,
@@ -189,12 +192,18 @@ export function solveKp(
     prefixShrink[index + 1] = prefixShrink[index]! + item.shrink;
   }
 
-  const breakpoints: number[] = [];
+  const breakpoints: Array<{ index: number; penalty: number }> = [];
   for (let index = 1; index < count; index += 1) {
     const item = items[index];
-    if (item?.kind === "glue" && item.breakable) breakpoints.push(index);
+    if (
+      item?.kind === "glue" &&
+      Number.isFinite(item.penalty) &&
+      item.penalty < KP_FORBIDDEN_PENALTY
+    ) {
+      breakpoints.push({ index, penalty: item.penalty });
+    }
   }
-  breakpoints.push(count);
+  breakpoints.push({ index: count, penalty: 0 });
 
   let active = new Map<string, State>();
   active.set("0:1", {
@@ -209,20 +218,21 @@ export function solveKp(
   let candidates = 0;
 
   for (const breakpoint of breakpoints) {
-    const final = breakpoint === count;
+    const breakIndex = breakpoint.index;
+    const final = breakIndex === count;
     const next = new Map<string, State>();
 
     for (const state of active.values()) {
-      if (state.pos >= breakpoint) continue;
+      if (state.pos >= breakIndex) continue;
       candidates += 1;
       if (candidates > MAX_CANDIDATES) return null;
 
       const naturalWidth =
-        prefixWidth[breakpoint]! - prefixWidth[state.pos]!;
+        prefixWidth[breakIndex]! - prefixWidth[state.pos]!;
       const stretch =
-        prefixStretch[breakpoint]! - prefixStretch[state.pos]!;
+        prefixStretch[breakIndex]! - prefixStretch[state.pos]!;
       const shrink =
-        prefixShrink[breakpoint]! - prefixShrink[state.pos]!;
+        prefixShrink[breakIndex]! - prefixShrink[state.pos]!;
       const width =
         contentWidth - (state.lineCount === 0 ? indent : 0);
       if (width <= 0) continue;
@@ -253,16 +263,21 @@ export function solveKp(
       }
 
       const fitness = ratio < -0.5 ? 0 : ratio <= 0.5 ? 1 : ratio <= 1 ? 2 : 3;
-      let demerits = Math.pow(1 + badness, 2);
-      if (Math.abs(fitness - state.fitness) > 1) demerits += 100;
+      const penalty = final ? 0 : breakpoint.penalty;
+      const penaltyPower = penalty * penalty;
+      let demerits = Math.pow(LINE_PENALTY + badness, 2) +
+        (penalty >= 0 ? penaltyPower : -penaltyPower);
+      if (Math.abs(fitness - state.fitness) > 1) {
+        demerits += ADJACENT_FITNESS_DEMERITS;
+      }
       if (final && state.lineCount > 0 && naturalWidth < width * 0.18) {
-        demerits += 1_000;
+        demerits += SHORT_FINAL_LINE_DEMERITS;
       }
       const total = state.demerits + demerits;
       const line: RawLine = {
         start: state.pos,
-        end: breakpoint,
-        breakItem: final ? -1 : breakpoint,
+        end: breakIndex,
+        breakItem: final ? -1 : breakIndex,
         width,
         naturalWidth,
         ratio,
@@ -270,7 +285,7 @@ export function solveKp(
         adjust,
       };
       const created: State = {
-        pos: final ? count : breakpoint + 1,
+        pos: final ? count : breakIndex + 1,
         lineCount: state.lineCount + 1,
         fitness,
         demerits: total,
@@ -294,9 +309,9 @@ export function solveKp(
 
     for (const [key, state] of active) {
       const naturalWidth =
-        prefixWidth[breakpoint]! - prefixWidth[state.pos]!;
+        prefixWidth[breakIndex]! - prefixWidth[state.pos]!;
       const shrink =
-        prefixShrink[breakpoint]! - prefixShrink[state.pos]!;
+        prefixShrink[breakIndex]! - prefixShrink[state.pos]!;
       if (naturalWidth - shrink > contentWidth + EPSILON) active.delete(key);
     }
     if (active.size > MAX_ACTIVE) {

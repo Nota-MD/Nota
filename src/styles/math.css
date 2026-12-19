@@ -115,29 +115,10 @@
   display: block;
 }
 
-
-
-
-
-.editor-mount .ProseMirror .nota-math.ProseMirror-selectednode {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border-radius: var(--radius-sm);
-}
-
-
-.editor-mount .ProseMirror .nota-math-inline.ProseMirror-selectednode,
 .editor-mount .ProseMirror .nota-math-inline.nota-math-editing {
   background: transparent;
   border-radius: 0;
 }
-
-
-.editor-mount .ProseMirror .nota-math-block.nota-math-editing.ProseMirror-selectednode {
-  background: transparent;
-  border-radius: 0;
-}
-
-
 
 
 
@@ -211,6 +192,26 @@
 
 .editor-mount .ProseMirror .nota-math-render {
   cursor: default;
+}
+
+.editor-mount .ProseMirror .nota-math-render.nota-in-text-selection::selection,
+.editor-mount .ProseMirror .nota-math-render.nota-in-text-selection *::selection {
+  background: transparent;
+  color: inherit;
+}
+
+.editor-mount .ProseMirror .nota-math-render.nota-in-text-selection > mjx-container,
+.editor-mount .ProseMirror .nota-math-render.nota-in-text-selection > .nota-math-result {
+  background: var(--nota-selection-bg, var(--select-text-bg-color, Highlight)) !important;
+  border-radius: var(--radius-sm);
+  box-shadow:
+    0 calc(var(--doc-line-height, 1.75) * 0.5em) 0 0 var(--nota-selection-bg, var(--select-text-bg-color, Highlight)),
+    0 calc(var(--doc-line-height, 1.75) * -0.5em) 0 0 var(--nota-selection-bg, var(--select-text-bg-color, Highlight));
+}
+
+.editor-mount .ProseMirror .nota-math-block:not(.nota-math-editing) .nota-math-render.nota-in-text-selection {
+  padding-block: calc(var(--doc-line-height, 1.75) * 0.5em);
+  margin-block: calc(var(--doc-line-height, 1.75) * -0.5em);
 }
 
 .editor-mount .ProseMirror .nota-math-virtual {
@@ -463,7 +464,9 @@
 }
 
 .editor-mount .ProseMirror .nota-math-block:not(.nota-math-editing) .nota-math-render mjx-container[display="true"] {
-  margin: 0;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
   text-align: center;
 }
 
@@ -600,7 +603,10 @@ body > .nota-math-preview.nota-math-preview-floating {
   background: var(--bg-raised);
   color: var(--fg);
   transform: translateX(-50%);
-  box-shadow: var(--popup-shadow);
+  box-shadow: none;
+  filter:
+    drop-shadow(0 6px 18px rgba(0, 0, 0, 0.18))
+    drop-shadow(0 2px 5px rgba(0, 0, 0, 0.1));
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
@@ -615,7 +621,7 @@ body > .nota-math-preview.nota-math-preview-floating.nota-math-preview-visible {
 
 body > .nota-math-preview.nota-math-preview-floating::before {
   position: absolute;
-  bottom: 100%;
+  bottom: calc(100% - 1px);
   left: 50%;
   width: 0;
   height: 0;

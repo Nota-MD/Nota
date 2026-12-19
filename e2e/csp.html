@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" data-ui-style="adwaita" data-ui-mode="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="style-src 'self' 'unsafe-inline' 'nonce-nota-e2e-csp'"
+    />
+    <title>Nota runtime CSP E2E</title>
+    <style nonce="nota-e2e-csp">
+      html,
+      body {
+        min-height: 100%;
+      }
+
+      body {
+        margin: 0;
+        background: #fff;
+      }
+
+      #nota-csp-source {
+        height: 420px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="nota-csp-light"></div>
+    <div id="nota-csp-shadow"></div>
+    <div id="nota-csp-svg"></div>
+    <div id="nota-csp-source" class="editor-pane editor-pane-source">
+      <div class="editor-mount"></div>
+    </div>
+    <pre id="nota-csp-report" data-status="running">running</pre>
+    <script type="module" src="./csp-test.ts"></script>
+  </body>
+</html>

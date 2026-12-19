@@ -285,8 +285,37 @@ function createFullDiagramView(
         const verticalPadding =
           (Number.parseFloat(style.paddingTop) || 0) +
           (Number.parseFloat(style.paddingBottom) || 0);
-        const availableWidth = Math.max(1, preview.clientWidth - horizontalPadding);
-        const availableHeight = Math.max(1, preview.clientHeight - verticalPadding);
+        const horizontalBorder =
+          (Number.parseFloat(style.borderLeftWidth) || 0) +
+          (Number.parseFloat(style.borderRightWidth) || 0);
+        const verticalBorder =
+          (Number.parseFloat(style.borderTopWidth) || 0) +
+          (Number.parseFloat(style.borderBottomWidth) || 0);
+        const previewRect = preview.getBoundingClientRect();
+        const measuredWidth =
+          previewRect.width > 0 ? previewRect.width : preview.clientWidth;
+        const availableWidth =
+          measuredWidth > 0
+            ? Math.max(0, measuredWidth - horizontalPadding - horizontalBorder)
+            : 0;
+        const rawMaxHeight = style.maxHeight.trim();
+        let maxHeight = 0;
+        if (rawMaxHeight && rawMaxHeight !== "none") {
+          const match = /^(-?\d+(?:\.\d+)?)px$/.exec(rawMaxHeight);
+          if (match) {
+            const parsed = Number(match[1]);
+            if (Number.isFinite(parsed) && parsed > 0) maxHeight = parsed;
+          } else {
+            const viewportHeight = image.ownerDocument.defaultView?.innerHeight ?? 0;
+            if (viewportHeight > 0) {
+              maxHeight = Math.min(viewportHeight * 0.72, 760);
+            }
+          }
+        }
+        const availableHeight =
+          maxHeight > 0
+            ? Math.max(0, maxHeight - verticalPadding - verticalBorder)
+            : 0;
         const viewBoxWidth = image.viewBox.baseVal.width;
         const viewBoxHeight = image.viewBox.baseVal.height;
         const attributeWidth = Number.parseFloat(image.getAttribute("width") ?? "");
@@ -313,7 +342,7 @@ function createFullDiagramView(
         image.style.setProperty("width", `${fitted.width}px`, "important");
         image.style.setProperty("height", `${fitted.height}px`, "important");
         image.style.setProperty("max-width", "100%", "important");
-        image.style.setProperty("max-height", "100%", "important");
+        image.style.setProperty("max-height", "none", "important");
         image.setAttribute("preserveAspectRatio", "xMidYMid meet");
       }
 
@@ -626,11 +655,21 @@ function createFullDiagramView(
               vimHooks: vimInputHooks(view),
             });
             codeEditor = editor;
+            const restoreFocus =
+              dom.classList.contains("nota-diagram-editing") &&
+              dom.contains(document.activeElement);
             sourceBox.replaceChildren(editor.view.dom);
             editor.view.contentDOM.setAttribute("aria-label", t("Diagram source"));
-            if (dom.classList.contains("nota-diagram-editing")) {
+            if (restoreFocus) {
+              // Replacing the bootstrap textarea briefly moves focus to body.
+              // Transfer it before the deferred focusout check closes the source.
+              editor.clusterFocus();
               requestAnimationFrame(() => {
-                if (!editorDisposed && dom.classList.contains("nota-diagram-editing")) {
+                if (
+                  !editorDisposed &&
+                  dom.classList.contains("nota-diagram-editing") &&
+                  !dom.contains(document.activeElement)
+                ) {
                   editor.clusterFocus();
                 }
               });

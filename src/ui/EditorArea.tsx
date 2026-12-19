@@ -108,7 +108,7 @@ export function EditorArea({ wiring }: { wiring: EditorAreaWiring }) {
     toast,
     openDocument: documentApi.openPath,
     documentPath: activeDoc?.path ?? null,
-    keyboardExperience: settings?.editor?.keyboard_experience ?? false,
+    keyboardExperience: settings?.editor?.keyboard_experience ?? true,
   });
 
   const { recordActivity, saveDoc, closeDoc } = documentApi;
@@ -253,7 +253,7 @@ export function EditorArea({ wiring }: { wiring: EditorAreaWiring }) {
           emoji={settings?.editor?.emoji_autocomplete ?? false}
           autoPair={settings?.editor?.auto_pair ?? false}
           htmlTagAutocomplete={settings?.editor?.html_tag_autocomplete ?? true}
-          keyboardExperience={settings?.editor?.keyboard_experience ?? false}
+          keyboardExperience={settings?.editor?.keyboard_experience ?? true}
           defaultIndent={settings?.editor?.default_indent ?? 2}
           knuthPlass={settings?.editor?.knuth_plass ?? true}
           sourceOverflow={settings?.editor?.source_overflow ?? "wrap"}
@@ -273,6 +273,11 @@ export function EditorArea({ wiring }: { wiring: EditorAreaWiring }) {
 
           contentWidth={settings?.content_width ?? 760}
           limitTextWidth={settings?.limit_text_width ?? false}
+          limitPageMargin={settings?.limit_page_margin ?? false}
+          pageMarginTop={settings?.page_margin_top ?? 48}
+          pageMarginBottom={settings?.page_margin_bottom ?? 120}
+          pageMarginLeft={settings?.page_margin_left ?? 56}
+          pageMarginRight={settings?.page_margin_right ?? 56}
 
 
           spellcheckLanguage={settings?.editor?.spellcheck_langs[0]}

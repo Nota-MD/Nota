@@ -11,6 +11,9 @@ use crate::error::{NotaError, Result};
 use crate::remote;
 use crate::settings::updates::ReleaseChannel;
 
+mod macos;
+mod signature;
+
 const MANIFEST_LIMIT: u64 = 1024 * 1024;
 const PACKAGE_LIMIT: u64 = 256 * 1024 * 1024;
 const MANIFEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -26,6 +29,8 @@ pub enum InstallKind {
     Exe,
     #[serde(rename = "exeinstall")]
     ExeInstall,
+    #[serde(rename = "macapp")]
+    MacApp,
 }
 
 impl InstallKind {
@@ -37,12 +42,19 @@ impl InstallKind {
             Self::AppImage => "appimage",
             Self::Exe => "exe",
             Self::ExeInstall => "exeinstall",
+            Self::MacApp => "macapp",
         }
     }
+}
 
-    fn can_install(self) -> bool {
-        self != Self::Dev
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum InstallBlocker {
+    DevBuild,
+    MissingPackage,
+    MoveToApplications,
+    MissingSigningKey,
+    MissingSignature,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -78,6 +90,8 @@ struct ReleaseAsset {
     url: String,
     sha256: String,
     file: String,
+    #[serde(default)]
+    signature: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -88,6 +102,7 @@ pub struct UpdateStatus {
     pub package_kind: InstallKind,
     pub available: bool,
     pub can_install: bool,
+    pub install_blocker: Option<InstallBlocker>,
     pub release_url: String,
     pub notes: String,
     pub asset_name: Option<String>,
@@ -118,6 +133,7 @@ pub fn current_install_kind() -> InstallKind {
             "appimage" => Some(InstallKind::AppImage),
             "exe" => Some(InstallKind::Exe),
             "exeinstall" => Some(InstallKind::ExeInstall),
+            "macapp" => Some(InstallKind::MacApp),
             "dev" => Some(InstallKind::Dev),
             _ => None,
         } {
@@ -203,7 +219,13 @@ fn platform_install_kind() -> InstallKind {
             InstallKind::Dev
         }
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    return macos::platform_install_kind();
+    #[cfg(not(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos"
+    )))]
     {
         InstallKind::Dev
     }
@@ -227,14 +249,30 @@ pub fn check(replacements: &str, channel: ReleaseChannel) -> Result<UpdateStatus
     let current_2 = env!("CARGO_PKG_VERSION");
     let has_new_version = version_greater(&manifest_2.version, current_2);
     let character_produce_name = package.map(|p| p.file.clone());
-    let can_by_install =
-        has_new_version && kind_line.can_install() && character_produce_name.is_some();
+    let install_blocker = if !has_new_version {
+        None
+    } else if kind_line == InstallKind::Dev {
+        Some(InstallBlocker::DevBuild)
+    } else if package.is_none() {
+        Some(InstallBlocker::MissingPackage)
+    } else if kind_line == InstallKind::MacApp && !macos::current_app_ready() {
+        Some(InstallBlocker::MoveToApplications)
+    } else if kind_line == InstallKind::MacApp && !signature::configured() {
+        Some(InstallBlocker::MissingSigningKey)
+    } else if kind_line == InstallKind::MacApp
+        && package.and_then(|asset| asset.signature.as_ref()).is_none()
+    {
+        Some(InstallBlocker::MissingSignature)
+    } else {
+        None
+    };
     Ok(UpdateStatus {
         current_version: current_2.to_string(),
         latest_version: manifest_2.version,
         package_kind: kind_line,
         available: has_new_version,
-        can_install: can_by_install,
+        can_install: install_blocker.is_none(),
+        install_blocker,
         release_url: normalize_release_page_url(&manifest_2.release_url),
         notes: manifest_2.notes,
         asset_name: character_produce_name,
@@ -276,7 +314,17 @@ pub fn install(
             "The update package is not hosted on the official Nota release",
         ));
     }
-    only_line(kind_line, package, replacements, enter_read, cancelled)
+    if kind_line == InstallKind::MacApp {
+        macos::preflight()?;
+    }
+    only_line(
+        kind_line,
+        package,
+        &manifest_2.version,
+        replacements,
+        enter_read,
+        cancelled,
+    )
 }
 
 fn validate_channel_manifest(manifest_2: &ChannelManifest) -> Result<()> {
@@ -388,6 +436,7 @@ fn select_package<'a>(
 fn only_line<F>(
     kind_line: InstallKind,
     package: &ReleaseAsset,
+    target_version: &str,
     replacements: &str,
     mut enter_read: impl FnMut(DownloadProgress),
     cancelled: F,
@@ -395,7 +444,13 @@ fn only_line<F>(
 where
     F: Fn() -> bool,
 {
-    let file_3 = download_to_temp(package, replacements, &mut enter_read, &cancelled)?;
+    let file_3 = download_to_temp(
+        package,
+        kind_line,
+        replacements,
+        &mut enter_read,
+        &cancelled,
+    )?;
     if cancelled() {
         let _ = fs::remove_file(&file_3);
         return Err(NotaError::other("The update download was cancelled"));
@@ -448,6 +503,14 @@ where
                 delegated: false,
             })
         }
+        InstallKind::MacApp => {
+            macos::install_after_exit(&file_3, target_version)?;
+            Ok(InstallResult {
+                message: "The update has been downloaded. Nota will replace the application bundle and restart after exit.".to_string(),
+                restart_required: true,
+                delegated: false,
+            })
+        }
         InstallKind::Dev => unreachable!("The development build stopped before downloading"),
     }
 }
@@ -457,6 +520,7 @@ const MAIN_DEV_UPDATE_COMMAND: &str =
 
 fn download_to_temp<F>(
     package: &ReleaseAsset,
+    kind_line: InstallKind,
     replacements: &str,
     enter_read: &mut impl FnMut(DownloadProgress),
     cancelled: &F,
@@ -493,6 +557,9 @@ where
             "Update package verification failed: expected {}, received {summary}",
             package.sha256
         )));
+    }
+    if kind_line == InstallKind::MacApp {
+        signature::verify(&bytes, package.signature.as_deref())?;
     }
     let directory_2 = std::env::temp_dir().join("nota-update");
     fs::create_dir_all(&directory_2).map_err(|e| {
@@ -720,6 +787,9 @@ fn by_install_name_zero_say_name(kind_line: InstallKind) -> String {
         InstallKind::ExeInstall => {
             "Run the NSIS installer with /UPDATE to replace the build and restart".to_string()
         }
+        InstallKind::MacApp => {
+            "Replace the signed macOS application bundle after exit and restart".to_string()
+        }
         InstallKind::Dev => MAIN_DEV_UPDATE_COMMAND.to_string(),
     }
 }
@@ -870,6 +940,14 @@ mod tests {
     fn install_kind_serializes() {
         let json = serde_json::to_string(&InstallKind::ExeInstall).unwrap();
         assert_eq!(json, "\"exeinstall\"");
+        assert_eq!(
+            serde_json::to_string(&InstallKind::MacApp).unwrap(),
+            "\"macapp\""
+        );
+        assert_eq!(
+            serde_json::to_string(&InstallBlocker::MissingSigningKey).unwrap(),
+            "\"missing-signing-key\""
+        );
     }
 
     #[test]

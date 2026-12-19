@@ -120,14 +120,25 @@ testCase("macOS titlebar follows document and utility window themes", () => {
   equal(settings.includes('useNativeTitlebarColor(\n    "ui"'), true, "settings titlebar");
 });
 
-testCase("macOS print and icon compositing have dedicated support", () => {
+testCase("macOS print has dedicated support and icon compositing stays generic", () => {
   const print = read("src-tauri", "src", "commands", "print.rs");
-  const main = read("src", "main.tsx");
   const icons = read("src", "styles", "icons.css");
+  const vite = read("vite.config.ts");
+  const pluginIcon = read("src", "assets", "icons", "nota-plugin-symbolic.svg");
   equal(print.includes('cfg!(target_os = "macos")'), true, "macOS print support");
-  equal(main.includes("macos"), true, "macOS platform marker");
-  equal(icons.includes('html[data-platform="macos"] .icon'), true, "macOS icon fix");
-  equal(icons.includes("mask-image: none !important"), true, "duplicate mask layer disabled");
+  equal(
+    icons.includes('data-platform="macos"'),
+    false,
+    "icon rendering still has a macOS-only branch",
+  );
+  equal(icons.includes("isolation: isolate"), true, "masked icons lack isolated compositing");
+  equal(
+    vite.includes("assetsInlineLimit") && vite.includes("/src/assets/icons/"),
+    true,
+    "icon SVGs are still inlined into CSS custom properties",
+  );
+  equal(pluginIcon.includes("<path"), true, "extension icon has no drawable path");
+  equal(/d="[^"]*A\d/.test(pluginIcon), false, "extension icon returned to arc commands");
   const colors = read("src", "styles", "theme", "color.css");
   const toast = read("src", "styles", "toast.css");
   equal(colors.includes("--danger: #ff3b30"), true, "macOS light danger color");
@@ -139,6 +150,23 @@ testCase("macOS print and icon compositing have dedicated support", () => {
     true,
     "disabled primary/danger labels",
   );
+});
+
+testCase("Settings opens in a compact default window", () => {
+  const host = read("src-tauri", "src", "window_host.rs");
+  const size = /Self::Settings\s*=>\s*\(([\d.]+),\s*([\d.]+)\)/.exec(host);
+  equal(Boolean(size), true, "Settings window size is missing");
+  const width = Number(size?.[1]);
+  const height = Number(size?.[2]);
+  equal(width <= 900, true, `Settings window is too wide: ${width}`);
+  equal(height <= 640, true, `Settings window is too tall: ${height}`);
+
+  const css = read("src", "styles", "settings.css");
+  const shell = /\.settings-shell\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  const embeddedWidth = /width:\s*min\((\d+)px,\s*94vw\)/.exec(shell)?.[1];
+  const embeddedHeight = /height:\s*min\((\d+)px,\s*88vh\)/.exec(shell)?.[1];
+  equal(Number(embeddedWidth) <= 900, true, `embedded Settings card is too wide: ${embeddedWidth}`);
+  equal(Number(embeddedHeight) <= 640, true, `embedded Settings card is too tall: ${embeddedHeight}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

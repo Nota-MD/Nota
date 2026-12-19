@@ -87,6 +87,59 @@ export function EditorPane({ settings, onChange }: PaneProps) {
         )}
       </SettingsGroup>
 
+      <SettingsGroup title={t("Page margins")}>
+        <SettingRow label={t("Limit page margins")}>
+          <Toggle
+            checked={settings.limit_page_margin}
+            onChange={(limit_page_margin) => onChange({ limit_page_margin })}
+          />
+        </SettingRow>
+        {settings.limit_page_margin && (
+          <>
+            <SettingRow label={t("Top margin")}>
+              <NumberInput
+                value={settings.page_margin_top}
+                min={0}
+                max={400}
+                suffix="px"
+                onChange={(page_margin_top) => onChange({ page_margin_top })}
+              />
+            </SettingRow>
+            <SettingRow label={t("Bottom margin")}>
+              <NumberInput
+                value={settings.page_margin_bottom}
+                min={0}
+                max={400}
+                suffix="px"
+                onChange={(page_margin_bottom) =>
+                  onChange({ page_margin_bottom })
+                }
+              />
+            </SettingRow>
+            <SettingRow label={t("Left margin")}>
+              <NumberInput
+                value={settings.page_margin_left}
+                min={0}
+                max={400}
+                suffix="px"
+                onChange={(page_margin_left) => onChange({ page_margin_left })}
+              />
+            </SettingRow>
+            <SettingRow label={t("Right margin")}>
+              <NumberInput
+                value={settings.page_margin_right}
+                min={0}
+                max={400}
+                suffix="px"
+                onChange={(page_margin_right) =>
+                  onChange({ page_margin_right })
+                }
+              />
+            </SettingRow>
+          </>
+        )}
+      </SettingsGroup>
+
       <SettingsGroup title={t("Default indent")}>
         <SettingRow>
           <NumberInput

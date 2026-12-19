@@ -48,8 +48,8 @@ testCase("Icon maps logical names to --icon-<id> with a default fallback", () =>
     "logical names are not mapped to --icon-<id>, or the default fallback is missing",
   );
   assertValue(
-    Icon.includes("WebkitMaskImage: override") && Icon.includes("maskImage: override"),
-    "WebView2 still requires a second custom-property replacement layer",
+    Icon.includes("WebkitMaskImage: override") && !Icon.includes("maskImage: override"),
+    "the inline mask must use one prefixed declaration without a duplicate alias",
   );
   assertValue(iconsCss.includes("var(--icon-override, var(--icon-base))"), "the mask does not consume the override variable");
 });

@@ -90,6 +90,16 @@ pub struct Settings {
 
     pub limit_text_width: bool,
 
+    pub limit_page_margin: bool,
+
+    pub page_margin_top: u32,
+
+    pub page_margin_bottom: u32,
+
+    pub page_margin_left: u32,
+
+    pub page_margin_right: u32,
+
     pub confirm_unsaved: bool,
 
     pub autosave_seconds: u32,
@@ -137,6 +147,11 @@ impl Default for Settings {
             content_width: 760,
 
             limit_text_width: false,
+            limit_page_margin: false,
+            page_margin_top: 48,
+            page_margin_bottom: 120,
+            page_margin_left: 56,
+            page_margin_right: 56,
             confirm_unsaved: true,
             autosave_seconds: 0,
 
@@ -368,6 +383,11 @@ mod tests {
         assert_eq!(back.content_width, 760);
 
         assert!(!back.limit_text_width);
+        assert!(!back.limit_page_margin);
+        assert_eq!(back.page_margin_top, 48);
+        assert_eq!(back.page_margin_bottom, 120);
+        assert_eq!(back.page_margin_left, 56);
+        assert_eq!(back.page_margin_right, 56);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -513,6 +533,11 @@ enable_physics = true
             "老文件里那个 900 是**旧默认生效时代**留下的值；新加的开关必须默认关，\
              否则宽窗口右边那条空档照旧（用户 2026-10-09 报的就是它）"
         );
+        assert!(!s.limit_page_margin);
+        assert_eq!(s.page_margin_top, 48);
+        assert_eq!(s.page_margin_bottom, 120);
+        assert_eq!(s.page_margin_left, 56);
+        assert_eq!(s.page_margin_right, 56);
         assert!(!s.confirm_unsaved);
         assert_eq!(s.autosave_seconds, 60);
         assert!(s.strict_markdown, "严格模式被静默关了就是这条要挡的事");
@@ -522,6 +547,23 @@ enable_physics = true
         assert_eq!(s.editor, Editor::default());
         assert_eq!(s.files, Files::default());
         assert_eq!(s.appearance, Appearance::default());
+    }
+
+    #[test]
+    fn page_margin_settings_roundtrip() {
+        let mut settings = Settings::default();
+        settings.limit_page_margin = true;
+        settings.page_margin_top = 32;
+        settings.page_margin_bottom = 96;
+        settings.page_margin_left = 80;
+        settings.page_margin_right = 72;
+        let text = toml::to_string_pretty(&settings).unwrap();
+        let back: Settings = toml::from_str(&text).unwrap();
+        assert!(back.limit_page_margin);
+        assert_eq!(back.page_margin_top, 32);
+        assert_eq!(back.page_margin_bottom, 96);
+        assert_eq!(back.page_margin_left, 80);
+        assert_eq!(back.page_margin_right, 72);
     }
 
     #[test]

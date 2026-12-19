@@ -665,6 +665,11 @@ it is placed after `bars.css` only to follow this rule; it **does not** have `.s
 and you must not add it back just because it looks like something is missing. The **last line** of the whole file is `katex/dist/katex.min.css`;
 for the reason, see `docs/05` §2.2 (without it, formulas have only HTML and no typesetting).
 
+`vite.config.ts` keeps `src/assets/icons/*.svg` as emitted URL assets instead
+of inlining small SVGs into JavaScript data URLs. This keeps icon masks on one
+stable path in Chromium, WebView2 and WebKit; do not change `assetsInlineLimit`
+to re-inline that directory.
+
 These are all in the WebView console; to see them you must first open devtools (see §3.3).
 
 ### 3.3 WebView Inspector
@@ -3715,6 +3720,8 @@ npm test
 ```
 
 As of 2026-10-17 the test roster **automatically scans** `tests/*.test.ts`, no longer maintaining a hand-copied `for` list;
+`math-view` was split again by responsibility into `math-view.test.ts` and
+`math-view-nodeview.test.ts` after the combined file crossed the 1000-line limit.
 📌 2026-10-31 added the long-tail code language table test `tests/refractor-runtime.test.ts` (5 cases): it directly pins down "the import runtime layer does not load `refractor/all`, and expands to 400 names after an active request". The full roster is auto-discovered by the script; after the share-image rework, this run was **115 suites / at least 1792 cases** (`share-card` changed from 46 cases in the old layout to 18 structural and crop-geometry criteria).
 📌 2026-11-22 added `command-palette` (4 assertions) and `review-inline`
 (6 assertions). The first covers menu-derived search and disabled-command
@@ -3729,7 +3736,7 @@ The early name-by-name list is kept below as the historical way of running.
 ```sh
 cd /home/lqy/项目/30_计算机/30-01_一些AI编程项目/Nota
 mkdir -p /tmp/nota-测试
-for n in math-view math-wiring math-commands math-suggest mark-hint math-input math-currency lang-icons atom-space accent chart-ticks instant-render math-delim inline-marks html-block smart-punctuation auto-correct emoji footnote toc doc-typography empty-doc-save table-input table-pipe lang-guess paste-clean url-link file-kind tree-options video-view heading-on-enter sidebar-resize status-metric source-mark modal-trap tablist-keys list-indent key-conflicts syntax-escape table-tab bar-close caret-snapshot front-matter focus-dim window-title panel-cards context-menu hints code-block-editing code-preview find select move-block link-edit panel-dock-state; do
+for n in math-view math-view-nodeview math-wiring math-commands math-suggest mark-hint math-input math-currency lang-icons atom-space accent chart-ticks instant-render math-delim inline-marks html-block smart-punctuation auto-correct emoji footnote toc doc-typography empty-doc-save table-input table-pipe lang-guess paste-clean url-link file-kind tree-options video-view heading-on-enter sidebar-resize status-metric source-mark modal-trap tablist-keys list-indent key-conflicts syntax-escape table-tab bar-close caret-snapshot front-matter focus-dim window-title panel-cards context-menu hints code-block-editing code-preview find select move-block link-edit panel-dock-state; do
   npx esbuild tests/$n.test.ts --bundle --platform=node --format=esm \
     --outfile=/tmp/nota-测试/$n.mjs && node /tmp/nota-测试/$n.mjs
 done       # 全过退出码 0；有不过的列出名字并退 1
@@ -7269,6 +7276,25 @@ The release profile uses `opt-level = "s"`, fat LTO, one codegen unit, symbol
 stripping and abort unwinding. Formula parsing remains in the extension package;
 the core gains only the narrow table bridge.
 
+## 0.22.1-unstable release verification
+
+The source version is `0.22.1-unstable`. Before tagging, local verification
+passed:
+
+```sh
+npm run verify:light
+npm test
+podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev cargo test --lib --locked
+npm run test:webkit
+```
+
+`verify:light` passed, the frontend suite ran 197 suites with 28019 assertions,
+and Rust ran 833 library tests. Under Xvfb, full WebKitGTK E2E passed 25/25.
+The complete Chromium E2E reports 181/197; the remaining 16 failures are
+pre-existing legacy full-suite expectations recorded as known debt. The new
+code-block selection scenario was updated for the restored native selection
+surface and passes in the complete run as well.
+
 ## 0.22.0-unstable release verification
 
 The source version is `0.22.0-unstable`. The release verification runs:
@@ -7291,6 +7317,53 @@ The frontend build type-checks and bundles MathJax 4 in place of KaTeX.
 cross target uses `x86_64-pc-windows-gnu`; native printing compiles against
 `ICoreWebView2_16::ShowPrintUI`, with a `window.print()` fallback for older
 WebView2 runtimes.
+
+The focused runtime-style CSP regression is:
+
+```sh
+NOTA_E2E_ONLY="CHTML" npm run test:e2e
+```
+
+`e2e/csp.html` mounts the real MathJax renderer and source-mode CodeMirror
+editor in an iframe whose `style-src` includes both `unsafe-inline` and a
+nonce, matching Tauri's WebKit and WebView2 policy. It checks MathJax light,
+shadow and SVG output plus CodeMirror's style nonce, row flex layout, gutter
+rules and first-line baseline, so a blocked stylesheet fails instead of passing
+as a visual-only defect.
+
+## macOS update packaging
+
+The public macOS download remains a `.dmg`. Each release also publishes
+`Nota_<version>_x64-mac.zip` and `Nota_<version>_aarch64-mac.zip` for the
+application updater. The ZIP is built with `ditto -c -k --keepParent` so the
+`.app` bundle keeps its symlinks, permissions and code signature. Without a
+Developer ID certificate, the CI step ad-hoc signs the bundle
+(`codesign --force --deep --sign -`) before archiving; with a Developer ID
+signature it leaves the existing signature in place.
+
+The update manifest stores the signed package under `macapp-x86_64` or
+`macapp-aarch64` and adds a base64 Ed25519 `signature` over the exact ZIP
+bytes. Generate a dedicated key pair with:
+
+```sh
+node tools/update-keygen.mjs
+```
+
+Put the public key in the GitHub repository variable
+`NOTA_APP_UPDATE_PUBLIC_KEY` and the private key in the Actions secret
+`NOTA_APP_UPDATE_PRIVATE_KEY`. The build embeds only the public key; the
+manifest job signs the ZIP. If either side is missing, macOS automatic
+replacement is disabled and the Software Update page reports
+`missing-signing-key` or `missing-signature`. The first unsigned public launch
+may still require Gatekeeper approval because no Apple Developer ID or
+notarization is present.
+
+On macOS, the updater only installs from a writable `.app` location such as
+`/Applications` or `~/Applications`; launches from a mounted DMG or
+`/AppTranslocation/` are rejected. It verifies the extracted bundle identifier,
+version and `codesign --verify --deep --strict`, stages it beside the current
+bundle, swaps after exit, and restores the old bundle if the new process exits
+during the startup check.
 
 The release process builds Windows x64 and ARM64 setup and portable packages,
 Linux x86_64 and ARM64 DEB/RPM/AppImage packages, and unsigned macOS Intel and

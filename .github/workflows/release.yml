@@ -145,7 +145,31 @@ jobs:
           fi
 
       - name: Build distribution packages
+        env:
+          NOTA_APP_UPDATE_PUBLIC_KEY: ${{ vars.NOTA_APP_UPDATE_PUBLIC_KEY }}
         run: npm run build:dist -- official --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"
+
+      - name: Create macOS update archive
+        if: startsWith(matrix.platform, 'macos')
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          case "${{ matrix.target }}" in
+            aarch64-*) arch=aarch64 ;;
+            *) arch=x64 ;;
+          esac
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle/macos"
+          app=$(find "$bundle" -maxdepth 1 -type d -name '*.app' -print -quit)
+          test -n "$app"
+          authority=$(/usr/bin/codesign -dv --verbose=4 "$app" 2>&1 || true)
+          if [[ "$authority" != *"Authority=Developer ID Application:"* ]]; then
+            /usr/bin/codesign --force --deep --sign - "$app"
+          fi
+          /usr/bin/codesign --verify --deep --strict --verbose=2 "$app"
+          archive="$bundle/Nota_${version}_${arch}-mac.zip"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$archive"
+          test -s "$archive"
 
       - name: Repair Linux AppImage runtime hook
         if: startsWith(matrix.platform, 'ubuntu')
@@ -217,8 +241,10 @@ jobs:
         run: |
           bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
           dmg=$(find "$bundle" -type f -name '*.dmg' -print -quit)
+          zip=$(find "$bundle" -type f -name '*-mac.zip' -print -quit)
           test -n "$dmg"
-          gh release upload "$GITHUB_REF_NAME" "$dmg" \
+          test -n "$zip"
+          gh release upload "$GITHUB_REF_NAME" "$dmg" "$zip" \
             --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Create Windows portable EXE
@@ -389,6 +415,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
           TAG: ${{ github.ref_name }}
+          NOTA_APP_UPDATE_PUBLIC_KEY: ${{ vars.NOTA_APP_UPDATE_PUBLIC_KEY }}
+          NOTA_APP_UPDATE_PRIVATE_KEY: ${{ secrets.NOTA_APP_UPDATE_PRIVATE_KEY }}
         run: |
           node tools/make-update-manifest.mjs dist "$GITHUB_REF_NAME"
           # Release downloads are flat. Hash basenames, not CI's nested

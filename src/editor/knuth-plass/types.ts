@@ -11,19 +11,33 @@ export interface KpUnit {
   readonly styleKey: string;
 }
 
-export interface KpItem {
-  readonly kind: "box" | "glue";
+export interface KpBoxItem {
+  readonly kind: "box";
   readonly from: number;
   readonly to: number;
   readonly width: number;
   readonly stretch: number;
   readonly shrink: number;
-  readonly breakable: boolean;
+  readonly whiteSpace: boolean;
+  readonly cjk: boolean;
+  readonly fontSize: number;
+}
+
+export interface KpGlueItem {
+  readonly kind: "glue";
+  readonly from: number;
+  readonly to: number;
+  readonly width: number;
+  readonly stretch: number;
+  readonly shrink: number;
+  readonly penalty: number;
   readonly whiteSpace: boolean;
   readonly cjk: boolean;
   readonly fontSize: number;
   readonly afterBox?: number;
 }
+
+export type KpItem = KpBoxItem | KpGlueItem;
 
 export interface KpLine {
   readonly start: number;

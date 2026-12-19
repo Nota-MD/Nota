@@ -119,7 +119,16 @@ mjx-container[jax="CHTML"] mjx-math *:not(mjx-break) {
   font-family: var(--font-math) !important;
 }
 `;
-  latestChtmlCss = `${css}\n${fontRule}`;
+  const glyphClipRule = `
+mjx-container[jax="CHTML"] mjx-mo > mjx-c,
+mjx-container[jax="CHTML"] mjx-mi > mjx-c,
+mjx-container[jax="CHTML"] mjx-mn > mjx-c,
+mjx-container[jax="CHTML"] mjx-ms > mjx-c,
+mjx-container[jax="CHTML"] mjx-mtext > mjx-c {
+  clip-path: none !important;
+}
+`;
+  latestChtmlCss = `${css}\n${fontRule}\n${glyphClipRule}`;
   return latestChtmlCss;
 }
 
@@ -320,8 +329,26 @@ export function renderMath(
   }
   if (result.css) applyChtmlCss(target, result.css);
   target.innerHTML = result.html;
+  restoreMathJaxInlineStyles(target);
   if (result.css) fitChtmlGlyphs(target);
   return result.error;
+}
+
+function restoreMathJaxInlineStyles(target: HTMLElement): void {
+  const styled: Array<HTMLElement | SVGElement> = [];
+  if (target.getAttribute?.("style")) styled.push(target);
+  if (typeof target.querySelectorAll === "function") {
+    styled.push(...target.querySelectorAll<HTMLElement | SVGElement>("[style]"));
+  }
+
+  for (const element of styled) {
+    const cssText = element.getAttribute("style");
+    if (!cssText || element.style.length > 0) continue;
+    // Tauri's style nonce makes WebView2 ignore unsafe-inline for parsed style
+    // attributes. Assigning the same declarations through CSSOM is permitted
+    // and restores MathJax's positioning and TeX kerning.
+    element.style.cssText = cssText;
+  }
 }
 
 function fitChtmlGlyphs(target: HTMLElement, scheduleFonts = true): void {
@@ -329,17 +356,10 @@ function fitChtmlGlyphs(target: HTMLElement, scheduleFonts = true): void {
   const view = doc?.defaultView;
   if (!doc || !view) return;
 
-  for (const space of target.querySelectorAll<HTMLElement>("mjx-mspace")) {
-    for (const side of ["marginLeft", "marginRight"] as const) {
-      if (Number.parseFloat(space.style[side]) < 0) {
-        space.style[side] = "0em";
-      }
-    }
-  }
-
   const context = doc.createElement("canvas").getContext("2d");
   if (!context) return;
   const measurements = new Map<string, number>();
+  const fontSpecs = new Map<string, Set<string>>();
   for (const glyph of target.querySelectorAll<HTMLElement>("mjx-c")) {
     const text = glyph.textContent ?? "";
     if (!text) continue;
@@ -347,21 +367,70 @@ function fitChtmlGlyphs(target: HTMLElement, scheduleFonts = true): void {
     const fontSize = Number.parseFloat(style.fontSize);
     const fontFamily = style.fontFamily;
     if (!Number.isFinite(fontSize) || fontSize <= 0 || !fontFamily) continue;
-    const key = `${fontSize}|${style.fontStyle}|${style.fontWeight}|${fontFamily}|${text}`;
+    const fontSpec = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${fontFamily}`;
+    const key = `${fontSpec}|${text}`;
+    const chars = fontSpecs.get(fontSpec);
+    if (chars) chars.add(text);
+    else fontSpecs.set(fontSpec, new Set([text]));
     let width = measurements.get(key);
     if (width === undefined) {
-      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${fontFamily}`;
+      context.font = fontSpec;
       width = context.measureText(text).width / fontSize;
       measurements.set(key, width);
     }
     glyph.style.paddingRight = `${Math.max(0, width).toFixed(4)}em`;
   }
 
-  if (scheduleFonts && doc.fonts?.ready) {
-    void doc.fonts.ready.then(() => {
-      if (target.isConnected) fitChtmlGlyphs(target, false);
-    });
+  if (scheduleFonts && doc.fonts) {
+    const pending: Array<Promise<unknown>> = [];
+    if (typeof doc.fonts.load === "function") {
+      for (const [fontSpec, chars] of fontSpecs) {
+        try {
+          pending.push(doc.fonts.load(fontSpec, [...chars].join("")));
+        } catch {
+          // A malformed fallback stack should not abort the formula render.
+        }
+      }
+    }
+    if (doc.fonts.ready) pending.push(doc.fonts.ready);
+    if (pending.length > 0) {
+      void Promise.allSettled(pending).then(() => {
+        if (target.isConnected) fitChtmlGlyphs(target, false);
+      });
+    }
   }
+}
+
+function pageNonce(doc: Document): string {
+  // Tauri injects style nonces; CSP ignores unsafe-inline when a nonce exists.
+  const source = doc.querySelector<HTMLStyleElement | HTMLScriptElement>(
+    "style[nonce], script[nonce]",
+  );
+  return source?.nonce || source?.getAttribute("nonce") || "";
+}
+
+function installChtmlStyle(
+  parent: ParentNode,
+  doc: Document,
+  styleId: string,
+  css: string,
+): void {
+  const nonce = pageNonce(doc);
+  let style = parent.querySelector<HTMLStyleElement>(
+    `style[data-nota-mathjax="${styleId}"]`,
+  );
+  if (style && nonce && style.nonce !== nonce) {
+    style.remove();
+    style = null;
+  }
+  if (!style) {
+    style = doc.createElement("style");
+    style.dataset.notaMathjax = styleId;
+    if (nonce) style.nonce = nonce;
+    parent.append(style);
+  }
+  if (nonce && style.nonce !== nonce) style.nonce = nonce;
+  if (style.textContent !== css) style.textContent = css;
 }
 
 function applyChtmlCss(target: HTMLElement, css: string): void {
@@ -370,24 +439,8 @@ function applyChtmlCss(target: HTMLElement, css: string): void {
   const root = target.getRootNode?.();
   const styleId = "nota-mathjax-chtml";
   if (typeof ShadowRoot !== "undefined" && root instanceof ShadowRoot) {
-    let style = root.querySelector<HTMLStyleElement>(
-      `style[data-nota-mathjax="${styleId}"]`,
-    );
-    if (!style) {
-      style = doc.createElement("style");
-      style.dataset.notaMathjax = styleId;
-      root.append(style);
-    }
-    if (style.textContent !== css) style.textContent = css;
+    installChtmlStyle(root, doc, styleId, css);
     return;
   }
-  let style = doc.head.querySelector<HTMLStyleElement>(
-    `style[data-nota-mathjax="${styleId}"]`,
-  );
-  if (!style) {
-    style = doc.createElement("style");
-    style.dataset.notaMathjax = styleId;
-    doc.head.append(style);
-  }
-  if (style.textContent !== css) style.textContent = css;
+  installChtmlStyle(doc.head, doc, styleId, css);
 }

@@ -79,13 +79,10 @@ function drawDiagnostics(): void {
   const content = document.querySelector<HTMLElement>(".nota-code-cm .cm-content");
   const line = document.querySelector<HTMLElement>(".nota-code-cm .cm-line");
   const caret = document.querySelector<HTMLElement>(
-    ".nota-code-caret-before, .nota-code-caret-after, .nota-code-empty-caret",
+    ".nota-blink-caret.nota-blink-caret-on",
   );
   const nativeCaret = content ? getComputedStyle(content).caretColor : "no content";
-  const caretPseudo = caret?.classList.contains("nota-code-caret-after")
-    ? "::after"
-    : "::before";
-  const ownCaret = caret ? getComputedStyle(caret, caretPseudo) : null;
+  const ownCaret = caret ? getComputedStyle(caret) : null;
   diagnostics.textContent = [
     `BUILD=${BUILD_MARKER}`,
     `href=${location.href}`,
@@ -93,8 +90,8 @@ function drawDiagnostics(): void {
     `visualViewport.scale=${visualViewport?.scale ?? 1}`,
     `native caret-color=${nativeCaret}`,
     `inline caret guard=${content?.dataset.notaCaretBuild || "missing"}`,
-    `own caret hidden=${caret?.hidden ?? "missing"}`,
-    `own caret style height=${ownCaret?.height || "auto"}`,
+    `own caret visible=${caret !== null}`,
+    `own caret style height=${caret?.style.height || "auto"}`,
     `own caret opacity=${ownCaret?.opacity ?? "none"}`,
     `own caret rect=${JSON.stringify(rectOf(caret))}`,
     `line rect=${JSON.stringify(rectOf(line))}`,

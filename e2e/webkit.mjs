@@ -130,6 +130,279 @@ async function main() {
     );
 
     await execute("document.documentElement.dataset.codeLineNumbers='on';");
+
+    await mount(
+      [
+        "Math, code, and diagrams.",
+        "",
+        "$$",
+        "\\int_0^1 x^2 dx = \\frac{1}{3}",
+        "$$",
+        "",
+        "```python",
+        "total = 1 + 2",
+        "total += 3",
+        "```",
+        "",
+        "```mermaid",
+        "flowchart LR",
+        "  A[Write] --> B[Render]",
+        "```",
+      ].join("\n"),
+    );
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      const ready = await execute(
+        "return document.querySelector('.nota-diagram-preview svg')!==null" +
+          " && document.querySelector('.nota-code-cm .cm-content')!==null;",
+      );
+      if (ready) break;
+      await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+    }
+    await execute("window.__notaWebkitProbe.selectAll();");
+    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+    const selection = await execute(`
+      const selection=window.getSelection();
+      const preview=document.querySelector('.nota-diagram-preview');
+      const svg=preview?.querySelector('svg');
+      const codePre=document.querySelector('.nota-code-wrap > pre');
+      const codeLine=document.querySelector('.nota-code-cm .cm-line');
+      const codeNumber=document.querySelector('.nota-code-cm .cm-gutterElement');
+      const foreign=svg?.querySelector('foreignObject');
+      const nodeLabel=svg?.querySelector('foreignObject .nodeLabel');
+      const mathRender=document.querySelector('.nota-math-render');
+      const mathTarget=mathRender?.querySelector('mjx-container, .nota-math-result')||mathRender;
+      const mathBlock=document.querySelector('.nota-math-block');
+      const probe=document.createElement('span');
+      probe.style.backgroundColor='var(--nota-selection-bg, var(--select-text-bg-color, Highlight))';
+      probe.style.color='var(--nota-selection-ink, var(--select-text-font-color, highlighttext))';
+      document.body.append(probe);
+      const expectedBackground=getComputedStyle(probe).backgroundColor;
+      const expectedInk=getComputedStyle(probe).color;
+      probe.remove();
+      const codeProbe=document.createElement('span');
+      codeProbe.style.backgroundColor='color-mix(in srgb, var(--fg) 16%, transparent)';
+      document.body.append(codeProbe);
+      const expectedCodeBackground=getComputedStyle(codeProbe).backgroundColor;
+      codeProbe.remove();
+      const selectedStyle=(node,pseudo,property)=>node?getComputedStyle(node,pseudo)[property]:null;
+      return {
+        expectedBackground,
+        expectedInk,
+        expectedCodeBackground,
+        codePre:selectedStyle(codePre,'::selection','backgroundColor'),
+        codeLine:selectedStyle(codeLine,'::selection','backgroundColor'),
+        codeNumber:selectedStyle(codeNumber,'::selection','backgroundColor'),
+        foreign:selectedStyle(foreign,'::selection','backgroundColor'),
+        nodeLabel:selectedStyle(nodeLabel,'::selection','backgroundColor'),
+        nodeLabelInk:selectedStyle(nodeLabel,'::selection','color'),
+        foreignWidth:foreign?.getBoundingClientRect().width??0,
+        nodeLabelWidth:nodeLabel?.getBoundingClientRect().width??0,
+        mathMarked:mathRender?.classList.contains('nota-in-text-selection')??false,
+        mathWidth:mathTarget?.getBoundingClientRect().width??0,
+        mathBlockWidth:mathBlock?.getBoundingClientRect().width??0,
+        selectedText:selection?selection.toString().slice(0,200):null,
+      };
+    `);
+    assert.equal(selection.codePre, "rgba(0, 0, 0, 0)", JSON.stringify(selection));
+    assert.equal(selection.codeLine, selection.expectedCodeBackground, JSON.stringify(selection));
+    assert.equal(
+      selection.codeNumber,
+      "rgba(0, 0, 0, 0)",
+      JSON.stringify(selection),
+    );
+    assert.equal(selection.foreign, "rgba(0, 0, 0, 0)", JSON.stringify(selection));
+    assert.equal(selection.nodeLabel, selection.expectedBackground, JSON.stringify(selection));
+    assert.equal(selection.nodeLabelInk, selection.expectedInk, JSON.stringify(selection));
+    assert.ok(
+      selection.nodeLabelWidth > 0 &&
+        selection.nodeLabelWidth < selection.foreignWidth * 0.75,
+      `Mermaid label is not shrink-wrapped: ${JSON.stringify(selection)}`,
+    );
+    assert.ok(selection.mathMarked, JSON.stringify(selection));
+    assert.ok(
+      selection.mathWidth > 0 &&
+        selection.mathWidth < selection.mathBlockWidth * 0.8,
+      `LaTeX selection covers the whole block: ${JSON.stringify(selection)}`,
+    );
+    assert.ok(
+      selection.selectedText?.includes("total += 3") &&
+        selection.selectedText.includes("Write") &&
+        selection.selectedText.includes("Render"),
+      `whole-document selection lost content: ${JSON.stringify(selection)}`,
+    );
+
+    await mount(
+      [
+        "Before the blocks.",
+        "",
+        "```python",
+        "total = 1 + 2",
+        "total += 3",
+        "```",
+        "",
+        "After the blocks.",
+      ].join("\n"),
+    );
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      const ready = await execute(
+        "return document.querySelector('.nota-code-cm .cm-content')!==null;",
+      );
+      if (ready) break;
+      await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+    }
+    const dragCoordinates = await execute(`
+      const paragraphs=[...document.querySelectorAll('.ProseMirror > p')];
+      const before=paragraphs.find((node)=>node.textContent.includes('Before the blocks.'));
+      const after=paragraphs.find((node)=>node.textContent.includes('After the blocks.'));
+      const code=document.querySelector('.nota-code-cm .cm-content');
+      const start=after.getBoundingClientRect();
+      const end=before.getBoundingClientRect();
+      return {
+        codeEditable:code?.getAttribute('contenteditable'),
+        startX:start.right-3,
+        startY:start.top+start.height/2,
+        endX:end.left+3,
+        endY:end.top+end.height/2,
+      };
+    `);
+    assert.equal(
+      dragCoordinates.codeEditable,
+      "false",
+      "an unfocused embedded CodeMirror remained a nested editing host",
+    );
+    const dragActions = [
+      {
+        type: "pointerMove",
+        duration: 0,
+        x: dragCoordinates.startX,
+        y: dragCoordinates.startY,
+        origin: "viewport",
+      },
+      { type: "pointerDown", button: 0 },
+      ...Array.from({ length: 12 }, (_, index) => {
+        const progress = (index + 1) / 12;
+        return {
+          type: "pointerMove",
+          duration: 20,
+          x:
+            dragCoordinates.startX +
+            (dragCoordinates.endX - dragCoordinates.startX) * progress,
+          y:
+            dragCoordinates.startY +
+            (dragCoordinates.endY - dragCoordinates.startY) * progress,
+          origin: "viewport",
+        };
+      }),
+      { type: "pointerUp", button: 0 },
+    ];
+    await post(`${sessionPath}/actions`, {
+      actions: [
+        {
+          type: "pointer",
+          id: "simple-mouse",
+          parameters: { pointerType: "mouse" },
+          actions: [
+            {
+              type: "pointerMove",
+              duration: 0,
+              x: dragCoordinates.startX,
+              y: dragCoordinates.startY,
+              origin: "viewport",
+            },
+            { type: "pointerDown", button: 0 },
+            {
+              type: "pointerMove",
+              duration: 80,
+              x: dragCoordinates.endX,
+              y: dragCoordinates.startY,
+              origin: "viewport",
+            },
+            { type: "pointerUp", button: 0 },
+          ],
+        },
+      ],
+    });
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    const simpleSelection = await execute(
+      "return window.getSelection()?.toString() || '';",
+    );
+    assert.equal(
+      simpleSelection.trim(),
+      "After the blocks.",
+      "WebDriver could not establish a baseline text selection",
+    );
+    await post(`${sessionPath}/actions`, {
+      actions: [
+        {
+          type: "pointer",
+          id: "mouse",
+          parameters: { pointerType: "mouse" },
+          actions: dragActions,
+        },
+      ],
+    });
+    await new Promise((resolveWait) => setTimeout(resolveWait, 200));
+    const reverseSelection = await execute(
+      "return window.getSelection()?.toString() || '';",
+    );
+    assert.ok(
+      reverseSelection.includes("After the blocks.") &&
+        reverseSelection.includes("total = 1 + 2") &&
+        reverseSelection.includes("Before the blocks."),
+      `WebKit reverse pointer selection stopped at the code block: ` +
+        JSON.stringify({
+          dragCoordinates,
+          simpleSelection,
+          reverseSelection,
+        }),
+    );
+    const decoratedText = await execute(`
+      const target=document.querySelector('.ProseMirror .nota-text-selection');
+      const targetStyle=target?getComputedStyle(target):null;
+      const block=target?.closest('p');
+      return {
+        spans:document.querySelectorAll('.ProseMirror .nota-text-selection').length,
+        codeEditable:document.querySelector('.nota-code-cm .cm-content')?.getAttribute('contenteditable'),
+        lineHeight:block?parseFloat(getComputedStyle(block).lineHeight):0,
+        paddingTop:targetStyle?parseFloat(targetStyle.paddingTop):0,
+        backgroundSize:targetStyle?targetStyle.backgroundSize:'',
+      };
+    `);
+    assert.ok(
+      decoratedText.spans > 0,
+      `the custom text-selection decoration did not render: ${JSON.stringify(decoratedText)}`,
+    );
+    assert.ok(
+      decoratedText.paddingTop >= decoratedText.lineHeight * 0.49 &&
+        decoratedText.backgroundSize.endsWith(`${decoratedText.lineHeight}px`),
+      `the custom text selection does not follow the document line height: ` +
+        JSON.stringify(decoratedText),
+    );
+    assert.equal(
+      decoratedText.codeEditable,
+      "false",
+      "crossing the code block incorrectly turned on its editing host",
+    );
+    const codeLine = await element(".nota-code-cm .cm-line");
+    await post(`${sessionPath}/element/${codeLine}/click`, {});
+    await new Promise((resolveWait) => setTimeout(resolveWait, 200));
+    const codeFocus = await execute(`
+      const content=document.querySelector('.nota-code-cm .cm-content');
+      return {
+        editable:content?.getAttribute('contenteditable'),
+        focused:content===document.activeElement||content?.contains(document.activeElement)||false,
+      };
+    `);
+    assert.equal(
+      codeFocus.editable,
+      "true",
+      "clicking the code block did not restore its editable host",
+    );
+    assert.ok(
+      codeFocus.focused,
+      `clicking the code block did not focus CodeMirror: ${JSON.stringify(codeFocus)}`,
+    );
+
     await execute(
       "window.__notaWebkitProbe.mountSource(" +
         JSON.stringify(`## ${"很长的一行源码".repeat(180)}`) +

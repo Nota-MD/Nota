@@ -428,29 +428,32 @@ export interface FocusState {
 
 export * from "./types-settings";
 
-
 export type UpdatePackageKind =
   | "deb"
   | "rpm"
   | "appimage"
   | "exe"
   | "exeinstall"
+  | "macapp"
   | "dev";
-
-
+export type UpdateInstallBlocker =
+  | "dev-build"
+  | "missing-package"
+  | "move-to-applications"
+  | "missing-signing-key"
+  | "missing-signature";
 export interface UpdateStatus {
   currentVersion: string;
   latestVersion: string;
   packageKind: UpdatePackageKind;
   available: boolean;
   canInstall: boolean;
+  installBlocker: UpdateInstallBlocker | null;
   releaseUrl: string;
   notes: string;
   assetName: string | null;
   installCommand: string;
 }
-
-
 export interface UpdateInstallResult {
   message: string;
   restartRequired: boolean;

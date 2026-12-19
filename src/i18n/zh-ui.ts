@@ -315,6 +315,13 @@ export const uiMessages: Record<string, string> = {
   "Windows portable build": "Windows 便携版",
   "Extract and replace the portable application folder after Nota exits.": "退出 Nota 后解压并覆盖便携版程序目录。",
   "Windows installer": "Windows 安装程序",
+  "macOS application bundle": "macOS 应用包",
+  "Replace this application bundle after Nota exits, then restart it.":
+    "退出 Nota 后替换当前应用包并重新启动。",
+  "Move Nota to the Applications folder to enable automatic updates.":
+    "将 Nota 移到“应用程序”文件夹后即可启用自动更新。",
+  "This build does not contain an update signing key.": "此构建不包含更新签名密钥。",
+  "The update package is not signed.": "更新包未签名。",
   "Cancel Download": "终止下载",
   "Canceling…": "正在终止…",
   "Update download canceled.": "已终止更新下载。",

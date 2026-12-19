@@ -173,6 +173,7 @@ async function waitForReport(client) {
   const deadline = Date.now() + 300_000;
   let handledNativeRequest = "";
   let handledPointerRequest = "";
+  let handledDragRequest = "";
   for (;;) {
     const evaluated = await client.send("Runtime.evaluate", {
       expression: `(() => {
@@ -184,7 +185,8 @@ async function waitForReport(client) {
           report: report.dataset.report || "",
           text: report.textContent || "",
           nativeKey: document.documentElement.dataset.e2eNativeKey || "",
-          nativePointer: document.documentElement.dataset.e2eNativePointer || ""
+          nativePointer: document.documentElement.dataset.e2eNativePointer || "",
+          nativeDrag: document.documentElement.dataset.e2eNativeDrag || ""
         };
       })()`,
       returnByValue: true,
@@ -354,6 +356,58 @@ async function waitForReport(client) {
       });
       await client.send("Runtime.evaluate", {
         expression: `window.__notaE2E?.signalNativePointer(${JSON.stringify(state.nativePointer)})`,
+      });
+    } else if (state?.nativeDrag && state.nativeDrag !== handledDragRequest) {
+      handledDragRequest = state.nativeDrag;
+      const coordinates = state.nativeDrag
+        .replace(/@\d+$/, "")
+        .replace(/^drag:/, "");
+      const [rawStartX, rawStartY, rawEndX, rawEndY] = coordinates.split(",");
+      const startX = Number(rawStartX);
+      const startY = Number(rawStartY);
+      const endX = Number(rawEndX);
+      const endY = Number(rawEndY);
+      if (
+        !Number.isFinite(startX) ||
+        !Number.isFinite(startY) ||
+        !Number.isFinite(endX) ||
+        !Number.isFinite(endY)
+      ) {
+        throw new Error(`Invalid native drag request: ${state.nativeDrag}`);
+      }
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: startX,
+        y: startY,
+      });
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x: startX,
+        y: startY,
+        button: "left",
+        buttons: 1,
+        clickCount: 1,
+      });
+      for (let step = 1; step <= 12; step += 1) {
+        const progress = step / 12;
+        await client.send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x: startX + (endX - startX) * progress,
+          y: startY + (endY - startY) * progress,
+          button: "left",
+          buttons: 1,
+        });
+      }
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x: endX,
+        y: endY,
+        button: "left",
+        buttons: 0,
+        clickCount: 1,
+      });
+      await client.send("Runtime.evaluate", {
+        expression: `window.__notaE2E?.signalNativeDrag(${JSON.stringify(state.nativeDrag)})`,
       });
     } else if (!state?.nativeKey) {
       handledNativeRequest = "";

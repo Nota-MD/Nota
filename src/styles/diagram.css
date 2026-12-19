@@ -32,12 +32,6 @@
 
 
 
-.editor-mount .ProseMirror .nota-diagram.ProseMirror-selectednode {
-  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  outline-offset: 3px;
-  border-radius: var(--radius);
-}
-
 .editor-mount .ProseMirror .nota-diagram-body {
   display: flex;
   flex-direction: column;
@@ -138,7 +132,7 @@
 
 .editor-mount .ProseMirror .nota-diagram-preview {
   margin: 0;
-  min-height: 280px;
+  min-height: 0;
   max-height: min(72vh, 760px);
   padding: 16px;
   background: var(--doc-bg, var(--bg));
@@ -169,6 +163,47 @@
   width: auto;
   max-width: 100%;
   height: auto;
+}
+
+.editor-mount .ProseMirror .nota-diagram-preview::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg foreignObject::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg foreignObject > div::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg rect::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg path::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg line::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg polyline::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg polygon::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg circle::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg ellipse::selection {
+  background: transparent !important;
+  color: inherit !important;
+  text-shadow: none !important;
+}
+
+.editor-mount .ProseMirror .nota-diagram-preview > svg foreignObject .nodeLabel,
+.editor-mount .ProseMirror .nota-diagram-preview > svg foreignObject .nodeLabel p,
+.editor-mount .ProseMirror .nota-diagram-preview > svg foreignObject .edgeLabel,
+.editor-mount .ProseMirror .nota-diagram-preview > svg foreignObject .edgeLabel p {
+  display: inline-block;
+  width: auto !important;
+}
+
+.editor-mount .ProseMirror .nota-diagram-preview > svg foreignObject .nodeLabel::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg foreignObject .nodeLabel *::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg foreignObject .edgeLabel::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg foreignObject .edgeLabel *::selection {
+  background: var(--nota-selection-bg, var(--select-text-bg-color, Highlight)) !important;
+  color: var(--nota-selection-ink, var(--select-text-font-color, highlighttext)) !important;
+  text-shadow: none !important;
+}
+
+.editor-mount .ProseMirror .nota-diagram-preview > svg text::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg text tspan::selection,
+.editor-mount .ProseMirror .nota-diagram-preview > svg tspan::selection {
+  background: var(--nota-selection-bg, var(--select-text-bg-color, Highlight)) !important;
+  color: var(--nota-selection-ink, var(--select-text-font-color, highlighttext)) !important;
+  text-shadow: none !important;
 }
 
 

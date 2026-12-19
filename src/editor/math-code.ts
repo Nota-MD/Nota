@@ -43,21 +43,33 @@ export function createMathCodeSuggestions(
   let proposal: CreateProposalBox | null = null;
   const placeProposal = (element: HTMLElement) => {
     const editor = getEditor();
-    const cursor = editor?.getCursor() ?? 0;
-    const coords = editor?.view.coordsAtPos(cursor);
-    const width = element.getBoundingClientRect().width || 360;
-    const height = element.getBoundingClientRect().height || 240;
-    const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
-    const left = coords
-      ? Math.max(8, Math.min(coords.left, viewportWidth - width - 8))
-      : 8;
-    let top = coords ? coords.bottom + 4 : 40;
-    if (top + height > viewportHeight - 8) {
-      top = Math.max(8, (coords?.top ?? top) - height - 6);
-    }
-    element.style.left = `${left}px`;
-    element.style.top = `${top}px`;
+    if (!editor) return;
+    editor.view.requestMeasure({
+      key: element,
+      read: (view) => {
+        const cursor = view.state.selection.main.head;
+        return {
+          coords: view.coordsAtPos(cursor),
+          width: element.getBoundingClientRect().width || 360,
+          height: element.getBoundingClientRect().height || 240,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+        };
+      },
+      write: (measure) => {
+        if (!element.isConnected || element.hidden) return;
+        const { coords, width, height, viewportWidth, viewportHeight } = measure;
+        const left = coords
+          ? Math.max(8, Math.min(coords.left, viewportWidth - width - 8))
+          : 8;
+        let top = coords ? coords.bottom + 4 : 40;
+        if (top + height > viewportHeight - 8) {
+          top = Math.max(8, (coords?.top ?? top) - height - 6);
+        }
+        element.style.left = `${left}px`;
+        element.style.top = `${top}px`;
+      },
+    });
   };
   const ensureProposal = (): CreateProposalBox => {
     if (proposal) return proposal;

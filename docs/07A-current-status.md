@@ -11,7 +11,7 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.22.0-unstable` |
+| Source version | `0.22.1-unstable` |
 | Supported release platforms | Linux, Windows and unsigned macOS preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
@@ -19,9 +19,9 @@ Feature completeness remains authoritative in
 | Document themes | Adwaita light and dark are bundled |
 | Interface languages | Built-in Chinese (Simplified) and English; validated external `.nota-language` packs are installed under `data_dir()/languages` |
 | Printing | Native Linux, Windows WebView2 system print UI and a dedicated macOS WKWebView print window; light document theme required |
-| Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
+| Updates | Application updates remain experimental; Windows/Linux flows are implemented, and macOS now has an Ed25519-signed `.app.zip` flow with rollback and App Translocation/disk-image rejection. Final Windows and macOS real-device acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
-| Open GitHub issues | None. `#13`, `#16`–`#19` are closed after their fixes |
+| Open GitHub issues | `#20` remains open for the Windows Microsoft Pinyin composition caret position. `#13` and `#16`–`#19` are closed after their fixes |
 
 ## Priority definitions
 
@@ -43,8 +43,8 @@ verification is missing.
 | P0 | 126 | Linux stability | Complete | Close/restart, process cleanup, Unix socket cleanup and single-instance forwarding passed | Ten consecutive close/restart cycles need no `killall`; stale sockets and child processes do not block startup |
 | P0 | 130 | Windows settings window | Complete | Passed real Windows acceptance | First open, reopen, native close and presentation switching passed |
 | P0 | 132 | Windows title bar | Needs retest | Keep the system-title-bar flicker issue open for real Windows WebView2 verification | Five minutes without sustained flicker; normal, maximized and fullscreen paths and presentation/theme switches remain stable |
-| P2 | WIN-LINE-NUMBERS | Windows line numbers | Release known issue | Reproduce with the 0.22.0-unstable Windows package and fix source-mode and code-block gutter alignment | Line numbers sit immediately before content and share the same first-row baseline in wrapped and unwrapped text |
-| P2 | WIN-LATEX-FONT | Windows LaTeX font | Release known issue | Reproduce with a formula and formula fence whose document theme supplies `--font-math` | Rendered LaTeX uses the expected font with even, non-overlapping glyph spacing in every formula surface |
+| P2 | WIN-LINE-NUMBERS | Source and code-block line numbers | Implemented; Windows and macOS retest pending | Test source mode and code blocks in the next Windows and macOS test builds; confirm CodeMirror's runtime styles carry the Tauri page nonce | Line numbers sit immediately before content and share the same first-row baseline in wrapped and unwrapped text |
+| P2 | WIN-LATEX-FONT | Windows LaTeX font | Implemented; Windows retest pending | Test a custom-math-font theme such as IBM Documentation in the next Windows and macOS test builds; Adwaita and default themes remain on SVG | Rendered LaTeX uses the expected font with tight, non-overlapping glyph spacing and full vertical glyphs in formulas and formula fences, without switching themes or editor modes to recover |
 | P0 | 110 | Windows acceptance | Needs retest | Re-run the complete Windows update flow on a real device; the other Windows acceptance paths passed | Download, exit, overwrite, restart, cancel/failure recovery, single-instance, Host Control and plugin paths have a pass record |
 | P1 | 122 | Windows feedback checklist | Complete | All reported items have current conclusions | The Windows feedback checklist has no unresolved item |
 | P1 | 129 | External test report | Complete | Current-main retest passed; no report item remains open | Each reported issue is marked fixed, reproducible, duplicate, or invalid |
@@ -67,6 +67,7 @@ verification is missing.
 | P2 | BUG-72 | Theme switching stability | Rare | Stress repeated theme and source-mode switches | No error boundary, blank editor, or crash occurs |
 | P2 | 118 | Sidebar appearance | Complete | Passed visual acceptance | Tree, outline, resizing and CDE theme consistency passed |
 | P2 | MACOS-BUILD | macOS support | Partial | About half of the real-machine acceptance is complete; confirm the remaining runtime paths | Startup, editing, dialogs, printing, installation and Gatekeeper paths all pass |
+| P2 | MACOS-UPDATE | macOS self-update | Implemented; macOS retest pending | Generate the update key pair, configure the GitHub public/private key, build two signed ZIP releases and test replacement, restart, rollback and cancellation from `/Applications` | A signed `.app.zip` upgrade replaces the running bundle without manual DMG steps; disk-image and App Translocation launches are rejected, and a failed startup restores the old bundle |
 | P2 | LANG-DEV | Language-pack development | Implemented; real-window retest pending | Enable the switch and verify it selects `dev`, then switch manually back to the base language and reselect `dev-zh_CN`; verify persisted pack header, quoted base text, nested cards, menu focus preservation, scrolling, undo/redo and immediate apply | Existing `dev` remains unchanged; leaving the dev selection disables the overlay; malformed edits do not affect base-language operation; import keeps a backup |
 | P2 | LANG-PACK | Installed language packs | Implemented; real-window retest pending | In General → Interface language, import a valid `.nota-language` file, refresh the list, open the folder, select the pack and restart | The pack appears with a stable label, invalid ids/files produce visible diagnostics, same-id replacement keeps `pack.toml.bak`, missing entries fall back to English, and deleting the selected pack falls back safely on restart |
 | P2 | HTML-AUTO | HTML tag completion | Implemented; browser and unit verified | Keep the shared rule in WYSIWYG, source mode and HTML source blocks; retest with IME on Windows and macOS | Complete tags close, void tags do not, existing closes do not duplicate, fenced code is excluded, and one undo removes the completed insertion |

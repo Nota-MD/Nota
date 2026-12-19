@@ -18,6 +18,7 @@ import {
 } from "@/editor/front-matter";
 import { sharedCodeMirrorCaret } from "@/editor/code-caret";
 import { useT } from "@/i18n";
+import { pageNonce } from "@/styles/inline-style";
 
 const removeConfirmMs = 4000;
 
@@ -95,6 +96,7 @@ function FrontMatterSource({
       state: EditorState.create({
         doc: initialValueRef.current,
         extensions: [
+          EditorView.cspNonce.of(pageNonce(document)),
           history(),
           yaml(),
           syntaxHighlighting(yamlHighlight),

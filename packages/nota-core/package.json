@@ -1,6 +1,6 @@
 {
   "name": "@nota-md/core",
-  "version": "0.22.0-unstable",
+  "version": "0.22.1-unstable",
   "description": "The host-neutral Markdown editor engine used by Nota.",
   "license": "BSD-2-Clause",
   "type": "module",

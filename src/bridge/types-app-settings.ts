@@ -33,6 +33,11 @@ export interface Settings {
   content_width: number;
 
   limit_text_width: boolean;
+  limit_page_margin: boolean;
+  page_margin_top: number;
+  page_margin_bottom: number;
+  page_margin_left: number;
+  page_margin_right: number;
   confirm_unsaved: boolean;
   autosave_seconds: number;
 

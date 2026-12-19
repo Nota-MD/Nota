@@ -778,7 +778,7 @@ two as dead too—that is as much a lie as not marking them, just in the opposit
 | Page | Gap | Registry |
 |---|---|---|
 | File | **"Restore Draft" has been wired since 2026-11-01**: an independent copy is stored in the data directory, restored as a dirty tab without overwriting the source file; cleaned up on save / reload / delete / explicit discard. "Clear Records" is also available now | `docs/07` item 20 |
-| Editor | **All invalid controls were cleared on 2026-11-01**: `default_indent` wires up Tab indentation, `line_ending` wires up new-file line endings, `auto_pair` and Emoji completion both take effect. On 2026-11-05, `keyboard_experience` was added, off by default: when the link cursor enters the interior / either end, show the source boundary; when an image is selected or the cursor is adjacent, show the source box. On 2026-12-13, `html_tag_autocomplete` was added, on by default, and drives the shared Typora-style HTML close-tag rule in WYSIWYG, source mode and HTML blocks. `align_indent` / `show_block_source` / `copy_markdown_source` / `copy_line_when_empty` / `typewriter_keep_caret_centered` were removed due to zero consumers. The remaining risk is manual combination scenarios that have not been opened in a window, no longer fields that "do nothing when toggled" | `docs/07` |
+| Editor | **All invalid controls were cleared on 2026-11-01**: `default_indent` wires up Tab indentation, `line_ending` wires up new-file line endings, `auto_pair` and Emoji completion both take effect. On 2026-11-05, `keyboard_experience` was added, on by default: when the link cursor enters the interior / either end, show the source boundary; when an image is selected or the cursor is adjacent, show the source box. On 2026-12-13, `html_tag_autocomplete` was added, on by default, and drives the shared Typora-style HTML close-tag rule in WYSIWYG, source mode and HTML blocks. `align_indent` / `show_block_source` / `copy_markdown_source` / `copy_line_when_empty` / `typewriter_keep_caret_centered` were removed due to zero consumers. The remaining risk is manual combination scenarios that have not been opened in a window, no longer fields that "do nothing when toggled" | `docs/07` |
 | Image | **No longer "stored but ineffective" since 2026-09-26**: `insert_action` + `apply_to_local` / `apply_to_remote` / `custom_dir` / `prefer_relative` / `add_dot_slash` / `escape_url` **are all wired up**, with the sole landing point in the host `src-tauri/src/image.rs` (formula + 26 test cases), and the frontend does not compute a single path character. ⚠️ **The upload half was also wired in the second batch on 2026-09-26**: the "Upload Server" group now lives on this page (`ui/settings/panes/ImageUploadGroup.tsx`), but ⚠️ **its value is not in `settings.toml`**—it is in `~/.config/nota/image-upload.toml` (**0600**, because it holds the user's token), so this group **does not go through `paneWriter`**, nor is it affected by "General → Restore Factory Defaults" (that button swaps the entire `Settings`, deliberately not touching this group). The first six fields are still all in the `[image]` table of `settings.toml`. ⚠️ **No provider is preset**, for the boundary rationale see §11.2 second category "Third-party image upload chain". ⚠️ The criterion, truthfully stated: **wiring is `cargo test --lib` 308 items + `tsc` / `vite build` passing, not clicked through in a window** | `docs/07` item 62 |
 | Markdown | Smart punctuation and auto-correct are wired. Code-block line numbers now apply to embedded code editors and source mode; code wrapping already follows the same `data-*` settings bridge. The remaining gaps are parser-side Unicode punctuation and the limited curly/straight quote glyph choices. | `docs/07` item 72; `docs/04` source-mode row |
 | Export | Only "with / without styles" two options; margins, paper size, custom CSS not done | `docs/07` |
@@ -856,7 +856,7 @@ explicit bare domains such as `github.com` are completed with `https://`, and re
 link marks are overridden as `inclusive: false`, and new characters after link completion remain outside the link by default.
 Both closing-bracket input entry points exclude the virtual `)` in the match expression from the transaction start point, avoiding a one-position
 leftward shift of the selection; the keyboard experience layer separately corrects WebKit's trailing text input according to `link.to`.
-- "Keyboard experience optimization" is off by default; when enabled, when the cursor enters the interior or either endpoint of a link, it displays
+- "Keyboard experience optimization" is on by default; when enabled, when the cursor enters the interior or either endpoint of a link, it displays
 the source on both sides of `[标签](地址)`, and images display a Markdown source box when the node is selected or the cursor is adjacent.
 Both are decorations and do not modify the document; ordinary clicking on a link no longer opens the link settings box. The source input
 disables native WebKit field appearance and surface chrome so the first reveal cannot flash an inline-code-like gray box.
@@ -940,14 +940,29 @@ and Hackintosh display behavior.
 ## 0.22.0-unstable additions
 
 - Formula rendering is now MathJax 4 rather than KaTeX. SVG remains the default,
-  and theme-provided math fonts use CHTML.
-- WYSIWYG paragraphs support optional Knuth-Plass line breaking.
+  and theme-provided math fonts such as IBM Documentation use CHTML. Generated
+  CHTML styles inherit Tauri's style nonce, MathJax inline TeX kerning and block
+  positioning are restored through CSSOM under WebView2 CSP, and formula-fence
+  previews rerender in place after document-theme changes. Custom-font CHTML
+  glyphs disable MathJax's built-in vertical clip so tall words such as
+  `\LaTeX` render completely instead of only their upper half.
+- WYSIWYG paragraphs support optional penalty-aware Knuth-Plass line breaking
+  with TeX-style demerits; word hyphenation is not included.
 - Formula fences preserve `math`, `latex` and `tex`, while all three render as
   LaTeX and provide command completion.
+- CodeMirror source, code-block and FrontMatter editors pass Tauri's page CSP
+  nonce through `EditorView.cspNonce`, keeping runtime scroller and gutter
+  styles active on macOS and Windows.
+- macOS application updates use signed `.app.zip` archives rather than `.pkg`:
+  the host verifies SHA-256 and Ed25519, rejects disk-image or translocated
+  launches, validates and stages the `.app`, swaps after exit and rolls back if
+  the new process fails its startup window.
 - Device pinch gestures control whole-page zoom.
 - Windows system printing uses the native WebView2 print UI rather than Edge.
-- Developer Mode includes the Recording Assistant command surface.
+- Developer Mode owns the Recording Assistant setting in Settings; its View
+  menu start/stop and export commands are gated by Developer Mode and that
+  setting.
 
-The Windows line-number alignment and LaTeX font issues described in the
-0.22.0-unstable release notes remain open and are not counted as completed
-acceptance.
+The LaTeX/CHTML and source/code-block line-number defects are fixed in source
+and covered by the real CSP regression. Real-device acceptance on Windows and
+macOS remains pending.

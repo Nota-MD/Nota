@@ -215,7 +215,6 @@ export function Icon({ name, size = 16 }: { name: iconName; size?: number }) {
 
 
           WebkitMaskImage: override,
-          maskImage: override,
           width: size,
           height: size,
         } as CSSProperties

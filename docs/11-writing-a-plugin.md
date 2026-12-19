@@ -562,6 +562,9 @@ keys left `zh-settings.ts` together with that setting on 2026-12-12, and the
 caret-blink choices gained a `Steady (no blinking)` host key. The print
 contrast guidance in `zh-ui.ts` was revised on 2026-12-13 to explain that real
 printing accepts a light-mode adaptive theme while PDF export may stay dark.
+The macOS application-bundle update messages in `zh-ui.ts` cover the
+Applications-folder move and missing-signing-key notices; these remain host UI
+strings rather than plugin language-table keys.
 The settings-interface-mode label and explanation were renamed in
 `zh-settings.ts` on 2026-12-14 to state that the mode changes only Preferences
 pages, never application chrome; plugin translations are unaffected.

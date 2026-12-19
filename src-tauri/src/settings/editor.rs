@@ -102,7 +102,7 @@ impl Default for Editor {
             paragraph_indent_chars: 2,
             auto_pair: false,
             html_tag_autocomplete: true,
-            keyboard_experience: false,
+            keyboard_experience: true,
             smooth_caret: true,
             caret_blink_style: CaretBlinkStyle::default(),
             focus_scope: FocusScope::Paragraph,
@@ -157,7 +157,7 @@ mod tests {
         let old: Editor = toml::from_str("emoji_autocomplete = false\n").unwrap();
         assert!(!old.auto_pair);
         assert!(old.html_tag_autocomplete);
-        assert!(!old.keyboard_experience);
+        assert!(old.keyboard_experience);
     }
 
     #[test]
@@ -177,23 +177,23 @@ mod tests {
     }
 
     #[test]
-    fn keyboard_experience_defaults_off_and_old_settings_fill_it() {
-        assert!(!Editor::default().keyboard_experience);
+    fn keyboard_experience_defaults_on_and_old_settings_fill_it() {
+        assert!(Editor::default().keyboard_experience);
         let old: Editor = toml::from_str("auto_pair = true\n").unwrap();
-        assert!(!old.keyboard_experience);
+        assert!(old.keyboard_experience);
 
-        let enabled = Editor {
-            keyboard_experience: true,
+        let disabled = Editor {
+            keyboard_experience: false,
             ..Default::default()
         };
-        let text = toml::to_string_pretty(&enabled).unwrap();
+        let text = toml::to_string_pretty(&disabled).unwrap();
         assert!(
-            text.contains("keyboard_experience = true"),
+            text.contains("keyboard_experience = false"),
             "unexpected TOML:\n{text}"
         );
         let back: Editor = toml::from_str(&text).unwrap();
         assert!(
-            back.keyboard_experience,
+            !back.keyboard_experience,
             "toggle did not survive a TOML round trip"
         );
     }

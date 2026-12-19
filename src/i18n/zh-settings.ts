@@ -156,6 +156,12 @@ export const settingsTable: Record<string, string> = {
   // ⚠️ 2026-10-09 加的那一格：默认关着（关＝正文列铺满编辑区），开着才画下面
   // 那根滑杆。见 `settings/mod.rs::limit_text_width` 那段。
   "Limit text width": "限制正文宽度",
+  "Page margins": "页边距",
+  "Limit page margins": "限制页边距",
+  "Top margin": "上边距",
+  "Bottom margin": "下边距",
+  "Left margin": "左边距",
+  "Right margin": "右边距",
   "Default indent": "默认缩进",
   "First-line indent": "段首缩进",
   "Line breaking": "断行",

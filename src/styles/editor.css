@@ -95,6 +95,11 @@
   font-size: 0.85em;
 }
 
+.editor-pane[data-page-margin="on"] .editor-frontmatter {
+  padding-left: var(--editor-page-margin-left, 56px) !important;
+  padding-right: var(--editor-page-margin-right, 56px) !important;
+}
+
 .editor-frontmatter-source {
   box-sizing: border-box;
   min-height: 2.8em;
@@ -307,6 +312,13 @@
   font-synthesis: weight style !important;
 }
 
+.editor-pane[data-page-margin="on"] .editor-mount .cm-content {
+  padding-top: var(--editor-page-margin-top, 56px) !important;
+  padding-right: var(--editor-page-margin-right, 56px) !important;
+  padding-bottom: var(--editor-page-margin-bottom, max(24px, 10vh)) !important;
+  padding-left: var(--editor-page-margin-left, 24px) !important;
+}
+
 .editor-pane-source .editor-mount .cm-content.cm-lineWrapping {
   flex: 1 1 auto;
   width: auto;
@@ -416,6 +428,11 @@
   padding: 0 56px;
 }
 
+.editor-pane[data-page-margin="on"] .editor-mount .milkdown {
+  padding-right: var(--editor-page-margin-right, 56px) !important;
+  padding-left: var(--editor-page-margin-left, 56px) !important;
+}
+
 
 
 
@@ -504,6 +521,35 @@
 
   flex: 1;
   padding: 48px 0 120px;
+}
+
+.editor-pane[data-page-margin="on"] .editor-mount .ProseMirror {
+  padding-top: var(--editor-page-margin-top, 48px) !important;
+  padding-bottom: var(--editor-page-margin-bottom, 120px) !important;
+}
+
+/* Center a one-line-height selection background around the real text box.
+   The visible top and bottom edge is half of the line's remaining leading,
+   rather than WebKit's skewed native selection rectangle. */
+.editor-mount .ProseMirror .nota-text-selection {
+  background-color: transparent;
+  background-image: linear-gradient(
+    var(--nota-selection-bg, var(--select-text-bg-color, Highlight)),
+    var(--nota-selection-bg, var(--select-text-bg-color, Highlight))
+  );
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% calc(var(--doc-line-height, 1.75) * 1em);
+  color: var(--nota-selection-ink, var(--select-text-font-color, highlighttext));
+  padding-block: calc(var(--doc-line-height, 1.75) * 0.5em);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.editor-mount .ProseMirror .nota-text-selection::selection,
+.editor-mount .ProseMirror .nota-text-selection *::selection {
+  background: transparent !important;
+  color: inherit !important;
 }
 
 

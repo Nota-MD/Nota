@@ -71,7 +71,7 @@ impl WindowRole {
 
     pub fn size(self) -> (f64, f64) {
         match self {
-            Self::Settings => (1080.0, 700.0),
+            Self::Settings => (820.0, 580.0),
             Self::About => (560.0, 720.0),
             Self::DebugLog => (920.0, 620.0),
             Self::Editor => (1100.0, 760.0),

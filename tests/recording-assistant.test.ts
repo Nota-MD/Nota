@@ -12,11 +12,31 @@ const menus = readFileSync("src/ui/useMenus.ts", "utf8");
 const assistant = readFileSync("src/ui/useRecordingAssistant.ts", "utf8");
 const recorder = readFileSync("src/ui/devBridgeRecording.ts", "utf8");
 const app = readFileSync("src/App.tsx", "utf8");
+const advancedPane = readFileSync("src/ui/settings/panes/AdvancedPane.tsx", "utf8");
+const generalPane = readFileSync("src/ui/settings/panes/GeneralPane.tsx", "utf8");
+const settingsWindow = readFileSync("src/ui/SettingsWindow.tsx", "utf8");
 
 assert(general.includes("pub recording_assistant: bool"), "Rust lacks the recording assistant setting");
 assert(general.includes("recording_assistant: false"), "recording assistant is not off by default");
 assert(settings.includes("recording_assistant: boolean"), "frontend settings lack recording_assistant");
 assert(pane.includes("settings.general.recording_assistant"), "Developer Mode page does not expose the setting");
+assert(
+  pane.includes('title={t("Developer Mode")}') &&
+    pane.includes('title={t("Recording assistant")}'),
+  "recording assistant is no longer grouped inside Developer Mode",
+);
+assert(
+  advancedPane.includes("{debugMode && <DebugPane"),
+  "Advanced settings does not gate the Developer Mode page",
+);
+assert(
+  settingsWindow.includes("debugMode={settings.general.debug_mode}"),
+  "standalone Settings does not expose Developer Mode",
+);
+assert(
+  !generalPane.includes("recording_assistant"),
+  "recording assistant leaked into ordinary General settings",
+);
 assert(commands.includes('id: "view.recordInput"'), "recording toggle command is missing");
 assert(commands.includes('accel: "Ctrl+Alt+R"'), "recording toggle has no default shortcut");
 assert(commands.includes('id: "view.exportRecording"'), "recording export command is missing");

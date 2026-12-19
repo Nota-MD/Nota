@@ -98,7 +98,9 @@ it merely returns an object missing fields, and then throws an error at some `.m
 
 **Update boundary**: the application update manifest is published as a `latest.json` asset for each Release; the host always reads
 the GitHub Releases API to discover the latest prerelease and then reads its `latest.json` asset; the frontend can only trigger "check" and "install" and cannot pass a URL.
-Installers are accepted only from official Nota Release addresses and are verified via SHA-256. Plugin update addresses are declared by the plugin manifest's
+Installers are accepted only from official Nota Release addresses and are verified via SHA-256. macOS update packages additionally use `macapp-x86_64` /
+`macapp-aarch64` ZIPs and require an Ed25519 signature whose public key is embedded at build time through
+`NOTA_APP_UPDATE_PUBLIC_KEY`; builds without that key report a specific install blocker instead of silently accepting unsigned updates. Plugin update addresses are declared by the plugin manifest's
 `[update] manifest`; one manifest can describe multiple plugins; network reads are completed outside the `plugins` lock,
 and the final installation still goes through `.nota-plugin`'s existing signature verification and atomic replacement. Themes do not participate in online updates.
 Only releases whose tag starts with `v` followed by a digit, and which contain
@@ -109,6 +111,7 @@ Application updates can be terminated during chunked download; after successful 
 process to exit, then overwrites the installation and restarts. Windows NSIS uses `/S /UPDATE /R`: silent overwrite,
 skip the old-version uninstall choice, and automatically launch the new version after installation completes. Release assets are re-uploaded by the final release task
 in the order Windows x64, Linux x64, ARM64, index file, with `latest.json` fixed last.
+macOS uses the same signed ZIP for both Intel and Apple Silicon: the installer rejects launches from `/Volumes` or App Translocation, verifies the bundle identifier, version and ad-hoc or Developer ID code signature, stages the verified `.app` beside the current one, waits for the old process, swaps the bundles, launches the new version, and restores the previous bundle if the new process exits during the startup window.
 
 Since 0.8, the download layer also supports a user-configured `原前缀 => 替换前缀`. The rules are applied after the original address passes the official fence,
 and the rewritten result must still be HTTPS or a local loopback; application updates and plugin updates share this path. Debug mode
@@ -139,6 +142,10 @@ injects a CSP nonce for inline styles and narrows the policy; when creating
 `<style id="nota-doc-theme">` / `<style id="nota-user-ui-style">` at runtime, it must copy
 the page's existing nonce (`styles/inline-style.ts`), otherwise the style element is in the DOM but
 `style.sheet === null`, and the theme silently fails to take effect.
+CodeMirror also injects its base and theme styles at runtime. Every `EditorView`
+must pass `EditorView.cspNonce.of(pageNonce(document))`; otherwise WKWebView and
+WebView2 block the scroller and gutter rules, detaching source-mode line
+numbers from the content.
 - **`https:` / `http:` in `img-src`** serve GitHub Markdown badges and remote images.
 It allows only images, not scripts, iframes, or general network requests; when a document is opened for the first time, remote images
 may still expose the access time and IP to the image server.

@@ -53,6 +53,12 @@ export default defineConfig({
     target: "es2021",
     minify: process.env.TAURI_ENV_DEBUG ? false : "esbuild",
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    assetsInlineLimit(filePath) {
+      if (filePath.replaceAll("\\", "/").includes("/src/assets/icons/")) {
+        return false;
+      }
+      return undefined;
+    },
     manifest:
       !!process.env.NOTA_HARDENING &&
       process.env.NOTA_HARDENING !== "none",

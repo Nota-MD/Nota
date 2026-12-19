@@ -95,6 +95,8 @@ import {
 import { diagramView } from "./diagram-view";
 
 import { mathView } from "./math-view-registry";
+import { atomicSelection } from "./atomic-selection";
+import { textSelection } from "./text-selection";
 
 import { videoView } from "./video-view";
 import { imageSourceSyntaxSpec } from "./image-source-schema";
@@ -438,6 +440,8 @@ export async function installConfigureActualExample(
     .use(diagramView)
 
     .use(mathView)
+    .use(atomicSelection)
+    .use(textSelection)
 
     .use(liveToc)
 

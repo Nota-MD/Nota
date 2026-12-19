@@ -239,6 +239,7 @@ testCase("the editor, settings and click path are wired to the same switch", () 
   const assemble = readFileSync("src/editor/assemble.ts", "utf8");
   const area = readFileSync("src/ui/EditorArea.tsx", "utf8");
   const pane = readFileSync("src/ui/EditorPane.tsx", "utf8");
+  const create = readFileSync("src/editor/create.ts", "utf8");
   const clicks = readFileSync("src/ui/useLinkClick.ts", "utf8");
   const settingsPane = readFileSync("src/ui/settings/panes/EditorPane.tsx", "utf8");
   const rustSettings = readFileSync("src-tauri/src/settings/editor.rs", "utf8");
@@ -250,6 +251,16 @@ testCase("the editor, settings and click path are wired to the same switch", () 
     "Textus-style link source plugin",
   );
   equal(area.includes("keyboard_experience"), true, "settings passed to editor");
+  equal(
+    create.includes("options.keyboardExperience ?? true"),
+    true,
+    "standalone editor defaults keyboard experience on",
+  );
+  equal(
+    area.includes("settings?.editor?.keyboard_experience ?? true"),
+    true,
+    "editor area fallback defaults keyboard experience on",
+  );
   equal(pane.includes("keyboardExperience"), true, "editor option");
   equal(clicks.includes("if (keyboardExperience)"), true, "click keeps editing");
   equal(
@@ -259,6 +270,11 @@ testCase("the editor, settings and click path are wired to the same switch", () 
   );
   equal(settingsPane.includes("keyboard_experience"), true, "settings switch");
   equal(rustSettings.includes("pub keyboard_experience: bool"), true, "persisted setting");
+  equal(
+    rustSettings.includes("keyboard_experience: true"),
+    true,
+    "new settings default keyboard experience on",
+  );
 });
 
 testCase("styles reveal both media kinds without touching document text", () => {

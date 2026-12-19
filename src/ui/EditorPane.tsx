@@ -149,6 +149,12 @@ interface Props {
 
   limitTextWidth: boolean;
 
+  limitPageMargin: boolean;
+  pageMarginTop: number;
+  pageMarginBottom: number;
+  pageMarginLeft: number;
+  pageMarginRight: number;
+
 
   documentTypography?: DocumentSettings;
   readingSpeed: number;
@@ -207,6 +213,11 @@ export function EditorPane({
   onScroll,
   contentWidth,
   limitTextWidth,
+  limitPageMargin,
+  pageMarginTop,
+  pageMarginBottom,
+  pageMarginLeft,
+  pageMarginRight,
   spellcheckLanguage,
   documentTypography,
   readingSpeed,
@@ -665,7 +676,20 @@ export function EditorPane({
       ref={paneRef}
       className={`editor-pane editor-pane-${mode}${typewriter ? ` ${typewriterClass}` : ""}`}
       data-doc-font-size={documentTypography?.custom_font_size ? "custom" : undefined}
-      style={documentTypographyVars(documentTypography) as CSSProperties}
+      data-page-margin={limitPageMargin ? "on" : undefined}
+      style={
+        {
+          ...(documentTypographyVars(documentTypography) as CSSProperties),
+          ...(limitPageMargin
+            ? {
+                ["--editor-page-margin-top" as string]: `${pageMarginTop}px`,
+                ["--editor-page-margin-bottom" as string]: `${pageMarginBottom}px`,
+                ["--editor-page-margin-left" as string]: `${pageMarginLeft}px`,
+                ["--editor-page-margin-right" as string]: `${pageMarginRight}px`,
+              }
+            : {}),
+        } as CSSProperties
+      }
     >
       {!ready && <div className="editor-loading">{t("Preparing the editor…")}</div>}
 
@@ -685,7 +709,16 @@ export function EditorPane({
 
 
         lang={spellcheckLanguage ? spellcheckLanguage.replace(/_/g, "-") : undefined}
-        style={limitTextWidth ? { ["--content-width" as string]: `${contentWidth}px`, ["--doc-page-width" as string]: `${contentWidth}px` } : undefined}
+        style={
+          limitTextWidth
+            ? {
+                ["--content-width" as string]: `${contentWidth}px`,
+                ["--doc-page-width" as string]: `${contentWidth}px`,
+              }
+            : limitPageMargin
+              ? { ["--doc-page-width" as string]: "none" }
+              : undefined
+        }
       />
       <VimStatusOverlay status={displayedVimStatus} anchor={paneRef} />
     </div>

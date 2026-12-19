@@ -270,6 +270,7 @@
 
 .settings-page {
   width: min(100%, 660px);
+  margin-inline: auto;
 }
 
 .settings-page + .settings-page {

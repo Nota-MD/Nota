@@ -33,10 +33,9 @@
 
 
 
-import type { KatexOptions } from "katex";
-
 import { coreTranslate as t } from "./core-host";
-import { renderCommonStyle } from "./katex-runtime";
+import type { MathRenderOptions } from "./math-options";
+import { renderCommonStyle } from "./mathjax-runtime";
 import {
   findCurrent,
   setUse,
@@ -372,13 +371,13 @@ export function createProposalBox(option: CreateProposalOption): CreateProposalB
 
 
 
-function defaultDrawPreview(sample: string, target: HTMLElement, option?: KatexOptions): void {
+function defaultDrawPreview(sample: string, target: HTMLElement, option?: MathRenderOptions): void {
   void renderCommonStyle(sample, target, { throwOnError: false, ...option }).catch(() => {
     target.textContent = "";
   });
 }
 
 
-export function useOptionDrawPreview(option: KatexOptions): (sample: string, target: HTMLElement) => void {
+export function useOptionDrawPreview(option: MathRenderOptions): (sample: string, target: HTMLElement) => void {
   return (sample, target) => defaultDrawPreview(sample, target, option);
 }

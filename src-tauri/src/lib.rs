@@ -35,6 +35,7 @@ pub mod paths;
 pub mod pdf_print;
 pub mod pdf_render;
 pub mod plugin;
+mod pinch_zoom;
 pub mod print_job;
 pub mod print_native;
 pub mod print_preview;
@@ -231,6 +232,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
             apply_bundled_window_icon(app.handle());
+            pinch_zoom::configure(app.handle());
 
 
 

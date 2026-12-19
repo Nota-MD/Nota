@@ -22,8 +22,8 @@ for (const entry of entries) {
 const katexFonts = entries.filter(
   (entry) => entry.isFile() && entry.name.startsWith("KaTeX_") && entry.name.endsWith(".woff2"),
 );
-if (katexFonts.length < 19) {
-  throw new Error(`KaTeX WOFF2 assets are incomplete: found ${katexFonts.length}, expected 19`);
+if (katexFonts.length) {
+  throw new Error(`KaTeX font assets remain in dist: ${katexFonts.map((entry) => entry.name).join(", ")}`);
 }
 
 console.log("WOFF2 font assets: OK");

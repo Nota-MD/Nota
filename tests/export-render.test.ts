@@ -26,70 +26,67 @@ function assertValue(value: unknown, message: string): asserts value {
 
 console.log("\n【导出渲染完整性】");
 
-testCase("导出使用完整的正文样式层，而不是只有外壳 CSS", () => {
+testCase("export keeps the complete document style layer with MathJax rules", () => {
   const source = readFileSync(join(process.cwd(), "src/editor/export.ts"), "utf8");
-  assertValue(source.includes('import("@/styles/editor-inline.css?inline")'), "缺少行内层");
-  assertValue(source.includes('import("@/styles/editor-blocks.css?inline")'), "缺少块级层");
-  assertValue(source.includes('import("@/styles/diagram.css?inline")'), "缺少图表框线样式");
-  assertValue(source.includes("inlineCssAssets(commonStyle.default)"), "KaTeX 字体未内联");
+  assertValue(source.includes('import("@/styles/editor-inline.css?inline")'), "inline layer is missing");
+  assertValue(source.includes('import("@/styles/editor-blocks.css?inline")'), "block layer is missing");
+  assertValue(source.includes('import("@/styles/diagram.css?inline")'), "diagram layer is missing");
+  assertValue(source.includes('"mjx-container { display: inline-block'), "MathJax base styles are missing");
+  assertValue(source.includes(".nota-math-error-message"), "MathJax error styles are missing");
 });
 
-testCase("KaTeX positioning CSS is injected inline in the runtime", () => {
+testCase("MathJax loads lazily in SVG mode without injecting KaTeX CSS", () => {
   const main = readFileSync(join(process.cwd(), "src", "main.tsx"), "utf8");
+  const runtime = readFileSync(join(process.cwd(), "src", "editor", "mathjax-runtime.ts"), "utf8");
+  const engine = readFileSync(join(process.cwd(), "src", "editor", "mathjax-engine.ts"), "utf8");
+  assertValue(!main.toLowerCase().includes("katex"), "main still imports KaTeX");
   assertValue(
-    main.includes('import "katex/dist/katex.min.css"'),
-    "KaTeX CSS is not also emitted as a normal same-origin stylesheet",
+    runtime.includes('import("./mathjax-engine")'),
+    "MathJax is not loaded lazily",
   );
   assertValue(
-    main.includes('import katexCss from "katex/dist/katex.min.css?inline"'),
-    "KaTeX CSS is still only an extracted stylesheet",
+    engine.includes('@mathjax/src/js/output/svg.js'),
+    "MathJax is not configured for SVG output",
   );
-  assertValue(
-    main.includes('replaceInlineStyle("nota-katex-runtime-style", katexCss)'),
-    "KaTeX CSS is not injected before formulas render",
-  );
+  assertValue(!engine.toLowerCase().includes("katex"), "the runtime still refers to KaTeX");
 });
 
-testCase("KaTeX internal layout is not flattened by editor CSS", () => {
+testCase("MathJax error colors are fixed across themes", () => {
   const styles = readFileSync(join(process.cwd(), "src", "styles", "math.css"), "utf8");
   assertValue(
-    styles.includes("line-height: 1.2 !important"),
-    "KaTeX top-level line-height is not restored",
+    styles.includes('mjx-container [data-mml-node="merror"]'),
+    "MathJax error nodes are not styled",
   );
   assertValue(
-    !styles.includes("line-height: normal !important"),
-    "KaTeX vertical-list positioning is flattened",
+    styles.includes("background: #ffff00"),
+    "error messages do not use the fixed yellow background",
   );
   assertValue(
-    !/\.katex\s+\*\s*\{/.test(styles),
-    "editor CSS still overrides every KaTeX descendant",
+    styles.includes("color: #cc0000"),
+    "error messages do not use the fixed red text color",
   );
-  assertValue(
-    styles.includes("display: inline-table !important"),
-    "KaTeX vertical-list positioning is not protected from WebView overrides",
-  );
+  assertValue(!styles.toLowerCase().includes(".katex"), "KaTeX selectors remain in math.css");
 });
 
-testCase("inline KaTeX previews isolate their layout from host page styles", () => {
+testCase("inline MathJax previews isolate their layout from host page styles", () => {
   const source = readFileSync(join(process.cwd(), "src", "editor", "math-render-target.ts"), "utf8");
   assertValue(source.includes("attachShadow({ mode: \"open\" })"), "preview has no shadow boundary");
-  assertValue(source.includes("adoptedStyleSheets = [sheet]"), "KaTeX CSS is not adopted in previews");
-  assertValue(source.includes("nota-katex-runtime-style"), "preview does not reuse runtime KaTeX CSS");
-  assertValue(source.includes("data-nota-katex-surface"), "preview has no dedicated KaTeX surface");
+  assertValue(source.includes("adoptedStyleSheets = [sheet]"), "preview styles are not adopted");
+  assertValue(source.includes("data-nota-mathjax-surface"), "preview has no dedicated MathJax surface");
   assertValue(
-    source.includes('["display", "inline-table"]') &&
-      source.includes("enforceKatexLayout(previewSurface(target) ?? target)"),
-    "KaTeX vertical lists do not receive inline layout fallbacks",
+    source.includes("background: #ffff00") && source.includes("color: #cc0000"),
+    "preview error colors are not fixed across themes",
   );
   assertValue(
-    source.includes("renderCommonStyle(source, previewSurface(target) ?? target, option)"),
-    "KaTeX still assembles layout through HTML style attributes",
+    source.includes("const surface = previewSurface(target)") &&
+      source.includes("renderCommonStyle(source, surface ?? target, option)"),
+    "preview does not render through the shared surface",
   );
 });
 
-testCase("KaTeX 字体与图片资源有正确的 data URL MIME", () => {
-  assertValue(cssAssetMime("KaTeX_Main-Regular.woff2") === "font/woff2", "woff2");
-  assertValue(cssAssetMime("KaTeX_Main-Regular.woff?v=1") === "font/woff", "woff 查询串");
+testCase("font and image assets keep the correct data URL MIME", () => {
+  assertValue(cssAssetMime("font.woff2") === "font/woff2", "woff2");
+  assertValue(cssAssetMime("font.woff?v=1") === "font/woff", "woff query string");
   assertValue(cssAssetMime("diagram.svg#x") === "image/svg+xml", "SVG");
   assertValue(cssAssetMime("unknown.bin") === null, "不认识的资源保持原样");
 });

@@ -239,8 +239,8 @@ const handWrittenCommands: readonly HandWrittenCommand[] = [
   ["textstyle", "", "", "use inline formula sizing"],
   ["quad", "", "", "single wide space"],
   ["qquad", "", "", "double wide space"],
-  ["limits", "", "", "move limits above and below the operator"],
-  ["nolimits", "", "", "move limits beside the operator"],
+  ["limits", "", "\\sum\\limits_{i=1}^{n} a_i", "move limits above and below the operator"],
+  ["nolimits", "", "\\sum\\nolimits_{i=1}^{n} a_i", "move limits beside the operator"],
 ];
 
 

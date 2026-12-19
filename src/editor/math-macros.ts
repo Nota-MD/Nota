@@ -47,7 +47,7 @@
 
 
 
-import type { KatexOptions } from "katex";
+import type { MathRenderOptions } from "./math-options";
 
 
 
@@ -399,9 +399,8 @@ export const PHYSICS_EQUIVALENTS: Record<string, string> = {
 
 
 
-export function katexOptionsFor(enablePhysics: boolean): KatexOptions {
+export function mathOptionsFor(enablePhysics: boolean): MathRenderOptions {
   return {
-    throwOnError: false,
     macros: enablePhysics ? { ...PHYSICS_MACROS } : {},
   };
 }

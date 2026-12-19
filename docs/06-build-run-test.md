@@ -7268,3 +7268,31 @@ hold gesture, IME input, focus return and layout flip checked.
 The release profile uses `opt-level = "s"`, fat LTO, one codegen unit, symbol
 stripping and abort unwinding. Formula parsing remains in the extension package;
 the core gains only the narrow table bridge.
+
+## 0.22.0-unstable release verification
+
+The source version is `0.22.0-unstable`. The release verification runs:
+
+```sh
+bash tools/check-version.sh v0.22.0-unstable
+npm run verify:light
+podman exec -u 1000 -w "$PWD" tauri-dev npm test
+podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev cargo test --lib --locked
+podman exec -u 1000 -w "$PWD" tauri-dev npm run test:webkit
+```
+
+The full Chromium harness still contains 24 failures that reproduce unchanged
+at `v0.21.2-unstable`; the 0.22.0 release additionally runs and passes the
+focused Chromium regressions added or changed for MathJax, Knuth-Plass, link
+source navigation, Mermaid fence entry, zoom gestures and image export.
+
+The frontend build type-checks and bundles MathJax 4 in place of KaTeX.
+`tools/check-woff2-assets.mjs` verifies the bundled font asset set. The Windows
+cross target uses `x86_64-pc-windows-gnu`; native printing compiles against
+`ICoreWebView2_16::ShowPrintUI`, with a `window.print()` fallback for older
+WebView2 runtimes.
+
+The release process builds Windows x64 and ARM64 setup and portable packages,
+Linux x86_64 and ARM64 DEB/RPM/AppImage packages, and unsigned macOS Intel and
+Apple Silicon DMGs. The source tree no longer triggers the shared Cargo cache
+auto-clean warning.

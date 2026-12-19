@@ -430,6 +430,8 @@ export interface CreateOptions {
 
 
   physics?: boolean;
+  /** Enable Knuth-Plass optimal line breaking in WYSIWYG paragraphs. */
+  knuthPlass?: boolean;
   /** Syntax preferences used when the source document does not establish one. */
   markdownSyntaxStyle?: MarkdownSyntaxStyle;
   /**

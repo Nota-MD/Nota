@@ -79,6 +79,7 @@ export interface WysiwygParameter extends MainWindowContext {
   htmlTagAutocomplete: boolean;
   keyboardExperience: boolean;
   defaultIndent: number;
+  knuthPlass: boolean;
   punctuation: punctuationSettings;
   selfActionMoreCorrect: boolean;
   emoji: boolean;
@@ -122,6 +123,7 @@ export async function createWysiwygEditor(parameter: WysiwygParameter): Promise<
     htmlTagAutocomplete,
     keyboardExperience,
     defaultIndent,
+    knuthPlass,
     punctuation,
     selfActionMoreCorrect,
     emoji,
@@ -165,6 +167,7 @@ export async function createWysiwygEditor(parameter: WysiwygParameter): Promise<
     htmlTagAutocomplete,
     keyboardExperience,
     defaultIndent,
+    knuthPlass,
 
 
 

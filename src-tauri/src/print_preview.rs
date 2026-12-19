@@ -2,6 +2,8 @@ use std::path::Path;
 
 use crate::error::{NotaError, Result};
 use crate::pdf_print::PdfLayout;
+#[cfg(target_os = "windows")]
+use tauri::Manager;
 
 pub fn prepared_html(html: &str, base_dir: Option<&Path>, layout: PdfLayout) -> String {
     prepared_html_with_auto_print(html, base_dir, layout, true)
@@ -47,56 +49,113 @@ pub fn prepared_html_with_auto_print(
 }
 
 #[cfg(target_os = "windows")]
-pub fn open(html: &str, base_dir: Option<&Path>, layout: PdfLayout) -> Result<()> {
+const PRINT_WINDOW_LABEL: &str = "nota-print-preview";
+
+#[cfg(target_os = "windows")]
+pub fn open(
+    app: &tauri::AppHandle,
+    html: &str,
+    base_dir: Option<&Path>,
+    layout: PdfLayout,
+) -> Result<()> {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_millis())
         .unwrap_or(0);
     let path = std::env::temp_dir().join(format!(
-        "nota-print-preview-{}-{stamp}.html",
+        "nota-print-preview-{}.html",
         std::process::id()
     ));
-    std::fs::write(&path, prepared_html(html, base_dir, layout)).map_err(|error| {
-        NotaError::other(format!("Could not write the native print preview: {error}"))
+    std::fs::write(
+        &path,
+        prepared_html_with_auto_print(html, base_dir, layout, false),
+    )
+    .map_err(|error| {
+        NotaError::other(format!("Could not write the native print document: {error}"))
     })?;
-    let url = tauri::Url::from_file_path(&path)
+    let mut url = tauri::Url::from_file_path(&path)
         .map_err(|_| NotaError::other("Could not create the native print preview URL"))?;
-    let browser = windows_browser()?;
-    crate::proc::visible_command(browser)
-        .arg("--new-window")
-        .arg(url.as_str())
-        .spawn()
-        .map_err(|error| {
-            NotaError::other(format!(
-                "Could not open Microsoft Edge for native print preview: {error}"
-            ))
+    url.set_query(Some(&format!("stamp={stamp}")));
+
+    if let Some(window) = app.get_webview_window(PRINT_WINDOW_LABEL) {
+        window.navigate(url).map_err(|error| {
+            NotaError::other(format!("Could not reload the print document: {error}"))
         })?;
+        return Ok(());
+    }
+
+    tauri::WebviewWindowBuilder::new(
+        app,
+        PRINT_WINDOW_LABEL,
+        tauri::WebviewUrl::External(url),
+    )
+    .title("Nota Print")
+    .inner_size(920.0, 720.0)
+    .visible(false)
+    .focused(false)
+    .skip_taskbar(true)
+    .decorations(false)
+    .resizable(false)
+    .on_page_load(|window, payload| {
+        if !matches!(payload.event(), tauri::webview::PageLoadEvent::Finished)
+            || payload.url().scheme() != "file"
+        {
+            return;
+        }
+        crate::debug_log!("[print] windows WebView2 document ready; opening system print UI");
+        if let Err(error) = window.with_webview(|webview| {
+            run_webview2_system_print(&webview);
+        }) {
+            crate::debug_log!("[print] windows print WebView unavailable: {error}");
+        }
+    })
+    .build()
+    .map_err(|error| {
+        NotaError::other(format!("Could not create the Windows print window: {error}"))
+    })?;
     Ok(())
 }
 
 #[cfg(target_os = "windows")]
-fn windows_browser() -> Result<std::path::PathBuf> {
-    for key in ["ProgramFiles(x86)", "ProgramFiles", "LocalAppData"] {
-        let Ok(root) = std::env::var(key) else {
-            continue;
-        };
-        let candidate = std::path::PathBuf::from(root)
-            .join("Microsoft")
-            .join("Edge")
-            .join("Application")
-            .join("msedge.exe");
-        if candidate.is_file() {
-            return Ok(candidate);
+fn run_webview2_system_print(webview: &tauri::webview::PlatformWebview) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM, ICoreWebView2_16,
+    };
+    use windows_core::{HSTRING, Interface as _};
+
+    let controller = webview.controller();
+    let result = (|| -> std::result::Result<(), String> {
+        let core = unsafe { controller.CoreWebView2() }
+            .map_err(|error| format!("CoreWebView2 unavailable: {error}"))?;
+        if let Ok(webview16) = core.cast::<ICoreWebView2_16>() {
+            return unsafe { webview16.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM) }
+                .map_err(|error| format!("ShowPrintUI failed: {error}"));
         }
+        crate::debug_log!(
+            "[print] WebView2 runtime lacks ICoreWebView2_16; falling back to WebView2 window.print"
+        );
+        unsafe {
+            core.ExecuteScript(
+                &HSTRING::from("window.focus(); window.print();"),
+                None,
+            )
+        }
+        .map_err(|error| format!("WebView2 window.print failed: {error}"))
+    })();
+    if let Err(error) = result {
+        crate::debug_log!("[print] windows native print failed: {error}");
     }
-    let command = std::path::PathBuf::from("msedge.exe");
-    Ok(command)
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn open(_html: &str, _base_dir: Option<&Path>, _layout: PdfLayout) -> Result<()> {
+pub fn open(
+    _app: &tauri::AppHandle,
+    _html: &str,
+    _base_dir: Option<&Path>,
+    _layout: PdfLayout,
+) -> Result<()> {
     Err(NotaError::other(
-        "Native print preview is available only on Windows",
+        "Native WebView2 printing is available only on Windows",
     ))
 }
 

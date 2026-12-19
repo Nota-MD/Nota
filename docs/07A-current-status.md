@@ -1,6 +1,6 @@
 # Current status and execution queue
 
-Last synchronized: 2026-12-16
+Last synchronized: 2026-12-19
 
 This file is the current execution view. Permanent identifiers, evidence and
 historical decisions remain in [`07-feature-status.md`](07-feature-status.md).
@@ -11,14 +11,14 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.21.2-unstable` |
+| Source version | `0.22.0-unstable` |
 | Supported release platforms | Linux, Windows and unsigned macOS preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
 | Interface themes | Adwaita, macOS and Windows 11 are bundled. Typora is external; other official themes use `Nota-themes` |
 | Document themes | Adwaita light and dark are bundled |
 | Interface languages | Built-in Chinese (Simplified) and English; validated external `.nota-language` packs are installed under `data_dir()/languages` |
-| Printing | Native Linux, Windows Edge preview and a dedicated macOS WKWebView print window; light document theme required |
+| Printing | Native Linux, Windows WebView2 system print UI and a dedicated macOS WKWebView print window; light document theme required |
 | Updates | Application updates remain experimental; extension updates are implemented; final Windows application-update acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
 | Open GitHub issues | None. `#13`, `#16`–`#19` are closed after their fixes |
@@ -43,6 +43,8 @@ verification is missing.
 | P0 | 126 | Linux stability | Complete | Close/restart, process cleanup, Unix socket cleanup and single-instance forwarding passed | Ten consecutive close/restart cycles need no `killall`; stale sockets and child processes do not block startup |
 | P0 | 130 | Windows settings window | Complete | Passed real Windows acceptance | First open, reopen, native close and presentation switching passed |
 | P0 | 132 | Windows title bar | Needs retest | Keep the system-title-bar flicker issue open for real Windows WebView2 verification | Five minutes without sustained flicker; normal, maximized and fullscreen paths and presentation/theme switches remain stable |
+| P2 | WIN-LINE-NUMBERS | Windows line numbers | Release known issue | Reproduce with the 0.22.0-unstable Windows package and fix source-mode and code-block gutter alignment | Line numbers sit immediately before content and share the same first-row baseline in wrapped and unwrapped text |
+| P2 | WIN-LATEX-FONT | Windows LaTeX font | Release known issue | Reproduce with a formula and formula fence whose document theme supplies `--font-math` | Rendered LaTeX uses the expected font with even, non-overlapping glyph spacing in every formula surface |
 | P0 | 110 | Windows acceptance | Needs retest | Re-run the complete Windows update flow on a real device; the other Windows acceptance paths passed | Download, exit, overwrite, restart, cancel/failure recovery, single-instance, Host Control and plugin paths have a pass record |
 | P1 | 122 | Windows feedback checklist | Complete | All reported items have current conclusions | The Windows feedback checklist has no unresolved item |
 | P1 | 129 | External test report | Complete | Current-main retest passed; no report item remains open | Each reported issue is marked fixed, reproducible, duplicate, or invalid |

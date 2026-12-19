@@ -243,7 +243,11 @@ export function SettingsDialog({
   });
 
   const panelRef = useRef<HTMLDivElement>(null);
-  const openingWindowStyle = "embedded" as const;
+  const [openingWindowStyle] = useState<"full" | "embedded">(() =>
+    standalone || settings.appearance.settings_window_style === "full"
+      ? "full"
+      : "embedded",
+  );
 
 
 
@@ -291,7 +295,8 @@ export function SettingsDialog({
   const paneFor = (id: SectionId) => {
     const props: PaneProps = {
       settings,
-      settingsPresentation: standalone ? "full" : "embedded",
+      settingsPresentation:
+        standalone || openingWindowStyle === "full" ? "full" : "embedded",
       onChange,
       docThemes,
       onOpenThemesDir,
@@ -357,13 +362,13 @@ export function SettingsDialog({
 
     <div
       className={standalone ? "settings-standalone-root" : "confirm-backdrop"}
-      data-settings-window-style={standalone ? "full" : openingWindowStyle}
+      data-settings-window-style={openingWindowStyle}
       onMouseDown={standalone ? undefined : onClose}
     >
       <div
         ref={panelRef}
         className="settings-shell"
-        data-settings-window-style={standalone ? "full" : openingWindowStyle}
+        data-settings-window-style={openingWindowStyle}
         data-settings-standalone={standalone || undefined}
         role="dialog"
         aria-modal="true"

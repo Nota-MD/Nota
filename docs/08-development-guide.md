@@ -970,3 +970,15 @@ Linux. Adwaita, macOS and Windows 11 are bundled; Typora is not imported into
 Editor motion exposes smooth movement and caret blinking separately. `step`
 uses native-style blinking; `fade` animates overlay opacity for macOS-style
 breathing, including an explicit Windows fallback to the shared overlay.
+
+## Math rendering and line breaking
+
+Math rendering code must call `mathjax-runtime.ts` rather than importing the
+engine directly. Pass `MathRenderOptions`; do not reintroduce KaTeX markup or
+CSS. Previews and export surfaces that live outside the editor tree must copy
+the effective `--font-math` value when they need to match the document.
+
+Knuth-Plass output is visual decoration. Never rewrite document text, insert
+real line-break characters, or emit history entries while optimizing layout.
+Clear and rebuild decorations after font loading, width changes, theme changes
+and setting changes.

@@ -70,6 +70,7 @@ import { useMenuTable } from "@/ui/useMenuTable";
 import { ContextMenu } from "@/ui/ContextMenu";
 import { StandaloneAboutWindow, aboutOnly, settingsOnly, useUtilityWindows } from "@/ui/useUtilityWindows";
 import { useSettingsWindow } from "@/ui/useSettingsWindow";
+import { useRecordingAssistant } from "@/ui/useRecordingAssistant";
 import { useUpdateNotifications } from "@/ui/useUpdateNotifications";
 import { useMenuFeatures } from "@/ui/useMenuFeatures";
 import { defaultExporter } from "@/ui/export-templates";
@@ -111,7 +112,7 @@ export default function App() {
   }, [activeId]);
   useSelectableUiText(settings);
   useImeCursorBridge(settings?.general.debug_mode ?? false);
-  const settingsWindow = useSettingsWindow();
+  const settingsWindow = useSettingsWindow({ settings, toast });
 
   const t = useT();
 
@@ -462,6 +463,15 @@ export default function App() {
 
   const { splitCheckFind } = findBar; const checkDocument = useDocumentCheck(editorRef, activeDoc, askConfirm);
 
+  const recordingAssistant = useRecordingAssistant({
+    enabled: Boolean(
+      settings?.general.debug_mode && settings.general.recording_assistant,
+    ),
+    editorRef,
+    menu,
+    toast,
+  });
+
   const menuHandlers = useCommandTable({
 
     previewMiddle: preview !== null,
@@ -517,6 +527,10 @@ export default function App() {
     showWindowId: windowRegistry.showWindowId,
     toggleAlwaysOnTop,
     openDevTools,
+    toggleInputRecording: recordingAssistant.toggle,
+    exportInputRecording: async () => {
+      await recordingAssistant.exportLast();
+    },
     setMode: fileKindMode.setMode,
     about: showAbout,
     menuFeatures,
@@ -534,7 +548,7 @@ export default function App() {
     [menuHandlers, pickTheme, openThemesDir],
   );
 
-  const configuredMenuRenderer = "nota";
+  const configuredMenuRenderer = settings?.appearance.menu_renderer ?? "nota";
   const zenChrome = zenChromeActive(focusMode);
 
   const { disabledCommands, menuChecks, usingNativeMenu } = useMenus({
@@ -567,6 +581,9 @@ export default function App() {
     menuRenderer: configuredMenuRenderer,
     onNativePick,
     developerMode: settings?.general.debug_mode ?? false,
+    recordingAssistant: recordingAssistant.enabled,
+    recordingActive: recordingAssistant.active,
+    recordingAvailable: recordingAssistant.available,
     webviewDefaultShortcuts: settings?.general.webview_default_shortcuts ?? false,
   });
 
@@ -597,7 +614,7 @@ export default function App() {
     aboutOpen: dialog.aboutOpen,
     aboutPage: dialog.aboutPage,
     closeAbout: dialog.closeAbout,
-    style: "embedded",
+    style: settings?.appearance.settings_window_style ?? "embedded",
     toast,
   });
 

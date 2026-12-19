@@ -31,6 +31,10 @@ export function mountInlinePreview(
 ): InlinePreviewController {
   const doc = preview.ownerDocument;
   const host = doc.body ?? anchor.parentElement;
+  const mathFont =
+    doc.defaultView?.getComputedStyle(anchor).getPropertyValue("--font-math").trim() ??
+    "";
+  if (mathFont) preview.style.setProperty("--font-math", mathFont);
   preview.classList.add(floatingClass);
   host?.appendChild(preview);
 

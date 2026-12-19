@@ -794,6 +794,12 @@ html[data-caret-blink="steady"] .nota-blink-caret.nota-blink-caret-on {
   text-indent: var(--para-indent, 0);
 }
 
+.editor-mount .ProseMirror .nota-kp-break {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 
 
 

@@ -708,6 +708,13 @@ export const MENUS: MenuSpec[] = [
 
 
       { id: "view.devtools", label: "Developer Tools", accel: "Shift+F12" },
+      {
+        id: "view.recordInput",
+        label: "Start/Stop Input Recording",
+        accel: "Ctrl+Alt+R",
+        checkable: true,
+      },
+      { id: "view.exportRecording", label: "Export Input Recording…" },
       "sep",
 
 

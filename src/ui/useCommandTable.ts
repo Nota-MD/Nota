@@ -178,6 +178,8 @@ export interface CommandTableInput {
 
   toggleAlwaysOnTop: () => Promise<void>;
   openDevTools: () => Promise<void>;
+  toggleInputRecording: () => void;
+  exportInputRecording: () => Promise<void>;
 
 
 
@@ -254,6 +256,8 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
     showWindowId,
     toggleAlwaysOnTop,
     openDevTools,
+    toggleInputRecording,
+    exportInputRecording,
     setMode,
     about: showAbout,
     menuFeatures,
@@ -510,6 +514,8 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
 
       "view.alwaysOnTop": () => void toggleAlwaysOnTop(),
       "view.devtools": () => void openDevTools(),
+      "view.recordInput": toggleInputRecording,
+      "view.exportRecording": () => void exportInputRecording(),
 
 
       "view.zoomIn": zoomActions.zoomIn,

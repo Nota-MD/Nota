@@ -80,13 +80,14 @@ testCase("language store exposes a changing snapshot for dev translations", () =
   equal(store.includes("useSyncExternalStore(subscribeRead, () => revision"), true, "hook snapshot");
 });
 
-testCase("Windows print uses the native Edge preview window", () => {
+testCase("Windows print uses the WebView2 system print window", () => {
   const backend = read("src-tauri", "src", "commands", "print.rs");
   const preview = read("src-tauri", "src", "print_preview.rs");
   equal(backend.includes('"native-preview"'), true, "native preview backend");
-  equal(preview.includes("msedge.exe"), true, "Edge executable");
-  equal(preview.includes("--new-window"), true, "new window");
-  equal(preview.includes("window.print()"), true, "native print UI");
+  equal(preview.includes("WebviewWindowBuilder"), true, "WebView2 print window");
+  equal(preview.includes("ShowPrintUI"), true, "system print UI");
+  equal(preview.includes("COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM"), true, "system dialog");
+  equal(preview.includes("msedge.exe"), false, "must not launch Edge");
 });
 
 testCase("official distributions choose platform interface defaults", () => {

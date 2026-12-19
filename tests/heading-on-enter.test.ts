@@ -57,6 +57,7 @@ import type { Decoration } from "@milkdown/kit/prose/view";
 import {
   createDecorationCollection,
   computePendingDecorations,
+  promotePendingHeadingOnLeave,
   removePendingHeadingPrefixAtLineStart,
 } from "../src/editor/heading-on-enter";
 
@@ -108,6 +109,7 @@ const schema = new Schema({
     // 标题块。⚠️ 这一版新增：`#你好` 现在**真的会**变成它（回车那一下），
     // 而"已经不是段落的不该再进装饰"是这一版判"写完了没有"的方式。
     heading: {
+      group: "block",
       content: "inline*",
       defining: true,
       attrs: { level: { default: 1 } },
@@ -507,6 +509,78 @@ testCase("光标离开待成块段落后自动进入渲染态", () => {
     setAboveOf(collection).join(" "),
     "0-6:nota-heading-rendered-block 1-3:nota-heading-prefix",
     "离开后的渲染态装饰",
+  );
+});
+
+testCase("leaving a pending heading promotes it to a real heading block", () => {
+  const doc = combine2(paragraphGroup("# Hello"), paragraphGroup("next"));
+  const oldState = EditorState.create({
+    schema,
+    doc,
+    selection: TextSelection.create(doc, 4),
+  });
+  const newState = EditorState.create({
+    schema,
+    doc,
+    selection: TextSelection.create(doc, 10),
+  });
+  const transaction = promotePendingHeadingOnLeave(oldState, newState, false);
+  assertion(transaction, "leaving the pending heading produced no transaction");
+  const next = newState.apply(transaction);
+  equal(next.doc.firstChild?.type.name, "heading", "paragraph did not become a heading");
+  equal(next.doc.firstChild?.attrs.level, 1, "heading level changed");
+  equal(next.doc.firstChild?.textContent, "Hello", "heading prefix leaked into the body");
+  equal(next.doc.child(1).textContent, "next", "following paragraph changed");
+  equal(next.selection.from, 8, "selection did not stay in the following paragraph");
+});
+
+testCase("pending heading promotion respects strict mode and the writing boundary", () => {
+  const lenientDoc = combine2(paragraphGroup("#Hello"), paragraphGroup("next"));
+  const lenientOld = EditorState.create({
+    schema,
+    doc: lenientDoc,
+    selection: TextSelection.create(lenientDoc, 4),
+  });
+  const lenientNew = EditorState.create({
+    schema,
+    doc: lenientDoc,
+    selection: TextSelection.create(lenientDoc, 9),
+  });
+  assertion(
+    promotePendingHeadingOnLeave(lenientOld, lenientNew, false),
+    "lenient heading was not promoted",
+  );
+  equal(
+    promotePendingHeadingOnLeave(lenientOld, lenientNew, true),
+    null,
+    "strict mode promoted a hash without a following space",
+  );
+
+  const inside = EditorState.create({
+    schema,
+    doc: lenientDoc,
+    selection: TextSelection.create(lenientDoc, 5),
+  });
+  equal(
+    promotePendingHeadingOnLeave(lenientOld, inside, false),
+    null,
+    "a caret still inside the paragraph promoted it",
+  );
+  const prefixOnlyDoc = combine2(paragraphGroup("# "), paragraphGroup("next"));
+  const prefixOnlyOld = EditorState.create({
+    schema,
+    doc: prefixOnlyDoc,
+    selection: TextSelection.create(prefixOnlyDoc, 2),
+  });
+  const prefixOnlyNew = EditorState.create({
+    schema,
+    doc: prefixOnlyDoc,
+    selection: TextSelection.create(prefixOnlyDoc, 5),
+  });
+  equal(
+    promotePendingHeadingOnLeave(prefixOnlyOld, prefixOnlyNew, false),
+    null,
+    "an empty heading prefix was promoted",
   );
 });
 

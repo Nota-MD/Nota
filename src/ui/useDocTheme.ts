@@ -269,7 +269,6 @@ export function useDocTheme(w: themeWiring): themeApi {
                 .map((font) => font.family.replace(/^["']|["']$/g, ""))
                 .filter((family, index, all) => all.indexOf(family) === index);
               const fontStatuses = Array.from(document.fonts)
-                .filter((font) => !font.family.startsWith("KaTeX_"))
                 .map((font) => `${font.family}:${font.status}`)
                 .join(",");
               debugEvent("theme", "document theme font state", {

@@ -744,6 +744,9 @@ export function applyDocTheme(css: string | null): void {
     css ? paintThemeCss(css) : null,
   );
   scheduleAdaptiveSelectionTheme();
+  if (typeof window !== "undefined" && typeof CustomEvent === "function") {
+    window.dispatchEvent(new CustomEvent("nota-doc-theme-changed"));
+  }
 }
 
 

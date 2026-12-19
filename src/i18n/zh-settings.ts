@@ -27,6 +27,12 @@ export const settingsTable: Record<string, string> = {
   "When off, every extension stops running and its menus, panels and settings pages are hidden. Installed extensions and their individual enabled states are kept.":
     "关闭后，所有拓展都会停止运行，拓展菜单、面板和设置页也会一并隐藏。已安装的拓展及各自的启停状态都会保留。",
   "Element hover inspector": "元素悬停检查",
+  "Recording assistant": "录制助手",
+  "Enable recording assistant": "启用录制助手",
+  "Adds Start/Stop Input Recording and Export Input Recording commands. Recordings can be replayed with DevKit.":
+    "增加“开始/停止输入录制”和“导出输入录制”命令。录制文件可由 DevKit 回放。",
+  "Records trusted editor text, keys and shortcuts as a JSON input script. While enabled, use the View menu or the recording shortcut to start and stop recording; stopping opens a save dialog.":
+    "把受信任的编辑器文本、按键和快捷键录制成 JSON 输入脚本。开启后可通过视图菜单或录制快捷键开始/停止录制，停止时会打开保存对话框。",
   "Lua extension auto-reload": "Lua 拓展自刷新",
   "Watch installed extension folders and reload after Lua or plugin.toml changes. Failed reloads keep the previous working extension.":
     "监听已安装拓展目录；Lua 或 plugin.toml 改变后自动重载。重载失败时继续使用上一个可用版本。",
@@ -47,6 +53,18 @@ export const settingsTable: Record<string, string> = {
   "Editor font size": "编辑区字号",
   "Light/Dark": "明暗",
   "Settings interface mode": "设置界面模式",
+  "Show menu bar": "显示菜单栏",
+  "Menu bar rendering": "菜单栏绘制方式",
+  "Use Nota's built-in menu on every platform, or the native system menu. On macOS, the system menu appears at the top of the screen.":
+    "在所有平台上使用 Nota 内置菜单，或改用系统原生菜单。在 macOS 上，系统菜单位于屏幕顶部。",
+  "Nota (self-drawn)": "Nota（自行绘制）",
+  "System native": "系统原生",
+  "Preferences presentation": "设置窗口呈现方式",
+  "Full fills the current window, Embedded keeps the centered card, and Separate window opens native Preferences window. Changes take effect the next time Preferences opens.":
+    "“铺满窗口”填满当前窗口，“内嵌卡片”保留居中卡片，“独立窗口”打开原生偏好设置窗口。更改在下次打开偏好设置时生效。",
+  "Full window": "铺满窗口",
+  "Embedded card": "内嵌卡片",
+  "Separate window": "独立窗口",
   "Controls which settings pages are shown. Standard shows every page, Simplified hides shortcuts and advanced tools, and Minimal keeps General, Editing and Appearance. Developer mode keeps its advanced page available. This setting does not change the menu bar, sidebar, tabs, dock, status bar, toolbar, or other application controls.":
     "控制设置界面显示哪些页面。标准显示全部页面；简化隐藏快捷键与高级工具；极简只保留通用、编辑和外观。开发者模式开启时会保留高级页。此项不会改变菜单栏、侧栏、标签栏、插件栏、状态栏、工具栏或其他应用控件的显示状态。",
   "Simplified": "简化",
@@ -140,6 +158,10 @@ export const settingsTable: Record<string, string> = {
   "Limit text width": "限制正文宽度",
   "Default indent": "默认缩进",
   "First-line indent": "段首缩进",
+  "Line breaking": "断行",
+  "Knuth-Plass line breaking": "Knuth-Plass 最优断行",
+  "Optimizes line breaks across each WYSIWYG paragraph while preserving the document text and undo history. Turn this off to use the browser's normal greedy wrapping.":
+    "在所见即所得模式下对整段进行最优断行，同时保持文档原文和撤销历史不变。关闭后使用浏览器默认的贪心换行。",
   "Spell check": "拼写检查",
   // 拼写检查那一页底下那一格（2026-10-10 加的语言，当天晚些从"一门"改成"多门"）。
   // ⚠️ 那天白天这里还写着一把 `"Language tag"`（下拉 ＋ 自定义标签那两行），

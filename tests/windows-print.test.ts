@@ -50,7 +50,7 @@ testCase("Ctrl+P enters native system printing without an in-app dialog", () => 
   assertValue(!exportSource.includes("openPrint("), "打印入口仍在打开自绘打印框");
 });
 
-testCase("Windows opens Edge print preview in a new window", () => {
+testCase("Windows prints through WebView2 system print UI without opening Edge", () => {
   const exportSource = read("src/ui/useExport.ts");
   contains(exportSource, "if (await api.print.supported())", "打印入口没有检查后端");
   const realExport = exportSource.slice(
@@ -76,10 +76,12 @@ testCase("Windows opens Edge print preview in a new window", () => {
   contains(rust, "pub fn nota_print_backend()", "缺少后端命令");
   contains(rust, '"native-preview"', "Windows 后端不是 native-preview");
   const preview = read("src-tauri/src/print_preview.rs");
-  contains(preview, "msedge.exe", "没有调用 Windows 自带的 Edge");
-  contains(preview, "--new-window", "打印预览没有新开窗口");
-  contains(preview, "window.print()", "预览页没有直接打开原生打印");
-  contains(preview, "window.addEventListener('load'", "打印触发没有等待页面加载");
+  contains(preview, "WebviewWindowBuilder", "没有创建 Nota 自己的打印 WebView2 窗口");
+  contains(preview, "ShowPrintUI", "没有打开 WebView2 系统打印窗口");
+  contains(preview, "COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM", "没有选择 Windows 系统打印 UI");
+  contains(preview, "ExecuteScript", "旧版 WebView2 缺少窗口内打印兜底");
+  assertValue(!preview.includes("msedge.exe"), "Windows 打印仍会启动 Edge");
+  assertValue(!preview.includes("--new-window"), "Windows 打印仍会新开 Edge 窗口");
 });
 
 console.log(`\n通过 ${pass} 条，失败 ${fail} 条`);

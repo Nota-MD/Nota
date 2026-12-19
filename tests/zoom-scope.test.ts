@@ -76,6 +76,20 @@ check("Ctrl+滚轮的字号档写编辑区变量，缩放档仍走 webview", () 
   contains(zoom, 'target === "font_size"', "滚轮目标分流不见了");
 });
 
+check("双指缩放固定走整页缩放，并拦截 WebView 原生缩放", () => {
+  const zoom = read("src/ui/useZoom.ts");
+  contains(zoom, 'event.key === "Control"', "没有区分实体 Ctrl 按键与合成捏合事件");
+  contains(zoom, "if (!controlHeld)", "双指捏合仍按 Ctrl+滚轮字号档处理");
+  contains(zoom, "consumePinchWheelZoom", "双指滚轮增量没有累计成缩放档位");
+  contains(zoom, "gesturestart", "WebKit 捏合开始事件没有拦截");
+  contains(zoom, "gesturechange", "WebKit 捏合缩放没有映射");
+  contains(zoom, "gestureend", "WebKit 捏合结束事件没有拦截");
+  contains(zoom, "events.pinchZoom", "Linux 原生捏合事件没有接入缩放");
+  contains(zoom, "nativePinchBaseZoom", "原生捏合没有保持本次手势的基准缩放");
+  contains(zoom, "steps * ZOOM_STEP", "双指缩放没有保持 Ctrl+滚轮同款步进");
+  contains(zoom, "pinchGestureZoomPercent", "WebKit 捏合倍率没有映射成页缩放");
+});
+
 check("源码模式跟随编辑区字号，行内公式分隔符跟随正文", () => {
   const source = read("src/editor/source.ts");
   const math = read("src/styles/math.css");

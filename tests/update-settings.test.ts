@@ -135,7 +135,7 @@ testCase("app language command matches the frontend bridge", () => {
   );
 });
 
-testCase("the menu bar uses the shared Nota renderer on every platform", () => {
+testCase("the menu bar renderer setting switches between Nota and the native menu", () => {
   const rust = read("src-tauri", "src", "settings", "appearance.rs");
   const types = read("src", "bridge", "types-settings.ts");
   const pane = read("src", "ui", "settings", "panes", "AppearancePane.tsx");
@@ -144,8 +144,11 @@ testCase("the menu bar uses the shared Nota renderer on every platform", () => {
   assertValue(rust.includes("MenuBarRenderer"), "Rust lacks the menu renderer enum");
   assertValue(rust.includes("menu_renderer: MenuBarRenderer::Nota"), "the menu default is not Nota");
   assertValue(types.includes('export type MenuBarRenderer = "nota" | "system"'), "frontend renderer type is wrong");
-  assertValue(!pane.includes('label={t("Menu bar rendering")}'), "Appearance still exposes the native menu choice");
-  assertValue(app.includes('const configuredMenuRenderer = "nota"'), "the app still honors a saved native renderer");
+  assertValue(pane.includes('label={t("Menu bar rendering")}'), "Appearance no longer exposes the native menu choice");
+  assertValue(
+    app.includes('const configuredMenuRenderer = settings?.appearance.menu_renderer ?? "nota";'),
+    "the app does not honor the saved menu renderer",
+  );
   assertValue(hooks.includes('menuRenderer === "system"'), "the menu hook ignores the renderer setting");
   assertValue(hooks.includes("nativeMenuSignature"), "the native menu has no stable signature and can flicker");
   assertValue(hooks.includes("appliedNativeMenu"), "the native menu does not skip duplicate applications");
@@ -191,6 +194,8 @@ testCase("Settings uses one shared presentation and keeps legacy fields readable
   const types = read("src", "bridge", "types-settings.ts");
   const pane = read("src", "ui", "settings", "panes", "AppearancePane.tsx");
   const dialog = read("src", "ui", "settings", "SettingsDialog.tsx");
+  const app = read("src", "App.tsx");
+  const windowHook = read("src", "ui", "useSettingsWindow.ts");
   const css = read("src", "styles", "settings.css");
   const windowCommand = read("src-tauri", "src", "commands", "window.rs");
   assertValue(rust.includes("SettingsWindowStyle"), "Rust lacks the settings presentation enum");
@@ -203,10 +208,29 @@ testCase("Settings uses one shared presentation and keeps legacy fields readable
     "frontend settings lack all three presentations",
   );
   for (const label of ["Full window", "Embedded card", "Separate window"]) {
-    assertValue(!pane.includes(`t("${label}")`), `Appearance still exposes ${label}`);
+    assertValue(pane.includes(`t("${label}")`), `Appearance does not expose ${label}`);
   }
-  assertValue(dialog.includes('settingsPresentation: standalone ? "full" : "embedded"'), "the shared settings presentation is missing");
-  assertValue(dialog.includes("standalone"), "Settings has no standalone mode");
+  assertValue(
+    dialog.includes('settings.appearance.settings_window_style === "full"'),
+    "the settings dialog ignores the saved presentation style",
+  );
+  assertValue(
+    dialog.includes("const [openingWindowStyle] = useState") &&
+      dialog.includes("openingWindowStyle === \"full\" ? \"full\" : \"embedded\""),
+    "the settings dialog does not keep its opening presentation for the current session",
+  );
+  assertValue(
+    dialog.includes("standalone"),
+    "Settings has no standalone mode",
+  );
+  assertValue(
+    !app.includes('settings.appearance.settings_window_style !== "external"'),
+    "changing the Preferences presentation closes or rebuilds the open dialog",
+  );
+  assertValue(
+    windowHook.includes('next && !open && style === "external"'),
+    "an already-open Preferences surface can still spawn a second window",
+  );
   assertValue(css.includes('.settings-shell[data-settings-window-style="full"]'), "full-window styles are missing");
   assertValue(windowCommand.includes("nota_window_open_settings"), "the standalone Settings command is missing");
   assertValue(

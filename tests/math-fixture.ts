@@ -38,7 +38,11 @@ import type { Node as PMNode } from "@milkdown/kit/prose/model";
 import { EditorState, NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 import type { Transaction } from "@milkdown/kit/prose/state";
 import type { Decoration, NodeView } from "@milkdown/kit/prose/view";
-import { katexOptionsCtx, mathBlockSchema, mathInlineSchema } from "@milkdown/plugin-math";
+import {
+  mathBlockSchema,
+  mathInlineSchema,
+  mathOptionsCtx,
+} from "../src/editor/math-schema";
 
 import {
   commonStyleBlockView,
@@ -64,7 +68,7 @@ export const ctx = new Ctx(new Container(), {} as never);
 // 这几片得先注入（`$prose` / `$view` 的插件体会 `ctx.update(...)` 它们）。
 ctx.inject(prosePluginsCtx);
 ctx.inject(nodeViewCtx);
-katexOptionsCtx(ctx);
+mathOptionsCtx(ctx);
 mathInlineSchema.ctx(ctx);
 mathBlockSchema.ctx(ctx);
 

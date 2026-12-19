@@ -320,7 +320,7 @@ pub fn print_html_dialog_with(
     _app: &AppHandle,
     _html: &str,
     _base_dir: Option<&Path>,
-    layout: PdfLayout,
+    _layout: PdfLayout,
 ) -> Result<()> {
     Err(NotaError::other(
         "The WebKitGTK system print dialog is unavailable on this platform; use the system application's print command.",

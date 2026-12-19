@@ -4391,3 +4391,23 @@ from smooth caret movement. The steady value suppresses the overlay's blink
 timer and hides the native caret on Windows. Focus opacity transitions are
 declared on both dim and bright states, so entering and leaving focus mode fades
 in either direction.
+
+## 0.22.0-unstable editor synchronization
+
+MathJax 4 replaces KaTeX across inline math, display math, formula fences,
+review widgets and export. SVG is the default. When the effective `--font-math`
+differs from the root default, the runtime renders CHTML, injects the generated
+CHTML stylesheet into the target root, and re-measures glyph boxes against the
+theme font. `nota-doc-theme-changed` triggers a fresh render for connected
+targets.
+
+The Knuth-Plass plugin adds node decorations only. It does not mutate the
+ProseMirror document or history; disabling the setting falls back to browser
+wrapping. Measurement pauses during composition and pointer capture, then
+schedules one refresh.
+
+Formula fence languages are preserved exactly: `math`, `latex` and `tex` all
+route through the same LaTeX renderer and completion table, but the fence
+language selector prefers an exact alias match. Mermaid-style fence creation
+now waits for Enter before replacing the paragraph. Pending headings promote to
+real heading nodes when the caret leaves their paragraph.

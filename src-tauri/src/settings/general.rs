@@ -9,6 +9,8 @@ pub struct General {
 
     pub debug_mode: bool,
 
+    pub recording_assistant: bool,
+
     pub extensions_enabled: bool,
 
     pub element_inspector: bool,
@@ -34,6 +36,7 @@ impl Default for General {
             language: crate::distribution_profile::DEFAULT_LANGUAGE.to_owned(),
             onboarding_seen: false,
             debug_mode: false,
+            recording_assistant: false,
             extensions_enabled: true,
             element_inspector: false,
             lua_hot_reload: false,
@@ -65,6 +68,7 @@ mod tests {
     #[test]
     fn debug_mode_is_off_by_default() {
         assert!(!General::default().debug_mode);
+        assert!(!General::default().recording_assistant);
     }
 
     #[test]
@@ -84,12 +88,14 @@ mod tests {
     #[test]
     fn developer_features_are_off_by_default_and_old_settings_backfill() {
         assert!(!General::default().element_inspector);
+        assert!(!General::default().recording_assistant);
         assert!(!General::default().lua_hot_reload);
         assert!(!General::default().language_dev_mode);
         assert!(!General::default().select_ui_text);
         assert!(!General::default().webview_default_shortcuts);
         let old: General = toml::from_str("language = \"auto\"").unwrap();
         assert!(!old.element_inspector);
+        assert!(!old.recording_assistant);
         assert!(!old.lua_hot_reload);
         assert!(!old.language_dev_mode);
         assert!(!old.select_ui_text);

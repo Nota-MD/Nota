@@ -1,0 +1,4 @@
+# A build must not mutate or clean the shared Cargo cache. In containers and
+# read-only cache layouts that cleanup fails before compilation starts.
+[cache]
+auto-clean-frequency = "never"

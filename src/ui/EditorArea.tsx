@@ -255,6 +255,7 @@ export function EditorArea({ wiring }: { wiring: EditorAreaWiring }) {
           htmlTagAutocomplete={settings?.editor?.html_tag_autocomplete ?? true}
           keyboardExperience={settings?.editor?.keyboard_experience ?? false}
           defaultIndent={settings?.editor?.default_indent ?? 2}
+          knuthPlass={settings?.editor?.knuth_plass ?? true}
           sourceOverflow={settings?.editor?.source_overflow ?? "wrap"}
           vimInput={plugin.editorInput}
           onVimCommand={(command) => {

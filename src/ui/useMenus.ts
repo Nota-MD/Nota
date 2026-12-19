@@ -146,6 +146,10 @@ export interface MenuWiring {
   onNativePick: (id: string) => void;
   /** Developer mode permits the explicit DevTools command and developer chords. */
   developerMode: boolean;
+  /** Recording assistant shortcuts and menu entries are available only here. */
+  recordingAssistant: boolean;
+  recordingActive: boolean;
+  recordingAvailable: boolean;
   /** Allow WebView-native browser shortcuts in developer mode. */
   webviewDefaultShortcuts: boolean;
 }
@@ -222,6 +226,9 @@ export function useMenus(w: MenuWiring): MenuState {
     menuRenderer,
     onNativePick,
     developerMode,
+    recordingAssistant,
+    recordingActive,
+    recordingAvailable,
     webviewDefaultShortcuts,
   } = w;
   const {
@@ -255,6 +262,18 @@ export function useMenus(w: MenuWiring): MenuState {
       }
       if (!menuHandlers[item.id]) return true;
       if (item.id === "view.devtools" && !developerMode) return true;
+      if (
+        item.id === "view.recordInput" &&
+        (!developerMode || !recordingAssistant)
+      ) {
+        return true;
+      }
+      if (
+        item.id === "view.exportRecording" &&
+        (!developerMode || !recordingAssistant || !recordingAvailable)
+      ) {
+        return true;
+      }
       if (item.needsDoc && activeId === null) return true;
 
       const seeCursor = cursorCondition[item.id];
@@ -270,7 +289,15 @@ export function useMenus(w: MenuWiring): MenuState {
       if (isOff(item)) out.add(item.id);
     });
     return out;
-  }, [menus, menuHandlers, activeId, commandState, developerMode]);
+  }, [
+    menus,
+    menuHandlers,
+    activeId,
+    commandState,
+    developerMode,
+    recordingAssistant,
+    recordingAvailable,
+  ]);
 
 
 
@@ -306,6 +333,7 @@ export function useMenus(w: MenuWiring): MenuState {
       "view.readOnly": readOnly,
       "view.fullscreen": fullscreen,
       "view.alwaysOnTop": alwaysOnTop,
+      "view.recordInput": recordingActive,
     }),
     [
       sidebarOpen,
@@ -321,6 +349,7 @@ export function useMenus(w: MenuWiring): MenuState {
       readOnly,
       fullscreen,
       alwaysOnTop,
+      recordingActive,
     ],
   );
 

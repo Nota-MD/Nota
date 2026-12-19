@@ -188,6 +188,19 @@ testCase("样本必须**单独立得住**：`\\right` 出来了就得有 `\\left
   equal(get(withoutPhysics, "\\right")?.sample, "\\left. x \\right)", "`\\right` 的样本换成了一条能独立渲染的");
 });
 
+testCase("context-only commands use renderable operator examples", () => {
+  equal(
+    get(withoutPhysics, "\\limits")?.sample,
+    "\\sum\\limits_{i=1}^{n} a_i",
+    "the \\limits preview needs an operator",
+  );
+  equal(
+    get(withoutPhysics, "\\nolimits")?.sample,
+    "\\sum\\nolimits_{i=1}^{n} a_i",
+    "the \\nolimits preview needs an operator",
+  );
+});
+
 testCase("带洞的命令：`{}` 的个数与它该收的参数个数对得上", () => {
   equal(numberHole(get(withoutPhysics, "\\frac")?.insert ?? ""), 2, "`\\frac` 两个参数");
   equal(numberHole(get(withoutPhysics, "\\sqrt")?.insert ?? ""), 1, "`\\sqrt` 一个参数");

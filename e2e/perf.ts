@@ -13,7 +13,6 @@ import "@/styles/marks.css";
 import "@/styles/diagram.css";
 import "@/styles/math.css";
 import "@/styles/github-alert.css";
-import "katex/dist/katex.min.css";
 
 interface PerfReport {
   profile: string;
@@ -429,8 +428,8 @@ async function run(): Promise<void> {
     nodes: root.querySelectorAll("*").length,
     formulas: root.querySelectorAll(".nota-math").length,
     virtualFormulas: root.querySelectorAll(".nota-math-virtual").length,
-    renderedFormulas: root.querySelectorAll(".katex").length,
-    renderedBodyFormulas: root.querySelectorAll(".nota-math-render .katex").length,
+    renderedFormulas: root.querySelectorAll("mjx-container").length,
+    renderedBodyFormulas: root.querySelectorAll(".nota-math-render mjx-container").length,
     diagrams: root.querySelectorAll(".nota-diagram").length,
     renderedDiagrams: root.querySelectorAll(".nota-diagram-preview svg").length,
     codeBlocks: root.querySelectorAll(".nota-code-cm").length,

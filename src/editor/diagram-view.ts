@@ -789,6 +789,22 @@ function createFullDiagramView(
               const inside =
                 selection.from >= position &&
                 selection.to <= position + afterUpdate.nodeSize;
+              if (
+                selection instanceof NodeSelection &&
+                selection.from === position &&
+                !dom.classList.contains("nota-diagram-editing")
+              ) {
+                queueMicrotask(() => {
+                  if (view.isDestroyed || editorDisposed) return;
+                  const currentSelection = view.state.selection;
+                  if (
+                    currentSelection instanceof NodeSelection &&
+                    currentSelection.from === getPos()
+                  ) {
+                    focusSource();
+                  }
+                });
+              }
               if (!inside && !dom.contains(document.activeElement)) {
                 leaveEditing();
               }

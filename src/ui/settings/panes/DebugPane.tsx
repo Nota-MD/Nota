@@ -44,6 +44,7 @@ export function DebugPane({
       general: {
         ...settings.general,
         debug_mode: false,
+        recording_assistant: false,
         lua_hot_reload: false,
         language_dev_mode: false,
         dev_bridge_enabled: false,
@@ -89,6 +90,28 @@ export function DebugPane({
             }
           />
         </SettingRow>
+        <SettingsGroup
+          title={t("Recording assistant")}
+          help={t(
+            "Records trusted editor text, keys and shortcuts as a JSON input script. While enabled, use the View menu or the recording shortcut to start and stop recording; stopping opens a save dialog.",
+          )}
+        >
+          <SettingRow
+            label={t("Enable recording assistant")}
+            description={t(
+              "Adds Start/Stop Input Recording and Export Input Recording commands. Recordings can be replayed with DevKit.",
+            )}
+          >
+            <Toggle
+              checked={settings.general.recording_assistant}
+              onChange={(recording_assistant) =>
+                onChange({
+                  general: { ...settings.general, recording_assistant },
+                })
+              }
+            />
+          </SettingRow>
+        </SettingsGroup>
         <SettingRow
           label={t("Lua extension auto-reload")}
           description={t(

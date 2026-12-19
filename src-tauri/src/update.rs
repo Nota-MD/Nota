@@ -134,6 +134,7 @@ pub fn current_install_kind() -> InstallKind {
         .unwrap_or_else(platform_install_kind)
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn is_portable_executable_name(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return false;
@@ -537,7 +538,7 @@ fn by_schedule_deb_by_install(file_3: &Path) -> Result<()> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn by_schedule_deb_by_install(file_2: &Path) -> Result<()> {
+fn by_schedule_deb_by_install(_file: &Path) -> Result<()> {
     Err(NotaError::other(
         "Debian packages can only be installed on Linux",
     ))
@@ -554,7 +555,7 @@ fn by_schedule_rpm_by_install(file_3: &Path) -> Result<()> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn by_schedule_rpm_by_install(file_2: &Path) -> Result<()> {
+fn by_schedule_rpm_by_install(_file: &Path) -> Result<()> {
     Err(NotaError::other(
         "RPM packages can only be installed on Linux",
     ))

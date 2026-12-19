@@ -105,6 +105,12 @@ testCase("注释、复制图片和图片导出使用真实编辑器/导出链", 
   contains(source, 'case "comment"', "源码注释实现");
   contains(clipboard, "ClipboardItem", "复制图片");
   contains(exportImage, "htmlToPngBase64", "HTML 转 PNG");
+  contains(exportImage, "new XMLSerializer()", "图片导出未按 XML 序列化 SVG 内容");
+  contains(exportImage, "svgDataUrl", "图片导出未使用可解码的 SVG data URL");
+  assertValue(
+    !exportImage.includes("doc.body.innerHTML"),
+    "图片导出把 HTML 原文直接拼进 SVG 会导致 EncodingError",
+  );
   contains(read("src/ui/useExport.ts"), "exportImage", "图片导出接线");
 });
 

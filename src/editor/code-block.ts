@@ -24,13 +24,13 @@
 
 
 import { codeBlockSchemaWithMeta } from "./code-block-meta";
-import { katexOptionsCtx } from "./math-schema";
+import { mathOptionsCtx } from "./math-schema";
 import { redo, undo } from "@milkdown/kit/prose/history";
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey, TextSelection, type Command } from "@milkdown/kit/prose/state";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { $prose, $view } from "@milkdown/kit/utils";
-import type { KatexOptions } from "katex";
+import type { MathRenderOptions } from "./math-options";
 import { refractor } from "refractor";
 import { coreTranslate as t } from "./core-host";
 
@@ -56,6 +56,7 @@ import {
   representTableLanguage,
 } from "./lang-icon-registry";
 import {
+  createMathCodeSuggestions,
   createNumberLearnCodeOutput,
   isMathCodeLanguage,
 } from "./math-code";
@@ -282,9 +283,9 @@ export const codeBlockView = $view(
 
   codeBlockSchemaWithMeta.node,
   (ctx) => {
-    let numberLearnOption: KatexOptions = {};
+    let numberLearnOption: MathRenderOptions = {};
     try {
-      numberLearnOption = ctx.get(katexOptionsCtx.key) ?? {};
+      numberLearnOption = ctx.get(mathOptionsCtx.key) ?? {};
     } catch {
 
     }
@@ -571,6 +572,13 @@ export const codeBlockView = $view(
       let editorStarted = false;
       let heavyPreviewStarted = false;
       let stopVisibilityObserver: (() => void) | null = null;
+      const mathSuggestions = createMathCodeSuggestions(
+        numberLearnOption,
+        () => codeEditor,
+        () => languageOf(currentNode),
+        pushReturnDocument,
+      );
+
       const ensureCodeBlockEditor = () => {
         if (editorStarted || editorDisposed) return;
         editorStarted = true;
@@ -583,13 +591,16 @@ export const codeBlockView = $view(
               initialStartText: currentNode.textContent,
               initialStartLanguage: languageOf(currentNode),
               nativeLineNumbers: true,
-              textChangeConvert: (newText, cursor) =>
-                pushReturnDocument(newText, cursor),
+              textChangeConvert: (newText, cursor) => {
+                pushReturnDocument(newText, cursor);
+                mathSuggestions.feed(newText, cursor);
+              },
               clusterFocus: () => {
                 setMathEditingState(true);
                 recognizeLeadSelection();
               },
               loseFocus: () => {
+                mathSuggestions.close();
                 queueMicrotask(() => {
                   if (!wrap.contains(document.activeElement)) setMathEditingState(false);
                 });
@@ -603,6 +614,13 @@ export const codeBlockView = $view(
               vimHooks: vimInputHooks(view),
             });
             codeEditor = editor;
+            editor.view.dom.addEventListener(
+              "keydown",
+              (event) => {
+                mathSuggestions.keypress(event);
+              },
+              true,
+            );
             bootstrap.replaceWith(editor.view.dom);
             syncChrome(currentNode);
             if (waitingSelection) editor.setSelection(...waitingSelection);
@@ -764,6 +782,7 @@ export const codeBlockView = $view(
         const target = e.target;
         if (!(target instanceof Node)) return;
         if (inChrome(target)) return;
+        mathSuggestions.close();
         startHeavyContent();
         setMathEditingState(true);
         if (codeEditor) codeEditor.clusterFocus();
@@ -810,6 +829,7 @@ export const codeBlockView = $view(
           if (wrap.contains(document.activeElement) || selectionAtBlockInside) setMathEditingState(true);
           else setMathEditingState(false);
         } else {
+          mathSuggestions.close();
           setMathEditingState(false);
         }
 
@@ -911,6 +931,7 @@ export const codeBlockView = $view(
             window.removeEventListener("resize", scheduleLanguageLayout);
             document.removeEventListener("scroll", scheduleLanguageLayout, true);
           }
+          mathSuggestions.destroy();
           languagePicker?.cancelDestroy();
           codeEditor?.cancelDestroy();
 

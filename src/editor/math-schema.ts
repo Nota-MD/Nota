@@ -9,11 +9,12 @@
 import { $ctx, $nodeSchema, $remark } from "@milkdown/kit/utils";
 import { Fragment, type Schema } from "@milkdown/kit/prose/model";
 import remarkMath from "remark-math";
+import type { MathRenderOptions } from "./math-options";
 
 const inlineName = "math_inline";
 const blockName = "math_block";
 
-export const katexOptionsCtx = $ctx({}, "katexOptions");
+export const mathOptionsCtx = $ctx<MathRenderOptions, "mathOptions">({}, "mathOptions");
 
 export const remarkMathPlugin = $remark("remarkMath", () => remarkMath);
 
@@ -99,4 +100,4 @@ export const mathBlockSchema = $nodeSchema(blockName, () => ({
 }));
 
 
-export const math = [remarkMathPlugin, katexOptionsCtx, mathInlineSchema, mathBlockSchema].flat();
+export const math = [remarkMathPlugin, mathOptionsCtx, mathInlineSchema, mathBlockSchema].flat();

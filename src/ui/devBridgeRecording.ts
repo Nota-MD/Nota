@@ -198,7 +198,19 @@ function shortcutText(event: KeyboardEvent): string | null {
   if (!event.ctrlKey && !event.metaKey && !event.altKey) return null;
   if (["Control", "Shift", "Alt", "Meta"].includes(event.key)) return null;
   if (event.ctrlKey && ["c", "v", "x"].includes(event.key.toLowerCase())) return null;
-  const key = event.key === " " ? "Space" : event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  const code = event.code;
+  const key =
+    /^Key[A-Z]$/.test(code)
+      ? code.slice(3)
+      : /^Digit[0-9]$/.test(code)
+        ? code.slice(5)
+        : /^F\d+$/.test(code)
+          ? code
+          : event.key === " "
+            ? "Space"
+            : event.key.length === 1
+              ? event.key.toUpperCase()
+              : event.key;
   const parts = [
     event.ctrlKey ? "Ctrl" : "",
     event.shiftKey ? "Shift" : "",
@@ -244,6 +256,10 @@ export function startDevBridgeRecording(
     maxDurationMs: args.maxDurationMs as number | undefined,
     waitThresholdMs: args.waitThresholdMs as number | undefined,
   });
+  const ignoreShortcut =
+    typeof args.ignoreShortcut === "string"
+      ? args.ignoreShortcut.trim().toUpperCase()
+      : "";
   const id = sessionId();
   host.focus();
 
@@ -252,6 +268,7 @@ export function startDevBridgeRecording(
     const now = performance.now();
     const shortcut = shortcutText(event);
     if (shortcut) {
+      if (ignoreShortcut && shortcut.toUpperCase() === ignoreShortcut) return;
       recorder.recordShortcut(shortcut, now);
       return;
     }

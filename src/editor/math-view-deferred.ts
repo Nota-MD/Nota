@@ -6,9 +6,9 @@ import type {
   NodeView,
   NodeViewConstructor,
 } from "@milkdown/kit/prose/view";
-import type { KatexOptions } from "katex";
 
 import { coreTranslate as t } from "./core-host";
+import type { MathRenderOptions } from "./math-options";
 import {
   clearLatestMath,
   createEmptyMathPosition,
@@ -27,7 +27,7 @@ export function createDeferredMathView(
   initialNode: PMNode,
   view: EditorView,
   getPos: () => number | undefined,
-  option: KatexOptions,
+  option: MathRenderOptions,
   initialDecorations: readonly Decoration[],
   initialInnerDecorations: DecorationSource,
 ): NodeView {
@@ -76,7 +76,7 @@ export function createDeferredMathView(
           inline,
           inline
             ? t("Empty inline math")
-            : t("Empty math block — click to write LaTeX"),
+            : `< ${t("Empty Math Block")} >`,
         ),
       );
       rendered.dataset.state = "empty";

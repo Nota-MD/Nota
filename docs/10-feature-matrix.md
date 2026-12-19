@@ -936,3 +936,18 @@ focus opacity transitions, macOS titlebar color parsing, Windows Edge print
 preview and the macOS Intel preview workflow. Real-window acceptance is still
 required for the actual NSWindow tint, Edge preview surface, macOS print panel
 and Hackintosh display behavior.
+
+## 0.22.0-unstable additions
+
+- Formula rendering is now MathJax 4 rather than KaTeX. SVG remains the default,
+  and theme-provided math fonts use CHTML.
+- WYSIWYG paragraphs support optional Knuth-Plass line breaking.
+- Formula fences preserve `math`, `latex` and `tex`, while all three render as
+  LaTeX and provide command completion.
+- Device pinch gestures control whole-page zoom.
+- Windows system printing uses the native WebView2 print UI rather than Edge.
+- Developer Mode includes the Recording Assistant command surface.
+
+The Windows line-number alignment and LaTeX font issues described in the
+0.22.0-unstable release notes remain open and are not counted as completed
+acceptance.

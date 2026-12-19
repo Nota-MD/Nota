@@ -372,7 +372,7 @@ async function waitForReport(client) {
 }
 
 async function main() {
-  build();
+  if (process.env.NOTA_E2E_SKIP_BUILD !== "1") build();
   const chrome = findChrome();
   const profile = await mkdtemp(join(tmpdir(), "nota-e2e-chrome."));
   const { server, url } = await serve();

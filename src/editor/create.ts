@@ -125,7 +125,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
     documentPath = null,
     readOnly = false,
     physics = false,
-
+    knuthPlass = true,
 
 
     strict = false,
@@ -186,6 +186,7 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
     root,
     body2: header2.body2,
     physics,
+    knuthPlass,
     readOnly,
     documentPath,
     strict,
@@ -318,6 +319,8 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
       view.dispatch(
         view.state.tr.setSelection(opening).scrollIntoView(),
       );
+      const initialDoc = view.state.doc;
+      const initialSelection = view.state.selection;
 
 
 
@@ -325,15 +328,21 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
       view.focus();
       requestAnimationFrame(() => {
         if (view.isDestroyed) return;
-        const syntaxType = view.state.schema.nodes.notaSyntax;
-        if (syntaxType) {
-          const normalized = normalizeInlineBlock(
-            view.state,
-            syntaxType,
-            view.state.schema.nodes.notaEscape,
-          );
-          if (normalized) view.dispatch(normalized);
+        if (
+          view.state.doc !== initialDoc ||
+          !view.state.selection.eq(initialSelection)
+        ) {
+          return;
         }
+        const syntaxType = view.state.schema.nodes.notaSyntax;
+        if (!syntaxType) return;
+        const normalized = normalizeInlineBlock(
+          view.state,
+          syntaxType,
+          view.state.schema.nodes.notaEscape,
+        );
+        if (!normalized) return;
+        view.dispatch(normalized);
         view.dispatch(view.state.tr.setSelection(openingSelection()));
       });
     });

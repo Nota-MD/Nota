@@ -97,6 +97,8 @@ export interface EditorSettings {
 
   default_indent: number;
 
+  knuth_plass: boolean;
+
 
 
 
@@ -588,6 +590,8 @@ export interface GeneralSettings {
   onboarding_seen: boolean;
 
   debug_mode: boolean;
+
+  recording_assistant: boolean;
 
 
 

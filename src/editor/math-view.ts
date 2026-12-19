@@ -9,7 +9,6 @@ import type {
   NodeViewConstructor,
 } from "@milkdown/kit/prose/view";
 import { Decoration } from "@milkdown/kit/prose/view";
-import type { KatexOptions } from "katex";
 
 import { coreTranslate as t } from "./core-host";
 import { debugEvent } from "./core-host";
@@ -25,6 +24,7 @@ import { createLanguagePicker } from "./lang-picker";
 import { createCommandTable, type ReceiveBelow } from "./math-commands";
 import { createProposalBox, useOptionDrawPreview } from "./math-suggest";
 import { mathDelimiterText } from "./math-delim";
+import type { MathRenderOptions } from "./math-options";
 import { fitMathSourceSize, redrawAfterMount, watchFontMetrics } from "./math-inline-measure";
 import { mountInlinePreview, type InlinePreviewController } from "./math-inline-preview";
 import { inlineMathInputAtEdge, setInlineMathEditing, setInlineMathInputFocus } from "./math-inline-input";
@@ -73,7 +73,7 @@ export { readSource, writeMathSource } from "./math-view-source";
 
 function createFullCommonStyleView(
   kindClass: "inline" | "block",
-  option: KatexOptions,
+  option: MathRenderOptions,
 ): NodeViewConstructor {
   const inline = kindClass === "inline";
 
@@ -209,7 +209,12 @@ function createFullCommonStyleView(
     });
 
     if (inline) {
-
+      const mathFont =
+        view.dom.ownerDocument.defaultView
+          ?.getComputedStyle(view.dom)
+          .getPropertyValue("--font-math")
+          .trim() ?? "";
+      if (mathFont) createProposal.element.style.setProperty("--font-math", mathFont);
       document.body.append(createProposal.element);
       panel.append(
         hitBefore,
@@ -253,7 +258,10 @@ function createFullCommonStyleView(
     }
 
     const createOccupyPosition = (): HTMLElement =>
-      createEmptyMathPosition(inline, inline ? t("Empty inline math") : t("Empty math block — click to write LaTeX"));
+      createEmptyMathPosition(
+        inline,
+        inline ? t("Empty inline math") : `< ${t("Empty Math Block")} >`,
+      );
 
     const drawEnter = (target: HTMLElement, source2: string) => drawLatestMath(target, source2, option);
 
@@ -863,7 +871,7 @@ function createFullCommonStyleView(
 
 export function createCommonStyleView(
   kindClass: "inline" | "block",
-  option: KatexOptions,
+  option: MathRenderOptions,
 ): NodeViewConstructor {
   const full = createFullCommonStyleView(kindClass, option);
   const inline = kindClass === "inline";

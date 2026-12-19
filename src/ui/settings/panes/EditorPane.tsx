@@ -116,6 +116,20 @@ export function EditorPane({ settings, onChange }: PaneProps) {
         </SettingRow>
       </SettingsGroup>
 
+      <SettingsGroup title={t("Line breaking")}>
+        <SettingRow
+          label={t("Knuth-Plass line breaking")}
+          description={t(
+            "Optimizes line breaks across each WYSIWYG paragraph while preserving the document text and undo history. Turn this off to use the browser's normal greedy wrapping.",
+          )}
+        >
+          <Toggle
+            checked={e.knuth_plass}
+            onChange={(knuth_plass) => write({ knuth_plass })}
+          />
+        </SettingRow>
+      </SettingsGroup>
+
       <SettingsGroup title={t("Auto pair")}>
         <SettingRow label={t("Pair brackets, quotes and Markdown markers while typing")}>
           <Toggle checked={e.auto_pair} onChange={(auto_pair) => write({ auto_pair })} />

@@ -31,6 +31,16 @@ export const moveLineTable: Record<string, string> = {
   "(unknown)": "（未知）",
   "Once trusted, any package signed with this key counts as verified.": "信任后，由该密钥签名的所有软件包均视为“已验证”。",
   "Could not toggle Always on Top: {0}": "切换窗口置顶失败：{0}",
+  "Could not open the Preferences window: {0}": "无法打开偏好设置窗口：{0}",
+  "Export input recording": "导出输入录制",
+  "Input recording saved to {0}": "输入录制已保存到 {0}",
+  "Could not save input recording: {0}": "保存输入录制失败：{0}",
+  "Input recording stopped.": "输入录制已停止。",
+  "Could not stop input recording: {0}": "停止输入录制失败：{0}",
+  "Input recording started. Use the same command to stop.":
+    "已开始输入录制。再次执行同一命令即可停止。",
+  "Could not start input recording: {0}": "开始输入录制失败：{0}",
+  "No input recording is available to export.": "当前没有可导出的输入录制。",
   "Could not open the developer tools: {0}": "打开开发者工具失败：{0}",
   "Could not open a new window: {0}": "无法打开新窗口：{0}",
   // ⚠️ 拼写那几条消息 2026-10-11 **整批换了口径**（引擎换成我们自己的之后，

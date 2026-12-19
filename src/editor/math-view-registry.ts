@@ -1,19 +1,19 @@
 import type { Ctx } from "@milkdown/kit/ctx";
 import { $view } from "@milkdown/kit/utils";
-import type { KatexOptions } from "katex";
 
 import { commonStyleCurrent } from "./math-current";
 import { inlineMathBoundaryEditing } from "./math-inline-boundary";
+import type { MathRenderOptions } from "./math-options";
 import {
-  katexOptionsCtx,
+  mathOptionsCtx,
   mathBlockSchema,
   mathInlineSchema,
 } from "./math-schema";
 import { createCommonStyleView } from "./math-view";
 
-function readOption(ctx: Ctx): KatexOptions {
+function readOption(ctx: Ctx): MathRenderOptions {
   try {
-    return ctx.get(katexOptionsCtx.key) ?? {};
+    return ctx.get(mathOptionsCtx.key) ?? {};
   } catch {
     return {};
   }

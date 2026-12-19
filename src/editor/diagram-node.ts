@@ -44,10 +44,9 @@
 
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
-import { InputRule } from "@milkdown/prose/inputrules";
 import { setBlockType } from "@milkdown/prose/commands";
 import type { MarkdownNode, ParserState, SerializerState } from "@milkdown/kit/transformer";
-import { $command, $inputRule, $nodeSchema, $prose, $remark } from "@milkdown/kit/utils";
+import { $command, $nodeSchema, $prose, $remark } from "@milkdown/kit/utils";
 import {
   NodeSelection,
   Plugin,
@@ -56,6 +55,7 @@ import {
   type EditorState,
   type Transaction,
 } from "@milkdown/kit/prose/state";
+import { requestCodeBlockFocus } from "./code-block";
 
 
 
@@ -450,22 +450,76 @@ export function deleteDiagramBeforeEmptyTextBlock(
   return transaction.scrollIntoView();
 }
 
-export const imageTableInputRule = $inputRule(
-  (ctx) =>
-    new InputRule(/^```([A-Za-z][A-Za-z0-9-]*)$/, (state, match, start, end) => {
-      const language = diagramLanguageFromFence(match[1]);
-      if (!language) return null;
-      const nodeType = imageTableSpec.type(ctx);
-      const $start = state.doc.resolve(start);
-      if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), nodeType))
-        return null;
-      const transaction = state.tr.delete(start, end).setBlockType(start, start, nodeType, {
-        identity: followMachineMarkRecognize(),
-        language,
-      });
-      const position = $start.before($start.depth);
-      transaction.setSelection(NodeSelection.create(transaction.doc, position));
-      return transaction.scrollIntoView();
+const typedDiagramFencePattern = /^(?:`{3,}|~{3,})([A-Za-z][A-Za-z0-9-]*)$/;
+
+export function createTypedDiagramBlock(
+  state: EditorState,
+): { from: number; transaction: Transaction } | null {
+  const { $from, empty } = state.selection;
+  if (
+    !empty ||
+    $from.parent.type.name !== "paragraph" ||
+    $from.parentOffset !== $from.parent.content.size
+  ) {
+    return null;
+  }
+  const match = typedDiagramFencePattern.exec($from.parent.textContent);
+  const language = match ? diagramLanguageFromFence(match[1]) : null;
+  if (!language) return null;
+  const nodeType = state.schema.nodes[imageTableNodeName];
+  if (!nodeType) return null;
+
+  const position = $from.before($from.depth);
+  const node = nodeType.create({
+    value: "",
+    identity: followMachineMarkRecognize(),
+    language,
+  });
+  const transaction = state.tr.replaceWith(
+    position,
+    $from.after($from.depth),
+    node,
+  );
+  transaction.setSelection(NodeSelection.create(transaction.doc, position));
+  return { from: position, transaction: transaction.scrollIntoView() };
+}
+
+export const diagramFenceEnter = $prose(
+  () =>
+    new Plugin({
+      key: new PluginKey("nota-diagram-fence-enter"),
+      view: (editorView) => {
+        const onKeyDown = (event: KeyboardEvent) => {
+          if (
+            event.key !== "Enter" ||
+            event.shiftKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey ||
+            event.isComposing ||
+            editorView.composing
+          ) {
+            return;
+          }
+          const entry = createTypedDiagramBlock(editorView.state);
+          if (!entry) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          editorView.dispatch(entry.transaction);
+          requestAnimationFrame(() => {
+            if (editorView.isDestroyed) return;
+            if (!requestCodeBlockFocus(editorView, entry.from)) {
+              editorView.focus();
+            }
+          });
+        };
+        editorView.dom.addEventListener("keydown", onKeyDown, true);
+        return {
+          destroy: () => {
+            editorView.dom.removeEventListener("keydown", onKeyDown, true);
+          },
+        };
+      },
     }),
 );
 

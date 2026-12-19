@@ -1,6 +1,6 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { EditorView } from "@milkdown/kit/prose/view";
-import { TextSelection } from "@milkdown/kit/prose/state";
+import { NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 import { EditorView as CodeMirrorView } from "@codemirror/view";
 import { createElement, createRef, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
@@ -26,6 +26,7 @@ import {
 } from "@/ui/FrontMatterBanner";
 import { showZoomHud } from "@/ui/zoom-hud-state";
 import { useImeCursorBridge } from "@/ui/useImeCursorBridge";
+import { useZoom } from "@/ui/useZoom";
 import cathedralMarkdown from "../tests/fixtures/cathedral-bazaar/the-cathedral-and-the-bazaar.md?raw";
 import readmeMarkdown from "../README.md?raw";
 import adwaitaThemeCss from "../src/styles/themes/adwaita/theme.css?raw";
@@ -44,7 +45,6 @@ import "@/styles/math.css";
 import "@/styles/video.css";
 import "@/styles/github-alert.css";
 import "@/styles/tabs-status.css";
-import "katex/dist/katex.min.css";
 
 type TestResult = {
   name: string;
@@ -57,6 +57,11 @@ function ImeBridgeProbe() {
   return null;
 }
 
+function ZoomGestureProbe({ settings }: { settings: Settings }) {
+  useZoom(settings, async () => {});
+  return null;
+}
+
 const host = document.querySelector<HTMLElement>("#editor");
 const report = document.querySelector<HTMLElement>("#nota-e2e-report");
 if (!host || !report) throw new Error("E2E page is missing its editor or report mount");
@@ -66,6 +71,7 @@ const resultReport = report;
 let nativeRequestSequence = 0;
 const nativeWaiters = new Map<string, () => void>();
 const imagePreviewReads: string[] = [];
+const webviewZoomValues: number[] = [];
 const imagePreviewDataUrl =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z8WQAAAAASUVORK5CYII=";
 Object.assign(window, {
@@ -101,6 +107,11 @@ mockIPC((command, arguments2) => {
       if (path.includes("%20")) throw new Error("escaped path is absent");
     }
     return imagePreviewDataUrl;
+  }
+  if (command === "plugin:webview|set_webview_zoom") {
+    const value = (arguments2 as { value?: unknown } | undefined)?.value;
+    if (typeof value === "number") webviewZoomValues.push(value);
+    return null;
   }
   return null;
 });
@@ -141,6 +152,7 @@ async function mount(
     autoPair?: boolean;
     defaultIndent?: number;
     keyboardExperience?: boolean;
+    knuthPlass?: boolean;
     vim?: boolean;
   } = {},
 ): Promise<HTMLElement> {
@@ -161,6 +173,7 @@ async function mount(
     onCommandState: () => undefined,
     selfActionMoreCorrect: true,
     keyboardExperience: options.keyboardExperience ?? false,
+    knuthPlass: options.knuthPlass ?? true,
     vimInput: options.vim
       ? {
           config: {
@@ -937,6 +950,144 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "pinch gestures zoom the page without changing editor text size",
+    async run() {
+      const host = document.createElement("div");
+      document.body.append(host);
+      const reactRoot = createRoot(host);
+      const documentRoot = document.documentElement;
+      const previousFont = documentRoot.style.getPropertyValue("--editor-font-size");
+      const previousMode = documentRoot.dataset.editorFontSize;
+      const internals = (
+        window as unknown as {
+          __TAURI_INTERNALS__?: { metadata?: unknown };
+        }
+      ).__TAURI_INTERNALS__;
+      const previousMetadata = internals?.metadata;
+      const settings = {
+        ui_font_size: 15,
+        appearance: {
+          zoom: 100,
+          ctrl_wheel_zoom: false,
+          ctrl_wheel_target: "font_size",
+          custom_font_size: false,
+        },
+      } as unknown as Settings;
+      try {
+        mockWindows("main");
+        flushSync(() => {
+          reactRoot.render(createElement(ZoomGestureProbe, { settings }));
+        });
+        await nextFrames(4);
+        webviewZoomValues.length = 0;
+
+        const first = new WheelEvent("wheel", {
+          ctrlKey: true,
+          deltaY: -10,
+          deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+          cancelable: true,
+        });
+        const second = new WheelEvent("wheel", {
+          ctrlKey: true,
+          deltaY: -10,
+          deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+          cancelable: true,
+        });
+        window.dispatchEvent(first);
+        window.dispatchEvent(second);
+        await nextFrames(2);
+        assert(first.defaultPrevented, "the first pinch event reached native zoom");
+        assert(second.defaultPrevented, "the second pinch event reached native zoom");
+        assertEqual(
+          webviewZoomValues.at(-1),
+          1.1,
+          "pinch did not step whole-page zoom to 110%",
+        );
+        assertEqual(
+          documentRoot.style.getPropertyValue("--editor-font-size"),
+          previousFont,
+          "pinch changed editor font size",
+        );
+
+        flushSync(() => {
+          reactRoot.render(
+            createElement(ZoomGestureProbe, {
+              settings: {
+                ...settings,
+                appearance: {
+                  ...settings.appearance,
+                  ctrl_wheel_zoom: true,
+                },
+              } as Settings,
+            }),
+          );
+        });
+        await nextFrames(3);
+        webviewZoomValues.length = 0;
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Control",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        const ctrlWheel = new WheelEvent("wheel", {
+          ctrlKey: true,
+          deltaY: -100,
+          deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+          cancelable: true,
+        });
+        window.dispatchEvent(ctrlWheel);
+        await nextFrames(2);
+        assert(ctrlWheel.defaultPrevented, "physical Ctrl+wheel reached native zoom");
+        assertEqual(
+          webviewZoomValues.length,
+          0,
+          "physical Ctrl+wheel ignored the configured font-size target",
+        );
+        assertEqual(
+          documentRoot.style.getPropertyValue("--editor-font-size"),
+          "16px",
+          "physical Ctrl+wheel did not change editor font size",
+        );
+        window.dispatchEvent(
+          new KeyboardEvent("keyup", {
+            key: "Control",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+
+        webviewZoomValues.length = 0;
+        window.dispatchEvent(new Event("gesturestart", { cancelable: true }));
+        const gesture = new Event("gesturechange", {
+          cancelable: true,
+        }) as Event & { scale: number };
+        gesture.scale = 1.2;
+        window.dispatchEvent(gesture);
+        await nextFrames(2);
+        assert(gesture.defaultPrevented, "WebKit pinch reached native zoom");
+        assertEqual(
+          webviewZoomValues.at(-1),
+          1.3,
+          "WebKit pinch did not snap page zoom to 130%",
+        );
+        window.dispatchEvent(new Event("gestureend", { cancelable: true }));
+      } finally {
+        reactRoot.unmount();
+        host.remove();
+        if (internals) internals.metadata = previousMetadata;
+        if (previousFont) {
+          documentRoot.style.setProperty("--editor-font-size", previousFont);
+        } else {
+          documentRoot.style.removeProperty("--editor-font-size");
+        }
+        if (previousMode === undefined) delete documentRoot.dataset.editorFontSize;
+        else documentRoot.dataset.editorFontSize = previousMode;
+      }
+    },
+  },
+  {
     name: "tap into another paragraph promotes the complete literal pair it leaves",
     async run() {
       await mount("Target paragraph");
@@ -964,7 +1115,9 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       assertEqual(
         document.querySelector(".ProseMirror strong")?.textContent,
         "1",
-        "literal bold source did not promote after the caret left its paragraph",
+        "literal bold source did not promote after the caret left its paragraph: " +
+          `html=${document.querySelector(".ProseMirror")?.innerHTML ?? ""} ` +
+          `selection=${JSON.stringify(editor!.selectionRange())}`,
       );
       assertEqual(
         serialized(),
@@ -2075,6 +2228,61 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "link source arrows step one visible character at each boundary",
+    async run() {
+      await mount("nihao[github.com](github.com)", {
+        keyboardExperience: true,
+      });
+      await nextFrames(4);
+      editor!.restoreSelection({ anchor: 6, head: 6 });
+      await nextFrames(3);
+      assert(
+        document.querySelector(".nota-link-source") !== null,
+        "the link source was not visible at the link start",
+      );
+      assertEqual(editor!.selectionRange()?.anchor, 6, "link source start moved");
+
+      await requestNativeKey("arrow-right-link-opening-bracket");
+      assertEqual(
+        editor!.selectionRange()?.anchor,
+        8,
+        "one Right did not cross into the link source after its opening bracket",
+      );
+      assert(
+        document.querySelector(".nota-link-source") !== null,
+        "moving into the link source collapsed it immediately",
+      );
+
+      await requestNativeKey("arrow-left-link-opening-bracket");
+      assertEqual(
+        editor!.selectionRange()?.anchor,
+        6,
+        "one Left did not return to the link source boundary",
+      );
+      assert(
+        document.querySelector(".nota-link-source") !== null,
+        "leaving the link source body collapsed the source at its boundary",
+      );
+
+      await requestNativeKey("arrow-left-before-link");
+      assertEqual(
+        editor!.selectionRange()?.anchor,
+        5,
+        "one Left did not leave the link source",
+      );
+      assertEqual(
+        document.querySelector(".nota-link-source"),
+        null,
+        "the link source stayed visible after the caret moved before it",
+      );
+      assertEqual(
+        serialized(),
+        "nihao[github.com](github.com)",
+        "arrow navigation changed the link source",
+      );
+    },
+  },
+  {
     name: "text typed before a visible link source stays outside the link",
     async run() {
       await mount("Before\n\n[github](https://github.com)", {
@@ -2224,6 +2432,73 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         serialized(),
         "[github](https://github.com)你",
         "revealing the link tail changed the Markdown source",
+      );
+    },
+  },
+  {
+    name: "Right at a revealed link tail advances over the following character",
+    async run() {
+      await mount("[github.com](github.com)\u3002", {
+        keyboardExperience: true,
+      });
+      await nextFrames(3);
+      editor!.restoreSelection({
+        anchor: Number.MAX_SAFE_INTEGER,
+        head: Number.MAX_SAFE_INTEGER,
+      });
+      await nextFrames(3);
+      const view = editorView;
+      assert(view, "editor view is unavailable");
+      let linkFrom = -1;
+      let linkTo = -1;
+      let href = "";
+      view.state.doc.descendants((node, position) => {
+        if (linkFrom >= 0) return false;
+        const link = node.marks.find((mark) => mark.type.name === "link");
+        if (!link) return true;
+        linkFrom = position;
+        linkTo = position + node.nodeSize;
+        href = String(link.attrs.href ?? "");
+        return false;
+      });
+      assert(linkFrom >= 0, "the rendered link was not found");
+      const sourceType = view.state.schema.nodes.notaLinkSource;
+      assert(sourceType, "the link source node type is unavailable");
+      const source = "[github.com](github.com)";
+      const sourceNode = sourceType.create(
+        { href, title: "", label: "github.com", color: "" },
+        view.state.schema.text(source),
+      );
+      const replace = view.state.tr.replaceWith(
+        linkFrom,
+        linkTo,
+        sourceNode,
+      );
+      const tail = linkFrom + sourceNode.nodeSize - 1;
+      replace.setSelection(TextSelection.create(replace.doc, tail));
+      view.dispatch(replace);
+      await nextFrames(2);
+      assert(
+        document.querySelector(".nota-link-source") !== null,
+        "the link source did not open at its tail",
+      );
+
+      await requestNativeKey("arrow-right-link-tail-full-stop");
+      await nextFrames(2);
+      assertEqual(
+        document.querySelector(".nota-link-source"),
+        null,
+        "the link source stayed visible",
+      );
+      assertEqual(
+        editor!.selectionRange()?.anchor,
+        1 + (view.state.doc.firstChild?.content.size ?? 0),
+        "Right did not move past the following full stop",
+      );
+      assertEqual(
+        serialized(),
+        "[github.com](github.com)\u3002",
+        "Right at the link tail changed the Markdown source",
       );
     },
   },
@@ -2699,6 +2974,91 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         serialized(),
         "int main[gfm](github.com)",
         "the preceding text or bare-domain source changed",
+      );
+    },
+  },
+  {
+    name: "typing a Mermaid fence waits for Enter before creating the diagram",
+    async run() {
+      await mount("");
+      await nextFrames(3);
+      await typeText("```mermaid");
+      await nextFrames(4);
+      assertEqual(
+        serialized(),
+        "```mermaid",
+        "typing the Mermaid language converted the fence before Enter",
+      );
+      assertEqual(
+        document.querySelector(".nota-diagram"),
+        null,
+        "a diagram node appeared before Enter",
+      );
+
+      await requestNativeKey("enter-mermaid-fence");
+      await waitFor<HTMLElement>(".nota-diagram-editing", 15_000);
+      await nextFrames(4);
+      assert(
+        document.querySelector(".nota-diagram") !== null,
+        "Enter did not create the Mermaid diagram",
+      );
+      const source = await waitFor<HTMLElement>(
+        ".nota-diagram-cm .cm-content",
+        15_000,
+      );
+      assert(
+        source === document.activeElement || source.contains(document.activeElement),
+        "the new Mermaid diagram did not focus its source editor",
+      );
+    },
+  },
+  {
+    name: "Left from the paragraph after Mermaid enters its source editor",
+    async run() {
+      await mount(
+        [
+          "```mermaid",
+          "flowchart TD",
+          "  A[Start] --> B[End]",
+          "```",
+          "",
+          "after",
+        ].join("\n"),
+      );
+      await nextFrames(8);
+      const view = editorView;
+      assert(view, "editor view is unavailable");
+      let afterPosition = -1;
+      view.state.doc.descendants((node, position) => {
+        if (node.type.name === "paragraph" && node.textContent === "after") {
+          afterPosition = position;
+          return false;
+        }
+        return true;
+      });
+      assert(afterPosition >= 0, "the paragraph after Mermaid was not found");
+      editor!.restoreSelection({
+        anchor: afterPosition + 1,
+        head: afterPosition + 1,
+      });
+      await nextFrames(3);
+
+      await requestNativeKey("arrow-left-into-mermaid");
+      const frame = await waitFor<HTMLElement>(".nota-diagram-editing", 15_000);
+      const source = await waitFor<HTMLElement>(
+        ".nota-diagram-cm .cm-content",
+        15_000,
+      );
+      await nextFrames(4);
+      assert(
+        frame.contains(source) && frame.contains(document.activeElement),
+        `Left did not focus the Mermaid source: active=${
+          document.activeElement?.tagName ?? "none"
+        }`,
+      );
+      assert(
+        !(view.state.selection instanceof NodeSelection),
+        "Left selected the diagram instead of entering source mode",
       );
     },
   },
@@ -3624,6 +3984,135 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "Windows line numbers stay aligned in Chromium source and code modes",
+    async run() {
+      const root = document.documentElement;
+      const previousPlatform = root.dataset.platform;
+      const previousZoom = root.style.zoom;
+      const previousLineNumbers = root.dataset.codeLineNumbers;
+      root.dataset.platform = "windows";
+      root.dataset.codeLineNumbers = "on";
+      root.style.zoom = "1.25";
+      try {
+        editor?.destroy();
+        editor = null;
+        editorHost.replaceChildren();
+        const pane = document.createElement("div");
+        pane.className = "editor-pane editor-pane-source";
+        pane.style.width = "520px";
+        const mountPoint = document.createElement("div");
+        mountPoint.className = "editor-mount";
+        pane.append(mountPoint);
+        editorHost.append(pane);
+        const source = createSourceEditor({
+          root: mountPoint,
+          initialMarkdown: "# one\n\ntwo\n\nthree",
+          sourceOverflow: "wrap",
+        });
+        try {
+          source.focusAtStart();
+          await nextFrames(4);
+          const scroller = await waitFor<HTMLElement>(
+            ".editor-pane-source .cm-scroller",
+          );
+          const content = await waitFor<HTMLElement>(
+            ".editor-pane-source .cm-content",
+          );
+          const lines = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              ".editor-pane-source .cm-line",
+            ),
+          );
+          const numbers = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              ".editor-pane-source .cm-lineNumbers .cm-gutterElement",
+            ),
+          ).filter((item) => item.textContent?.trim());
+          assert(lines.length >= 5, "source fixture lost its blank lines");
+          assert(numbers.length >= lines.length, "source gutter lost line numbers");
+          for (const [index, line] of lines.entries()) {
+            const number = numbers.find(
+              (item) => item.textContent?.trim() === String(index + 1),
+            );
+            assert(number, `source line ${index + 1} has no number`);
+            const lineBox = line.getBoundingClientRect();
+            const numberBox = number.getBoundingClientRect();
+            assert(
+              Math.abs(numberBox.top - lineBox.top) <= 2,
+              `source line ${index + 1} misaligned on Windows: line=${lineBox.top}, number=${numberBox.top}`,
+            );
+            assert(
+              numberBox.left > scroller.getBoundingClientRect().left + 10 &&
+                numberBox.right <= content.getBoundingClientRect().left + 1,
+              `source line ${index + 1} is not beside the content: ${JSON.stringify({
+                number: numberBox.toJSON(),
+                scroller: scroller.getBoundingClientRect().toJSON(),
+                content: content.getBoundingClientRect().toJSON(),
+              })}`,
+            );
+          }
+        } finally {
+          source.destroy();
+          editorHost.replaceChildren();
+        }
+
+        const code = Array.from(
+          { length: 12 },
+          (_, index) => `const value${index + 1} = ${index + 1};`,
+        ).join("\n");
+        await mount(`\`\`\`js\n${code}\n\`\`\``);
+        const codeContent = await waitFor<HTMLElement>(
+          ".nota-code-cm .cm-content",
+        );
+        codeContent.focus();
+        await nextFrames(5);
+        const gutter = await waitFor<HTMLElement>(
+          ".nota-code-cm .cm-gutters",
+        );
+        const codeLines = Array.from(
+          document.querySelectorAll<HTMLElement>(".nota-code-cm .cm-line"),
+        );
+        const codeNumbers = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            ".nota-code-cm .cm-lineNumbers .cm-gutterElement",
+          ),
+        ).filter((item) => item.textContent?.trim());
+        assert(
+          Math.abs(
+            gutter.getBoundingClientRect().top -
+              codeContent.getBoundingClientRect().top,
+          ) <= 2,
+          "Windows code gutter starts away from the code content",
+        );
+        for (const [index, line] of codeLines.entries()) {
+          const number = codeNumbers.find(
+            (item) => item.textContent?.trim() === String(index + 1),
+          );
+          assert(number, `code line ${index + 1} has no number`);
+          const lineBox = line.getBoundingClientRect();
+          const numberBox = number.getBoundingClientRect();
+          assert(
+            Math.abs(numberBox.top - lineBox.top) <= 2,
+            `code line ${index + 1} misaligned on Windows: line=${lineBox.top}, number=${numberBox.top}`,
+          );
+          assert(
+            numberBox.right <= lineBox.left + 1,
+            `code line ${index + 1} number is not beside the code text`,
+          );
+        }
+      } finally {
+        editor?.destroy();
+        editor = null;
+        editorHost.replaceChildren();
+        root.dataset.platform = previousPlatform ?? "";
+        if (previousPlatform === undefined) delete root.dataset.platform;
+        root.style.zoom = previousZoom;
+        if (previousLineNumbers === undefined) delete root.dataset.codeLineNumbers;
+        else root.dataset.codeLineNumbers = previousLineNumbers;
+      }
+    },
+  },
+  {
     name: "an empty code block starts its first caret at the text origin",
     async run() {
       document.documentElement.style.zoom = "1.25";
@@ -3763,6 +4252,14 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           `blocks=${document.querySelectorAll(".nota-math-block").length}`,
       );
       await nextFrames();
+      const emptyPreview = await waitFor<HTMLElement>(
+        ".nota-math-editing.nota-math-block .nota-math-preview[data-state='empty']",
+      );
+      assertEqual(
+        emptyPreview.textContent,
+        "< Empty Math Block >",
+        "the empty display math block does not use the shared placeholder",
+      );
       const view =
         content.matches(".cm-content") ? CodeMirrorView.findFromDOM(content) : null;
       if (view) {
@@ -3784,6 +4281,100 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         serialized().includes("x^2+y^2=z^2"),
         `display math source was lost: ${serialized()}`,
       );
+      const preview = document.querySelector<HTMLElement>(".nota-math-preview");
+      assert(
+        preview &&
+          preview.querySelector(".nota-math-note") === null &&
+          preview.shadowRoot?.querySelector("mjx-container") !== null,
+        "the empty placeholder remained visible beside the rendered formula",
+      );
+    },
+  },
+  {
+    name: "a document theme custom math font re-renders formulas with CHTML",
+    async run() {
+      applyDocTheme(null);
+      try {
+        await mount("before\n\n$$\nx^2 + \\frac{a}{b}\n$$");
+        await waitFor<HTMLElement>(
+          '.nota-math-block .nota-math-render mjx-container[jax="SVG"]',
+          15_000,
+        );
+
+        applyDocTheme(
+          ':root { --font-math: "IBM Plex Math", "Cambria Math", serif; }',
+        );
+        const container = await waitFor<HTMLElement>(
+          '.nota-math-block .nota-math-render mjx-container[jax="CHTML"]',
+          15_000,
+        );
+        const glyph = await waitFor<HTMLElement>(
+          ".nota-math-block .nota-math-render mjx-c",
+        );
+        await nextFrames(2);
+        assert(
+          getComputedStyle(glyph).fontFamily.includes("IBM Plex Math"),
+          `the custom math font was not applied: ${getComputedStyle(glyph).fontFamily}`,
+        );
+        assert(
+          container.querySelector("svg") === null,
+          "the custom-font formula still used SVG glyph paths",
+        );
+        const { exportHtml } = await import("@/editor/export");
+        const exported = await exportHtml("$$\nx^2\n$$", {
+          styled: true,
+          themeCss:
+            ':root { --font-math: "IBM Plex Math", "Cambria Math", serif; }',
+          title: "Custom math font",
+        });
+        assert(
+          exported.includes('jax="CHTML"'),
+          "the exported document fell back to SVG paths",
+        );
+        assert(
+          exported.includes('mjx-container[jax="CHTML"]'),
+          "the exported document omitted the CHTML font override",
+        );
+      } finally {
+        applyDocTheme(null);
+      }
+    },
+  },
+  {
+    name: "custom CHTML math keeps LaTeX glyph boxes from overlapping",
+    async run() {
+      applyDocTheme(null);
+      try {
+        await mount("before\n\n$$\n\\LaTeX\n$$");
+        await waitFor<HTMLElement>(
+          ".nota-math-block .nota-math-render mjx-container",
+          15_000,
+        );
+        applyDocTheme(':root { --font-math: "DejaVu Sans", serif; }');
+        await waitFor<HTMLElement>(
+          '.nota-math-block .nota-math-render mjx-container[jax="CHTML"]',
+          15_000,
+        );
+        const glyphs = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            ".nota-math-block .nota-math-render mjx-c",
+          ),
+        );
+        assertEqual(glyphs.length, 5, "the LaTeX formula lost a glyph");
+        await nextFrames(4);
+        const boxes = glyphs.map((glyph) => glyph.getBoundingClientRect());
+        for (let index = 1; index < boxes.length; index += 1) {
+          const previous = boxes[index - 1]!;
+          const current = boxes[index]!;
+          assert(
+            current.left >= previous.right - 1,
+            `custom-font glyphs ${index - 1} and ${index} overlap: ` +
+              `${previous.right} > ${current.left}`,
+          );
+        }
+      } finally {
+        applyDocTheme(null);
+      }
     },
   },
   {
@@ -3822,7 +4413,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "latex and tex fence aliases become canonical math",
+    name: "latex and tex fence aliases preserve their own language",
     async run() {
       for (const language of ["latex", "tex"]) {
         await mount("");
@@ -3833,8 +4424,8 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         await waitFor<HTMLElement>(".nota-code-cm .cm-content", 10000);
         await nextFrames();
         assert(
-          serialized().startsWith("```math\n"),
-          `${language} fence was not normalized: ${JSON.stringify(serialized())}`,
+          serialized().startsWith("```" + language + "\n"),
+          `${language} fence was rewritten: ${JSON.stringify(serialized())}`,
         );
       }
     },
@@ -3880,7 +4471,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "math and latex fenced code blocks render KaTeX previews",
+    name: "math and latex fenced code blocks render MathJax previews",
     async run() {
       for (const language of ["math", "latex", "tex"]) {
         await mount(`\`\`\`${language}\n\\\\LaTeX\n\`\`\``);
@@ -3903,13 +4494,91 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           "ready",
           `${language} fence preview state; text=${JSON.stringify(preview.textContent)}; hidden=${preview.hidden}`,
         );
-        const katex = preview.querySelector<HTMLElement>(".katex");
-        assert(katex, `${language} fence reached ready without a KaTeX tree`);
+        const mathjax = preview.querySelector<HTMLElement>("mjx-container");
+        assert(mathjax, `${language} fence reached ready without a MathJax tree`);
         assert(
-          (preview.textContent ?? "").includes("LaTeX"),
-          `${language} fence preview lost the rendered LaTeX text`,
+          mathjax.querySelector("svg path"),
+          `${language} fence preview has no rendered SVG paths`,
         );
       }
+    },
+  },
+  {
+    name: "a LaTeX fence shows only rendered math after the caret leaves",
+    async run() {
+      await mount("before\n\n```latex\n\\LaTeX\n```\n\nafter");
+      const wrap = await waitFor<HTMLElement>(".nota-code-wrap.nota-code-math");
+      const source = await waitFor<HTMLElement>(
+        ".nota-code-wrap.nota-code-math > pre",
+      );
+      const rendered = await waitFor<HTMLElement>(
+        ".nota-code-wrap.nota-code-math .nota-code-math-preview",
+      );
+      await waitFor<HTMLElement>(
+        ".nota-code-wrap.nota-code-math .nota-code-math-render mjx-container",
+        10_000,
+      );
+      await nextFrames(3);
+      assert(
+        !wrap.classList.contains("nota-code-math-editing"),
+        "a LaTeX fence opened its source editor before focus",
+      );
+      assertEqual(
+        getComputedStyle(source).display,
+        "none",
+        "the resting LaTeX block kept its source frame visible",
+      );
+      assert(
+        getComputedStyle(rendered).display !== "none",
+        "the resting LaTeX preview is not visible",
+      );
+
+      rendered.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+        }),
+      );
+      await waitFor<HTMLElement>(".nota-code-wrap.nota-code-math-editing");
+      const content = await waitFor<HTMLElement>(
+        ".nota-code-wrap.nota-code-math .nota-code-cm .cm-content",
+        10_000,
+      );
+      await nextFrames(3);
+      source.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+        }),
+      );
+      content.focus();
+      await nextFrames(3);
+      assert(
+        getComputedStyle(source).display !== "none",
+        "entering math source mode hid the source frame",
+      );
+
+      editor!.restoreSelection({ anchor: 1, head: 1 });
+      await nextFrames(5);
+      assert(
+        !wrap.classList.contains("nota-code-math-editing"),
+        "leaving the LaTeX source kept its editing frame open",
+      );
+      assertEqual(
+        getComputedStyle(source).display,
+        "none",
+        "the LaTeX code block remained after the caret left",
+      );
+      assert(
+        getComputedStyle(rendered).display !== "none",
+        "rendered LaTeX disappeared after the caret left",
+      );
+      assert(
+        rendered.querySelector("mjx-container"),
+        "the rendered LaTeX preview lost its MathJax output",
+      );
     },
   },
   {
@@ -4232,6 +4901,58 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       await nextFrames();
       assertEqual(document.activeElement, content, "ArrowUp moved focus out of the formula");
       assertEqual(serialized(), beforeDoc, "vertical navigation changed the formula source");
+    },
+  },
+  {
+    name: "the LaTeX limits suggestion renders an operator example",
+    async run() {
+      const prose = await mount("before\n\n$$\nx\n$$");
+      editor!.focusAtStart();
+      press(prose, "End");
+      await nextFrames();
+      await requestNativeKey("arrow-down-into-math-suggestions-for-limits");
+      const content = await waitFor<HTMLElement>(
+        ".nota-math-source-shell .cm-content",
+        10000,
+      );
+      const view = CodeMirrorView.findFromDOM(content);
+      assert(view, "math fence CodeMirror view is missing");
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: "\\l" },
+        selection: { anchor: 2 },
+      });
+      view.focus();
+      await nextFrames();
+      await sleep(250);
+      const popup = await waitFor<HTMLElement>(".nota-math-suggest");
+      assert(!popup.hidden, "LaTeX suggestion root stayed hidden");
+      const row = Array.from(
+        popup.querySelectorAll<HTMLElement>(".nota-math-suggest-item"),
+      ).find(
+        (item) =>
+          item.querySelector(".nota-math-suggest-name")?.textContent ===
+          "\\limits",
+      );
+      assert(row, "the \\limits suggestion is missing");
+      await sleep(120);
+      const sample = row.querySelector<HTMLElement>(
+        ".nota-math-suggest-sample",
+      );
+      assert(sample, "the \\limits suggestion has no preview");
+      assert(
+        sample.querySelector("mjx-container") !== null,
+        `the \\limits preview did not render: ${sample.innerHTML}`,
+      );
+      assertEqual(
+        sample.querySelector(".nota-math-error-message")?.textContent ?? "",
+        "",
+        "the \\limits preview rendered a MathJax error",
+      );
+      assertEqual(
+        sample.querySelector('[data-mjx-error]')?.textContent ?? "",
+        "",
+        "the \\limits preview contains a MathJax error node",
+      );
     },
   },
   {
@@ -4965,41 +5686,23 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         const preview = await waitFor<HTMLElement>(
           "body > .nota-math-preview.nota-math-preview-floating.nota-math-preview-visible",
         );
-        const previewMath = await waitFor<HTMLElement>(
-          "body > .nota-math-preview.nota-math-preview-floating .katex",
-        );
+        const previewMath = preview.shadowRoot?.querySelector<HTMLElement>("mjx-container");
+        assert(previewMath, "inline MathJax preview has no rendered tree");
         const previewMathBox = previewMath.getBoundingClientRect();
         assert(
           previewMathBox.width > previewMathBox.height,
           `inline LaTeX preview collapsed into a wrapped column: ${previewMathBox.width.toFixed(1)}x${previewMathBox.height.toFixed(1)}`,
         );
-        assert(
-          getComputedStyle(previewMath).whiteSpace === "nowrap",
-          "inline LaTeX preview still permits internal line wrapping",
+        const surface = preview.shadowRoot?.querySelector<HTMLElement>(
+          "[data-nota-mathjax-surface]",
         );
-        const previewStyle = getComputedStyle(previewMath);
+        assert(surface, "inline MathJax preview has no isolated surface");
+        const surfaceStyle = getComputedStyle(surface);
+        assertEqual(surfaceStyle.letterSpacing, "normal", "MathJax preview inherited letter spacing");
         assert(
-          previewStyle.fontFamily.toLowerCase().includes("katex_main"),
-          `inline LaTeX preview lost KaTeX metrics: ${previewStyle.fontFamily}`,
+          surfaceStyle.wordSpacing === "normal" || surfaceStyle.wordSpacing === "0px",
+          `MathJax preview inherited word spacing: ${surfaceStyle.wordSpacing}`,
         );
-        assertEqual(previewStyle.letterSpacing, "normal", "inline LaTeX inherited document letter spacing");
-        assert(
-          previewStyle.wordSpacing === "normal" || previewStyle.wordSpacing === "0px",
-          `inline LaTeX inherited document word spacing: ${previewStyle.wordSpacing}`,
-        );
-        assertEqual(previewStyle.lineHeight, "normal", "inline LaTeX inherited document line height");
-        for (const descendant of previewMath.querySelectorAll<HTMLElement>("*")) {
-          const descendantStyle = getComputedStyle(descendant);
-          assertEqual(
-            descendantStyle.letterSpacing,
-            "normal",
-            `KaTeX descendant ${descendant.className} inherited letter spacing`,
-          );
-          assert(
-            descendantStyle.wordSpacing === "normal" || descendantStyle.wordSpacing === "0px",
-            `KaTeX descendant ${descendant.className} inherited word spacing`,
-          );
-        }
         assert(preview.getBoundingClientRect().width > 0, "inline LaTeX preview has no visible width");
         assertEqual(delimiters.length, 2, "inline formula did not expose two delimiters");
         const left = delimiters[0]!.getBoundingClientRect();
@@ -6022,6 +6725,60 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "image export rasterizes a styled document to PNG",
+    async run() {
+      const { exportHtml } = await import("@/editor/export");
+      const { htmlToPngBase64 } = await import("@/ui/export-image");
+      const html = await exportHtml(
+        [
+          "# Image export",
+          "",
+          "A paragraph with **bold** text, `code`, and \u4e2d\u6587.",
+          "",
+          "- first",
+          "- second",
+        ].join("\n"),
+        {
+          styled: true,
+          themeCss: githubThemeCss,
+          title: "Image export",
+        },
+      );
+      let base64 = "";
+      try {
+        base64 = await htmlToPngBase64(html);
+      } catch (error) {
+        throw new Error(
+          `styled HTML rasterization failed: ${String(error)}; htmlLength=${html.length}`,
+        );
+      }
+      const decoded = new Image();
+      decoded.src = `data:image/png;base64,${base64}`;
+      await decoded.decode();
+      assert(decoded.naturalWidth >= 800, "exported PNG lost the document width");
+      assert(decoded.naturalHeight > 100, "exported PNG lost the document height");
+      const canvas = document.createElement("canvas");
+      canvas.width = decoded.naturalWidth;
+      canvas.height = decoded.naturalHeight;
+      const context = canvas.getContext("2d");
+      assert(context, "could not inspect the exported PNG");
+      context.drawImage(decoded, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let darkPixels = 0;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (
+          pixels[index]! < 160 &&
+          pixels[index + 1]! < 160 &&
+          pixels[index + 2]! < 160
+        ) {
+          darkPixels += 1;
+          if (darkPixels >= 40) break;
+        }
+      }
+      assert(darkPixels >= 40, "the exported PNG contains no rendered document text");
+    },
+  },
+  {
     name: "print export waits for block HTML rendering",
     async run() {
       const { exportHtml } = await import("@/editor/export");
@@ -6211,8 +6968,10 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         "escaped or HTML-wrapped dollars split the math nodes",
       );
       assert(
-        document.querySelectorAll(".nota-math-inline .katex-error").length === 0,
-        "KaTeX reported an error for a dollar escape",
+        document.querySelectorAll(
+          '.nota-math-inline .nota-math-error-message, .nota-math-inline [data-mml-node="merror"]',
+        ).length === 0,
+        "MathJax reported an error for a dollar escape",
       );
       assert(
         document.querySelectorAll(".nota-code-cm .token").length > 0,
@@ -6346,7 +7105,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       assert(Number(style.zIndex) >= 39, `suggestion popup z-index is too low: ${style.zIndex}`);
       assertEqual(style.overflow, "visible", "suggestion root still clips an overflow axis");
       assert(itemRect.right <= popupRect.right + 1, "suggestion row is clipped by its scroll box");
-      assert(sampleRect.right <= popupRect.right + 1, "KaTeX sample is clipped by the suggestion panel");
+      assert(sampleRect.right <= popupRect.right + 1, "MathJax sample is clipped by the suggestion panel");
     },
   },
   {
@@ -6391,12 +7150,12 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "pending heading renders after the caret leaves the paragraph",
+    name: "pending heading promotes after leaving and stays rendered on return",
     async run() {
       await mount("下载代理\n\n正文");
       editor!.restoreSelection({ anchor: 1, head: 1 });
+      await nextFrames(2);
       await typeText("# ");
-      editor!.restoreSelection({ anchor: 3, head: 3 });
       await nextFrames(2);
       assert(
         document.querySelector(".nota-heading-pending") !== null &&
@@ -6404,15 +7163,42 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         "pending heading was not in its editing state while focused",
       );
 
-      editor!.restoreSelection({ anchor: 9, head: 9 });
-      await nextFrames(2);
+      const view = editorView;
+      assert(view, "editor view is unavailable");
+      const secondParagraphStart = view.state.doc.child(0).nodeSize + 1;
+      editor!.restoreSelection({
+        anchor: secondParagraphStart,
+        head: secondParagraphStart,
+      });
+      await nextFrames(4);
       assert(
-        document.querySelector(".nota-heading-rendered-block") !== null,
-        "pending heading did not render after the caret left",
+        view.state.doc.firstChild?.type.name === "heading",
+        "pending heading did not become a real heading after the caret left",
       );
       assert(
         document.querySelector(".nota-heading-pending") === null,
         "pending heading retained inline editing styling after the caret left",
+      );
+      assert(
+        document.querySelector(".ProseMirror h1") !== null,
+        "promoted heading is not rendered with heading typography",
+      );
+
+      editor!.restoreSelection({ anchor: 2, head: 2 });
+      await nextFrames(3);
+      assertEqual(
+        document.querySelector(".nota-heading-pending"),
+        null,
+        "returning the caret restored the pending source state",
+      );
+      assert(
+        document.querySelector(".ProseMirror h1") !== null,
+        "returning the caret removed the heading block",
+      );
+      assertEqual(
+        serialized(),
+        "# 下载代理\n\n正文",
+        "promoting the heading changed the document source",
       );
     },
   },
@@ -6518,6 +7304,34 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       assert(opacity(paragraphs[1]!) > 0.98, "focused paragraph did not settle bright");
     },
   },
+  {
+    name: "Knuth-Plass wraps WYSIWYG paragraphs without changing the source",
+    async run() {
+      const paragraph = "\u7532\u4e59\u4e19\u4e01".repeat(40);
+      const source = `${paragraph}\n\nsecond paragraph`;
+      await mount(source);
+      const block = await waitFor<HTMLElement>(
+        ".nota-kp-block[data-nota-kp='ready']",
+        5000,
+      );
+      const breaks = block.querySelectorAll(".nota-kp-break br");
+      assert(breaks.length > 0, "Knuth-Plass did not create visual line breaks");
+      assertEqual(
+        getComputedStyle(block).whiteSpace,
+        "pre",
+        "Knuth-Plass did not disable browser wrapping",
+      );
+      assertEqual(serialized(), source, "Knuth-Plass changed the Markdown source");
+
+      await mount(source, { knuthPlass: false });
+      await nextFrames(2);
+      assertEqual(
+        document.querySelector(".nota-kp-block"),
+        null,
+        "Knuth-Plass decorations remained after the setting was disabled",
+      );
+    },
+  },
 ];
 
 function assertValueForEasterEgg(value: unknown): asserts value {
@@ -6591,6 +7405,15 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
         insert.setMeta("nota-mark-hint-literal", true);
         view.dispatch(insert);
         return true;
+      },
+      knuthPlassState() {
+        const block = document.querySelector<HTMLElement>(".nota-kp-block");
+        return {
+          markdown: serialized(),
+          found: block !== null,
+          breaks: block?.querySelectorAll(".nota-kp-break br").length ?? 0,
+          whiteSpace: block ? getComputedStyle(block).whiteSpace : "",
+        };
       },
       markdown: serialized,
       html: () => document.querySelector(".ProseMirror")?.innerHTML ?? "",

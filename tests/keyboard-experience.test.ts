@@ -306,6 +306,11 @@ testCase("styles reveal both media kinds without touching document text", () => 
     "WebKit DOM drift is corrected at the link tail",
   );
   equal(source.includes('pendingDirection = "position"'), true, "click uses the link selection");
+  equal(
+    reveal.includes("Math.min(end - 1, start + 2)"),
+    true,
+    "ArrowRight enters the visible source after its opening bracket in one step",
+  );
   equal(source.includes("focusLatestWhenReady"), true, "focus waits across layout frames");
   equal(
     source.includes("focusLatestWhenReady(view, direction)"),

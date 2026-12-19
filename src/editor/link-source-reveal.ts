@@ -30,6 +30,7 @@ import {
 import { explicitLinkCompletedKey } from "./url-link";
 
 const linkSourceName = "notaLinkSource";
+let graphemeSegmenter: Intl.Segmenter | null | undefined;
 
 interface LinkRun {
   from: number;
@@ -162,6 +163,34 @@ function parseSource(
     href: (match[2] ?? "").replaceAll('\\"', '"'),
     title: (match[3] ?? "").replaceAll('\\"', '"'),
   };
+}
+
+function firstGraphemeLength(text: string): number {
+  if (!text) return 0;
+  if (typeof Intl.Segmenter === "function") {
+    graphemeSegmenter ??= new Intl.Segmenter(undefined, {
+      granularity: "grapheme",
+    });
+    const first = graphemeSegmenter
+      .segment(text)
+      [Symbol.iterator]()
+      .next().value;
+    return first?.segment.length ?? 0;
+  }
+  return Array.from(text)[0]?.length ?? 0;
+}
+
+function advanceAcrossVisibleUnit(
+  doc: EditorState["doc"],
+  position: number,
+): number {
+  const resolved = doc.resolve(position);
+  const next = resolved.nodeAfter;
+  if (!next) return position;
+  const step = next.isText
+    ? firstGraphemeLength(next.text ?? "")
+    : next.nodeSize;
+  return Math.min(doc.content.size, position + step);
 }
 
 function collapseSource(
@@ -811,7 +840,10 @@ export const linkSourceReveal = $prose((ctx) => {
         const collapseAt = (after: boolean) => {
           const collapsed = collapseSource(editorView.state.schema, node);
           const transaction = editorView.state.tr.replaceWith(start, end, collapsed);
-          const caret = after ? start + collapsed.size : start;
+          const collapsedEnd = start + collapsed.size;
+          const caret = after
+            ? advanceAcrossVisibleUnit(transaction.doc, collapsedEnd)
+            : start;
           transaction
             .setSelection(TextSelection.create(transaction.doc, caret))
             .setMeta(linkSourceRevealKey, "settle");
@@ -837,7 +869,7 @@ export const linkSourceReveal = $prose((ctx) => {
           event.preventDefault();
           editorView.dispatch(
             editorView.state.tr.setSelection(
-              TextSelection.create(editorView.state.doc, start + 1),
+              TextSelection.create(editorView.state.doc, Math.min(end - 1, start + 2)),
             ),
           );
           editorView.focus();

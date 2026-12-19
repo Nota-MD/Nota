@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 
 import { Schema } from "@milkdown/kit/prose/model";
-import { EditorState, TextSelection } from "@milkdown/kit/prose/state";
+import { EditorState, NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 
 import { keyboardEntryPosition } from "../src/editor/code-block-boundary";
 import {
+  createTypedDiagramBlock,
   deleteDiagramBeforeEmptyTextBlock,
   imageTableConvertReplace,
   isMermaidFenceLanguage,
@@ -92,19 +93,83 @@ testCase("sequence and flow fences convert to diagram nodes", () => {
   assert(tree.children[2]?.type === "code", "ordinary code fence was converted");
 });
 
-testCase("typed sequence and flow fences use the same alias gate", () => {
+testCase("typed diagram fences wait for Enter and use the shared alias gate", () => {
   const source = readFileSync("src/editor/diagram-node.ts", "utf8");
   const view = readFileSync("src/editor/diagram-view.ts", "utf8");
   assert(
-    source.includes("new InputRule(/^```([A-Za-z][A-Za-z0-9-]*)$/"),
-    "diagram input rule is still hard-coded to mermaid",
+    !source.includes("new InputRule("),
+    "diagram fence still commits before Enter",
   );
   assert(
-    source.includes("const language = diagramLanguageFromFence(match[1]);") &&
-      source.includes("if (!language) return null;"),
+    source.includes("export const diagramFenceEnter = $prose(") &&
+      source.includes('event.key !== "Enter"'),
+    "diagram fence has no Enter-only entry point",
+  );
+  assert(
+    source.includes("const language = match ? diagramLanguageFromFence(match[1]) : null;"),
     "typed diagram aliases do not share the language gate",
   );
   assert(view.includes("drawExternal(languageName, source2)"), "external diagrams bypass the shared frame");
+});
+
+testCase("a typed Mermaid fence stays text until Enter creates the empty diagram", () => {
+  const schema = new Schema({
+    nodes: {
+      doc: { content: "block+" },
+      paragraph: { content: "inline*", group: "block" },
+      text: { group: "inline" },
+      diagram: {
+        content: "text*",
+        group: "block",
+        atom: true,
+        attrs: {
+          value: { default: "" },
+          identity: { default: "" },
+          language: { default: "mermaid" },
+        },
+      },
+    },
+  });
+  const fence = "```mermaid";
+  const paragraph = schema.nodes.paragraph?.create(null, schema.text(fence));
+  assert(paragraph, "paragraph fixture is missing");
+  const doc = schema.nodes.doc?.create(null, [paragraph]);
+  assert(doc, "document fixture is missing");
+  const state = EditorState.create({
+    schema,
+    doc,
+    selection: TextSelection.create(doc, fence.length + 1),
+  });
+  const entry = createTypedDiagramBlock(state);
+  assert(entry, "Enter did not create a diagram transaction");
+  const next = state.apply(entry.transaction);
+  assert(
+    next.doc.firstChild?.type.name === "diagram",
+    "typed fence did not become a diagram on Enter",
+  );
+  assert(
+    next.selection instanceof NodeSelection,
+    "new diagram did not start with a node selection",
+  );
+  assert(
+    next.doc.firstChild?.attrs.value === "" &&
+      next.doc.firstChild?.attrs.language === "mermaid",
+    "new Mermaid diagram did not start empty with its language",
+  );
+
+  const code = schema.nodes.paragraph?.create(null, schema.text("```js"));
+  assert(code, "ordinary code fence fixture is missing");
+  const codeDoc = schema.nodes.doc?.create(null, [code]);
+  assert(codeDoc, "ordinary code fence document is missing");
+  const codeState = EditorState.create({
+    schema,
+    doc: codeDoc,
+    selection: TextSelection.create(codeDoc, 6),
+  });
+  assert(
+    createTypedDiagramBlock(codeState) === null,
+    "ordinary code fence was converted to a diagram",
+  );
 });
 
 testCase("sequence and flow aliases supply the missing Mermaid header", () => {
@@ -185,7 +250,7 @@ testCase("Backspace in an empty paragraph after a diagram removes that diagram",
   );
 });
 
-testCase("Up and Down enter a diagram from either adjacent paragraph", () => {
+testCase("arrow keys enter a diagram from adjacent paragraphs", () => {
   const schema = new Schema({
     nodes: {
       doc: { content: "block+" },
@@ -231,11 +296,33 @@ testCase("Up and Down enter a diagram from either adjacent paragraph", () => {
       EditorState.create({
         schema,
         doc,
+        selection: TextSelection.create(doc, before.nodeSize - 1),
+      }),
+      "ArrowRight",
+    ) === before.nodeSize,
+    "ArrowRight from the preceding paragraph did not target the diagram",
+  );
+  assert(
+    keyboardEntryPosition(
+      EditorState.create({
+        schema,
+        doc,
         selection: TextSelection.create(doc, before.nodeSize + image.nodeSize + 1),
       }),
       "ArrowUp",
     ) === before.nodeSize,
     "ArrowUp from the following paragraph did not target the diagram",
+  );
+  assert(
+    keyboardEntryPosition(
+      EditorState.create({
+        schema,
+        doc,
+        selection: TextSelection.create(doc, before.nodeSize + image.nodeSize + 1),
+      }),
+      "ArrowLeft",
+    ) === before.nodeSize,
+    "ArrowLeft from the following paragraph did not target the diagram",
   );
   const view = readFileSync("src/editor/diagram-view.ts", "utf8");
   assert(

@@ -29,6 +29,7 @@ const candidateLimit = 3;
 const popupClass = "nota-fence-lang-popup";
 const optionClass = "nota-fence-lang-option";
 const selectedClass = "nota-fence-lang-on";
+const mathAliases = new Set(["math", "latex", "tex"]);
 
 
 const goodFirstLanguage = new Map(
@@ -76,11 +77,25 @@ export function encloseBarLanguageCandidate(
   return [...new Set(language)]
     .filter((item5) => distinguishName(item5).some((name3) => name3.toLowerCase().startsWith(smallWrite)))
     .sort((a, b) => {
+      const aMathExact =
+        mathAliases.has(a) && a.toLowerCase() === smallWrite ? 1 : 0;
+      const bMathExact =
+        mathAliases.has(b) && b.toLowerCase() === smallWrite ? 1 : 0;
+      const aMathPrefix =
+        mathAliases.has(a) && a.toLowerCase().startsWith(smallWrite) ? 1 : 0;
+      const bMathPrefix =
+        mathAliases.has(b) && b.toLowerCase().startsWith(smallWrite) ? 1 : 0;
       const aPreciseConfirm = distinguishName(a).some((name3) => name3.toLowerCase() === smallWrite) ? 1 : 0;
       const bPreciseConfirm = distinguishName(b).some((name3) => name3.toLowerCase() === smallWrite) ? 1 : 0;
       const aGoodFirst = goodFirstLanguage.get(a) ?? 999;
       const bGoodFirst = goodFirstLanguage.get(b) ?? 999;
-      return bPreciseConfirm - aPreciseConfirm || aGoodFirst - bGoodFirst || a.localeCompare(b);
+      return (
+        bMathExact - aMathExact ||
+        bMathPrefix - aMathPrefix ||
+        bPreciseConfirm - aPreciseConfirm ||
+        aGoodFirst - bGoodFirst ||
+        a.localeCompare(b)
+      );
     })
     .slice(0, candidateLimit);
 }

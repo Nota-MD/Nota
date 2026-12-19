@@ -1614,3 +1614,14 @@ The WebView records trusted text, IME commits, special keys, shortcuts and
 pauses, while ignoring synthetic playback events. `input.record.stop` returns a
 script with the same `actions` shape as playback plus recording metadata;
 `input.record.cancel` discards it. A window permits one active recording.
+
+## 0.22.0-unstable settings additions
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `editor.knuth_plass` | `boolean` | `true` | Enables decoration-only Knuth-Plass line breaking for WYSIWYG paragraphs. Missing fields in older settings files backfill to `true`. |
+| `general.recording_assistant` | `boolean` | `false` | Adds Start/Stop Input Recording and Export Input Recording commands in Developer Mode. It is inert unless `debug_mode` is also enabled. |
+
+The existing `appearance.settings_window_style` value is exposed again in
+Appearance as full window, embedded card or separate window. Changes take effect
+the next time Preferences opens.

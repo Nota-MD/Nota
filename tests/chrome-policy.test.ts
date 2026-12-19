@@ -94,6 +94,23 @@ testCase("settings interface mode reduces secondary Preferences pages", () => {
   );
 });
 
+testCase("settings interface mode radios align with the shared control column", () => {
+  const pane = readFileSync("src/ui/settings/panes/AppearancePane.tsx", "utf8");
+  const css = readFileSync("src/styles/settings.css", "utf8");
+  const start = pane.indexOf('t("Settings interface mode")');
+  const end = pane.indexOf('title={t("Accent color")}', start);
+  const group = start >= 0 && end > start ? pane.slice(start, end) : "";
+  assertValue(
+    group.includes("<SettingRow>") && !group.includes('layout="stacked"'),
+    "the settings interface mode radios are still detached from the control column",
+  );
+  const page = /\.settings-page\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  assertValue(
+    page.includes("margin-inline: auto;"),
+    "the settings page column remains pinned to the left in a full window",
+  );
+});
+
 testCase("developer mode keeps its settings page reachable in reduced modes", () => {
   for (const mode of ["simplified", "minimal"] as const) {
     assertValue(

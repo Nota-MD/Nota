@@ -78,7 +78,11 @@ testCase("loading the inventory cannot overwrite checkbox toggles", () => {
 });
 
 testCase("standalone Preferences expands the settings package surface", () => {
-  contains(settingsDialog, 'settingsPresentation: standalone ? "full" : "embedded"', "presentation mapping");
+  contains(
+    settingsDialog,
+    'standalone || openingWindowStyle === "full" ? "full" : "embedded"',
+    "presentation mapping",
+  );
   contains(advanced, "presentation={settingsPresentation}", "advanced pane wiring");
   contains(dialog, 'presentation = "embedded"', "dialog default presentation");
   contains(dialogCss, '.settings-export-dialog[data-window-presentation="full"]', "full presentation styles");

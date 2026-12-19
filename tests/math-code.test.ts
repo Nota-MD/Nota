@@ -74,11 +74,13 @@ testCase("数学块只在选区落进本块时保持源码区展开", () => {
   assertValue(!source.includes("wrap.contains(document.activeElement) || view.hasFocus()"), "仍在用全局编辑器焦点判断");
 });
 
-testCase("math code blocks remain visible after language confirmation", () => {
+testCase("math code blocks show only rendered LaTeX when editing ends", () => {
   const css = readFileSync(`${process.cwd()}/src/styles/code-block.css`, "utf8");
   assertValue(
-    !css.includes('.nota-code-wrap.nota-code-math:not(.nota-code-math-editing) > pre'),
-    "the code frame disappears after a latex/math language is selected",
+    /\.nota-code-wrap\.nota-code-math:not\(\.nota-code-math-editing\)\s*>\s*pre:not\(\.nota-code-math-preview\)\s*\{[^}]*display:\s*none/s.test(
+      css,
+    ),
+    "the LaTeX code frame remains visible after editing ends",
   );
 });
 

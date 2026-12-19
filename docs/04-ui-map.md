@@ -3492,3 +3492,19 @@ Literal `0`, `1px` hairlines and `50%` circles remain allowed because they are
 not decorative rounding. Literal colors and shadows are reported as review
 warnings rather than automatically rewritten; alarm, share-card and debug-log
 surfaces intentionally own some fixed values.
+
+## 0.22.0-unstable interface synchronization
+
+- Appearance exposes menu-bar visibility, menu-bar rendering and the
+  Preferences presentation radio group again. Presentation changes apply the
+  next time Preferences opens.
+- Editor adds the Knuth-Plass line-breaking switch, enabled by default.
+- Developer Mode adds Recording Assistant. Its View menu commands and
+  `Ctrl+Alt+R` toggle are unavailable unless Developer Mode and the assistant
+  switch are both enabled; export is unavailable until a recording exists.
+- Touchpad pinch gestures change whole-page zoom in ten-point steps and do not
+  alter editor text size. Real Ctrl+wheel still follows its configured target.
+- Formula surfaces use MathJax. Theme changes re-render visible formulas, and
+  `math`, `latex` and `tex` fences keep their entered language while sharing
+  LaTeX rendering and command completion.
+- Settings pages are centered horizontally inside the available pane.

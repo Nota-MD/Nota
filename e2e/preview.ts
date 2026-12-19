@@ -11,7 +11,6 @@ import "@/styles/code-block.css";
 import "@/styles/marks.css";
 import "@/styles/diagram.css";
 import "@/styles/math.css";
-import "katex/dist/katex.min.css";
 
 const BUILD_MARKER = "2026-11-09-native-caret-important";
 const root = document.querySelector<HTMLElement>("#editor");

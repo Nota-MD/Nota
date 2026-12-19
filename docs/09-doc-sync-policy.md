@@ -679,6 +679,21 @@ This table is also the `PAIRS` source for `tools/doc-sync-check.sh`. **Adding a 
 | `e2e/main.ts` / `e2e/index.html` | `02` `06` | Browser E2E page: loads the real editor, CSS, and NodeView, and exercises cursor, formula, link detection, bracket matching, smart punctuation, autocorrect, Emoji, and footnote scenarios. ⚠️ It is Chromium page-level verification and does not replace manual acceptance of WebKitGTK / fcitx5 / native dialogs. |
 | `e2e/run.mjs` / `e2e/vite.config.ts` / `e2e/tsconfig.json` | `06` | E2E build, type checking, static serving, Chrome/CDP scheduling, and exit cleanup; when adding or renaming scenarios, synchronize §5.74's run method and scenario table. |
 
+### 2.3a Modules introduced in 0.22.0
+
+| Source | Documentation |
+|---|---|
+| `src-tauri/src/pinch_zoom.rs` | `01` `02` `04` |
+| `src/editor/knuth-plass/measure.ts` | `02` `05` `10` |
+| `src/editor/knuth-plass/plugin.ts` | `02` `05` `10` |
+| `src/editor/knuth-plass/rules.ts` | `02` `05` `10` |
+| `src/editor/knuth-plass/solver.ts` | `02` `05` `10` |
+| `src/editor/knuth-plass/types.ts` | `02` `05` `10` |
+| `src/editor/math-options.ts` | `02` `05` `10` |
+| `src/editor/mathjax-engine.ts` | `02` `05` `10` |
+| `src/editor/mathjax-runtime.ts` | `02` `05` `10` |
+| `src/ui/useRecordingAssistant.ts` | `02` `04` `06` |
+
 ### 2.4 The two documents that any change may affect
 
 | Document | When it must be changed |

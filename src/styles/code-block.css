@@ -420,6 +420,10 @@ html[data-code-lang-picker="off"] .nota-code-lang-wrap {
   display: block;
 }
 
+.nota-code-wrap.nota-code-math:not(.nota-code-math-editing) > pre:not(.nota-code-math-preview) {
+  display: none;
+}
+
 .nota-code-wrap.nota-code-math .nota-code-preview {
   display: none;
 }
@@ -455,8 +459,10 @@ html[data-code-lang-picker="off"] .nota-code-lang-wrap {
 
 
 
-.nota-code-math-render .katex {
-  font-family: var(--font-math);
+.nota-code-math-render mjx-container {
+  display: inline-block;
+  max-width: none;
+  color: inherit;
 }
 
 

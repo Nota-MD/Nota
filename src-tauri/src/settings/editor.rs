@@ -63,6 +63,8 @@ impl Default for CaretBlinkStyle {
 pub struct Editor {
     pub default_indent: u32,
 
+    pub knuth_plass: bool,
+
     pub paragraph_indent: bool,
 
     pub paragraph_indent_chars: u32,
@@ -94,6 +96,7 @@ impl Default for Editor {
     fn default() -> Self {
         Self {
             default_indent: 2,
+            knuth_plass: true,
 
             paragraph_indent: false,
             paragraph_indent_chars: 2,
@@ -124,6 +127,20 @@ mod tests {
             crate::settings::markdown::Markdown::default().code_indent,
             4
         );
+    }
+
+    #[test]
+    fn knuth_plass_defaults_on_and_roundtrips() {
+        assert!(Editor::default().knuth_plass);
+        let old: Editor = toml::from_str("default_indent = 4\n").unwrap();
+        assert!(old.knuth_plass);
+        let disabled = Editor {
+            knuth_plass: false,
+            ..Default::default()
+        };
+        let text = toml::to_string_pretty(&disabled).unwrap();
+        assert!(text.contains("knuth_plass = false"));
+        assert!(!toml::from_str::<Editor>(&text).unwrap().knuth_plass);
     }
 
     #[test]

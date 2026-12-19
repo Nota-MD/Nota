@@ -84,7 +84,7 @@ export function useBootReveal(ready: boolean): void {
           const preheatOptionalEditors = () => {
             if (cancelled) return;
             void Promise.allSettled([
-              import("@/editor/katex-runtime").then((m) => m.preHotKatex()),
+              import("@/editor/mathjax-runtime").then((m) => m.preHotMath()),
               import("@/editor/code-block-cm"),
               import("@/editor/source"),
               import("@/editor/html-sanitize"),

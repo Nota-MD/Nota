@@ -45,14 +45,23 @@ testCase("mat 按前缀给出三行，排除包含匹配的长尾", () => {
   equal(candidate.join(","), "math,mathematica,matlab", "候选与顺序");
 });
 
-testCase("别名命中仍返回代表语言，完全命中排最前", () => {
+testCase("数学围栏保留用户输入的别名，完全命中排最前", () => {
+  const aliases = ["math", "latex", "tex"];
   const candidate = encloseBarLanguageCandidate(
     "tex",
-    ["math", "textile", "latex"],
-    (name) =>
-      name === "math" ? ["math", "latex", "tex"] : name === "latex" ? ["latex"] : [name],
+    ["math", "textile", ...aliases],
+    (name) => (aliases.includes(name) ? aliases : [name]),
   );
-  equal(candidate[0], "math", "tex 别名对应的代表语言排第一");
+  equal(candidate[0], "tex", "tex 自身命中应排在数学分组代表语言之前");
+  equal(
+    encloseBarLanguageCandidate(
+      "latex",
+      ["math", ...aliases],
+      (name) => (aliases.includes(name) ? aliases : [name]),
+    )[0],
+    "latex",
+    "latex 自身命中应保留 latex",
+  );
 });
 
 testCase("空查询不给候选，避免刚敲 ``` 就弹整张表", () => {

@@ -117,6 +117,7 @@ interface Props {
   keyboardExperience: boolean;
 
   defaultIndent: number;
+  knuthPlass?: boolean;
 
   sourceOverflow: SourceOverflow;
 
@@ -193,6 +194,7 @@ export function EditorPane({
   htmlTagAutocomplete,
   keyboardExperience,
   defaultIndent,
+  knuthPlass = true,
   sourceOverflow,
   markdown,
   focusMode,
@@ -474,6 +476,7 @@ export function EditorPane({
             htmlTagAutocomplete,
             keyboardExperience,
             defaultIndent: enabledDefaultIndent,
+            knuthPlass,
             punctuation,
             selfActionMoreCorrect,
             emoji,
@@ -611,7 +614,7 @@ export function EditorPane({
 
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.id, mode, strict, physics, plainText, inlineExtensions, autoLinks, enabledAutoPair, keyboardExperience, enabledDefaultIndent, punctuation, selfActionMoreCorrect, emoji, markdownSyntaxStyle, onlyReadMode, vimInput?.enabled]);
+  }, [doc.id, mode, strict, physics, knuthPlass, plainText, inlineExtensions, autoLinks, enabledAutoPair, keyboardExperience, enabledDefaultIndent, punctuation, selfActionMoreCorrect, emoji, markdownSyntaxStyle, onlyReadMode, vimInput?.enabled]);
 
   useEffect(() => {
     if (handleRef.current && "setVimInput" in handleRef.current) {

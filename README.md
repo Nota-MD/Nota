@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="Release" src="https://img.shields.io/badge/release-v0.20.10-e95420?style=flat-square">
+    <img alt="Release" src="https://img.shields.io/badge/release-v0.22.0--unstable-e95420?style=flat-square">
   </a>
   <a href="LICENSE">
     <img alt="License" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
@@ -58,6 +58,8 @@ Nota prioritizes a continuous, fluid writing and editing experience. Performance
 
 - An editing experience close to Typora. Input handling, editing modes, menus and keyboard shortcuts are designed as one system so you can migrate from an existing workflow.
 - True WYSIWYG editing, with source mode still available. What reaches disk is always ordinary, portable Markdown.
+- LaTeX typesetting through MathJax, including document-theme math fonts.
+- Optional Knuth-Plass paragraph line breaking in WYSIWYG mode.
 - Local-first operation. Documents do not depend on a proprietary format or cloud account, can be read by other editors, and remain reviewable in a Git diff.
 - A Lua extension system. Install only the extensions you need and enable, disable or remove them at any time.
 - Support for [Distribution Profiles](distributions/README.md). Create an organization- or company-specific distribution by editing a configuration file and supplying branding assets.

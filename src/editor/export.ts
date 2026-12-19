@@ -49,8 +49,8 @@
 
 
 import { createEditor } from "@/editor/create";
-import { inlineCssAssets } from "@/editor/export-assets";
 import { isMathCodeLanguage } from "@/editor/math-code";
+import { cachedMathJaxCss } from "@/editor/mathjax-runtime";
 import { isTableOfContentsMarker, anchor } from "@/editor/toc";
 import { applyGithubDocsToExport } from "@/editor/github-docs";
 import { coreTranslate as t } from "./core-host";
@@ -292,12 +292,26 @@ function pinExportedImageSizes(pm: Element): void {
   }
 }
 
-async function removeBody(markdown: string, includeHtmlPreviews = false): Promise<string> {
+function declaredThemeMathFont(css: string | undefined): string | null {
+  if (!css) return null;
+  const match =
+    /--font-math\s*:\s*([^;}]+)/i.exec(css) ??
+    /--math-font\s*:\s*([^;}]+)/i.exec(css);
+  return match?.[1]?.trim() || null;
+}
+
+async function removeBody(
+  markdown: string,
+  includeHtmlPreviews = false,
+  themeCss?: string,
+): Promise<string> {
   const root = document.createElement("div");
   root.setAttribute(
     "style",
     "position:fixed;left:-99999px;top:0;width:800px;visibility:hidden;pointer-events:none",
   );
+  const mathFont = declaredThemeMathFont(themeCss);
+  if (mathFont) root.style.setProperty("--font-math", mathFont);
 
 
 
@@ -615,7 +629,15 @@ const exportBaseStyles = [
   "li.task-list-item { list-style: none; }",
   "li.task-list-item > input[type='checkbox'] { margin: 0 0.45em 0 -1.35em; vertical-align: middle; }",
   "li.task-list-item-checked > p:first-child { color: var(--fg-muted); text-decoration: line-through; }",
-  ".md-math-code .katex-display { margin: 0; }",
+  ".md-math-code mjx-container[display='true'] { margin: 0; }",
+  "mjx-container { display: inline-block; max-width: none; color: inherit; }",
+  "mjx-container[display='true'] { display: block; margin: 0.55em 0; text-align: center; }",
+  "mjx-container svg { display: inline; max-width: none; }",
+  ".nota-math-result { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; }",
+  ".nota-math-result-display { display: flex; width: 100%; }",
+  ".nota-math-error-message { padding: 0 0.18em; background: #ffff00; color: #cc0000; font-family: var(--font-math); line-height: 1.25; white-space: pre-wrap; }",
+  "mjx-container [data-mml-node='merror'] { fill: #cc0000; stroke: #cc0000; }",
+  "mjx-container [data-mml-node='merror'] rect[data-background] { fill: #ffff00; stroke: none; }",
   ".nota-diagram-preview { text-align: center; }",
   ".nota-diagram-preview svg { display: block; margin: 0 auto; }",
 ].join("\n");
@@ -637,7 +659,11 @@ function convertMeaningText(s: string): string {
 
 
 export async function exportHtml(markdown: string, opts: exportOptions): Promise<string> {
-  const body = await removeBody(markdown, opts.includeHtmlPreviews === true);
+  const body = await removeBody(
+    markdown,
+    opts.includeHtmlPreviews === true,
+    opts.themeCss,
+  );
 
   const styleBlocks: string[] = [];
   if (opts.styled) {
@@ -667,7 +693,7 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
 
 
 
-    const [themeBase, editorArea, inlineLayer, blockLevelLayer, alertLayer, diagramStyle, videoStyle, commonStyle] = await Promise.all([
+    const [themeBase, editorArea, inlineLayer, blockLevelLayer, alertLayer, diagramStyle, videoStyle] = await Promise.all([
       import("@/styles/theme/base.css?inline"),
       import("@/styles/editor.css?inline"),
       import("@/styles/editor-inline.css?inline"),
@@ -675,7 +701,6 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
       import("@/styles/github-alert.css?inline"),
       import("@/styles/diagram.css?inline"),
       import("@/styles/video.css?inline"),
-      import("katex/dist/katex.min.css?inline"),
     ]);
     styleBlocks.push(
       themeBase.default,
@@ -685,7 +710,6 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
       alertLayer.default,
       diagramStyle.default,
       videoStyle.default,
-      await inlineCssAssets(commonStyle.default),
     );
     if (opts.themeCss) {
 
@@ -697,6 +721,10 @@ export async function exportHtml(markdown: string, opts: exportOptions): Promise
 
 
       if (limitFieldAfter) styleBlocks.push(limitFieldAfter);
+    }
+    if (body.includes('jax="CHTML"')) {
+      const mathStyle = cachedMathJaxCss();
+      if (mathStyle) styleBlocks.push(mathStyle);
     }
   }
 

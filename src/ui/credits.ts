@@ -118,10 +118,10 @@ export function sendThanksNameSingle(t: (key: string) => string): SendThanksItem
       license: "MIT",
     },
     {
-      name3: "KaTeX",
+      name3: "MathJax",
       purpose: t("Math typesetting"),
-      link: "https://github.com/KaTeX/KaTeX",
-      license: "MIT",
+      link: "https://github.com/mathjax/MathJax-src",
+      license: "Apache-2.0",
     },
     {
 

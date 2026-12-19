@@ -462,7 +462,7 @@
   overflow-x: auto;
 }
 
-.editor-mount .ProseMirror .nota-math-block:not(.nota-math-editing) .nota-math-render .katex-display {
+.editor-mount .ProseMirror .nota-math-block:not(.nota-math-editing) .nota-math-render mjx-container[display="true"] {
   margin: 0;
   text-align: center;
 }
@@ -485,75 +485,68 @@
 
 
 
-.editor-mount .ProseMirror .nota-math-render .katex,
-.editor-mount .ProseMirror .nota-math-preview .katex,
-body > .nota-math-preview.nota-math-preview-floating > .katex {
-  font-family: "KaTeX_Main", var(--font-math) !important;
-  font-feature-settings: normal !important;
-  font-kerning: normal !important;
-  font-variant: normal !important;
-  font-variant-ligatures: normal !important;
-  letter-spacing: normal !important;
-  line-height: 1.2 !important;
-  word-spacing: normal !important;
+.editor-mount .ProseMirror .nota-math-render mjx-container,
+.editor-mount .ProseMirror .nota-math-preview mjx-container,
+body > .nota-math-preview.nota-math-preview-floating mjx-container {
+  display: inline-block;
+  max-width: none;
+  margin: 0;
+  color: inherit;
+  font-style: normal;
+  line-height: 1.2;
+  letter-spacing: normal;
+  word-spacing: normal;
 }
 
-.editor-mount .ProseMirror .nota-math-render .katex .vlist-t,
-.editor-mount .ProseMirror .nota-math-preview .katex .vlist-t,
-body > .nota-math-preview.nota-math-preview-floating .katex .vlist-t {
-  display: inline-table !important;
-  border-collapse: collapse !important;
-  table-layout: fixed !important;
+.editor-mount .ProseMirror .nota-math-render mjx-container[display="true"],
+.editor-mount .ProseMirror .nota-math-preview mjx-container[display="true"],
+body > .nota-math-preview.nota-math-preview-floating mjx-container[display="true"] {
+  display: block;
+  margin: 0.55em 0;
+  text-align: center;
 }
 
-.editor-mount .ProseMirror .nota-math-render .katex .vlist-r,
-.editor-mount .ProseMirror .nota-math-preview .katex .vlist-r,
-body > .nota-math-preview.nota-math-preview-floating .katex .vlist-r {
-  display: table-row !important;
+.editor-mount .ProseMirror .nota-math-render mjx-container svg,
+.editor-mount .ProseMirror .nota-math-preview mjx-container svg,
+body > .nota-math-preview.nota-math-preview-floating mjx-container svg {
+  display: inline;
+  max-width: none;
 }
 
-.editor-mount .ProseMirror .nota-math-render .katex .vlist,
-.editor-mount .ProseMirror .nota-math-preview .katex .vlist,
-body > .nota-math-preview.nota-math-preview-floating .katex .vlist {
-  display: table-cell !important;
-  position: relative !important;
-  vertical-align: bottom !important;
+.editor-mount .ProseMirror .nota-math-result,
+.nota-math-result {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
 }
 
-.editor-mount .ProseMirror .nota-math-render .katex .vlist > span,
-.editor-mount .ProseMirror .nota-math-preview .katex .vlist > span,
-body > .nota-math-preview.nota-math-preview-floating .katex .vlist > span {
-  display: block !important;
-  height: 0 !important;
-  position: relative !important;
+.editor-mount .ProseMirror .nota-math-result-display,
+.nota-math-result-display {
+  display: flex;
+  width: 100%;
 }
 
-.editor-mount .ProseMirror .nota-math-render .katex .vlist > span > span,
-.editor-mount .ProseMirror .nota-math-preview .katex .vlist > span > span,
-body > .nota-math-preview.nota-math-preview-floating .katex .vlist > span > span {
-  display: inline-block !important;
+.editor-mount .ProseMirror .nota-math-error-message,
+.nota-math-error-message {
+  padding: 0 0.18em;
+  background: #ffff00;
+  color: #cc0000;
+  font-family: var(--font-math);
+  line-height: 1.25;
+  white-space: pre-wrap;
 }
 
-.editor-mount .ProseMirror .nota-math-render .katex .vlist-s,
-.editor-mount .ProseMirror .nota-math-preview .katex .vlist-s,
-body > .nota-math-preview.nota-math-preview-floating .katex .vlist-s {
-  display: table-cell !important;
-  vertical-align: bottom !important;
+.editor-mount .ProseMirror mjx-container [data-mml-node="merror"],
+body > .nota-math-preview.nota-math-preview-floating mjx-container [data-mml-node="merror"] {
+  fill: #cc0000;
+  stroke: #cc0000;
 }
 
-.editor-mount .ProseMirror .nota-math-render .katex .base,
-.editor-mount .ProseMirror .nota-math-preview .katex .base,
-body > .nota-math-preview.nota-math-preview-floating .katex .base {
-  display: inline-block !important;
-  position: relative !important;
-  width: min-content !important;
-  white-space: nowrap !important;
-}
-
-.editor-mount .ProseMirror .nota-math-render .katex .mspace,
-.editor-mount .ProseMirror .nota-math-preview .katex .mspace,
-body > .nota-math-preview.nota-math-preview-floating .katex .mspace {
-  display: inline-block !important;
+.editor-mount .ProseMirror mjx-container [data-mml-node="merror"] rect[data-background],
+body > .nota-math-preview.nota-math-preview-floating mjx-container [data-mml-node="merror"] rect[data-background] {
+  fill: #ffff00;
+  stroke: none;
 }
 
 
@@ -561,9 +554,9 @@ body > .nota-math-preview.nota-math-preview-floating .katex .mspace {
 
 .editor-mount .ProseMirror .nota-math-render[data-state="error"],
 .editor-mount .ProseMirror .nota-math-preview[data-state="error"] {
-  color: var(--danger);
-  font-family: var(--font-mono), var(--font-cjk-ui);
-  font-size: 0.9em;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -633,7 +626,6 @@ body > .nota-math-preview.nota-math-preview-floating::before {
   content: "";
 }
 
-body > .nota-math-preview.nota-math-preview-floating > .katex,
 body > .nota-math-preview.nota-math-preview-floating > .nota-math-note {
   display: inline-block !important;
   width: max-content !important;
@@ -645,11 +637,9 @@ body > .nota-math-preview.nota-math-preview-floating > .nota-math-note {
   text-align: center !important;
 }
 
-body > .nota-math-preview.nota-math-preview-floating .katex-html,
-body > .nota-math-preview.nota-math-preview-floating .katex-display {
-  color: var(--fg);
-  margin: 0;
-  text-align: center !important;
+body > .nota-math-preview.nota-math-preview-floating {
+  width: max-content !important;
+  max-width: min(46ch, 90vw) !important;
 }
 
 
@@ -673,7 +663,7 @@ body > .nota-math-preview.nota-math-preview-floating .katex-display {
   cursor: text;
 }
 
-.editor-mount .ProseMirror .nota-math-editing.nota-math-block .nota-math-preview .katex-display {
+.editor-mount .ProseMirror .nota-math-editing.nota-math-block .nota-math-preview mjx-container[display="true"] {
   margin: 0;
 }
 
@@ -731,7 +721,7 @@ body > .nota-math-suggest {
 
 
   /* `overflow-y: auto` would compute the horizontal axis to `auto` as well and
-     clip KaTeX samples on narrow table cells. There is no max-height here, so
+     clip MathJax samples on narrow table cells. There is no max-height here, so
      vertical scrolling is unnecessary; keep both axes visible. */
   overflow: visible;
   padding: 3px;

@@ -13,7 +13,6 @@
  */
 
 import { StrictMode, useEffect, useState } from "react";
-import katex from "katex";
 import { createRoot } from "react-dom/client";
 
 import "@/styles/theme.css";
@@ -30,8 +29,9 @@ import {
   PHYSICS_EQUIVALENTS,
   PHYSICS_MACROS,
   PHYSICS_SAMPLES,
-  katexOptionsFor,
+  mathOptionsFor,
 } from "@/editor/math-macros";
+import { renderMathToHtml } from "@/editor/mathjax-engine";
 
 // 一栏里**故意**一半亮一半灰：灰的那些就是"当前做不到"的能力，
 // 截图要看的就是这两者**一眼能分开**。
@@ -177,11 +177,11 @@ function mathScenario(log: string[]) {
 
   const 试 = (src: string, on: boolean): { ok: boolean; html: string } => {
     try {
-      const html = katex.renderToString(src, {
-        ...katexOptionsFor(on),
-        throwOnError: true, // 试验台里要"错就炸"，这样失败才看得见
+      const result = renderMathToHtml(src, {
+        ...mathOptionsFor(on),
+        throwOnError: true,
       });
-      return { ok: true, html };
+      return { ok: !result.error, html: result.html };
     } catch {
       return { ok: false, html: "" };
     }
@@ -253,10 +253,10 @@ function mathScenario(log: string[]) {
   //    （不覆盖 throwOnError），盯的就是"Nota 有没有把它盖成 false"——
   //    没盖的话，用户打到一半的 `$x^{` 会在 toDOM 里抛出去。
   try {
-    const html = katex.renderToString("x^{", katexOptionsFor(false));
+    const result = renderMathToHtml("x^{", mathOptionsFor(false));
     log.push(
       `坏公式（x^{）在正式选项下 = ${
-        html.includes("katex-error") ? "渲染成错误提示，不抛" : "⚠️ 没认出它是错的"
+        result.error ? "渲染成错误提示，不抛" : "⚠️ 没认出它是错的"
       }`,
     );
   } catch (e) {

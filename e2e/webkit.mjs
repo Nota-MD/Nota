@@ -797,6 +797,19 @@ async function main() {
       "[github.com](https://wx.mail.qq.com/home/index?sid=zQc1Z4xBT3oucDBoAIhkagAA#/list/1)\n\nparagraph",
     );
 
+    const kpSource = "\u7532\u4e59\u4e19\u4e01".repeat(60) + "\n\nsecond paragraph";
+    await mount(kpSource);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+    const kp = await execute("return window.__notaWebkitProbe.knuthPlassState();");
+    assert.equal(kp.found, true, JSON.stringify(kp));
+    assert.ok(kp.breaks > 0, JSON.stringify(kp));
+    assert.equal(kp.whiteSpace, "pre", JSON.stringify(kp));
+    assert.equal(kp.markdown, kpSource, JSON.stringify(kp));
+    await mount(kpSource, { knuthPlass: false });
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    const kpOff = await execute("return window.__notaWebkitProbe.knuthPlassState();");
+    assert.equal(kpOff.found, false, JSON.stringify(kpOff));
+
     editor = await mount("abcdefghijklmnopqrstuvwxyz".repeat(20));
     const caretFrameRate = await post(`${sessionPath}/execute/async`, {
       script:

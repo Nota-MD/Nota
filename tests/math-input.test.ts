@@ -50,13 +50,10 @@ import type { Transaction } from "@milkdown/kit/prose/state";
 import type { InputRule } from "@milkdown/kit/prose/inputrules";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import {
-  katexOptionsCtx,
-  math,
-  mathBlockInputRule,
   mathBlockSchema,
-  mathInlineInputRule,
   mathInlineSchema,
-} from "@milkdown/plugin-math";
+  mathOptionsCtx,
+} from "../src/editor/math-schema";
 import { unified } from "unified";
 import remarkStringify from "remark-stringify";
 import remarkMath from "remark-math";
@@ -128,7 +125,7 @@ const ctx = new Ctx(new Container(), {} as never);
 ctx.inject(inputRulesCtx);
 // 同理，`$prose` 那一份（块公式的回车）要 `prosePluginsCtx`。
 ctx.inject(prosePluginsCtx);
-katexOptionsCtx(ctx);
+mathOptionsCtx(ctx);
 mathInlineSchema.ctx(ctx);
 mathBlockSchema.ctx(ctx);
 
@@ -711,15 +708,6 @@ testCase("⚠️ 回车那条插件真的建得起来，PluginKey 就是那一�
   // ⚠️ 尾巴上那颗 `$` 是 ProseMirror 自己加的（`new PluginKey(name)` 里
   // `this.key = name + "$"`），不是笔误。
   equal(mathBlockOnEnter.key().key, "nota-math-block-on-enter$", "PluginKey（改名会撞上上游，这里守住）");
-});
-
-testCase("⚠️ 我们滤的两条**真的在 `math` 里**（上游改名的话这里会红，不是静默失效）", () => {
-  // `create.ts` 里是 `math.filter((p) => p !== mathInlineInputRule && p !== mathBlockInputRule)`。
-  // 上游哪天把这两条换个名字/挪个地方（而不是删掉），那个 filter 会**静默失效**：
-  // 编译照过、测试照绿，而 `A$$bb$` 与「`$$` ＋空格建块」两个毛病一起回来。
-  // 这条守的就是那个时刻——引用的东西必须真的是 `math` 的成员。
-  assertion(math.includes(mathInlineInputRule), "`mathInlineInputRule` 该是 `math` 的成员");
-  assertion(math.includes(mathBlockInputRule), "`mathBlockInputRule` 该是 `math` 的成员");
 });
 
 /* ── 收尾 ───────────────────────────────────────────────────────────── */

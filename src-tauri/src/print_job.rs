@@ -209,8 +209,7 @@ pub fn system_print(
     };
     #[cfg(target_os = "windows")]
     {
-        let _ = app;
-        return crate::print_preview::open(html, base_dir, layout);
+        return crate::print_preview::open(app, html, base_dir, layout);
     }
     #[cfg(target_os = "linux")]
     {

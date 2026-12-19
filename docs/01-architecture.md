@@ -1184,3 +1184,18 @@ otherwise while the plugin is running (the host holds that lock), the "Back to b
 | which button currently works and which is an empty shell | `docs/04-ui-map.md`, `docs/07-feature-status.md` |
 | how the editor is assembled, debounce and whole-document replacement semantics | `docs/05-editor-bridge.md` |
 | how to add a plugin, capability table | `docs/11-writing-a-plugin.md`, `docs/12-plugin-runtime.md`, `docs/13-lua-api.md` |
+
+## 0.22.0-unstable runtime synchronization
+
+Math rendering now runs through a lazily loaded MathJax 4 engine instead of
+KaTeX. The default output is SVG; a document theme that overrides `--font-math`
+selects CHTML so the theme font can render directly. The engine remains in the
+renderer and does not add a host command.
+
+WYSIWYG line breaking is a decoration-only ProseMirror plugin. It preserves the
+document tree, stored Markdown and undo history, and can be disabled through
+Editor settings.
+
+Linux captures GTK touchpad pinch events in the main WebView and forwards them
+to the existing zoom controller. Windows native printing now uses a hidden
+WebView2 window and the system print UI instead of starting Microsoft Edge.

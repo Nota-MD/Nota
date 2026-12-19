@@ -16,7 +16,7 @@ import { trailingLinePlugin } from "./trailing-line";
 
 import { lazyPrism } from "./lazy-prism";
 
-import { katexOptionsCtx, math } from "./math-schema";
+import { math, mathOptionsCtx } from "./math-schema";
 
 import {
   emphasisKeymap,
@@ -49,6 +49,7 @@ import { createSpellCheckPlugin } from "./spell-check";
 import { coverWritePlugin } from "./overtype";
 import { vimInputPlugin } from "./plugin-vim-input";
 import { instantRender } from "./instant-render";
+import { knuthPlassPlugin } from "./knuth-plass/plugin";
 
 import {
   inlineSyntaxNodePlugins,
@@ -84,7 +85,7 @@ import {
   mermaidCodeBlockConversionPlugin,
   imageTableParse,
   imageTableSpecPlugin,
-  imageTableInputRule,
+  diagramFenceEnter,
 } from "./diagram-node";
 import {
   explicitImageInput,
@@ -162,7 +163,7 @@ import { moveKeymap } from "./move-block";
 import { emojiInputRules, emojiFillAll } from "./emoji";
 
 import { fillAllImageSliceAttribute } from "./image-attrs";
-import { katexOptionsFor } from "./math-macros";
+import { mathOptionsFor } from "./math-macros";
 
 import { selectionSnapshotPlugin } from "./caret-snapshot";
 import { cursorStatePlugin } from "./command-state";
@@ -188,6 +189,7 @@ export interface InstallConfigureParameter {
   body2: string;
 
   physics: boolean;
+  knuthPlass: boolean;
 
   readOnly: boolean;
 
@@ -230,6 +232,7 @@ export async function installConfigureActualExample(
     root,
     body2,
     physics,
+    knuthPlass: knuthPlassEnabled,
     readOnly,
     documentPath,
     strict,
@@ -288,7 +291,7 @@ export async function installConfigureActualExample(
         },
       }));
 
-      ctx.set(katexOptionsCtx.key, katexOptionsFor(physics));
+      ctx.set(mathOptionsCtx.key, mathOptionsFor(physics));
 
       ctx.update(editorViewOptionsCtx, (prev) => ({
         ...prev,
@@ -301,6 +304,7 @@ export async function installConfigureActualExample(
       }));
     })
 
+    .use(diagramFenceEnter)
     .use(encloseBarLanguageFillAll)
     .use(readOnly ? [] : [compositionPruneGuard, webkitImeKeyGuard])
     .use(readOnly ? [] : [literalInlineInput(autoPair)])
@@ -399,6 +403,7 @@ export async function installConfigureActualExample(
     .use(indent)
     .use(trailingLinePlugin)
     .use(instantRender)
+    .use(knuthPlassPlugin(knuthPlassEnabled))
     .use(taskList)
     .use(tableInputRule)
     .use(tableInput)
@@ -429,7 +434,6 @@ export async function installConfigureActualExample(
 
     .use(imageTableSpecPlugin)
     .use(mermaidCodeBlockConversionPlugin)
-    .use(imageTableInputRule)
     .use(imageTableParse())
     .use(diagramView)
 

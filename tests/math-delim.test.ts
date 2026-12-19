@@ -60,7 +60,11 @@ import { nodesCtx } from "@milkdown/kit/core";
 import { Schema } from "@milkdown/kit/prose/model";
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
 import { ParserState, SerializerState } from "@milkdown/kit/transformer";
-import { katexOptionsCtx, mathBlockSchema, mathInlineSchema } from "@milkdown/plugin-math";
+import {
+  mathBlockSchema,
+  mathInlineSchema,
+  mathOptionsCtx,
+} from "../src/editor/math-schema";
 import { defaultHandlers } from "mdast-util-to-markdown";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
@@ -113,7 +117,7 @@ function equal(actual: unknown, expected: unknown, description: string): void {
 
 const ctx = new Ctx(new Container(), {} as never);
 ctx.inject(nodesCtx);
-katexOptionsCtx(ctx);
+mathOptionsCtx(ctx);
 mathInlineSchema.ctx(ctx);
 // ⚠️ 上游那份也注入一份：`行内公式规格` 是**在它的基础上**改出来的，本文件要能
 // 对比"改了哪几处、没动哪几处"（下面第二组就是干这个的）。

@@ -329,6 +329,30 @@ export function AppearancePane({
         </SettingRow>
       </SettingsGroup>
 
+      <SettingsGroup title={t("Show menu bar")}>
+        <SettingRow>
+          <Toggle
+            checked={a.show_menu_bar}
+            onChange={(show_menu_bar) => write({ show_menu_bar })}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t("Menu bar rendering")}
+          description={t(
+            "Use Nota's built-in menu on every platform, or the native system menu. On macOS, the system menu appears at the top of the screen.",
+          )}
+        >
+          <Select
+            value={a.menu_renderer}
+            options={[
+              { value: "nota", label: t("Nota (self-drawn)") },
+              { value: "system", label: t("System native") },
+            ]}
+            onChange={(menu_renderer) => write({ menu_renderer })}
+          />
+        </SettingRow>
+      </SettingsGroup>
+
       <SettingsGroup title={t("Window")}>
         <SettingRow label={t("Show the file name in the title bar")}>
           <Toggle
@@ -345,6 +369,22 @@ export function AppearancePane({
           <Toggle
             checked={a.focus_after_window_transfer}
             onChange={(focus_after_window_transfer) => write({ focus_after_window_transfer })}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t("Preferences presentation")}
+          help={t(
+            "Full fills the current window, Embedded keeps the centered card, and Separate window opens native Preferences window. Changes take effect the next time Preferences opens.",
+          )}
+        >
+          <Radio
+            value={a.settings_window_style}
+            options={[
+              { value: "full", label: t("Full window") },
+              { value: "embedded", label: t("Embedded card") },
+              { value: "external", label: t("Separate window") },
+            ]}
+            onChange={(settings_window_style) => write({ settings_window_style })}
           />
         </SettingRow>
       </SettingsGroup>

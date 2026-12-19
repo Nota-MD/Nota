@@ -41,7 +41,6 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import { parserCtx, serializerCtx } from "@milkdown/kit/core";
 import { $prose } from "@milkdown/kit/utils";
-import type { KatexOptions } from "katex";
 
 import {
   removeClass,
@@ -51,7 +50,8 @@ import {
   inlineIncreaseClass,
   type changePreview,
 } from "./review";
-import { katexOptionsCtx } from "./math-schema";
+import type { MathRenderOptions } from "./math-options";
+import { mathOptionsCtx } from "./math-schema";
 import { drawLatestMath } from "./math-render-target";
 
 
@@ -230,11 +230,11 @@ function addBlockIncrease(
   position: number,
   decoration: Decoration[],
   key: string,
-  katexOptions: KatexOptions,
+  mathOptions: MathRenderOptions,
 ): void {
   if (!blocks.length) return;
   decoration.push(
-    Decoration.widget(position, () => drawIncreaseBox([...blocks], katexOptions), {
+    Decoration.widget(position, () => drawIncreaseBox([...blocks], mathOptions), {
       side: 1,
       ignoreSelection: true,
       key,
@@ -254,7 +254,7 @@ function computeDecorations(
   parse: (md: string) => pMNode,
   document: pMNode,
   preview: changePreview,
-  katexOptions: KatexOptions,
+  mathOptions: MathRenderOptions,
 ): DecorationSet | null {
   const oldValue = trimTrailingEmptyBlocks(topLayerBlock(document), serialize);
   const newValue = trimTrailingEmptyBlocks(topLayerBlock(parse(preview.text)), serialize);
@@ -325,7 +325,7 @@ function computeDecorations(
         anchor,
         decoration,
         `nota-review-replace-${anchor}-${newValueNavigateMark}`,
-        katexOptions,
+        mathOptions,
       );
       DropPoint = anchor;
     } else {
@@ -338,7 +338,7 @@ function computeDecorations(
         position3,
         decoration,
         `nota-review-add-${position3}-${newValueNavigateMark}`,
-        katexOptions,
+        mathOptions,
       );
       DropPoint = position3;
     }
@@ -350,7 +350,7 @@ function computeDecorations(
 
 function drawIncreaseBox(
   blockPlural: WithPositionBlock[],
-  katexOptions: KatexOptions,
+  mathOptions: MathRenderOptions,
 ): HTMLElement {
   return createIncreaseBox(
     blockPlural.map((block) => {
@@ -360,7 +360,7 @@ function drawIncreaseBox(
         const render = document.createElement("div");
         render.className = "nota-math-render";
         shell.append(render);
-        drawLatestMath(render, String(block.node.attrs.value ?? ""), katexOptions);
+        drawLatestMath(render, String(block.node.attrs.value ?? ""), mathOptions);
         return shell;
       }
       const dom = DOMSerializer.fromSchema(block.node.type.schema).serializeNode(
@@ -415,7 +415,7 @@ export function previewPlugin(
                 (md) => ctx.get(parserCtx)(md) as unknown as pMNode,
                 cfg.doc,
                 initialStart,
-                ctx.get(katexOptionsCtx.key),
+                ctx.get(mathOptionsCtx.key),
               ),
             };
           },
@@ -435,7 +435,7 @@ export function previewPlugin(
                 (md) => ctx.get(parserCtx)(md) as unknown as pMNode,
                 tr.doc,
                 previewPatch,
-                ctx.get(katexOptionsCtx.key),
+                ctx.get(mathOptionsCtx.key),
               ),
             };
           },

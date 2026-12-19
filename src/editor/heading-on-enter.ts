@@ -131,6 +131,85 @@ export function computePendingDecorations(
   return item;
 }
 
+function headingBodyChildren(
+  schema: EditorState["schema"],
+  paragraph: PMNode,
+  prefixLength: number,
+): PMNode[] {
+  const children: PMNode[] = [];
+  paragraph.forEach((child, offset) => {
+    const skip = Math.max(0, prefixLength - offset);
+    if (skip >= child.nodeSize) return;
+    if (child.isText) {
+      const text = child.text?.slice(skip) ?? "";
+      if (!text) return;
+      const marks =
+        offset === 0 && child.text!.length > prefixLength ? [] : child.marks;
+      children.push(schema.text(text, marks));
+      return;
+    }
+    children.push(child);
+  });
+  return children;
+}
+
+/**
+ * A pending heading is a semantic heading already. When the caret leaves its
+ * paragraph, promote it to the real heading node so returning later shows the
+ * same rendered form as a heading committed with Enter.
+ */
+export function promotePendingHeadingOnLeave(
+  oldState: EditorState,
+  newState: EditorState,
+  strict: boolean,
+): Transaction | null {
+  if (oldState.doc !== newState.doc) return null;
+  const oldSelection = oldState.selection;
+  if (!oldSelection.empty) return null;
+
+  const $old = oldSelection.$from;
+  const paragraph = $old.parent;
+  if (paragraph.type.name !== "paragraph") return null;
+
+  for (let depth = $old.depth; depth > 0; depth -= 1) {
+    const name = $old.node(depth).type.name;
+    if (name === "table_cell" || name === "table_header") return null;
+  }
+
+  const heading = atxPrefix(paragraph.textContent, strict);
+  if (!heading || paragraph.content.size <= heading.lengthDegree) return null;
+
+  const start = $old.before($old.depth);
+  const end = start + paragraph.nodeSize;
+  if (oldSelection.from <= start || oldSelection.from >= end) return null;
+
+  const nextSelection = newState.selection;
+  if (!(nextSelection.to <= start || nextSelection.from >= end)) return null;
+
+  const headingType = newState.schema.nodes.heading;
+  if (!headingType) return null;
+  const children = headingBodyChildren(
+    newState.schema,
+    paragraph,
+    heading.lengthDegree,
+  );
+  const next = headingType.create(
+    { level: heading.layerNumber },
+    children.length > 0 ? children : null,
+  );
+  const tr = newState.tr
+    .replaceWith(start, end, next)
+    .setStoredMarks([]);
+  tr.setSelection(
+    TextSelection.create(
+      tr.doc,
+      tr.mapping.map(nextSelection.from),
+      tr.mapping.map(nextSelection.to),
+    ),
+  );
+  return tr;
+}
+
 /**
  * While the caret is anywhere inside a pending heading paragraph, keep the
  * source form and emphasize the title text. Once the caret leaves, render the
@@ -332,22 +411,11 @@ export const commitPendingHeadingOnEnter = (strict: boolean) =>
         return null;
       }
 
-      const children: PMNode[] = [];
-      current.forEach((child, offset) => {
-        const skip = Math.max(0, heading.lengthDegree - offset);
-        if (skip >= child.nodeSize) return;
-        if (child.isText) {
-          const text = child.text?.slice(skip) ?? "";
-          if (!text) return;
-          const marks =
-            offset === 0 && child.text!.length > heading.lengthDegree
-              ? []
-              : child.marks;
-          children.push(newState.schema.text(text, marks));
-          return;
-        }
-        children.push(child);
-      });
+      const children = headingBodyChildren(
+        newState.schema,
+        current,
+        heading.lengthDegree,
+      );
       const next = headingType.create(
         { level: heading.layerNumber },
         children.length > 0 ? children : null,
@@ -606,6 +674,12 @@ export const commitPendingHeadingOnEnter = (strict: boolean) =>
           newState,
         );
         if (pendingSplit) return pendingSplit;
+        const pendingLeave = promotePendingHeadingOnLeave(
+          oldState,
+          newState,
+          strict,
+        );
+        if (pendingLeave) return pendingLeave;
         if (
           !transactions.some(
             (transaction) => transaction.docChanged || transaction.selectionSet,

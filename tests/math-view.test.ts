@@ -591,8 +591,8 @@ await testCase("块公式预览居中，源码复用与 Mermaid 相同的 CodeMi
     "块公式非编辑态没有居中",
   );
   assertion(
-    /\.nota-math-render\s+\.katex-display\s*\{[^}]*text-align:\s*center/s.test(math),
-    "KaTeX display 树没有居中",
+    /\.nota-math-render\s+mjx-container\[display="true"\]\s*\{[^}]*text-align:\s*center/s.test(math),
+    "MathJax display tree is not centered",
   );
   assertion(elements.includes("document.createElement(\"pre\")"), "块公式没有使用统一源码外壳元素");
   assertion(elements.includes("nota-source-surface"), "块公式源码没有接入统一源码表面");
@@ -694,18 +694,16 @@ await testCase("行内公式只有 `$` 弱化，源码保持强调色，预览�
     "行内公式预览仍是与主题割裂的黑色浮层",
   );
   assertion(
-    /body > \.nota-math-preview\.nota-math-preview-floating > \.katex,[\s\S]*?white-space:\s*nowrap\s*!important;/s.test(css),
-    "行内公式预览允许 KaTeX 在内部间距处拆行",
+    /body > \.nota-math-preview\.nota-math-preview-floating\s*\{[^}]*width:\s*max-content\s*!important/s.test(css),
+    "inline MathJax preview does not keep its natural width",
   );
   assertion(
-    /font-family:\s*"KaTeX_Main",\s*var\(--font-math\)\s*!important;[\s\S]*?letter-spacing:\s*normal\s*!important;[\s\S]*?word-spacing:\s*normal\s*!important;/s.test(
-      css,
-    ),
-    "公式表面继承了文档主题的字体度量或字距",
+    css.includes("background: #ffff00") && css.includes("color: #cc0000"),
+    "MathJax error colors are not fixed across themes",
   );
   assertion(
-    !/\.nota-math-preview[^{}]*> \.katex\s+\*\s*\{/.test(css),
-    "KaTeX vertical-list descendants must keep their own layout rules",
+    !/\.katex\b/.test(css),
+    "legacy KaTeX selectors remain in math.css",
   );
   equal(
     JSON.stringify(inlinePreviewCenter({
@@ -743,7 +741,7 @@ await testCase("空的行内公式不显示任何预览，内容出现后才创�
   const preview = find(fakeDocumentBody(), "nota-math-preview");
   assertion(preview, "有源码后预览元素消失了");
   assertion(preview.classList.contains("nota-math-preview-visible"), "有源码后预览仍不可见");
-  equal(preview.dataset.state, "loading", "有源码后没有启动 KaTeX 预览");
+  equal(preview.dataset.state, "loading", "有源码后没有启动 MathJax 预览");
 });
 
 await testCase("行内：面板开、源码框是 input、整体是行内元素、敲字写进**内容**", () => {

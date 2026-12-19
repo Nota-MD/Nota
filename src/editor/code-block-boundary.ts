@@ -81,13 +81,19 @@ export function createBareFenceBlock(
 }
 
 const keyboardEntryBlocks = new Set(["code_block", "diagram"]);
+const horizontalKeyboardEntryBlocks = new Set(["diagram"]);
 
-/** Target code or diagram block when Up/Down enters it from an adjacent paragraph. */
+/** Target an adjacent code or diagram block from the surrounding paragraph. */
 export function keyboardEntryPosition(
   state: EditorState,
   key: string,
 ): number | null {
-  if (!state.selection.empty || (key !== "ArrowUp" && key !== "ArrowDown")) return null;
+  if (
+    !state.selection.empty ||
+    !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)
+  ) {
+    return null;
+  }
   const { $from } = state.selection;
   if (!$from.parent.isTextblock || $from.parent.type.spec.code) return null;
   if (key === "ArrowDown") {
@@ -97,9 +103,25 @@ export function keyboardEntryPosition(
   }
   if ($from.depth === 0) return null;
   const before = $from.before($from.depth);
-  const node = before > 0 ? state.doc.nodeAt(before - state.doc.resolve(before).nodeBefore!.nodeSize) : null;
-  return node && keyboardEntryBlocks.has(node.type.name)
-    ? before - node.nodeSize
+  if (key === "ArrowUp") {
+    if (before <= 0) return null;
+    const previous = state.doc.resolve(before).nodeBefore;
+    if (!previous || !keyboardEntryBlocks.has(previous.type.name)) return null;
+    return before - previous.nodeSize;
+  }
+  if (key === "ArrowLeft") {
+    if ($from.parentOffset !== 0 || before <= 0) return null;
+    const previous = state.doc.resolve(before).nodeBefore;
+    if (!previous || !horizontalKeyboardEntryBlocks.has(previous.type.name)) {
+      return null;
+    }
+    return before - previous.nodeSize;
+  }
+  if ($from.parentOffset !== $from.parent.content.size) return null;
+  const after = $from.after($from.depth);
+  const next = state.doc.nodeAt(after);
+  return next && horizontalKeyboardEntryBlocks.has(next.type.name)
+    ? after
     : null;
 }
 

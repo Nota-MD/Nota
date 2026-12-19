@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="版本" src="https://img.shields.io/badge/release-v0.20.7--unstable--rc1-e95420?style=flat-square">
+    <img alt="版本" src="https://img.shields.io/badge/release-v0.22.0--unstable-e95420?style=flat-square">
   </a>
   <a href="LICENSE">
     <img alt="许可证" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
@@ -58,6 +58,8 @@ Nota 首先关注写作与编辑的连贯感。性能和 AI 能力应当服务�
 
 - 接近 Typora 的编辑体验。输入处理、编辑模式、菜单和快捷键经过统一设计，便于从原有工作流迁移。
 - 所见即所得，同时保留源码模式。保存到磁盘的始终是普通、可移植的 Markdown。
+- 使用 MathJax 排版 LaTeX，并支持文档主题自带的数学字体。
+- 在所见即所得模式下可选择 Knuth-Plass 段落断行。
 - 本地优先。文档不依赖私有格式或云端账户，可由其他编辑器读取，也可在 Git diff 中正常审阅。
 - 基于 Lua 的拓展系统。只安装需要的拓展，可随时启用、禁用或卸载。
 - 支持 [Distribution Profile](distributions/README.md)。通过编辑配置文件和品牌资源，制作组织或企业专属发行版。

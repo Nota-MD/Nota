@@ -1430,3 +1430,9 @@ must not notify subscribers. `dev` is a normal language choice; its pack base is
 fallback metadata only and missing bases resolve to English. Plugin Lua locale
 tables remain extension-owned and may require reload when their language is
 changed.
+
+## 0.22.0-unstable host localization note
+
+The Recording Assistant and new Settings labels use the host's existing
+localization tables. No plugin API, capability or locale ownership rule changed
+in this release.

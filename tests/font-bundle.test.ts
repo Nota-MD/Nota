@@ -188,16 +188,16 @@ testCase("LaTeX 主题通过 @font-face 使用包内 cmuntt，且许可证不随
   assertValue(!tauri.includes("latex-fonts"), "LaTeX 字体仍被核心安装包资源列表收录");
 });
 
-testCase("LaTeX 数学区与 KaTeX 渲染都使用带中文衬线回退的数学字体栈", () => {
+testCase("MathJax formulas use the document font stack without legacy KaTeX selectors", () => {
   const base = read("src/styles/theme/base.css");
   const codeBlock = read("src/styles/code-block.css");
   const math = read("src/styles/math.css");
   contains(base, '"Noto Serif CJK SC"', "数学字体栈的中文衬线回退");
   contains(base, '"Source Han Serif SC"', "数学字体栈的思源宋体回退");
-  contains(codeBlock, ".nota-code-math-render .katex", "math/latex/tex 围栏的 KaTeX 根");
+  contains(codeBlock, ".nota-code-math-render mjx-container", "math fence MathJax root");
   contains(codeBlock, "font-family: var(--font-math)", "围栏公式字体");
-  contains(math, ".nota-math-render .katex", "行内与块公式的 KaTeX 根");
-  contains(math, ".nota-math-preview .katex", "公式编辑预览的 KaTeX 根");
+  contains(math, ".nota-math-render mjx-container", "行内与块公式的 MathJax 根");
+  contains(math, ".nota-math-preview mjx-container", "公式编辑预览的 MathJax 根");
   contains(math, ".nota-math-source", "公式源码框");
   assertValue(
     /\.nota-math-source\s*\{[^}]*font-family:\s*var\(--font-mono\)/s.test(math),
@@ -207,14 +207,13 @@ testCase("LaTeX 数学区与 KaTeX 渲染都使用带中文衬线回退的数学
     /\.nota-math-ruler\s*\{[^}]*font-family:\s*var\(--font-mono\)/s.test(math),
     "公式源码宽度标尺应与源码框共用等宽字体",
   );
-  const mathWildcardBlocks = [...math.matchAll(/\.katex \*[^{]*\{([^}]*)\}/gs)];
   assertValue(
-    mathWildcardBlocks.every((block) => !/font-family\s*:/.test(block[1] ?? "")),
-    "KaTeX 通配符规则不得覆盖 KaTeX_Math 等数学专用字形",
+    !/\.katex\b/.test(math),
+    "legacy KaTeX selectors remain in math.css",
   );
   assertValue(
-    !codeBlock.includes(".nota-code-math-render .katex *"),
-    "代码块不应新增无必要的 KaTeX 通配符字体规则",
+    !/\.katex\b/.test(codeBlock),
+    "legacy KaTeX selectors remain in code-block.css",
   );
 });
 

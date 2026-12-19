@@ -44,7 +44,11 @@ import { nodesCtx } from "@milkdown/kit/core";
 import { Schema } from "@milkdown/kit/prose/model";
 import type { Node as PMNode } from "@milkdown/kit/prose/model";
 import { ParserState, SerializerState } from "@milkdown/kit/transformer";
-import { katexOptionsCtx, mathBlockSchema, mathInlineSchema } from "@milkdown/plugin-math";
+import {
+  mathBlockSchema,
+  mathInlineSchema,
+  mathOptionsCtx,
+} from "../src/editor/math-schema";
 import { defaultHandlers } from "mdast-util-to-markdown";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -98,7 +102,7 @@ function equal(actual: unknown, expected: unknown, description: string): void {
 
 const ctx = new Ctx(new Container(), {} as never);
 ctx.inject(nodesCtx);
-katexOptionsCtx(ctx);
+mathOptionsCtx(ctx);
 mathInlineSchema.ctx(ctx);
 mathBlockSchema.ctx(ctx);
 inlineMathSpec.ctx(ctx);

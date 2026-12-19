@@ -44,7 +44,7 @@
   --font-doc: "Noto Serif CJK SC", "Source Han Serif SC", Georgia, "Times New Roman",
     "Songti SC", "Microsoft YaHei", "SimHei", sans-serif;
 
-  --font-math: "KaTeX_Main", "Latin Modern Math", "STIX Two Math",
+  --font-math: "Latin Modern Math", "STIX Two Math",
     "Noto Serif CJK SC", "Source Han Serif SC", "Times New Roman", var(--font-doc);
 
   --sidebar-width: 240px;

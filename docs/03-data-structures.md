@@ -44,7 +44,7 @@ otherwise the mirror and the actual on-disk state will diverge.
 
 ### 1.2 Backend document writes use editor intents
 
-The editor will not know on its own that the backend replaced the text. Plugin and MCP writes therefore emit `nota:document-edit` with `op = "replace-all"`. The frontend cancels queued synchronization, applies one ProseMirror or CodeMirror transaction, and allows the normal debounced synchronization to return the settled text to the mirror.
+The editor will not know on its own that the backend replaced the text. Plugin and MCP writes therefore emit `nota:document-edit` with `op = "replace-all"`. The frontend cancels queued synchronization, clears any active in-place review transaction first, applies one ProseMirror or CodeMirror transaction, and allows the normal debounced synchronization to return the settled text to the mirror.
 
 The same event with `op = "insert-at-cursor"` is emitted by `nota.document.insert_at_cursor(text)`; that path does not modify the mirror at all. For the division of labor between the two operations see `docs/05` §5.2b. The replacement path used by `set_text` and `append_text` is:
 

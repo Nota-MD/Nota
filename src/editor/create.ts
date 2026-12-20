@@ -55,7 +55,7 @@ import { scrollPositionIntoView } from "./scroll-into-view";
 import { removeViewMode, setViewMode2, type changePreview, type previewMode } from "./review";
 
 
-import { setPreview } from "./review-prose";
+import { previewMiddleQuestion, setPreview } from "./review-prose";
 import { linkSourceRevealKey } from "./link-source-reveal";
 
 import { DefaultInlineExtensionFlags } from "./inline-marks";
@@ -419,6 +419,11 @@ export async function createEditor(options: CreateOptions): Promise<EditorHandle
       let applied = false;
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
+        if (previewMiddleQuestion(view.state)) {
+          aboveCountPreview = null;
+          setPreview(view, null);
+          removeViewMode(view.dom);
+        }
         const parser = ctx.get(parserCtx);
         const doc = parser(next.body2);
         if (!doc) return;

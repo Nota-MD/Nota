@@ -17,6 +17,7 @@ const events = readFileSync("src/ui/useAppEvents.ts", "utf8");
 const editor = readFileSync("src/ui/EditorPane.tsx", "utf8");
 const handle = readFileSync("src/ui/useEditorHandle.ts", "utf8");
 const editorArea = readFileSync("src/ui/EditorArea.tsx", "utf8");
+const create = readFileSync("src/editor/create.ts", "utf8");
 const review = readFileSync("src/styles/review.css", "utf8");
 const theme = readFileSync("src/styles/theme/base.css", "utf8");
 
@@ -33,9 +34,21 @@ ok(
   "host replacement cancels queued synchronization and applies through the editor handle",
 );
 ok(
-  readFileSync("src/editor/create.ts", "utf8").includes("view.state.tr.replace(") &&
-    readFileSync("src/editor/create.ts", "utf8").includes("new Slice(doc.content, 0, 0)"),
+  create.includes("view.state.tr.replace(") &&
+    create.includes("new Slice(doc.content, 0, 0)"),
   "WYSIWYG host replacement is one undoable ProseMirror transaction",
+);
+const replacementStart = create.indexOf("replaceAllFromHost: (markdown: string)");
+const replacementEnd = create.indexOf("focus: clusterFocus", replacementStart);
+const replacement = create.slice(replacementStart, replacementEnd);
+const previewClear = replacement.indexOf("if (previewMiddleQuestion(view.state))");
+const documentReplace = replacement.indexOf("const tr = view.state.tr.replace(");
+ok(
+  previewClear >= 0 &&
+    replacement.includes("setPreview(view, null)") &&
+    replacement.includes("removeViewMode(view.dom)") &&
+    documentReplace > previewClear,
+  "host replacement clears an active preview before the document transaction",
 );
 ok(
   editorArea.includes("const succeeded = await plugin.configure") &&

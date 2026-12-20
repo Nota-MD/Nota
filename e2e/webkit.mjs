@@ -1085,6 +1085,20 @@ async function main() {
     const kpOff = await execute("return window.__notaWebkitProbe.knuthPlassState();");
     assert.equal(kpOff.found, false, JSON.stringify(kpOff));
 
+    await mount("before");
+    const previewActive = await execute(
+      "return window.__notaWebkitProbe.showChangePreview('after');",
+    );
+    assert.equal(previewActive, true, "the change preview did not become active");
+    const hostReplacement = await execute(
+      "const applied=window.__notaWebkitProbe.replaceAllFromHost('after');" +
+        "return {applied,md:window.__notaWebkitProbe.markdown()," +
+        "review:document.querySelector('.nota-review')!==null};",
+    );
+    assert.equal(hostReplacement.applied, true, JSON.stringify(hostReplacement));
+    assert.equal(hostReplacement.md, "after", JSON.stringify(hostReplacement));
+    assert.equal(hostReplacement.review, false, JSON.stringify(hostReplacement));
+
     editor = await mount("abcdefghijklmnopqrstuvwxyz".repeat(20));
     const caretFrameRate = await post(`${sessionPath}/execute/async`, {
       script:
@@ -1120,7 +1134,7 @@ async function main() {
     );
     assert.ok(caretFrameRate.smooth.fps >= 30);
 
-    console.log("WebKit E2E: 25/25 passed");
+    console.log("WebKit E2E: 26/26 passed");
   } finally {
     await request(sessionPath, { method: "DELETE" }).catch(() => undefined);
   }

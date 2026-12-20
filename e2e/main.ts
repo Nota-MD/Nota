@@ -7805,6 +7805,38 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "a host replacement clears an active change preview before applying",
+    async run() {
+      await mount("before");
+      editor!.setReview(
+        {
+          title: "Change preview",
+          text: "after",
+          accept: null,
+          reject: null,
+        },
+        "diff",
+      );
+      await nextFrames();
+      assert(
+        document.querySelector(".nota-review") !== null,
+        "the change preview did not become active",
+      );
+      const applied = editor!.replaceAllFromHost("after");
+      await nextFrames();
+      assert(applied, "whole-document host replacement was rejected");
+      assertEqual(
+        serialized(),
+        "after",
+        "an active preview blocked the host document replacement",
+      );
+      assert(
+        document.querySelector(".nota-review") === null,
+        "the host replacement left stale preview decorations active",
+      );
+    },
+  },
+  {
     name: "paragraph focus switches opacity without a full-opacity flash",
     async run() {
       const prose = await mount("Paragraph one.\n\nParagraph two.\n\nParagraph three.");
@@ -7970,6 +8002,20 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
       },
       restoreSelection: (anchor: number, head: number) =>
         editor?.restoreSelection({ anchor, head }),
+      showChangePreview: (text: string) => {
+        editor?.setReview(
+          {
+            title: "Change preview",
+            text,
+            accept: null,
+            reject: null,
+          },
+          "diff",
+        );
+        return document.querySelector(".nota-review") !== null;
+      },
+      replaceAllFromHost: (markdown: string) =>
+        editor?.replaceAllFromHost(markdown) ?? false,
       domSelection: () => {
         const selection = window.getSelection();
         return selection

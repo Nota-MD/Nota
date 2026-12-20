@@ -9163,6 +9163,7 @@ else if (p.op === "replace-all") {
 - **Check the document first**: an insertion aimed at a non-active tab cannot be applied to the live selection; replacement still refreshes document metadata so the next mount sees the new text.
 - **Then check `op`**: any unrecognized operation is discarded outright; `text` must never be inserted as a fallback.
 - `insertAtCursorPlace` and `replaceAllFromHost` both dispatch real editor transactions, so normal editor history and the next debounced synchronization remain authoritative. The comparison table is in `docs/05` §5.2b.
+- `replaceAllFromHost` clears an active in-place change preview synchronously before dispatching the replacement. Browser E2E covers this ordering in both Chromium and WebKitGTK, because the review-close React effect can otherwise arrive after the replacement event.
 
 ⚠️ `activeIdRef` is a ref, not state: these two effects subscribe only once, and reading state in the callback would
 always read the value at mount time (rationale written in the file header).

@@ -328,6 +328,10 @@ The release workflow patches Tauri's linuxdeploy GTK hook after packaging,
 rewrites the AppDir, and replaces the draft release asset. Patching the Tauri
 tool cache before packaging is not sufficient because the bundler can copy a
 fresh hook into the AppDir.
+Tauri 2.13 caches the AppImage plugin per architecture under
+`linuxdeploy-plugin-appimage-<arch>/linuxdeploy-plugin-appimage.AppImage`.
+The repair helper checks that current layout first and retains the older
+top-level path as a fallback.
 The workflow is serialized per tag with `concurrency.cancel-in-progress`, so a
 re-pushed tag stops the older run before two builds write to one Release. The
 asset ordering step also re-uploads with `--clobber`, which keeps a retry

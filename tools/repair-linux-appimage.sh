@@ -26,8 +26,12 @@ trap 'rm -rf "$work"' EXIT
 node "$repo/tools/patch-linuxdeploy-gtk-hook.mjs" \
   "$work/squashfs-root/apprun-hooks/linuxdeploy-plugin-gtk.sh"
 
-plugin=$(find "${XDG_CACHE_HOME:-$HOME/.cache}/tauri" -maxdepth 1 \
-  -type f -name 'linuxdeploy-plugin-appimage*.AppImage' -print -quit)
+tauri_cache="${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
+plugin="$tauri_cache/linuxdeploy-plugin-appimage-$arch/linuxdeploy-plugin-appimage.AppImage"
+if [[ ! -f "$plugin" ]]; then
+  plugin=$(find "$tauri_cache" -maxdepth 1 \
+    -type f -name 'linuxdeploy-plugin-appimage*.AppImage' -print -quit)
+fi
 [[ -n "$plugin" ]] || {
   echo "linuxdeploy AppImage plugin is missing from the Tauri cache" >&2
   exit 2

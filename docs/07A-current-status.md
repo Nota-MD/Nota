@@ -98,6 +98,7 @@ verification is missing.
 | P1 | WIN-EMPTY-FRONTEND | Windows packages | Complete | Keep `frontendDist` relative, and fail packaging when the exe has no embedded `assets/` table | A Windows exe carries the frontend asset table; the packaging gate rejects an empty bundle before upload |
 | P1 | RELEASE-DUP-ASSET | Release pipeline | Complete | Serialize release runs per tag and re-upload assets with `--clobber` | Two runs for one tag cannot race, and a retry replaces same-name assets instead of failing |
 | P1 | MACOS-APP-CLEANED | macOS packages | Complete | Bundle `dmg,app` so the updater ZIP step finds `Nota.app` | Both macOS cells produce a DMG and a signed `-mac.zip` |
+| P1 | MACOS-DMG-EJECT | macOS packages | Complete | Disable Spotlight indexing before packaging and retry once after detaching images | A `hdiutil ... Resource busy` flake no longer fails the release |
 | P1 | DOC-GATE-FLAKY | CI gate | Complete | Keep BUG-reference lookups off `printf \| grep -q` so `pipefail` cannot turn a match into 141 | Twenty-five consecutive `doc-sync-check.sh --ci` runs exit 0 with no missing-reference FAIL |
 
 ## Long-document performance baseline

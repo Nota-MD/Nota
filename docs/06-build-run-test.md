@@ -7406,6 +7406,11 @@ Developer ID certificate, the CI step ad-hoc signs the bundle
 (`codesign --force --deep --sign -`) before archiving; with a Developer ID
 signature it leaves the existing signature in place.
 
+DMG creation can fail intermittently with `hdiutil: couldn't eject "diskN" -
+Resource busy`, which happens when Spotlight indexes the mounted scratch image.
+The macOS build step disables indexing with `mdutil -a -i off` and retries once
+after force-detaching mounted images, so this flake does not fail a release.
+
 The update manifest stores the signed package under `macapp-x86_64` or
 `macapp-aarch64` and adds a base64 Ed25519 `signature` over the exact ZIP
 bytes. Generate a dedicated key pair with:

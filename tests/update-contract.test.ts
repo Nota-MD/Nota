@@ -102,6 +102,10 @@ testCase("macOS 自更新使用带 Ed25519 签名的 app ZIP", () => {
     (workflow.match(/bundles: dmg,app/g) ?? []).length === 2,
     "macOS matrix must bundle dmg and app together; a dmg-only build deletes the .app",
   );
+  assertValue(
+    workflow.includes("mdutil -a -i off") && workflow.includes("hdiutil detach -force"),
+    "macOS packaging does not guard the DMG step against hdiutil eject flakes",
+  );
   assertValue(update.includes("InstallKind::MacApp"), "宿主没有 macOS 安装类型");
   assertValue(update.includes("signature::verify"), "宿主安装前没有验证更新签名");
   assertValue(signature.includes("verify_strict"), "Ed25519 验证没有走严格模式");

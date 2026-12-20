@@ -153,9 +153,38 @@ jobs:
           fi
 
       - name: Build distribution packages
+        if: ${{ !startsWith(matrix.platform, 'macos') }}
         env:
           NOTA_APP_UPDATE_PUBLIC_KEY: ${{ vars.NOTA_APP_UPDATE_PUBLIC_KEY }}
         run: npm run build:dist -- official --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"
+
+      # hdiutil intermittently reports "couldn't eject - Resource busy" while
+      # bundle_dmg.sh unmounts its scratch image, usually because Spotlight is
+      # indexing the volume. Disable indexing, then retry once after detaching
+      # leftovers. The Rust build is already cached, so a retry is cheap.
+      - name: Build macOS packages
+        if: startsWith(matrix.platform, 'macos')
+        shell: bash
+        env:
+          NOTA_APP_UPDATE_PUBLIC_KEY: ${{ vars.NOTA_APP_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          sudo mdutil -a -i off || true
+          attempt=1
+          while true; do
+            if npm run build:dist -- official --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"; then
+              break
+            fi
+            if (( attempt >= 2 )); then
+              exit 1
+            fi
+            echo "::warning::macOS packaging failed; detaching disk images and retrying"
+            attempt=$((attempt + 1))
+            hdiutil info | awk '/^\/dev\/disk/{print $1}' | while read -r device; do
+              hdiutil detach -force "$device" >/dev/null 2>&1 || true
+            done
+            sleep 5
+          done
 
       - name: Create macOS update archive
         if: startsWith(matrix.platform, 'macos')

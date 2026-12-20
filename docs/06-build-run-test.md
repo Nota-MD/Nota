@@ -581,6 +581,15 @@ Arch Linux packages are generated from the reviewed templates under
 extracts the official Debian data payload, including `nota`,
 `nota-gtk4-dialogs`, the desktop entry and icons.
 
+Both PKGBUILDs inspect the downloaded `.deb` with `bsdtar -tf` and select the
+actual `data.tar.*` member instead of assuming `data.tar.gz`. The repository
+lockfile also resolves every registry package from `registry.npmjs.org`, so
+strict npm configurations can run `npm ci` without treating a mirror URL as a
+remote package whose type is disabled. Release and AUR source builds install
+from that lockfile with `npm ci`; this avoids `npm install` reify cleanup
+contention on Windows runners as well as mirror-policy failures.
+`tests/aur-packaging.test.ts` pins these conditions.
+
 The package names are intentionally not `nota`: that AUR package belongs to an
 unrelated project. Both Nota packages therefore declare a conflict with the
 existing `/usr/bin/nota` owner.

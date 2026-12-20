@@ -98,7 +98,7 @@ jobs:
           workspaces: src-tauri
           key: ${{ matrix.label }}
 
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
 
       - name: Load release notes
         if: startsWith(github.ref, 'refs/tags/')

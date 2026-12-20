@@ -89,9 +89,9 @@ libc = "0.2"
 # Linux printing and native integration. Keep GTK and WebKit major versions
 # aligned with Tauri.
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = { version = "0.18", features = ["v3_24"] }
+gtk = { version = "0.19", features = ["v3_24"] }
 gtk4 = { version = "0.11.4", features = ["v4_14"] }
-webkit2gtk = "2.0"
+webkit2gtk = "3"
 ashpd = { version = "0.11.1", default-features = false, features = ["async-std"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]

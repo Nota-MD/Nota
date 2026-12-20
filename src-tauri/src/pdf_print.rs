@@ -288,40 +288,36 @@ mod linux {
         page_surface.set_left_margin(layout_2.margin_left_mm, gtk::Unit::Mm);
         page_surface.set_right_margin(layout_2.margin_right_mm, gtk::Unit::Mm);
 
-        webview.connect_load_changed(
-            glib::clone!(@strong settings, @strong page_surface, @strong tx => move |view, event| {
+        let settings_for_load = settings.clone();
+        let page_surface_for_load = page_surface.clone();
+        let tx_for_load = tx.clone();
+        webview.connect_load_changed(move |view, event| {
+            if event != webkit2gtk::LoadEvent::Finished {
+                return;
+            }
+            let op = webkit2gtk::PrintOperation::new(view);
+            op.set_print_settings(&settings_for_load);
+            op.set_page_setup(&page_surface_for_load);
 
-                if event != webkit2gtk::LoadEvent::Finished {
-                    return;
+            INFER_REFRESH_MIDDLE.with(|c| {
+                if let Some(s) = c.borrow_mut().as_mut() {
+                    s.op = Some(op.clone());
                 }
-                let op = webkit2gtk::PrintOperation::new(view);
-                op.set_print_settings(&settings);
+            });
 
+            let success_work = tx_for_load.clone();
+            op.connect_finished(move |_| {
+                glib::idle_add_local_once(receive_work);
+                let _ = success_work.send(Ok(()));
+            });
+            let is_percent = tx_for_load.clone();
+            op.connect_failed(move |_, err| {
+                glib::idle_add_local_once(receive_work);
+                let _ = is_percent.send(Err(format!("WebKit PDF printing failed: {err}")));
+            });
 
-                op.set_page_setup(&page_surface);
-
-                INFER_REFRESH_MIDDLE.with(|c| {
-                    if let Some(s) = c.borrow_mut().as_mut() {
-                        s.op = Some(op.clone());
-                    }
-                });
-
-                let success_work = tx.clone();
-                op.connect_finished(move |_| {
-
-
-                    glib::idle_add_local_once(receive_work);
-                    let _ = success_work.send(Ok(()));
-                });
-                let is_percent = tx.clone();
-                op.connect_failed(move |_, err| {
-                    glib::idle_add_local_once(receive_work);
-                    let _ = is_percent.send(Err(format!("WebKit PDF printing failed: {err}")));
-                });
-
-                op.print();
-            }),
-        );
+            op.print();
+        });
 
         webview.load_html(html, base_uri);
     }

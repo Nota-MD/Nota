@@ -81,7 +81,9 @@ upload_group() {
   local file
   for file in "$@"; do
     echo "release ordering: upload $(basename "$file")"
-    gh release upload "$tag" "$file" --repo "$repo"
+    # A concurrent run or an earlier attempt may have left the same asset
+    # behind; replacing it keeps the ordering pass idempotent.
+    gh release upload "$tag" "$file" --repo "$repo" --clobber
   done
 }
 

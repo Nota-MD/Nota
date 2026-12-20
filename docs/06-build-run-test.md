@@ -309,6 +309,11 @@ The release workflow patches Tauri's linuxdeploy GTK hook after packaging,
 rewrites the AppDir, and replaces the draft release asset. Patching the Tauri
 tool cache before packaging is not sufficient because the bundler can copy a
 fresh hook into the AppDir.
+The workflow is serialized per tag with `concurrency.cancel-in-progress`, so a
+re-pushed tag stops the older run before two builds write to one Release. The
+asset ordering step also re-uploads with `--clobber`, which keeps a retry
+idempotent when an earlier attempt already published an asset under the same
+name.
 macOS jobs use Bash 3.2-compatible shell constructs; in particular, release
 asset collection must not rely on `mapfile`.
 The hook forces GDK to X11, so it must also replace an inherited

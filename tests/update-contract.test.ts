@@ -178,6 +178,15 @@ testCase("Release 资产按平台分组，latest.json 最后上传", () => {
   const latest = order.lastIndexOf('upload_group "$dir/latest.json"');
   assertValue(win >= 0 && win < linux && linux < winArm && winArm < linuxArm && linuxArm < latest, "平台上传顺序不正确");
   assertValue(order.includes('gh release view "$tag"'), "草稿 Release 没有通过 gh 解析 id");
+  assertValue(
+    workflow.includes("cancel-in-progress: true") &&
+      workflow.includes("group: release-${{ github.ref_name }}"),
+    "release runs are not serialized per tag, so a re-pushed tag can upload twice",
+  );
+  assertValue(
+    order.includes("--clobber"),
+    "release asset re-upload does not replace same-name assets, so a retry fails",
+  );
   assertValue(order.includes('releases/$release_id'), "草稿 Release 资源没有使用数字 id 查询");
   assertValue(!order.includes('releases/tags/$tag'), "草稿 Release 仍在调用会返回 404 的 tags 接口");
   assertValue(

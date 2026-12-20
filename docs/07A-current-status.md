@@ -94,6 +94,8 @@ verification is missing.
 | P3 | DEVKIT-INPUT | Developer tooling | Complete | Live recording and replay were verified; DevKit saves playback-compatible JSON | Trusted text, keys, shortcuts and pauses replay into the intended live document |
 | P1 | RELEASE-DEB-DESC | Linux packages | Complete | Keep the Debian synopsis free of a leading product name in every profile build | `lintian --fail-on error,warning` accepts both DEBs and the release reaches publication |
 | P1 | WIN-EMPTY-FRONTEND | Windows packages | Complete | Keep `frontendDist` relative, and fail packaging when the exe has no embedded `assets/` table | A Windows exe carries the frontend asset table; the packaging gate rejects an empty bundle before upload |
+| P1 | RELEASE-DUP-ASSET | Release pipeline | Complete | Serialize release runs per tag and re-upload assets with `--clobber` | Two runs for one tag cannot race, and a retry replaces same-name assets instead of failing |
+| P1 | MACOS-APP-CLEANED | macOS packages | Complete | Bundle `dmg,app` so the updater ZIP step finds `Nota.app` | Both macOS cells produce a DMG and a signed `-mac.zip` |
 | P1 | DOC-GATE-FLAKY | CI gate | Complete | Keep BUG-reference lookups off `printf \| grep -q` so `pipefail` cannot turn a match into 141 | Twenty-five consecutive `doc-sync-check.sh --ci` runs exit 0 with no missing-reference FAIL |
 
 ## Long-document performance baseline

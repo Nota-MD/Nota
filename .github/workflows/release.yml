@@ -14,6 +14,12 @@ name: Release packages
 permissions:
   contents: write
 
+# A re-pushed tag must replace an in-flight run for the same tag. Otherwise two
+# runs upload to one Release and the second fails on a duplicate asset name.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: true
+
 on:
   push:
     tags: ["v*"]

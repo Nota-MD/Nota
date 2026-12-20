@@ -28,10 +28,21 @@ ok(
   "plugin and MCP document changes use the undoable host transaction path and refresh metadata",
 );
 ok(
+  events.includes("editorRef.current?.replaceAllFromHost(p.text)"),
+  "documentChanged events use the preview-safe host replacement path",
+);
+const handleReplacementStart = handle.indexOf("replaceAllFromHost: (markdown: string)");
+const handleReplacementEnd = handle.indexOf("runCommand:", handleReplacementStart);
+const handleReplacement = handle.slice(handleReplacementStart, handleReplacementEnd);
+ok(
   editor.includes("sourceSnapshotRef.current?.cancel()") &&
-    handle.includes("cancelPendingSync();") &&
-    handle.includes("replaceAllFromHost(markdown)"),
-  "host replacement cancels queued synchronization and applies through the editor handle",
+    handleReplacement.includes("cancelPendingSync();") &&
+    handleReplacement.includes('editor.setReview(null, "diff")') &&
+    handleReplacement.indexOf('editor.setReview(null, "diff")') <
+      handleReplacement.indexOf("editor.replaceAllFromHost(markdown)") &&
+    handleReplacement.includes("editor.setMarkdown(markdown)") &&
+    (handleReplacement.match(/cancelPendingSync\(\);/g)?.length ?? 0) >= 2,
+  "host replacement clears the preview, cancels trailing synchronization, and handles read-only editors",
 );
 ok(
   create.includes("view.state.tr.replace(") &&

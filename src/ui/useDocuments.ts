@@ -774,7 +774,7 @@ export function useDocuments(w: documentWiring): documentApi {
 
         if (id === activeIdRef.current) {
           const editor = editorRef.current;
-          editor?.setMarkdownFromHost(fresh.text);
+          editor?.replaceAllFromHost(fresh.text);
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
           const actual = editor?.getMarkdown();
           if (actual !== undefined) {

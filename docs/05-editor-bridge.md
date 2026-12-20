@@ -3829,6 +3829,12 @@ replaced during preview, and review transactions are blocked. A host
 preview synchronously before dispatching the document replacement. This avoids
 the preview filter swallowing an AI apply action when the review-close event
 and the replacement event arrive in the same frame.
+The shell uses that path for every full-document host write. Its editor handle
+also calls the public `setReview(null, "diff")` method before replacement,
+falls back to `setMarkdown` for read-only adapters, and cancels queued
+synchronization again after dispatch. The second cancellation removes the sync
+that the replacement transaction itself schedules, so stale pre-replacement
+text cannot be written back after the new text lands.
 
 - Top-level blocks are aligned first.
 - A deleted/replaced structural or rich block uses red delete styling.
@@ -4195,7 +4201,7 @@ the only side that knows the structure (the editor).
 returning `true` only means "the intent was sent out" (the editor may not be mounted, the user may have already switched documents—that is not an error),
 **and it does not touch `revision`** (the mirror is unchanged; the body is later pushed up by the editor via `nota_doc_sync`).
 
-Whole-document replacement now uses `replaceAllFromHost(md)`: the replacement is one editor transaction, undo restores the previous document, and the selection is mapped into the new document. If an in-place change preview is still active, the same action clears that preview metadata transaction first so the review filter cannot reject the host write. Disk reload still uses `setMarkdown`; plugin selection edits should continue to use `insert_at_cursor`.
+Whole-document replacement now uses `replaceAllFromHost(md)`: the replacement is one editor transaction, undo restores the previous document, and the selection is mapped into the new document. The shell clears an active preview through the editor handle before dispatching the replacement, then cancels the synchronization scheduled by that transaction. Disk reload, `documentChanged`, and plugin/MCP `replace-all` all use this path; plugin selection edits continue to use `insert_at_cursor`.
 
 ---
 

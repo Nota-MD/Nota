@@ -1214,6 +1214,11 @@ editor remains mounted and unchanged while decorations show the proposal.
 | Source mode | Uses the same red/green decisions over source lines. |
 | Safety | Review transactions are blocked. Accepting is a normal editor edit; closing or rejecting never applies anything. |
 
+Full-document host writes from the shell, including disk reload and an
+extension apply action, close the active in-place review before replacing the
+body. This keeps the review filter from rejecting the write and prevents a
+pre-replacement synchronization timer from restoring the old text afterward.
+
 Large inline comparisons fall back to whole-block review. Rich inserted blocks
 still use `DOMSerializer`, so NodeView-only content such as KaTeX or Mermaid
 remains a current rendering limitation.

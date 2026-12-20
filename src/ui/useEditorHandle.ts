@@ -65,16 +65,18 @@ export function useEditorSentenceHandle({
         mostNewTextLocalRef.current = markdown;
         mainSentenceHandleRef.current?.setMarkdown(markdown);
       },
-      setMarkdownFromHost: (markdown: string) => {
-        cancelPendingSync();
-        mostNewTextLocalRef.current = markdown;
-        mainSentenceHandleRef.current?.setMarkdown(markdown);
-      },
       replaceAllFromHost: (markdown: string) => {
         cancelPendingSync();
-        const applied =
-          mainSentenceHandleRef.current?.replaceAllFromHost(markdown) ?? false;
-        if (applied) mostNewTextLocalRef.current = markdown;
+        const editor = mainSentenceHandleRef.current;
+        if (!editor) return false;
+        editor.setReview(null, "diff");
+        let applied = editor.replaceAllFromHost(markdown);
+        if (!applied) {
+          editor.setMarkdown(markdown);
+          applied = true;
+        }
+        cancelPendingSync();
+        mostNewTextLocalRef.current = markdown;
         return applied;
       },
       runCommand: (name: EditorCommand, payload?: CommandPayload) =>

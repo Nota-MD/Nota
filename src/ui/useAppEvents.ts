@@ -89,7 +89,7 @@ export function useAppEvents(w: EventWiring): void {
           if (p.origin !== "plugin" && p.origin !== "mcp") return;
 
           if (p.id === activeIdRef.current) {
-            editorRef.current?.setMarkdownFromHost(p.text);
+            editorRef.current?.replaceAllFromHost(p.text);
             void refreshDocs();
             return;
           }

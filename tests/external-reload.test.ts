@@ -29,12 +29,13 @@ const commands = read("src/ui/useCommandTable.ts");
 
 testCase("disk reload cancels queued editor synchronization before applying the snapshot", () => {
   check(
-    documents.includes("editor?.setMarkdownFromHost(fresh.text)"),
-    "reload does not use the host replacement path",
+    documents.includes("editor?.replaceAllFromHost(fresh.text)"),
+    "reload does not use the preview-safe host replacement path",
   );
   check(
-    !documents.includes("editor?.setMarkdown(fresh.text)"),
-    "reload still uses a path that leaves queued synchronization alive",
+    !documents.includes("setMarkdownFromHost(fresh.text)") &&
+      !documents.includes("editor?.setMarkdown(fresh.text)"),
+    "reload still uses the preview-filtered or synchronization-leaking path",
   );
 });
 

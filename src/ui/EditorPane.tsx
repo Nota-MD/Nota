@@ -67,7 +67,6 @@ import { recallEditorSelection, rememberEditorSelection } from "@/ui/editor-sele
 export interface EditorPaneHandle {
   getMarkdown: () => string | undefined;
   setMarkdown: (markdown: string) => void;
-  setMarkdownFromHost: (markdown: string) => void;
   replaceAllFromHost: (markdown: string) => boolean;
 
 

@@ -3766,7 +3766,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "input methods own the caret for the full preedit",
+    name: "the shared caret stays active through the preedit",
     async run() {
       const prose = await mount("");
       const cursor = document.querySelector<HTMLElement>(".nota-blink-caret");
@@ -3779,11 +3779,11 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       await nextFrames();
       assert(
         prose.classList.contains("nota-ime-composing"),
-        "the editor did not hand the caret to the IME",
+        "the editor did not record IME composition",
       );
       assert(
-        !cursor.classList.contains("nota-blink-caret-on"),
-        "the detached caret remained visible during IME composition",
+        cursor.classList.contains("nota-blink-caret-on"),
+        "the shared caret disappeared during IME composition",
       );
 
       prose.dispatchEvent(
@@ -6418,24 +6418,24 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "Typora shell and GitHub document themes expose their intended palettes",
+    name: "Packaged Linux shell and GitHub document themes expose their intended palettes",
     async run() {
       const html = document.documentElement;
       const previousStyle = html.dataset.uiStyle;
       const previousMode = html.dataset.uiMode;
       try {
-        html.dataset.uiStyle = "typora";
+        html.dataset.uiStyle = "adwaita";
         html.dataset.uiMode = "light";
         await nextFrames(2);
         const lightShell = getComputedStyle(html);
-        assertEqual(lightShell.getPropertyValue("--toolbar-height").trim(), "34px", "Typora toolbar");
-        assertEqual(lightShell.getPropertyValue("--tabbar-height").trim(), "30px", "Typora tab strip");
-        assertEqual(lightShell.getPropertyValue("--accent").trim(), "#2f73b7", "Typora accent");
+        assertEqual(lightShell.getPropertyValue("--toolbar-height").trim(), "28px", "Adwaita toolbar");
+        assertEqual(lightShell.getPropertyValue("--radius").trim(), "8px", "Adwaita radius");
+        assertEqual(lightShell.getPropertyValue("--accent").trim(), "#1c71d8", "Adwaita accent");
         html.dataset.uiMode = "dark";
         await nextFrames(2);
         const darkShell = getComputedStyle(html);
-        assertEqual(darkShell.getPropertyValue("--bg").trim(), "#1f1f1f", "Typora dark shell");
-        assertEqual(darkShell.getPropertyValue("--accent").trim(), "#6fa8dc", "Typora dark accent");
+        assertEqual(darkShell.getPropertyValue("--bg").trim(), "#222226", "Adwaita dark shell");
+        assertEqual(darkShell.getPropertyValue("--accent").trim(), "#78aeed", "Adwaita dark accent");
 
         applyDocTheme(githubThemeCss);
         const prose = await mount("## GitHub\n\nA [link](https://example.com) and `code`.\n\n> quote");
@@ -6672,22 +6672,41 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       );
       const pane = await waitFor<HTMLElement>(".editor-pane");
       const caret = await waitFor<HTMLElement>(".nota-blink-caret");
-      editor!.restoreSelection({ anchor: 2, head: 2 });
-      await sleep(250);
-      const before = caret.getBoundingClientRect().top;
-      pane.scrollTop = 40;
-      pane.dispatchEvent(new Event("scroll"));
-      await sleep(220);
-      const after = caret.getBoundingClientRect().top;
-      assert(
-        before - after > 20,
-        `caret remained at its pre-scroll coordinate: ${before} -> ${after}`,
-      );
-      assert(
-        after >= pane.getBoundingClientRect().top - 1 &&
-          after <= pane.getBoundingClientRect().bottom,
-        `caret was repositioned outside the editor after scrolling: ${after}`,
-      );
+      const previousHeight = pane.style.height;
+      try {
+        // The production shell constrains the pane and scrolls its contents.
+        // The E2E page otherwise lets the pane grow with the whole document.
+        pane.style.height = "520px";
+        editor!.restoreSelection({ anchor: 2, head: 2 });
+        await sleep(250);
+        const before = caret.getBoundingClientRect().top;
+        pane.scrollTop = 40;
+        pane.dispatchEvent(new Event("scroll"));
+        await sleep(220);
+        const after = caret.getBoundingClientRect().top;
+        assert(
+          before - after > 20,
+          "caret remained at its pre-scroll coordinate: " +
+            JSON.stringify({
+              before,
+              after,
+              scrollTop: pane.scrollTop,
+              active: document.activeElement?.className ?? document.activeElement?.tagName,
+              caretClass: caret.className,
+              caretTop: caret.style.top,
+              paneTop: pane.getBoundingClientRect().top,
+              paneBottom: pane.getBoundingClientRect().bottom,
+            }),
+        );
+        assert(
+          after >= pane.getBoundingClientRect().top - 1 &&
+            after <= pane.getBoundingClientRect().bottom,
+          `caret was repositioned outside the editor after scrolling: ${after}`,
+        );
+      } finally {
+        pane.style.height = previousHeight;
+        pane.scrollTop = 0;
+      }
     },
   },
   {
@@ -6878,30 +6897,20 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           `clicking the YAML surface did not focus CodeMirror; active=${activeAfterClick?.className ?? activeAfterClick?.tagName ?? "none"}`,
         );
         assert(source.classList.contains("cm-focused"), "YAML CodeMirror lacks its focus state");
-        const caret = source.querySelector<HTMLElement>(".cm-cursor-primary");
-        assert(caret, "YAML CodeMirror did not create a visible caret");
+        const nativeCaret = source.querySelector<HTMLElement>(".cm-cursor-primary");
+        assert(nativeCaret, "YAML CodeMirror lost its internal cursor node");
         const caretLayer = source.querySelector<HTMLElement>(".cm-cursorLayer");
-        assert(caretLayer, "YAML CodeMirror did not create its caret layer");
+        assert(caretLayer, "YAML CodeMirror lost its cursor layer");
         assert(
-          getComputedStyle(caretLayer).animationName !== "none",
-          "YAML caret layer is not blinking",
+          getComputedStyle(nativeCaret).visibility === "hidden",
+          "YAML native caret is still visible beside the shared caret",
+        );
+        const sharedCaret = await waitFor<HTMLElement>(
+          ".nota-blink-caret.nota-blink-caret-on",
         );
         assert(
-          Number.parseFloat(getComputedStyle(caretLayer).animationDuration) > 0,
-          "YAML caret animation has no duration",
-        );
-        const caretStyle = getComputedStyle(caret);
-        const caretBox = caret.getBoundingClientRect();
-        assert(caretStyle.display !== "none", "YAML caret is hidden");
-        assert(
-          Number.parseFloat(caretStyle.borderLeftWidth) >= 2,
-          "YAML caret has no visible border",
-        );
-        assert(caretBox.width > 0 && caretBox.height > 0, "YAML caret has no visible size");
-        assert(
-          caretStyle.borderLeftColor !== "rgba(0, 0, 0, 0)" &&
-            caretStyle.borderLeftColor !== "transparent",
-          "YAML caret is transparent",
+          sharedCaret.getBoundingClientRect().height > 0,
+          "YAML CodeMirror did not show the shared caret",
         );
         content.focus();
         document.execCommand("insertText", false, "title: Nota");
@@ -8099,9 +8108,13 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
         );
         const caret = source?.querySelector<HTMLElement>(".cm-cursor-primary");
         const layer = source?.querySelector<HTMLElement>(".cm-cursorLayer");
+        const shared = document.querySelector<HTMLElement>(
+          ".nota-blink-caret.nota-blink-caret-on",
+        );
         const caretStyle = caret ? getComputedStyle(caret) : null;
         const layerStyle = layer ? getComputedStyle(layer) : null;
         const box = caret?.getBoundingClientRect();
+        const sharedBox = shared?.getBoundingClientRect();
         return {
           body: frontMatterBody,
           focused: source?.classList.contains("cm-focused") === true,
@@ -8110,9 +8123,13 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
           display: caretStyle?.display ?? "",
           border: caretStyle?.borderLeftWidth ?? "",
           color: caretStyle?.borderLeftColor ?? "",
+          visibility: caretStyle?.visibility ?? "",
           animation: layerStyle?.animationName ?? "",
           width: box?.width ?? 0,
           height: box?.height ?? 0,
+          shared: Boolean(shared),
+          sharedWidth: sharedBox?.width ?? 0,
+          sharedHeight: sharedBox?.height ?? 0,
         };
       },
       destroyFrontMatter() {

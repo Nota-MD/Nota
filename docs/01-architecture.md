@@ -1,16 +1,18 @@
 # 01 · Runtime Architecture
 
-> Last synced: 2026-11-14
+> Last synced: 2026-12-20
 
 This document covers the **runtime**: how the process starts, where state lives, what each of the two channels provides, and at which layer plugins are assembled.
 Per-file interface signatures are in `docs/02-modules.md`; field-level data structures are in `docs/03-data-structures.md`.
 
-## Current cross-cutting boundaries (2026-12-13)
+## Current cross-cutting boundaries (2026-12-20)
 
 The desktop shell and Distribution Profile share one platform appearance
-policy: official builds resolve `platform` to macOS, Windows 11 or Adwaita,
-while organization profiles may lock one UI style. Distribution brand accents
-are scoped to that default style and never recolor unrelated bundled styles.
+policy: official builds resolve `platform` to macOS, Windows 11 or Adwaita and
+compile **only that native style and its font assets** into the package, while
+organization profiles may select or lock one built-in style. Distribution
+brand accents are scoped to that default style and never recolor user-installed
+themes.
 
 Startup guide visibility is a frontend policy, not an implicit first-run side
 effect. The official profile opens directly into the editor; only explicit
@@ -413,9 +415,10 @@ support ordered prefix and `/regex/flags` matching. Source mode defaults to
 CodeMirror's downward wrapping and can switch live to horizontal scrolling.
 
 Platform distributions now specialize at compile time. Official macOS builds
-default to the native macOS interface style and system menu; official Windows
-builds default to the Windows 11 interface style; Linux keeps Adwaita. Typora is
-not bundled. macOS uses a native titlebar color per window type and opens a
+compile the macOS interface style and default to the system menu; official
+Windows builds compile only the Windows 11 style; Linux compiles only Adwaita.
+The Vite theme filter and Rust `BUNDLED_UI_STYLES` list come from the same
+target/profile selection. Typora is not bundled. macOS uses a native titlebar color per window type and opens a
 dedicated WKWebView for the native print sheet; Windows opens Edge's native
 print-preview window.
 

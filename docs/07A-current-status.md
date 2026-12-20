@@ -1,6 +1,6 @@
 # Current status and execution queue
 
-Last synchronized: 2026-12-19
+Last synchronized: 2026-12-20
 
 This file is the current execution view. Permanent identifiers, evidence and
 historical decisions remain in [`07-feature-status.md`](07-feature-status.md).
@@ -11,17 +11,17 @@ Feature completeness remains authoritative in
 
 | Item | Current state |
 |---|---|
-| Source version | `0.22.1-unstable` |
+| Source version | `0.22.2-unstable-rc1` |
 | Supported release platforms | Linux, Windows and unsigned macOS preview packages |
 | macOS | DMG builds are produced; runtime acceptance is partially confirmed and still needs final review |
 | Extensions | Official extensions ship from `Nota-plugins`; installers do not bundle them |
-| Interface themes | Adwaita, macOS and Windows 11 are bundled. Typora is external; other official themes use `Nota-themes` |
+| Interface themes | Each platform package bundles only its native style: Adwaita on Linux, macOS on macOS, Windows 11 on Windows. Typora and other themes remain external via `Nota-themes` or user import |
 | Document themes | Adwaita light and dark are bundled |
 | Interface languages | Built-in Chinese (Simplified) and English; validated external `.nota-language` packs are installed under `data_dir()/languages` |
 | Printing | Native Linux, Windows WebView2 system print UI and a dedicated macOS WKWebView print window; light document theme required |
 | Updates | Application updates remain experimental; Windows/Linux flows are implemented, and macOS now has an Ed25519-signed `.app.zip` flow with rollback and App Translocation/disk-image rejection. Final Windows and macOS real-device acceptance is still pending |
 | External developer access | Authenticated Host Control only; public MCP entry is removed |
-| Open GitHub issues | `#20` remains open for the Windows Microsoft Pinyin composition caret position. `#13` and `#16`–`#19` are closed after their fixes |
+| Open GitHub issues | `#20` and `#21` remain open pending Windows WebView2 retest of the unified shared caret. `#13` and `#16`–`#19` are closed after their fixes |
 
 ## Priority definitions
 
@@ -59,6 +59,8 @@ verification is missing.
 | P2 | MENU-FALLBACK | Window chrome | Complete | Removed the forced Nota menu in maximized and full-screen windows together with its setting and renderer override | `menu_renderer` applies unchanged in every window state; the Appearance page has no force switch; static and unit checks pin the removal |
 | P2 | EDITOR-1212 | Editor and HTML | Complete | Bare fence Enter focuses the new code block; caret blinking adds steady mode; HTML whitelist grows to 62 tags; raw HTML links share the Markdown click rule | Unit, focused Chromium E2E, typecheck and documentation checks pass; WebKit E2E remains part of the release gate |
 | P1 | CODEBLOCK-16 | Windows code-block caret | Complete | Issue #16: entering a code block from the following paragraph now lands after the final source character | Unit, Chromium and WebKit regressions place and type at the exact code-block tail |
+| P1 | CARET-20-21 | Shared caret parity | Implemented; Windows retest pending | Before closing issues `#20` and `#21`, verify Microsoft Pinyin preedit caret position and sidebar open/drag tracking in a real Windows WebView2 build. Closing the issue is direct and requires no reply | One Nota overlay serves ProseMirror and every CodeMirror surface on all platforms; preedit stays at the composition endpoint, and the caret tracks text through sidebar and dock motion |
+| P1 | THEME-PLATFORM | Native UI theme split | Implemented; packaged-build check pending | Confirm built installers expose one native style each: Adwaita on Linux, Windows 11 on Windows and macOS on macOS | Frontend CSS, Adwaita fonts, Rust discovery and the Appearance fallback contain only the target style; imported external themes still work |
 | P1 | IME-13 | Windows IME | Needs Windows evidence | Issue #13: the first key after an IME switch can stay English. No JavaScript handler consumes the Shift toggle; test the WebView2 TSF compatibility flag on a real Windows build before changing runtime arguments | A real Windows pass shows the first key composing Chinese, with Microsoft Pinyin and the emoji picker still working |
 | P2 | 127 | Startup behavior | Open | Add a persistent "Show landing screen after startup" option and define precedence rules | Explicit CLI files win; session restore remains predictable; both modes pass repeated startup checks |
 | P2 | FOCUS-SCOPE | Focus mode | Needs retest | Check paragraph and sentence ranges in WYSIWYG and source mode; verify embedded CodeMirror always uses line focus | Only the requested range stays bright; embedded code keeps one active line; punctuation and wrapping do not split the wrong sentence |

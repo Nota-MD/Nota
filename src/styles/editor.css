@@ -123,39 +123,6 @@
   overflow: visible;
 }
 
-.editor-frontmatter-source .cm-editor.cm-focused .cm-cursorLayer {
-  animation: nota-frontmatter-blink 1.1s steps(1, end) infinite !important;
-}
-
-.editor-frontmatter-source .cm-editor.cm-focused .cm-cursor {
-  display: block;
-  border-left: 2px solid var(--accent) !important;
-  margin-left: -1px;
-}
-
-@keyframes nota-frontmatter-blink {
-  0%,
-  46% {
-    opacity: 1;
-  }
-
-  50%,
-  96% {
-    opacity: 15%;
-  }
-
-  100% {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .editor-frontmatter-source .cm-editor.cm-focused .cm-cursorLayer {
-    animation: none !important;
-    opacity: 1;
-  }
-}
-
 .editor-frontmatter-del {
   --frontmatter-control-alpha: 0.45;
   position: absolute;
@@ -555,8 +522,7 @@
 
 
 .editor-mount .ProseMirror input,
-.editor-mount .ProseMirror textarea,
-.editor-mount .ProseMirror .cm-content {
+.editor-mount .ProseMirror textarea {
   caret-color: var(--accent) !important;
 }
 
@@ -570,14 +536,6 @@
 
 .editor-mount .ProseMirror * {
   caret-color: transparent !important;
-}
-
-/* IME preedits advance before ProseMirror receives a document transaction.
-   The detached overlay caret can stay at composition start, so restore the
-   browser caret while the input method owns the composition. */
-.editor-mount .ProseMirror.nota-ime-composing,
-.editor-mount .ProseMirror.nota-ime-composing * {
-  caret-color: var(--accent) !important;
 }
 
 
@@ -630,14 +588,6 @@ html[data-caret-blink="fade"] {
   transform: translateZ(0);
 }
 
-html[data-platform="windows"] .nota-blink-caret {
-  display: none !important;
-}
-
-html[data-platform="windows"][data-caret-blink="fade"] .nota-blink-caret {
-  display: block !important;
-}
-
 html[data-smooth-caret="on"] .nota-blink-caret {
   transition:
     opacity var(--caret-opacity-motion-duration) ease-in-out,
@@ -657,66 +607,9 @@ html[data-smooth-caret="on"] .nota-blink-caret {
   visibility: hidden !important;
 }
 
-.cm-editor.nota-shared-caret.nota-shared-caret-scrolling .cm-cursor {
-  visibility: visible !important;
-}
-
 .cm-editor.nota-shared-caret .cm-content,
 .cm-editor.nota-shared-caret .cm-line {
   caret-color: transparent !important;
-}
-
-html[data-platform="windows"] .editor-mount .ProseMirror,
-html[data-platform="windows"] .editor-mount .ProseMirror * {
-  caret-color: var(--accent) !important;
-}
-
-html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-cursor {
-  visibility: visible !important;
-}
-
-html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-content,
-html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-line {
-  caret-color: var(--accent) !important;
-}
-
-html[data-platform="windows"][data-caret-blink="fade"] .editor-mount .ProseMirror,
-html[data-platform="windows"][data-caret-blink="fade"] .editor-mount .ProseMirror *,
-html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-content,
-html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-line {
-  caret-color: transparent !important;
-}
-
-html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-cursor {
-  visibility: hidden !important;
-}
-
-html[data-platform="windows"][data-caret-blink="steady"] .nota-blink-caret {
-  display: block !important;
-}
-
-html[data-platform="windows"][data-caret-blink="steady"] .editor-mount .ProseMirror,
-html[data-platform="windows"][data-caret-blink="steady"] .editor-mount .ProseMirror *,
-html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-content,
-html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-line {
-  caret-color: transparent !important;
-}
-
-html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-cursor {
-  visibility: hidden !important;
-}
-
-html[data-caret-blink="steady"] .editor-frontmatter-source .cm-editor.cm-focused .cm-cursorLayer {
-  animation: none !important;
-  opacity: 1;
-}
-
-.cm-editor.nota-shared-caret.nota-shared-caret-scrolling .cm-content {
-  caret-color: var(--accent) !important;
-}
-
-.cm-editor.nota-shared-caret.nota-shared-caret-composing .cm-cursor {
-  visibility: visible !important;
 }
 
 .nota-blink-caret.nota-blink-caret-on {

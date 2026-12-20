@@ -9,6 +9,7 @@ import {
   prepareDistributionSource,
   serializableProfile,
 } from "./distribution-profile.mjs";
+import { bundledUiStyle } from "./platform-theme.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const requested = process.argv[2];
@@ -29,6 +30,10 @@ const buildTarget =
 const buildPlatform =
   process.env.NOTA_BUILD_PLATFORM ??
   (buildTarget || `${process.platform}-${process.arch}`);
+const bundledUiStyleId = bundledUiStyle(
+  profile.branding.uiStyle,
+  buildPlatform,
+);
 const prepared = prepareDistributionSource(root, profile.diffs, buildPlatform);
 process.on("exit", prepared.cleanup);
 const buildRoot = prepared.root;
@@ -180,6 +185,7 @@ const buildEnvironment = {
   SOURCE_DATE_EPOCH: sourceDateEpoch,
   NOTA_BUILD_HOST: buildHost,
   NOTA_BUILD_PLATFORM: buildPlatform,
+  NOTA_UI_STYLE: bundledUiStyleId,
   CARGO_TARGET_DIR: join(root, "src-tauri", "target"),
   TZ: "UTC",
 };
@@ -191,6 +197,7 @@ if (dryRun) {
   console.log(`generated resources: ${resourceRoot}`);
   console.log(`frontend hardening: ${profile.hardening.level}`);
   console.log(`frontend hardening seed: ${hardeningSeed}`);
+  console.log(`bundled UI style: ${bundledUiStyleId}`);
   console.log(`source date epoch: ${sourceDateEpoch}`);
   console.log(`future hardening report: ${hardeningReport}`);
   console.log(

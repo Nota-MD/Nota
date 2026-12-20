@@ -62,7 +62,9 @@ export function resolveMode(mode: UiMode): "light" | "dark" {
 }
 
 export function resolveStyle(style: UiStyle): string {
-  return style === "auto" ? platformUiStyle(uiPlatform(navigator.userAgent)) : style;
+  return style === "auto" || style === "platform"
+    ? platformUiStyle(uiPlatform(navigator.userAgent))
+    : style;
 }
 
 

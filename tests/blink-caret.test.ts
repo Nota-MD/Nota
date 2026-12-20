@@ -19,6 +19,7 @@ import {
   shouldShowBodyCaret,
   usableCaretCoordinate,
 } from "../src/editor/blink-caret";
+import { compositionEndOffset } from "../src/editor/composition-caret";
 
 let pass = 0;
 let fail = 0;
@@ -224,6 +225,29 @@ testCase("the plugin uses a view overlay and registers no ProseMirror decoration
   equal(plugin.spec.props?.decorations, undefined, "input-blocking decorations were registered again");
 });
 
+testCase("IME preedit endpoints stay at the end of the composition text", () => {
+  equal(
+    compositionEndOffset("z'x'h'y", 0, "z'x'h'y"),
+    7,
+    "a stale selection at the preedit start pulled the caret backward",
+  );
+  equal(
+    compositionEndOffset("abcni", 3, "ni"),
+    5,
+    "a composition in the middle of a text node did not end after the preedit",
+  );
+  equal(
+    compositionEndOffset("nini", 0, "ni"),
+    2,
+    "a repeated preedit was placed at the wrong occurrence",
+  );
+  equal(
+    compositionEndOffset("abcdef", 3, ""),
+    3,
+    "an empty composition update discarded the real selection offset",
+  );
+});
+
 console.log("\n[Caret styles]");
 
 const css = readFileSync(`${process.cwd()}/src/styles/editor.css`, "utf8");
@@ -251,79 +275,119 @@ testCase("the overlay stays outside the body DOM and follows focus and selection
   assertValue(!source.includes("decorations("), "ProseMirror decorations are still registered");
 });
 
-testCase("IME composition restores the native caret and pauses the overlay", () => {
+testCase("IME composition keeps the shared caret at the preedit endpoint", () => {
+  const codeCaretSource = readFileSync(
+    `${process.cwd()}/src/editor/code-caret.ts`,
+    "utf8",
+  );
+  const codeBlockSource = readFileSync(
+    `${process.cwd()}/src/editor/code-block-cm.ts`,
+    "utf8",
+  );
   assertValue(
     blinkSource.includes('const imeComposingClass = "nota-ime-composing"'),
     "the IME composition marker is missing",
   );
   assertValue(
-    blinkSource.includes('addEventListener("compositionstart", beginComposition)'),
-    "compositionstart does not restore the native caret",
+    blinkSource.includes("new CompositionCaretTracker(view.dom)") &&
+      codeCaretSource.includes(
+        "new CompositionCaretTracker(view.contentDOM)",
+      ),
+    "ProseMirror and CodeMirror do not share the composition tracker",
   );
   assertValue(
-    blinkSource.includes('addEventListener("compositionupdate", beginComposition)'),
-    "compositionupdate does not preserve the IME caret state",
+    blinkSource.includes('addEventListener("compositionstart", beginComposition)'),
+    "compositionstart does not begin preedit tracking",
+  );
+  assertValue(
+    blinkSource.includes(
+      'addEventListener("compositionupdate", updateComposition)',
+    ) &&
+      blinkSource.includes("composition.update(event.data ?? \"\")"),
+    "compositionupdate does not refresh the preedit endpoint",
   );
   assertValue(
     blinkSource.includes('addEventListener("compositionend", endComposition)'),
-    "compositionend does not restore the overlay caret",
+    "compositionend does not settle the shared caret",
   );
   assertValue(
-    blinkSource.includes("view.dom.classList.contains(imeComposingClass)"),
-    "later refreshes can redraw the overlay during composition",
+    blinkSource.includes("composition.measure(") &&
+      codeCaretSource.includes("composition.measure("),
+    "the shared caret does not measure the active composition text",
   );
   assertValue(
-    blinkSource.includes("cursor.hideNow()"),
-    "composition does not hide the overlay caret immediately",
+    !blinkSource.includes("view.dom.classList.contains(imeComposingClass)") &&
+      !codeCaretSource.includes("view.composing || !selection.empty)"),
+    "composition still hides the shared caret instead of locating its endpoint",
   );
   assertValue(
     blinkSource.includes("const afterScroll = () => {") &&
-      blinkSource.includes("animateMotion = false;") &&
-      blinkSource.includes("arrangeCursor(cursor, view, animateMotion)"),
+      blinkSource.includes("arrangeNow(false)") &&
+      blinkSource.includes("animateMotion = !layoutMoving;"),
     "scrolling does not retarget the overlay caret without position animation",
   );
   assertValue(
-    readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
-      "drawCaret(this.caret, this.view, this.animateMotion)",
-    ) &&
-      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
-        "this.animateMotion = false;",
-      ),
+    codeCaretSource.includes("this.caret.hideNow()") &&
+      codeCaretSource.includes("this.animateMotion = false;") &&
+      codeCaretSource.includes("this.scrolling = false;"),
     "CodeMirror scrolling does not retarget the shared caret without animation",
   );
   assertValue(
-    readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
-      'const scrollingClass = "nota-shared-caret-scrolling"',
-    ) &&
-      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
-        "this.view.dom.classList.add(scrollingClass)",
-      ) &&
-      css.includes(".cm-editor.nota-shared-caret.nota-shared-caret-scrolling .cm-cursor"),
-    "CodeMirror does not use its native caret geometry while scrolling",
+    !codeCaretSource.includes("nota-shared-caret-scrolling") &&
+      !css.includes("nota-shared-caret-scrolling") &&
+      !css.includes(".nota-shared-caret-composing .cm-cursor"),
+    "scrolling or composition still exposes CodeMirror's native cursor",
   );
   assertValue(
-    readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+    codeCaretSource.includes(
       'window.addEventListener("scroll", this.whileScrolling, true)',
     ),
     "CodeMirror caret ignores scrolling from its outer editor",
   );
   assertValue(
     blinkSource.includes("let scrolling = false;") &&
-      blinkSource.includes("if (scrolling)") &&
-      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
-        "cancelAnimationFrame(this.frame)",
-      ),
+      blinkSource.includes(
+        "arrangeNow(animateMotion && !scrolling && !layoutMoving)",
+      ) &&
+      codeCaretSource.includes(
+        "this.layoutMoving ? false : this.animateMotion",
+      ) &&
+      codeCaretSource.includes("this.cancelFrame()"),
     "caret refreshes can still animate while momentum scrolling is active",
   );
   assertValue(
-    blinkSource.includes("view.composing && attempts < 5"),
+    blinkSource.includes("view.composing && attempts < 12"),
     "compositionend does not wait for ProseMirror to receive the committed text",
   );
   assertValue(
-    css.includes(".ProseMirror.nota-ime-composing *") &&
-      css.includes("caret-color: var(--accent) !important"),
-    "IME composition does not restore a movable native caret",
+    !css.includes(".ProseMirror.nota-ime-composing") &&
+      !codeBlockSource.includes("imeNativeCaret") &&
+      codeBlockSource.includes("sharedCodeMirrorCaret()"),
+    "IME composition restores a native caret or bypasses the shared layer",
   );
+  assertValue(
+    blinkSource.includes("watchCaretLayout(view.dom, afterLayout)") &&
+      codeCaretSource.includes(
+        "watchCaretLayout(view.dom, this.afterLayout)",
+      ),
+    "the shared caret does not follow panel and viewport layout shifts",
+  );
+  for (const file of [
+    "src/editor/blink-caret.ts",
+    "src/editor/code-caret.ts",
+    "src/editor/caret-overlay.ts",
+    "src/editor/caret-geometry.ts",
+    "src/editor/caret-layout.ts",
+    "src/editor/composition-caret.ts",
+  ]) {
+    const source = readFileSync(`${process.cwd()}/${file}`, "utf8");
+    assertValue(
+      !source.includes("data-platform") &&
+        !source.includes("navigator.userAgent") &&
+        !source.includes("target_os"),
+      `${file} reintroduced a platform-specific caret path`,
+    );
+  }
 });
 
 testCase("the body overlay hides while inner editors draw their own caret", () => {
@@ -461,29 +525,33 @@ testCase("decoration-only focus updates do not restart the caret", () => {
   );
 });
 
-testCase("Windows uses the native caret in step mode and the overlay in fade mode", () => {
+testCase("all platforms use the single shared caret overlay", () => {
   assertValue(
-    css.includes('html[data-platform="windows"] .nota-blink-caret') &&
-      css.includes('html[data-platform="windows"] .editor-mount .ProseMirror') &&
-      css.includes('html[data-platform="windows"] .cm-editor.nota-shared-caret .cm-cursor') &&
-      css.includes(
-        'html[data-platform="windows"][data-caret-blink="fade"] .nota-blink-caret',
-      ) &&
-      css.includes(
-        'html[data-platform="windows"][data-caret-blink="fade"] .cm-editor.nota-shared-caret .cm-cursor',
-      ) &&
-      css.includes(
-        'html[data-platform="windows"][data-caret-blink="steady"] .nota-blink-caret',
-      ) &&
-      css.includes(
-        'html[data-platform="windows"][data-caret-blink="steady"] .cm-editor.nota-shared-caret .cm-cursor',
-      ),
-    "Windows cannot switch between native step blinking, the fade overlay and the steady overlay",
+    !css.includes('html[data-platform="windows"]') &&
+      css.includes(".nota-blink-caret.nota-blink-caret-on") &&
+      css.includes(".cm-editor.nota-shared-caret .cm-cursor") &&
+      css.includes("visibility: hidden !important"),
+    "a platform branch still restores the native caret or hides the shared overlay",
   );
-  const main = readFileSync(`${process.cwd()}/src/main.tsx`, "utf8");
   assertValue(
-    main.includes('document.documentElement.dataset.platform = /Windows/i.test(navigator.userAgent)'),
-    "Windows platform marker is missing",
+    css.includes('html[data-caret-blink="steady"] .nota-blink-caret.nota-blink-caret-on') &&
+      css.includes("--caret-opacity-motion-duration: 160ms"),
+    "step, fade and steady styles no longer share one overlay",
+  );
+  const layout = readFileSync(
+    `${process.cwd()}/src/editor/caret-layout.ts`,
+    "utf8",
+  );
+  assertValue(
+    layout.includes('".app-body"') &&
+      layout.includes('".app-main"') &&
+      layout.includes('".editor-pane"') &&
+      layout.includes("data-sidebar-open") &&
+      layout.includes("data-dock-open") &&
+      layout.includes("requestAnimationFrame") &&
+      layout.includes("previous !== undefined") &&
+      !layout.includes("fonts?.ready.then"),
+    "layout changes do not repaint the fixed caret during panel motion",
   );
 });
 

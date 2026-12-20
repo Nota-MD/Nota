@@ -680,6 +680,11 @@
   background: var(--btn-bg-active);
 }
 
+[data-ui-style="cde"] ::-webkit-scrollbar:hover {
+  background: var(--btn-bg-active);
+  box-shadow: none;
+}
+
 [data-ui-style="cde"] ::-webkit-scrollbar-track {
   background: var(--btn-bg-active);
 
@@ -695,6 +700,12 @@
 
 [data-ui-style="cde"] ::-webkit-scrollbar-thumb:hover {
   background: var(--btn-bg-hover);
+  box-shadow: var(--bevel);
+}
+
+[data-ui-style="cde"] ::-webkit-scrollbar-thumb:active {
+  background: var(--btn-bg-active);
+  box-shadow: var(--bevel-sunken, var(--bevel));
 }
 
 [data-ui-style="cde"] ::-webkit-scrollbar-corner {

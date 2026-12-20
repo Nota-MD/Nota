@@ -1054,7 +1054,7 @@ and after the page was deleted **that keybinding is left empty**—no menu item 
 | Loading hint | "Preparing editor…" | None (shown when `ready === false`) | ✅ |
 | front matter notice bar | "This document begins with a front matter block (the lines wrapped by `---`). It is not displayed and cannot be edited in WYSIWYG, and is preserved as-is on save—to edit it, switch to source mode." | None (display only, `role="note"`, class name `.editor-frontmatter-note`). ⚠️ **The criterion is "this document really has a front matter block"**: `EditorPane` calls `editor/front-matter.ts::拆前置块` once (`拆前置块(initial).前置块 !== null`), and it is drawn **only when in WYSIWYG + has front matter + not in source mode**. | ✅ (2026-09-26, BUG-39; see `docs/05` §4.12) <br>⚠️ **It is the only hint that "front matter is not displayed"**—remove it, and the user will not know where the first few lines of the file went. ⚠️ **Not drawn in source mode** (there it is visible and editable anyway). |
 | Editor body | — | Milkdown owns that DOM; ordinary document text changes go through **300ms → `api.doc.sync()`**, and after exceeding 200,000 characters it switches to 1-second sync, with whole-table document pull-back limited to at least once every 1.5 seconds | ✅ Usable, see `docs/05` for the chain |
-| Body insertion caret | No text | `editor/blink-caret.ts` builds a `.nota-blink-caret` overlay outside `.ProseMirror`, using `coordsAtPos()` to follow the collapsed selection of ordinary text; `editor.css` makes it blink at a 1.06-second period after the editor gains focus, with color following theme `--accent`. Code blocks, formula blocks and diagram blocks continue to use the internal control's caret; it stays solid when the system requests reduced motion. 📌 Boundary coordinates of very tall inline atoms such as images may return the full image height; when exceeding the normal body line height, the caret is pulled back to 1.2em and attached to the top of the atom, no longer spanning the window | ✅ Actual typing succeeded in a headless window on 2026-10-25, and two frames captured 0.55 seconds apart confirmed blinking. The first version `Decoration.widget` blocked WebKitGTK input and was changed to an overlay outside the document DOM; `tests/blink-caret.test.ts` has 13 cases pinning boundary coordinates, oversized images and abnormal-coordinate fallback |
+| Body insertion caret | No text | `editor/blink-caret.ts` and `editor/code-caret.ts` drive one `.nota-blink-caret` overlay on `document.body`; ProseMirror, source mode, code blocks and front matter all hide their native caret on every platform. Ordinary geometry follows `coordsAtPos` and actual DOM font size; tall inline atoms are clamped back to one line. During IME composition `composition-caret.ts` locates the preedit string end inside the changed DOM text, so the overlay follows `z'x'h'y|` instead of staying at composition start. `caret-layout.ts` recomputes positions throughout sidebar, dock, zoom and font-layout transitions. It stays solid when reduced motion is requested | Implemented and covered by unit/static checks; Windows WebView2 real-device retest remains required for Microsoft Pinyin and sidebar motion. The overlay must remain outside the editor DOM because `Decoration.widget` previously blocked input |
 | Heading **during input** (`#` not yet Enter) | No text—`#` is just ordinary characters, position and font size unchanged while the caret remains in the paragraph (the text after the hashes is **body bold**, with the prefix drawn in the gutter). When the caret truly leaves the paragraph, the temporary block is rendered with heading typography and the prefix is hidden; clicking inside restores editing form. The lenient tier (`#你好`) follows the same rules as `# 你好`. **Only Enter changes the Markdown node into a real heading** and starts the next paragraph | `editor/heading-on-enter.ts`. The upstream "space makes a heading" rule remains removed. The editing-state boundary includes the entire paragraph range so clicking existing text after inserting `# ` does not incorrectly switch it into rendered form | ✅ focused unit tests plus Chromium E2E |
 | Heading **Backspace at line start** | No text | Still `editor/heading-on-enter.ts`, `标题行首退格`: when the caret is at the **very beginning** of the heading text, pressing `Backspace` (or `Delete`) **reverts to a paragraph in one step**. ⚠️ Upstream `downgradeHeadingCommand` **demotes level by level** (`###`→`##`→`#`→paragraph), which the user explicitly rejected: "pressing Backspace before any heading should uniformly delete all heading levels directly, rather than going from ### to ## then #". So this file uses `$shortcut` to override that upstream rule with `priority: 60`. ⚠️ **Unrelated to strict mode** (the user has not enabled strict mode, and this still takes effect). ⚠️ It and the row above are **a pair of opposite-direction actions**; when changing one, check the other first. ⚠️ **It does not change the bytes in the file**: paragraph `# 你好` and heading `# 你好` serialize to the same string | ✅ (2026-09-26), see `docs/05` §4.9b |
 | Task item checkbox | No text (the box is drawn in the **left outer gutter** of the list item) | Click the box → `editor/task-list.ts` hits by geometry → `setNodeMarkup` toggles `checked` | ✅ Can be checked (real-window test on 2026-09-22); gutter width uses `--task-check-gutter` |
@@ -2129,11 +2129,12 @@ the detection table of `applyTheme.ts` + this section.
 refers to **①②③** (**excluding** the document theme, because the user drew the line explicitly on 2026-09-23:
 "This is document style, not interface style"). Both ways of counting are correct, just with different scopes — `docs/03` §5.2 has the same comparison table.
 
-📌 **Current fact as of 2026-10-18: CDE is not a built-in interface style.** The main program only registers
-`auto` + seven specific interface styles; CDE's CSS, icons, bitmap fonts, and license all live in
+📌 **Current fact as of 2026-12-20: CDE is not a built-in interface style.** The source supports three
+native built-ins (`adwaita`, `macos`, `windows`) and retains historical style definitions for external
+reference, while each platform package compiles only its selected native style. CDE's CSS, icons, bitmap fonts, and license all live in
 `src/styles/external-themes/cde/` and are installed through the generic user interface style mechanism. Core code,
 static entry points, and the Rust binary must not contain `cde` branches or CDE-specific resources. The earlier
-CDE paragraphs below are design history; current behavior is governed by this paragraph, `ui_styles.rs::BUILTIN_IDS`, and
+CDE paragraphs below are design history; current behavior is governed by this paragraph, `ui_styles.rs::SUPPORTED_BUILTIN_IDS`, generated `BUNDLED_UI_STYLES`, and
 `tests/icon-theme.test.ts`.
 
 📌 **2026-10-19: The CDE theme has only one classic color scheme.** `ui_mode` in settings may still be
@@ -2198,7 +2199,7 @@ Values:
 
 | Axis | Values | Landing point |
 |---|---|---|
-| `data-ui-style` | `auto` / `adwaita` / `macos` / `windows`, plus any valid id in the user directory | Official builds bundle Adwaita, native macOS and Windows 11 styles. macOS defaults to `macos`, Windows defaults to `windows`, and Linux defaults to `adwaita`. Typora is not bundled; it can only be supplied as an external theme. |
+| `data-ui-style` | `auto` / `adwaita` / `macos` / `windows`, plus any valid id in the user directory | Each official package compiles only its target's native style: Linux ships Adwaita, macOS ships `macos`, and Windows ships `windows`. Other built-in ids remain source definitions and are available as externally imported themes; Typora is never bundled. |
 | `data-ui-mode` | `auto` / `light` / `dark` | `auto` is resolved by `matchMedia("(prefers-color-scheme: dark)")` |
 | `--accent` (inline) | Empty string / `#rgb` / `#rrggbb` (case-insensitive, `#` may be omitted) | Empty string = **follow the style**: `applyTheme` uses `removeProperty` to **remove** the inline value, letting the factory color in the 14-slot selector take effect. Anything unrecognizable is treated as an empty string (`parseAccent` in `styles/accent.ts`), **no error is raised and no cleanup is done when saving**—the same policy as `ui_style`: one typo should not make the entire settings file unreadable. ⚠️ `--accent-fg` (white/near-black over the accent color) is **not stored**; it is computed on the fly by `accentFg()` based on relative luminance, with a threshold of 0.25 (derivation and cost in `docs/03` §5.2b) |
 | `document_theme` (setting) | The ids of the built-in **seven** (light `minimal` / `adwaita` / `latex` + dark `minimal-dark` / `adwaita-dark` / `latex-dark` + **`cde`**) + file names in the user directory | ⚠️ **`cde` was added on 2026-10-17**: the **dark background, light text** family (canvas `#686F82` measured from real-machine screenshots, body text `#F2F1EE`), square corners, no decorative lines, `--font-doc` prefers **DianSong** (`WenQuanYi Bitmap Song` / `Zpix` / `Fusion Pixel`). ⚠️ It **has no dark pairing** (it is itself dark). ⚠️ When the preferred font is not installed, **show a message** (`ui/font-check.ts`; the criterion is measuring width on the canvas, not `document.fonts.check()`—which is almost always true for system fonts). **Empty string = no theme**; in that case the `<style>` is removed entirely, and the editor area reverts to the neutral style in `editor.css`. ⚠️ **It does not write any DOM attribute**. ⚠️ **The built-in set was replaced on 2026-09-26** (the original six `paper`/`blueprint`/`mist`/`print`/`ink`/`pine` were all deleted): on older machines the field may contain an **id that no longer exists**; in that case `useDocTheme.ts` quietly falls back to no theme without raising an error, and the settings page cell displays the id as-is with a note "this set cannot be found." ⚠️ **Three dark presets were added back on 2026-10-16** (friend's list item 11 "editor dark/light follows theme"): `useDocTheme.ts` gains an extra `深色配对` table—**when the interface is dark and the user has not separately specified `dark_document_theme`**, `minimal`/`adwaita`/`latex` automatically switch to their own dark presets (only effective for these three built-ins; user themes are untouched). 📌 **Late 2026-10-17 (continued): DianSong selection—the final choice was "the TTF transcription of WenQuanYi Bitmap Song."**
@@ -2663,7 +2664,7 @@ Shapes and colors (**14 cells**—the Yaru blue tier was deleted after that day,
 there are nine items in the list; ⚠️ the sixteen cells count these **eight** tiers, excluding `auto`). ⚠️ It is **a coexisting generation**,
 not a replacement for `windows`: the draft specifically states "not Mica", right angles + acrylic, which is indeed different from Win11's small rounded corners +
 Mica. ⚠️ On 2026-09-26, `ui_style` was changed from an enum to `String` (the user-imported-draft
-path), so "nine items" is now recorded in `ui_styles.rs::BUILTIN_IDS`, not on the enum.
+  path), so these historical source definitions live in the CSS/source tables, not in a Rust enum; they are not packaged unless a distribution explicitly selects them.
 - **The `--btn-*` family** (`--btn-bg` / `--btn-bg-hover` / `--btn-bg-active` / `--btn-border`):
 the draft gives "the button's own background and stroke", while the generic quantities (the `--bg-hover` batch) **are also used by the file tree,
 menus, and input boxes**; changing them directly would drag along a whole area. ⚠️ **What Adwaita gives is `transparent`**—
@@ -2871,18 +2872,19 @@ switching machines and cleaning the disk both cause this situation; it is not an
 
 | Axis | UI switch | How to change it |
 |---|---|---|
-| Axis one (UI style) | ✅ **Yes**: Preferences → Appearance → UI style (dropdown) + the "Style folder…" button on the right | `updateSettings({ui_style})`. The installer **only lists Adwaita**, and does not provide "automatically match the system"; plus several tiers imported by the user. ⚠️ Starting 2026-09-26 users can add tiers themselves—drop `<id>/theme.css` into `~/.config/nota/themes/ui/`, and after restart it appears in the dropdown. `auto` in old settings is displayed compatibly and mapped to Adwaita. |
+| Axis one (UI style) | ✅ **Yes**: Preferences → Appearance → UI style (dropdown) + the "Style folder…" button on the right | `updateSettings({ui_style})`. Each platform package lists **only its compiled native style**, plus styles imported by the user. Users can add tiers themselves by dropping `<id>/theme.css` into `~/.config/nota/themes/ui/`. Legacy `auto` / `platform` values normalize to the compiled native style, and a retired built-in id without a matching user theme falls back to it. |
 | Axis two (light/dark) | ✅ **Yes**: Preferences → Appearance → Light/dark (two **thumbnails**) + Follow system preference (toggle) | `updateSettings({ui_mode})`. Also in that section is the UI font size (slider) |
 | Axis three (accent color) | ✅ **Yes**: Preferences → Appearance → Accent color (a `<input type="color">` + "Follow style" button) | `updateSettings({accent})`. ⚠️ "Follow style" writes the value back as **an empty string** (not the current color)—writing a color "pins" it, and it will not change when the style changes. ⚠️ Unrecognized values are **not silently swallowed**: a red line appears right next to the input box: "(Unrecognized "…", treated as follow style)". ⚠️ This color **only controls the accent color** (buttons/selected state/focus ring); the background colors controlled by the light/dark axes do not move at all |
 | Axis four (document theme) | ✅ **Yes**: menu bar "Theme" column | `updateSettings({document_theme: id})`, ⚠️ **starting 2026-09-25 it is "written into the currently effective slot"**—when `dark_theme_separate` is on under dark mode, it writes `appearance.dark_document_theme`. The checkmark in the menu and the display on the settings page are both **the effective set**; the criterion is in `ui/useDocTheme.ts` |
 
-📌 **2026-12-13 distribution appearance:** official builds use
-`branding.uiStyle: "platform"`, which resolves to macOS, Windows 11, or
-Adwaita for the current desktop. Distribution profiles may instead set one
-concrete `uiStyle` and `lockUiStyle: true`; the host reapplies that style on
-load and save, and the Appearance selector is disabled. A distribution
-`primaryColor` is scoped to its default style, so it cannot recolor the other
-bundled interface styles. An explicit user accent still wins.
+📌 **2026-12-20 platform interface bundling:** official builds use
+`branding.uiStyle: "platform"` and compile only the matching native style:
+Adwaita on Linux, macOS on macOS, and Windows 11 on Windows. Distribution
+profiles may instead set one concrete built-in `uiStyle` and
+`lockUiStyle: true`; the host reapplies that style on load and save, and the
+Appearance selector is disabled. A distribution `primaryColor` is scoped to
+its default style, so it cannot recolor user-installed themes. An explicit
+user accent still wins.
 
 ⚠️ **Placing the UI theme and the document theme separately is intentional**, not arbitrary: on 2026-09-23 the user explicitly requested that the UI theme and the document theme
 Separated. The previous version crammed both into the "Theme" menu, which made it look like "the Theme menu governs the whole application."
@@ -3184,7 +3186,7 @@ Understanding: **The result is the result; the spec is "whether there is a handl
 | `Ctrl+,` | `file.preferences` | Open preferences |
 | `Ctrl+Shift+P` | `file.commandPalette` | Open the unified command palette. Commands come from the full menu tree; disabled items are kept as grayed-out items; search matches titles, menu paths, command ids, and shortcuts. ⚠️ `file.quickOpen` can still be run from the palette, but does not occupy a global key. |
 | `Ctrl+P` | `file.print` | **Print** (added 2026-09-24; **as of 2026-10-16 the default key is `Ctrl+P`**, the user explicitly said "the default print shortcut is Ctrl+P"). ⚠️ It is "export the styled HTML + hand it to the system default program"; the prompt explains both steps. ⚠️ **It was originally `Alt+Shift+P`**: `Ctrl+P` had long been taken by "Quick Open", and the print entry is **more general** (`Ctrl+P` is the general convention), so on 2026-10-16 print was given `Ctrl+P` (see the row below). ⚠️ On Windows this entry now brings up **the system's own print dialog** (`ShellExecuteW(…, "print", …)`); Linux/macOS still go through the default program, see the cell in `docs/09` §2.1 |
-| Caret blinking | `editor.caret_blink_style = "step" / "fade" / "steady"` | Step is the Windows/Linux native-style visibility toggle. Fade animates opacity with the macOS breathing rhythm. Steady keeps the caret always visible and stops the blink timer. Position-only refreshes preserve an in-progress fade; only a newly visible or moved caret restarts the blink phase. |
+| Caret blinking | `editor.caret_blink_style = "step" / "fade" / "steady"` | All platforms use the shared Nota overlay. Step toggles visibility, fade animates opacity with the macOS breathing rhythm, and steady keeps the caret visible while stopping the blink timer. Position-only refreshes preserve an in-progress fade; only a newly visible or moved caret restarts the blink phase. |
 | Focus transition | WYSIWYG paragraph focus switches immediately | Paragraph opacity changes take effect immediately (`transition: none`) for 0.21.1-unstable because the previous cross-fade flickered to full opacity while switching paragraphs. Source and embedded code lines retain their shared transition. A monotonic paragraph fade is tracked as the follow-up `FOCUS-FADE` |
 | Native node copy | Ctrl+C over a selected opaque node | Node selections serialize the selected node to Markdown before clipboard writing. This covers formulas, diagrams, HTML blocks, rules and other boxes with no plain text selection. |
 | macOS native chrome | Native titlebar follows the active window type | The main editor titlebar uses `--doc-bg`; embedded Settings, standalone Settings and About use `--bg`. Colors are converted to RGB and applied to the NSWindow background with the matching light/dark window theme. |
@@ -3506,6 +3508,15 @@ Literal `0`, `1px` hairlines and `50%` circles remain allowed because they are
 not decorative rounding. Literal colors and shadows are reported as review
 warnings rather than automatically rewritten; alarm, share-card and debug-log
 surfaces intentionally own some fixed values.
+
+Scrollbar feedback follows Typora without replacing the existing square-thumb
+contract: the resting track is transparent, hovering the scrollbar rail adds a
+very light wash and inset shadow, the hovered thumb widens and gains a soft
+edge shadow, and the active thumb deepens the shadow while dragging. Sidebar
+and dock separators use the same three levels through a hover wash, divider
+shadow and `resizing-sidebar` / `resizing-dock` state, so the opposite panel
+handle is not lit while one divider is dragged. CDE overrides the generic
+scrollbar shadow with its own beveled theme treatment.
 
 ## 0.22.0-unstable interface synchronization
 

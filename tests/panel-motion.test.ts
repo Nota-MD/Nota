@@ -69,7 +69,8 @@ testCase("left panel slides without a forced WebKit layer", () => {
       /visibility 0s linear var\(--panel-motion-duration\)/.test(collapsed),
     "collapsed sidebar remains as a ghost after the slide-out transition",
   );
-  assert(!/transition:\s*width\b/.test(sidebarCss), "sidebar still animates width");
+  const sidebarRule = /(?:^|\n)\.sidebar\s*\{([\s\S]*?)\}/.exec(sidebarCss)?.[1] ?? "";
+  assert(!/transition:\s*width\b/.test(sidebarRule), "sidebar still animates width");
 });
 
 testCase("inert sidebar keeps an opaque surface", () => {
@@ -89,7 +90,8 @@ testCase("right panel slides without a forced WebKit layer", () => {
   assert(collapsed.includes("transform: translateX(100%"), "collapsed dock does not slide out");
   assert(!/\bopacity\s*:/.test(collapsed), "collapsed dock fades a newly initialized WebKit layer");
   assert(!/\bvisibility\s*:/.test(collapsed), "collapsed dock hides its paint layer");
-  assert(!/transition:\s*width\b/.test(dockCss), "dock still animates width");
+  const dockRule = /(?:^|\n)\.plugin-dock\s*\{([\s\S]*?)\}/.exec(dockCss)?.[1] ?? "";
+  assert(!/transition:\s*width\b/.test(dockRule), "dock still animates width");
 });
 
 testCase("reduced motion disables panel transitions", () => {
@@ -98,6 +100,42 @@ testCase("reduced motion disables panel transitions", () => {
       dockCss,
     ),
     "reduced motion leaves panel transitions enabled",
+  );
+});
+
+testCase("panel drag handles gain a hover shadow and deepen while dragging", () => {
+  assert(
+    /\.sidebar-resizer:hover\s*\{[^}]*background:\s*color-mix\(/s.test(sidebarCss),
+    "the sidebar resize hit area has no hover wash",
+  );
+  assert(
+    /\.sidebar-resizer:hover::after\s*\{[^}]*box-shadow:/s.test(sidebarCss),
+    "the hovered sidebar divider has no shadow",
+  );
+  assert(
+    /body\.resizing-sidebar \.sidebar-resizer::after\s*\{[^}]*box-shadow:/s.test(
+      sidebarCss,
+    ),
+    "the dragged sidebar divider does not deepen its shadow",
+  );
+  assert(
+    /\.dock-resizer:hover::after\s*\{[^}]*box-shadow:/s.test(dockCss),
+    "the hovered dock divider has no shadow",
+  );
+  assert(
+    /body\.resizing-dock \.dock-resizer::after\s*\{[^}]*box-shadow:/s.test(
+      dockCss,
+    ),
+    "the dragged dock divider does not deepen its shadow",
+  );
+  assert(
+    read("src/ui/SidebarResizer.tsx").includes(
+      'classList.add("resizing-col", "resizing-sidebar")',
+    ) &&
+      read("src/ui/DockResizer.tsx").includes(
+        'classList.add("resizing-col", "resizing-dock")',
+      ),
+    "drag state classes do not distinguish the active divider",
   );
 });
 

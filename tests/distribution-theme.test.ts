@@ -1,4 +1,5 @@
 import {
+  bundledUiStylesFor,
   distributionDefaultUiStyle,
   platformUiStyle,
   scopedDistributionAccent,
@@ -52,6 +53,14 @@ testCase("a distribution can select an exact or locked style", () => {
     "cde",
     "custom style",
   );
+});
+
+testCase("each platform package advertises only its bundled native style", () => {
+  equal(bundledUiStylesFor("platform", "linux"), ["adwaita"], "Linux bundle");
+  equal(bundledUiStylesFor("platform", "macos"), ["macos"], "macOS bundle");
+  equal(bundledUiStylesFor("platform", "windows"), ["windows"], "Windows bundle");
+  equal(bundledUiStylesFor("adwaita", "windows"), ["adwaita"], "explicit profile style");
+  equal(bundledUiStylesFor("cde", "macos"), ["macos"], "external theme fallback");
 });
 
 testCase("user agents map to the intended desktop", () => {

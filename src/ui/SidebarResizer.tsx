@@ -82,7 +82,7 @@ export function SidebarResizer({
     e.preventDefault();
     const takeHand = e.currentTarget;
     takeHand.setPointerCapture(e.pointerId);
-    document.body.classList.add("resizing-col");
+    document.body.classList.add("resizing-col", "resizing-sidebar");
 
 
     const box2 = takeHand.parentElement?.getBoundingClientRect();
@@ -104,7 +104,7 @@ export function SidebarResizer({
       takeHand.removeEventListener("pointermove", move);
       takeHand.removeEventListener("pointerup", finish);
       takeHand.removeEventListener("pointercancel", cancel);
-      document.body.classList.remove("resizing-col");
+      document.body.classList.remove("resizing-col", "resizing-sidebar");
       document.body.classList.remove("sidebar-collapse-armed");
       if (commit && collapseArmed) {
         document.documentElement.style.setProperty("--sidebar-width", `${previousWidth}px`);

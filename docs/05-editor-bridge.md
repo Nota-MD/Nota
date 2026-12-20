@@ -59,7 +59,7 @@ the dependency goes the other way, otherwise it would be a cycle).
 | `@milkdown/kit/plugin/history` | `history` | **Undo stack**. `App.tsx` does not bind Ctrl+Z; undo is handled entirely by its own keyboard handling |
 | `@milkdown/kit/plugin/listener` | `listener` + `listenerCtx` | Hook point for the document-change callback (§5.1) |
 | `@milkdown/kit/plugin/cursor` | `cursor` | **Drop indicator line + gap cursor** (`dropCursorConfig` / `gap-cursor`), not a "cursor style" |
-| `./blink-caret` (**this repo**) | `闪烁光标` | **Display of the text insertion cursor** (2026-10-25): for a collapsed selection in ordinary text, position a `.nota-blink-caret` overlay outside `.ProseMirror`, and make WebKitGTK's native cursor transparent. The overlay does not enter the document DOM, avoiding Widget's `contenteditable=false` blocking input. Code blocks, math blocks, and diagram blocks keep drawing their own cursors via their inner editors; installed only on editable instances. 📌 2026-11-01: boundary coordinates of very tall inline atoms such as images often treat the atom height as the cursor height; abnormal heights are clamped back to 1.2em, and the cursor is pinned to the top of the atom and constrained within the editing viewport |
+| `./blink-caret` (**this repo**) | Shared Nota caret for ProseMirror | A `.nota-blink-caret` overlay lives on `document.body`, outside the editor DOM, and is shared with CodeMirror. It covers ordinary text, headings, inline syntax and formula boundaries, remains active during IME composition at the measured preedit endpoint, and follows sidebar, dock, viewport and font layout changes. Inner inputs and formula source controls own their native caret. Installed only on editable instances. |
 | `@milkdown/kit/plugin/clipboard` | `clipboard` | Clipboard serialization/deserialization |
 | `@milkdown/kit/plugin/indent` | `indent` | Keyboard shortcut for Tab/space indentation in lists (`indentConfig` can configure `type` / `size`, **not configured**, uses defaults) |
 | `editor/trailing-line.ts` | `trailingLinePlugin` | Keeps exactly one editable empty final paragraph when the last block is non-empty, without adding it to undo history or Markdown output |
@@ -1056,10 +1056,13 @@ KaTeX JS and mhchem are dynamically loaded by `katex-runtime.ts`. While waiting,
 without blocking window reveal. After the window's `show()` completes, prewarm; but when the user actually opens a formula, load on demand immediately,
 no longer waiting for a reveal event that may already have been missed, so the preview does not stay forever on an empty `loading`. Mermaid
 still loads its own separate chunk only when a diagram appears.
-- On Windows, ProseMirror and CodeMirror use their native platform carets
-  instead of the shared detached caret overlay. This keeps the caret aligned
-  with the actual CJK font baseline and avoids platform-specific glyph-metric
-  drift.
+- Every platform uses the same shared detached caret for ProseMirror and
+  CodeMirror. Windows has no native-caret exception. During IME preedit,
+  `composition-caret.ts` measures the changed DOM text and places the overlay
+  at the end of the active composition string rather than at the stale
+  platform selection. `caret-layout.ts` recomputes the fixed coordinates
+  throughout panel-motion transitions, so opening a sidebar or dock never
+  leaves the caret suspended over the old text position.
 - The hidden ruler of the inline formula source box is fixed to `max-content`, and re-measures width on `document.fonts.ready`
 and subsequent `loadingdone`; after an imported theme font switches from fallback glyphs to the actual font,
 the source box retracts the extra whitespace and does not push the closing `$` far away. The preview is attached to `document.body`
@@ -3413,26 +3416,16 @@ closing brackets, and backspacing empty pairs. Backticks are required to remain 
 inline code. It only applies to the embedded source editor; the body text has a separate `auto-pair.ts` basic bracket layer,
 and the two do not share state.
 
-📌 **2026-11-09 Fixed the position and height of the first caret in code blocks**: CodeMirror's native caret
-is affected by `line-height: 1.6` and, under Windows/WebView2, is drawn as a long vertical line noticeably taller than the glyphs;
-on first focus, if the line box has not yet been measured, the overlay coordinates may also land at the origin of the source surface. Here there is one
-CSS specificity issue that must be handled at the same time: `editor.css` previously wrote for all `.cm-content`
-`caret-color: var(--accent) !important`, causing the code block's own `transparent`
-to be ineffective, and what is seen in the window is still the native long caret. Now additionally use
-`.nota-code-cm .cm-content { caret-color: transparent !important }`
-to hide the native caret only in embedded code blocks; source mode and formula input boxes are unaffected. Each
-CodeMirror instance, after creation, also writes inline on `contentDOM` / `scrollDOM`
-`caret-color: rgba(0, 0, 0, 0) !important` and
-`forced-color-adjust: none !important`, and marks
-`data-nota-caret-build="inline-mark-v8"`; this is the final WebView2 fallback that outranks the document theme and the Windows
-high-contrast palette.
-The code block caret no longer uses an overlay outside the editor, nor places a Widget at the end of the line. WebKitGTK has been measured to
-lay out a zero-width Widget at the end of the line onto the next visual line; now it is changed to `Decoration.mark`: when the caret is before a character,
-decorate the following character and use the `::before` brush; when the caret is at the end of the line, decorate the preceding character and use the `::after`
-brush; for an empty line use `Decoration.line`. The caret is therefore always bound to a real character or line box; line numbers,
-padding, scrolling, page zoom, and character boundaries are all determined by CodeMirror's inline layout. Chromium
-targeted cases cover native caret transparency, normal code blocks at 100% / 125% / 150%, first focus of an empty code block,
-and continued typing; Xvfb/WebKitGTK additionally performs end-of-line window re-verification.
+**Shared code-block caret (updated 2026-12-20):** every embedded CodeMirror
+instance installs `sharedCodeMirrorCaret()`. CodeMirror's native `.cm-cursor`
+and native CSS caret stay transparent on every platform, including during IME
+composition. `CompositionCaretTracker` measures the changed text node during
+preedit, and the shared overlay stays at the preedit endpoint. Normal caret
+height uses the current line's computed font size rather than the editor base
+size, preserving glyph proportions in themed source and code surfaces.
+`code-block-cm.ts` still writes inline transparent `caret-color` and
+`forced-color-adjust: none`, marked `data-nota-caret-build="inline-mark-v8"`,
+as the final WebView2 and high-contrast fallback.
 
 ⚠️ **The `overflow` of the outer `pre` must be `visible !important`**: the language selector is absolutely positioned outside the lower edge of the code box, and the GitHub document theme has `#write pre { overflow:auto }`; the ID selector overrides ordinary Nota rules and clips the selector, leaving only a top sliver stuck inside the border. `.nota-code-wrap` also keeps visible overflow.
 
@@ -4400,10 +4393,10 @@ payload for formulas, diagrams, HTML blocks, rules and other opaque boxes whose
 DOM selection has no plain text.
 
 `editor.caret_blink_style` publishes `step`, `fade` or `steady` independently
-from smooth caret movement. The steady value suppresses the overlay's blink
-timer and hides the native caret on Windows. Focus opacity transitions are
-declared on both dim and bright states, so entering and leaving focus mode fades
-in either direction.
+from smooth caret movement. All platforms use the shared overlay, so the
+steady value only suppresses its blink timer. No platform branch restores a
+native editor caret. Focus opacity transitions are declared on both dim and
+bright states, so entering and leaving focus mode fades in either direction.
 
 ## 0.22.0-unstable editor synchronization
 

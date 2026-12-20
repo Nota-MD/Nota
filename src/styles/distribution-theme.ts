@@ -2,6 +2,14 @@ import { parseAccent } from "./accent";
 
 export type UiPlatform = "linux" | "macos" | "windows";
 
+declare const __NOTA_UI_STYLES__: readonly string[] | undefined;
+
+export const SUPPORTED_BUILTIN_UI_STYLES = [
+  "adwaita",
+  "macos",
+  "windows",
+] as const;
+
 export interface DistributionThemeBranding {
   primaryColor?: string | null;
   uiStyle?: string | null;
@@ -33,6 +41,36 @@ export function distributionDefaultUiStyle(
     return platformUiStyle(platform);
   }
   return configured;
+}
+
+export function bundledUiStylesFor(
+  configuredStyle: string | null | undefined,
+  platform: UiPlatform,
+): string[] {
+  const configured = configuredStyle?.trim() ?? "";
+  if (
+    SUPPORTED_BUILTIN_UI_STYLES.includes(
+      configured as (typeof SUPPORTED_BUILTIN_UI_STYLES)[number],
+    )
+  ) {
+    return [configured];
+  }
+  return [platformUiStyle(platform)];
+}
+
+export function activeBundledUiStyles(
+  branding: DistributionThemeBranding,
+  platform: UiPlatform,
+): string[] {
+  if (typeof __NOTA_UI_STYLES__ !== "undefined") {
+    const compiled = __NOTA_UI_STYLES__.filter((id) =>
+      SUPPORTED_BUILTIN_UI_STYLES.includes(
+        id as (typeof SUPPORTED_BUILTIN_UI_STYLES)[number],
+      ),
+    );
+    if (compiled.length > 0) return [...new Set(compiled)];
+  }
+  return bundledUiStylesFor(branding.uiStyle, platform);
 }
 
 /**

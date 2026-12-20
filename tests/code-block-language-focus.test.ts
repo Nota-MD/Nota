@@ -444,25 +444,27 @@ testCase("embedded code blocks use the shared caret layer", () => {
   );
 });
 
-testCase("code blocks hand control back to the native caret during IME composition", () => {
+testCase("code blocks keep the shared caret during IME composition", () => {
   assertValue(
-    cm.includes("const imeNativeCaret = EditorView.domEventHandlers"),
-    "code blocks do not observe IME composition events",
+    !cm.includes("imeNativeCaret"),
+    "code blocks still restore a competing native IME caret",
   );
   assertValue(
-    cm.includes('compositionstart(_event, view)') &&
-      cm.includes('caret-color", "var(--accent)"'),
-    "code blocks do not show a native caret during preedit",
+    sharedCaret.includes("new CompositionCaretTracker(view.contentDOM)") &&
+      sharedCaret.includes('addEventListener("compositionstart", this.beginComposition)') &&
+      sharedCaret.includes('addEventListener("compositionupdate", this.updateComposition)'),
+    "code blocks do not track the IME preedit endpoint",
   );
   assertValue(
-    cm.includes('contentDOM.classList.add(imeComposingClass)') &&
-      cm.includes('contentDOM.classList.remove(imeComposingClass)'),
-    "code blocks do not switch caret ownership at composition boundaries",
+    sharedCaret.includes("composition.begin(event.data ?? \"\")") &&
+      sharedCaret.includes("composition.update(event.data ?? \"\")") &&
+      sharedCaret.includes("composition.clear()"),
+    "code blocks do not switch preedit state at composition boundaries",
   );
   assertValue(
-    sharedCaret.includes("beginComposition") &&
-      sharedCaret.includes("this.caret.hide()") &&
-      editorCss.includes(".nota-shared-caret-composing .cm-cursor"),
+    !editorCss.includes(".nota-shared-caret-composing .cm-cursor") &&
+      editorCss.includes(".cm-editor.nota-shared-caret .cm-cursor") &&
+      editorCss.includes("visibility: hidden !important"),
     "code blocks can still show both carets during composition",
   );
 });

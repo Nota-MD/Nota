@@ -96,6 +96,8 @@ body.resizing-col .sidebar {
   width: 6px;
   z-index: 5;
   cursor: col-resize;
+  background: transparent;
+  transition: background-color var(--duration-fast) var(--ease-out);
 
 
   touch-action: none;
@@ -112,12 +114,35 @@ body.resizing-col .sidebar {
   width: 2px;
   background: var(--accent);
   opacity: 0;
-  transition: opacity var(--duration-fast) var(--ease-out);
+  box-shadow: 0 0 0 transparent;
+  transition:
+    width var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
-.sidebar-resizer:hover::after,
-body.resizing-col .sidebar-resizer::after {
+.sidebar-resizer:hover {
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+
+.sidebar-resizer:hover::after {
+  width: 3px;
+  opacity: 0.9;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent),
+    0 0 6px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+body.resizing-sidebar .sidebar-resizer {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+body.resizing-sidebar .sidebar-resizer::after {
+  width: 3px;
   opacity: 1;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent),
+    0 0 10px color-mix(in srgb, var(--accent) 56%, transparent);
 }
 
 

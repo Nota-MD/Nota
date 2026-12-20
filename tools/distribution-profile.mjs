@@ -12,6 +12,10 @@ import { tmpdir } from "node:os";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
+import { distributionPlatformFamily } from "./platform-theme.mjs";
+
+export { distributionPlatformFamily };
+
 export const DISTRIBUTION_SCHEMA_VERSION = 1;
 export const OFFICIAL_IDENTIFIER = "io.github.nota.Nota";
 export const OFFICIAL_DATA_DIRECTORY = "nota";
@@ -599,16 +603,6 @@ export function serializableProfile(profile) {
 
 export function profileFileName(profile) {
   return `${profile.id}-${basename(profile.profilePath)}`;
-}
-
-export function distributionPlatformFamily(buildPlatform) {
-  const value = String(buildPlatform || "").toLowerCase();
-  if (value.includes("windows") || value.startsWith("win")) return "windows";
-  if (value.includes("darwin") || value.includes("macos") || value.includes("apple")) {
-    return "macos";
-  }
-  if (value.includes("linux")) return "linux";
-  return value;
 }
 
 export function selectDistributionDiffs(diffs, buildPlatform) {

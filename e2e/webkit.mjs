@@ -988,10 +988,12 @@ async function main() {
     );
     assert.equal(frontMatterFocus.focused, true, JSON.stringify(frontMatterFocus));
     assert.equal(frontMatterFocus.caret, true, JSON.stringify(frontMatterFocus));
-    assert.notEqual(frontMatterFocus.display, "none", JSON.stringify(frontMatterFocus));
-    assert.ok(Number.parseFloat(frontMatterFocus.border) > 0, JSON.stringify(frontMatterFocus));
-    assert.ok(frontMatterFocus.width > 0 && frontMatterFocus.height > 0, JSON.stringify(frontMatterFocus));
-    assert.notEqual(frontMatterFocus.animation, "none", JSON.stringify(frontMatterFocus));
+    assert.equal(frontMatterFocus.visibility, "hidden", JSON.stringify(frontMatterFocus));
+    assert.equal(frontMatterFocus.shared, true, JSON.stringify(frontMatterFocus));
+    assert.ok(
+      frontMatterFocus.sharedWidth > 0 && frontMatterFocus.sharedHeight > 0,
+      JSON.stringify(frontMatterFocus),
+    );
     await press(["和"]);
     await new Promise((resolveWait) => setTimeout(resolveWait, 100));
     const frontMatterEdit = await execute(

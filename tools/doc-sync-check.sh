@@ -946,11 +946,11 @@ else
   ok "--font-doc appears only in theme/, editor.css, and themes"
 fi
 
-# ⑦ 每个内置界面风格都必须在形状表与前端顺序表里有落点（2026-09-26）。
-#    权威清单仍是 `ui_styles.rs::BUILTIN_IDS`；`theme/shape.css` 与
-#    `AppearancePane.tsx` 的 `STYLE_ORDER` 必须覆盖它。2026-10-21 起安装包只
-#    随附 Adwaita，所以 CSS 里可以留有供外部官方主题包参考的历史形状段，
-#    但**不能反过来漏掉一个仍被列为内置的 id**。
+# Rule 7: every supported built-in style must have a shape block and a frontend
+# order entry. `ui_styles.rs::SUPPORTED_BUILTIN_IDS` is the source authority;
+# each package compiles one target/profile style into generated
+# `BUNDLED_UI_STYLES`, while the full source CSS remains available for that
+# filtering step and external theme reference.
 #    ⚠️ 为什么值得一条机器判据：三份不一致的**症状分两种，都不报错**——
 #    少在 shape.css 里一档 = 那一档选中后"形状是默认的、颜色却是它自己的"（半套）；
 #    少在 STYLE_ORDER 里一档 = 后端还没回来时下拉里少一项（一会儿又出现）。
@@ -960,7 +960,7 @@ fi
 #    形状段也没有颜色段——`shape.css` 里找不到它是**对的**。
 #    这条判据 2026-09-26 第一次跑就报了它，遂加这一句过滤。
 head_ "⑦ 内置界面风格的 id 都有落点"
-RUST_IDS=$(sed -n '/pub const BUILTIN_IDS/,/;/p' src-tauri/src/ui_styles.rs 2>/dev/null \
+RUST_IDS=$(sed -n '/pub const SUPPORTED_BUILTIN_IDS/,/;/p' src-tauri/src/ui_styles.rs 2>/dev/null \
   | grep -oE '"[a-z0-9-]+"' | tr -d '"' | grep -vx auto | sort -u || true)
 CSS_IDS=$(grep -rhoE '\[data-ui-style="[a-z0-9-]+"\]' src/styles/theme/shape.css 2>/dev/null \
   | grep -oE '"[a-z0-9-]+"' | tr -d '"' | grep -vx auto | sort -u || true)

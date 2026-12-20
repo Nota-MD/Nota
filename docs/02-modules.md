@@ -34,7 +34,7 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `state.rs` | Shared `documents`, `settings`, `workspace`, `plugins`, and `plugin_events` handles for `AppState`, plus `settings_problem` and `app_lang` (computed once at startup). `plugin_events` is a dedicated router-thread handle and never participates in the `plugins -> documents -> settings` lock order. ⚠️ `DevServerState` and `plugin::ReviewState` remain deliberately separate |
 | `settings/mod.rs` | `Settings` and three mutually independent appearance axes, persisted in kebab-case; unparseable original files are first backed up as `.bak`. Split into a module directory on 2026-09-24; `download.rs` (advanced download replacement rules) added on 2026-10-18, now eleven settings domain files in total |
 | `themes.rs` | Discovery and disk reading of **document themes**: `DocThemeInfo` / `discover()` / `css_of()` / `user_themes_dir()` / fenced `check_id()`. Both traditional Nota themes and native Typora collections participate in discovery; `css_of()` expands `@import` at load time and inlines relative resources. ⛔ **Does not bundle external editor themes**, but users can directly import local themes. ⚠️ The input parameter is an **id, not a path** |
-| `ui_styles.rs` | Discovery and disk reading of **interface styles**, parallel to `themes.rs`: `UiStyleInfo { id, builtin }` / `discover()` / `css_of()` / `user_styles_dir()` / `BUILTIN_IDS`. ⚠️ **Not domain-limited** (what it changes is the entire shell). Relative icons, fonts, and images in user CSS are uniformly inlined by `theme_assets.rs`; the `主题id/icons/` directory is no longer mandatory. The seven built-in concrete styles have no standalone CSS files; external styles such as CDE are not registered into `BUILTIN_IDS`. `--icon-nota-*` declarations are copied to a leading rule so oversized embedded font stylesheets do not strand theme icons under Windows |
+| `ui_styles.rs` | Discovery and disk reading of **interface styles**, parallel to `themes.rs`: `UiStyleInfo { id, builtin }` / `discover()` / `css_of()` / `user_styles_dir()` / `SUPPORTED_BUILTIN_IDS` / compiled `BUILTIN_IDS`. ⚠️ **Not domain-limited** (what it changes is the entire shell). Relative icons, fonts, and images in user CSS are uniformly inlined by `theme_assets.rs`; the `themeid/icons/` directory is no longer mandatory. Source defines the three supported native styles plus historical external references, while each package exposes only its compiled `BUNDLED_UI_STYLES`; external styles such as CDE are not registered. `--icon-nota-*` declarations are copied to a leading rule so oversized embedded font stylesheets do not strand theme icons under Windows |
 | `theme_assets.rs` | **Free declaration of user theme resources** (2026-10-17): parses CSS `url()`, finds relative resources based on the directory containing the CSS file, and converts svg/png/webp/woff/woff2/ttf/otf etc. into data URIs. 📌 **2026-12-06 Windows resource fix**: percent-encoded names such as `space%20icon.svg` and Windows-style `assets\icons\close.svg` separators are decoded before lookup, so the same theme resolves identically on WebView2 and WebKitGTK. ⚠️ Allows sharing resources via `../` within the `themes/ui/` / `themes/` roots; NUL bytes, absolute and drive-qualified paths, and escapes from the canonical root remain rejected. The 32 MiB per-file and 48 MiB total budgets are both enforced; on failure, the original text of one entry is kept and the whole theme is not broken |
 | `focus/mod.rs` | **The forced-focus ledger** (2026-09-26, 657 lines): `阶段` (`专注` / `走神 { 起于 }` / `警报`, `名字()` for frontend branching), `会话`, cross-boundary `快照`, `FocusState`, and that **bare thread ticking once per second** (`起`). ⚠️ **It is not a plugin, it is a core feature** (the user's exact words: "Pay attention, this is not a plugin. This is a core feature")—it needs window focus, needs to open a topmost window, and needs to make sound, all three of which are outside the plugin sandbox. Three invariants are at the top of the file: **no debt during the grace period** / **ledger frozen during alert** / **cooldown must accumulate back to the revival line** (`复活线最小` 10s ～ `复活线最大` 60s). ⚠️ `FocusState` is **a separate `manage`, not in `AppState`** (same as `Heartbeat` / `DevServerState` / `ReviewState` / `ProbeCache`), the ledger has its own lock. ⚠️ Emitting events and opening windows both happen **after releasing the lock** (lock order). 13 test cases |
 | `focus/alarm.rs` | **The alert window and that one sound** (2026-09-26, 191 lines): `窗_LABEL = "focus-alarm"` (the two dispatch points of `lib.rs` rely on it), `EVENT_BEEP`, `响` / `开窗` / `关窗` / **`对账`** / `系统提示音`. ⚠️ Why it must be **another real window** (topmost + fullscreen + grabbing focus) rather than a red overlay in the main window: when the alert sounds, the user **has already switched away**, and the main window is behind him. ⚠️ **Both opening and closing recognize `阶段` as the single source of truth**—the timer thread calls `对账` once per tick; `关窗` must not call it again inside `确认`. ⚠️ `对账` is the fix for **BUG-41**: this piece of design was originally written only in the file header and was never implemented in the timer thread, so **before changing this, first go to `super::起` and count the call sites, don't just read the comments** |
@@ -189,7 +189,10 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `editor/code-block-lift.ts` | Pure node conversion for Backspace at the start of a code box: split `code_block` by newline into `paragraph[]`, preserving empty lines; does not touch `EditorView`, shared by NodeView and DOM-free tests |
 | `editor/deferred-snapshot.ts` | **Delayed full-text snapshot for large-file source input** (created 2026-10-25, pure timer utility): continuous input keeps only one pending timer, which calls `getMarkdown()` once when it expires; `cancel()` handles unmounting, and `flush()` is left for callers that need immediate delivery. ⚠️ Save, export, and mode switching **do not go through this timer** and must read the editor directly, otherwise the last input is lost. Criteria `tests/deferred-snapshot.test.ts` |
 | `editor/refractor-runtime.ts` | **On-demand loading layer for the long-tail code language table**: `ensureFullLanguageTable()` shares one `import("refractor/all")`, and retry is allowed after failure; `languageTableReady()` is only for tests and diagnostics. The language selector loads and redraws the list when opened, and code blocks load only when using a language not yet registered, avoiding hundreds of parsers resident for ordinary c/js/ts/python documents. Criteria `tests/refractor-runtime.test.ts` 5 items |
-| `editor/code-block-cm.ts` | **CodeMirror in code blocks** (created 2026-10-06). It passes the page CSP nonce through `EditorView.cspNonce`, so gutter and line-number styles load in Tauri's macOS and Windows webviews. 📌 **Font policy of 2026-10-23**: CM baseTheme itself writes `font-family: monospace` for `.cm-scroller`, so the theme cannot write only `inherit`; `.cm-scroller` / `.cm-content` / `.cm-line` all explicitly use `var(--font-mono)`. Since 2026-11-04, start and end are judged by **line**: `←` / `↑` at any column of the first line calls `leaveHeadCell`, and `→` / `↓` at any column of the last line calls `leaveTailCell`; a single-line code block is both first and last. The loading textarea also handles the same four keys. Since 2026-11-08, brackets and quotes still auto-pair, but backticks remain single-character literal input. ⚠️ The whole-line clipboard layer (`整行剪贴`/`落剪贴板` + `记按键`): with no selection, `Ctrl+C`/`Ctrl+X` operate by **whole line**, and handle WebKitGTK dispatching `copy`/`cut` repeatedly |
+| `editor/code-block-cm.ts` | **CodeMirror in code blocks** (created 2026-10-06). It passes the page CSP nonce through `EditorView.cspNonce`, so gutter and line-number styles load in Tauri's macOS and Windows webviews. 📌 **Font policy of 2026-10-23**: CM baseTheme itself writes `font-family: monospace` for `.cm-scroller`, so the theme cannot write only `inherit`; `.cm-scroller` / `.cm-content` / `.cm-line` all explicitly use `var(--font-mono)`. Since 2026-11-04, start and end are judged by **line**: `←` / `↑` at any column of the first line calls `leaveHeadCell`, and `→` / `↓` at any column of the last line calls `leaveTailCell`; a single-line code block is both first and last. The loading textarea also handles the same four keys. Since 2026-11-08, brackets and quotes still auto-pair, but backticks remain single-character literal input. ⚠️ The whole-line clipboard layer (`整行剪贴`/`落剪贴板` + `记按键`): with no selection, `Ctrl+C`/`Ctrl+X` operate by **whole line**, and handle WebKitGTK dispatching `copy`/`cut` repeatedly. Since 2026-12-20 every embedded CodeMirror instance delegates both ordinary and IME-preedit carets to the shared Nota overlay; no code-block-local native-caret composition handler remains. |
+| `editor/caret-geometry.ts` | Shared caret height, centering and real-font measurement. WYSIWYG keeps natural heading metrics and clamps tall atom rectangles; CodeMirror caps its line box to the glyph-sized caret while scaling with the current line's computed font. |
+| `editor/caret-layout.ts` | Shared layout pulse for fixed caret coordinates. It observes the editor shell, panel state attributes, transitions, viewport resizes and font loading, then recomputes throughout the panel-motion window. |
+| `editor/composition-caret.ts` | Shared IME composition tracker. It records changed text nodes and resolves the end of the active preedit string even when the platform selection remains at composition start. |
 | `editor/diagram-view.ts` | Diagram NodeView with a source editor and rendered preview. Long-document diagrams render once after viewport entry and stay rendered. A newly typed Mermaid fence selects the node and focuses its source; Backspace in the following empty paragraph deletes the diagram, and ArrowUp/ArrowDown enters it from either adjacent paragraph. Empty diagrams show only the compact "Empty" state, while the shared code-block language picker can switch to another diagram or convert the block back to ordinary code. Pending source is flushed before Markdown serialization, so Ctrl/Cmd+S saves invalid source exactly as written. Failure displays Mermaid's native bomb SVG instead of replacing it with a text-only card. |
 | `editor/diagram-render.ts` | **Mermaid rendering layer**: serializes global Mermaid configuration, derives light/dark, accent and danger colors from the body theme, LRU cache, and dynamic loading. Before cleaning Mermaid's temporary DOM after failure it retains the generated bomb SVG and colors both graphic and text from `--danger`. Rendering never writes back to the document. |
 | `editor/lang-picker.ts` | **Code block language selector**: custom-drawn dropdown supporting icons, input filtering, and the full language table. The popup is mounted on `document.body` and must be removed when the NodeView is destroyed; keyboard/click/click-outside dismissal and context-menu yielding logic remain unchanged |
@@ -1220,19 +1223,20 @@ has been deleted**. In the user's words: "themes should originally be split into
 so the values are **open-ended**; an enum cannot hold them. The reasons, benefits, and risks are written in full in
 the `settings/mod.rs::DEFAULT_UI_STYLE` passage (default value `"adwaita"`).
 
-The id table built into the installer is in `ui_styles.rs` and is the **authoritative list**
-(the other two: `theme/shape.css`'s selectors, `AppearancePane.tsx`'s `STYLE_ORDER`;
-`tools/doc-sync-check.sh` ⑦ checks whether the three are consistent):
+The supported source list is in `ui_styles.rs`; each compiled package receives
+only one id from `build.rs` and Vite:
 
 ```rust
-pub const BUILTIN_IDS: &[&str] = &[
-    "adwaita",   // 安装包唯一随附的界面主题
-];
+pub const SUPPORTED_BUILTIN_IDS: &[&str] = &["adwaita", "macos", "windows"];
+pub const BUILTIN_IDS: &[&str] = crate::distribution_profile::BUNDLED_UI_STYLES;
 ```
 
-From 2026-10-21, **automatic system detection and theme matching are removed**. The `"auto"` in old settings files is
-compatibly mapped to `adwaita` by `styles/applyTheme.ts::resolveStyle()`, but no longer appears in the settings dropdown.
-Yaru, GitHub, Breeze, macOS, Windows, CDE, etc. are installed as external themes from `Nota-themes`.
+Official Linux packages compile only Adwaita, macOS packages only `macos`, and
+Windows packages only `windows`; a concrete Distribution Profile style
+overrides that target default. Vite filters the same style out of
+`theme.css`, its font stylesheet, and component-specific selectors, while Rust
+discovers only `BUNDLED_UI_STYLES`. Yaru, GitHub, Breeze, CDE, and other
+external themes remain installable from `Nota-themes`.
 
 ⚠️ **`windows10` and `windows` are two coexisting generations, not a replacement relationship**. Two reasons:
 ① On 2026-09-26 the user provided two drafts, and **specifically wrote "not Mica"** — Win10 is square-cornered,
@@ -1251,10 +1255,10 @@ The rationale is the same as that for `document_theme`, written in the `DEFAULT_
 only override the color variables, no need to copy the rounded corners again.
 ⚠️ There are **two paths** for adding a new style: ① **User import**—put a theme package into `~/.config/nota/themes/ui/<id>/theme.css`,
 **without modifying any source code** (this is the path for users; format and rules see `docs/08`);
-② **Make it built-in**—that requires changing **five places**: `ui_styles.rs::BUILTIN_IDS`,
+② **Make it built-in**—that requires changing **the supported source list and packaging choices**: `ui_styles.rs::SUPPORTED_BUILTIN_IDS`,
 the shape section in `src/styles/theme/shape.css`, the color blocks in `src/styles/theme/color.css`
 **one section for each of the two modes**, the detection table in `src/styles/applyTheme.ts` (only needed when you want `auto`
-to land on it), and the appearance section of `docs/04`. None of the five may be missing (full list see `docs/08`).
+to land on it), and the appearance section of `docs/04`; then choose the platform/profile mappings that compile it into a package. None of these may be missing (full list see `docs/08`).
 ⚠️ A new style **generally does not need** another component selector section added to `theme/extras.css` (those sections are materials and motion effects; rationale see `docs/04` §3.2)—first ask "can this be expressed by variables?"
 
 ### `pub enum UiMode` (also in `settings/mod.rs`)
@@ -5444,7 +5448,7 @@ writing it that way yields `undefined is not a function`. The actual keys in `ap
 | `DocId` | `type DocId = number` | `DocId(u64)` |
 | `Document` | `{id, path: string\|null, title, text, dirty, revision}` | `document::Document` |
 | `TreeNode` | `{name, path, is_dir, children: TreeNode[]\|null}` | `commands::workspace::TreeNode` |
-| `BuiltinUiStyle` | `"adwaita"` | The only UI style shipped with the installer. Other theme ids are provided as strings by `Nota-themes`; the old value `auto` is compatibly mapped to Adwaita |
+| `BuiltinUiStyle` | `"adwaita" \| "macos" \| "windows"` | Supported source style ids. Each platform package compiles and lists only its selected native style; external theme ids remain strings |
 | `UiMode` | `"auto" \| "light" \| "dark"` | `settings::UiMode` |
 | `ViewMode` | `"wysiwyg" \| "source" \| "split"` | **No Rust counterpart** (since 2026-10-07): the mode is **session state and not persisted**; `settings::ViewMode` was deleted along with "mode is no longer persisted", and the home (that `useState`) is in `ui/useFileKindMode.ts`. ⚠️ **Not an appearance axis**, see `docs/05` §3.1 |
 | `Settings` | `{ui_style, ui_mode, document_theme, ui_font_size, content_width, limit_text_width, confirm_unsaved, autosave_seconds, strict_markdown, enable_physics, files, editor, image, markdown, export, appearance, general}` | `settings::Settings`. ⚠️ **Nine legacy top-level fields + one newly added (`limit_text_width`, 2026-10-09) + seven paged tables** (table names are verbatim identical to the Rust side; before 2026-10-07 there were ten, the missing one being the retired `view_mode`). ⚠️ A single wrong letter here **will not fail compilation**; it will only yield `undefined` at runtime, and when passed back to Rust, serde treats it as "this item was not given" and falls back to the default value—the symptom is "I changed it, but it looks like it didn't take effect" |
@@ -5750,42 +5754,41 @@ a `Editor` instance**—`EditorHandle` does not expose `editor`, so the caller c
 
 ---
 
-## `src/editor/blink-caret.ts` (100 lines)
+## `src/editor/blink-caret.ts`
 
-**Blinking insertion cursor for the WYSIWYG main text** (created 2026-10-25). In some environments, WebKitGTK
-does not make the native `contenteditable` cursor blink; setting `caret-color` only in CSS cannot change
-this behavior, so a display-only overlay is drawn outside the editor area DOM.
+**ProseMirror adapter for the shared Nota caret** (created 2026-10-25). The
+single visible `.nota-blink-caret` element lives on `document.body`, outside
+every editor DOM, and is shared with CodeMirror through
+`src/editor/caret-overlay.ts`.
 
-### `export function 是否显示光标(state: EditorState): boolean`
+`shouldShowBodyCaret(state)` allows ordinary text, headings, table cells, link
+source text and inline syntax boundaries. Code blocks, math blocks and diagram
+NodeViews delegate to their inner editors. `innerEditorOwnsCaret` prevents the
+body layer from drawing while an inner input or CodeMirror surface owns focus.
 
-Returns `true` only when the **selection is empty** and the parent node is not a `code` / `atom` node. Ordinary paragraphs,
-headings, and table cells all go this way; code blocks, math blocks, and diagram blocks have their own CodeMirror or
-NodeView input controls responsible for drawing the cursor, so another one must not be stacked on top.
+`blinkingCaretPlugin`:
 
-### `export function 闪烁光标(): Plugin`
+- measures ordinary positions with `view.coordsAtPos`, actual DOM font size
+  and the inline-math/syntax NodeView rectangles;
+- keeps the same overlay during IME composition and positions it at the
+  endpoint resolved by `CompositionCaretTracker`;
+- uses `watchCaretLayout` for sidebar, dock, window, font and theme layout
+  shifts, repainting without delay animation for the full transition;
+- coalesces ordinary refreshes with `requestAnimationFrame` and avoids
+  restarting the blink phase when geometry and owner are unchanged.
 
-The plugin creates `.nota-blink-caret` under `view.dom.parentElement`, and uses
-`view.coordsAtPos(selection.head)` to position the fixed overlay. On selection, scroll, size, and focus changes,
-it refreshes coalesced via `requestAnimationFrame`; it collapses when the window or main text loses focus.
+The overlay must never return to `Decoration.widget`: ProseMirror marks such
+widgets `contenteditable=false`, which blocks input adjacent to the caret.
+`assemble.ts` installs the plugin only on editable instances.
 
-⚠️ **Must not be changed back to `Decoration.widget`**: ProseMirror writes
-`contenteditable=false` for this kind of widget, and WebKitGTK cannot receive text input on a collapsed selection immediately adjacent to it.
-The first version was written that way; in practice the cursor was visible but no text could be typed. The overlay must stay outside
-`.ProseMirror`, not participating in input, parsing, selection, undo, or export.
+`src/editor/code-caret.ts` is the CodeMirror counterpart. It uses the same
+overlay, composition tracker and layout pulse for source mode, code blocks and
+front matter. Native CodeMirror cursors and CSS `caret-color` remain
+transparent on every platform.
 
-`assemble.ts` installs it only for editable instances; export and other programmatic read-only instances do not install it.
-
-Appearance in `src/styles/editor.css`: the native cursor is set to transparent, and the decorative cursor uses
-`var(--accent)`, 2px wide, blinking at 1.06s; focus and empty selections are shown under plugin control.
-Under `prefers-reduced-motion: reduce`, blinking is disabled but the cursor stays constantly visible. On 2026-10-25, in a headless
-Xvfb window, text was actually typed successfully, and two frames were captured 0.55 seconds apart: one hidden, one showing a 2px
-blue vertical line. `tests/blink-caret.test.ts`'s 9 selection-coverage criteria, the ban on Widget
-regressions, code/formula isolation, and CSS wiring.
-
-Position refreshes do not restart an active fade when the caret geometry and
-owner are unchanged. A newly visible caret, a moved caret or an editor-owner
-change starts a fresh blink phase, so focus and decoration updates no longer
-produce an opacity spike.
+`src/editor/caret-geometry.ts` owns the shared metrics; `caret-layout.ts` owns
+the panel/viewport pulse; `composition-caret.ts` owns preedit tracking and the
+pure `compositionEndOffset` resolver.
 
 ---
 
@@ -6149,7 +6152,7 @@ see `styles/doc-theme.ts`. **It must not be added back onto `<html>`.**
 |---|---|
 | `systemPrefersDark() -> boolean` | `window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false` |
 | `resolveMode(mode) -> "light" \| "dark"` | `auto` → follows `systemPrefersDark()`; otherwise as-is |
-| `resolveStyle(style) -> string` | `auto` → the current desktop's bundled style; otherwise as-is |
+| `resolveStyle(style) -> string` | `auto` / `platform` → the current desktop's bundled style; otherwise as-is |
 
 ⚠️ In `detectStyle`, the `kde`/`plasma` branch returns `adwaita` and **not** some KDE style
 (the enum never had a KDE tier anyway), so that branch has the same effect as the fallback branch. It is kept to have a place for adding

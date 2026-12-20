@@ -271,7 +271,7 @@ pub struct Settings { … }
 
 | Field | Type | Default value | Description |
 |---|---|---|---|
-| `ui_style` | `String` | `"adwaita"` | **Axis one**: the **id** of the UI style (design language). ⚠️ **Since 2026-09-26 it is `String`, not an enum** (user: "Themes should originally be split into multiple files. Adding one means allowing users to import") — values are **open**. ⚠️ **Since 2026-10-21 the installer only bundles Adwaita, and automatic matching of the system desktop theme has been removed**; the old value `auto` is compatibly mapped to Adwaita. Yaru, GitHub, Breeze, macOS, Windows, CDE, etc. are installed from `Nota-themes`. ⚠️ **Same convention as `document_theme`**: an unrecognized id **does not fall back to the default tier**; it is written as-is to `<html>`, and the shell falls back to the `:root` default style — the "Appearance" page fills it in as a `（找不到「…」）` option so this is visible. `ui_styles::css_of` copies `--icon-nota-*` declarations to a leading rule so oversized embedded font sheets do not strand icons on Windows. The full rationale is in `settings/mod.rs::DEFAULT_UI_STYLE` |
+| `ui_style` | `String` | Platform native (`adwaita`, `macos`, or `windows`) | **Axis one**: the **id** of the UI style (design language). ⚠️ **Since 2026-09-26 it is `String`, not an enum**; imported values are open-ended. Each platform package compiles only one native style (`adwaita` on Linux, `macos` on macOS, `windows` on Windows) unless a concrete Distribution Profile style overrides it. Legacy `auto` / `platform` values normalize to that compiled style; an omitted built-in id also falls back unless the user installed a theme with the same id. Yaru, GitHub, Breeze, CDE, etc. are installed from `Nota-themes`. An unrecognized id remains visible in Appearance with a "not found" option instead of silently changing the stored value. `ui_styles::css_of` copies `--icon-nota-*` declarations to a leading rule so oversized embedded font sheets do not strand icons on Windows. The full rationale is in `settings/mod.rs::DEFAULT_UI_STYLE` |
 | `ui_mode` | `UiMode` | `UiMode::Auto` | **Axis two**: light/dark |
 | `document_theme` | `String` | `""` | **Axis three**: the **id** of the document theme; **empty string = no theme**. The built-in Adwaita uses a fixed id; user themes use the directory id or the stable id in the Typora collection manifest. ⚠️ A dangling id falls back to no theme and is marked on the settings page. ⚠️ Except for built-ins, **only scan in `~/.config/nota/themes/document/`**: traditional packages read `<id>/theme.css`; Typora collections read `.nota-themes.json` |
 | `ui_font_size` | `u32` | `15` | UI font size (px). **Document font size is the document theme's business, not here** |
@@ -446,7 +446,7 @@ and it **does not even have a `data-*` attribute**:
 
 | Axis | Setting field | DOM attribute | What it controls |
 |---|---|---|---|
-| UI style | `ui_style` | `data-ui-style` | **A whole design language** (Adwaita / GitHub / macOS / Breeze / Windows 11 / Windows 10 / Yaru, **7 in total**, each paired with light and dark = 14 appearances; ⚠️ on 2026-10-07 the "Yaru Blue" set was removed): what changes is not just colors, but also control shapes, corner radii, spacing, motion, and font stacks. ⚠️ It is **not** a synonym for "theme" |
+| UI style | `ui_style` | `data-ui-style` | **A whole design language**. The source retains historical definitions, but an official package compiles only its one target-native built-in style; light/dark still produces both mode variants for that style. It changes control shapes, corner radii, spacing, motion and font stacks, not only colors. ⚠️ It is **not** a synonym for "theme" |
 | Light/dark | `ui_mode` | `data-ui-mode` | Light/dark. When `auto`, it follows the system. **This axis holds under any style** |
 | **Theme color** | `appearance.accent` | **inline `--accent` / `--accent-fg` / `--switch-on`** | **The fourth item, added 2026-09-26**: accent color. **Empty string = follow the current style** (each style tier ships with a factory color); if filled in, it overrides that. ⚠️ **Only these three variables are overridden** (`--switch-on` was added 2026-09-30, see §5.2b); the rest of the color scheme is still guaranteed by the "light/dark" axis |
 | Document theme | `document_theme` | **(none)** | **Only governs the body content block**. Pure CSS, **scans only Nota's own theme directory**, **does not touch the app shell at all** |
@@ -474,7 +474,7 @@ In implementation this becomes **axis ③**, but it differs from ①② in three
 |---|---|---|
 | Where it lands | `data-*` attribute (on `<html>`) | **inline `--accent` / `--accent-fg` / `--switch-on` on `<html>`** |
 | Value space | **Discrete**: every cell must be pre-written in CSS | **Continuous**: 16.77 million colors, cannot be written as selector cells |
-| Who decides | Us (seven built-in tiers + user-imported `.css`) | **The user picks on the spot** (a native color picker in the panel) |
+| Who decides | Us (the package's compiled native tier + user-imported `.css`) | **The user picks on the spot** (a native color picker in the panel) |
 
 ⚠️ Inline custom properties take precedence over the 14 selector cells of `[data-ui-style][data-ui-mode]`,
 so `theme/color.css` **needs not a single line changed**—this is also the most effortless way in code
@@ -522,10 +522,11 @@ The three switching entry points (two in the menu "View" plus the `</>` in the s
 | `Wysiwyg` (default, **it is this on every startup**) | WYSIWYG (Milkdown) | Milkdown |
 | `Source` | Markdown source (CodeMirror) | CodeMirror |
 
-The values of `UiStyle` (**eight**): `Auto` (follow the current desktop environment; if it cannot be detected, use Adwaita),
-`Adwaita`、`Ghub`、`Macos`、`Plasma`、`Windows`（Windows 11）、
-`Windows10` (native Windows 10, **can only be selected manually**—the UA of Win10 and Win11 is the same string
-`Windows NT 10.0`, so `auto` cannot detect it), `Yaru`, `YaruBlue`.
+`UiStyle` is an open string. The supported native built-ins are `adwaita`,
+`macos`, and `windows` (Windows 11); each package compiles one of them.
+Historical/external ids such as `ghub`, `plasma`, `windows10`, `typora`, and
+`yaru` can be installed from `Nota-themes`. Legacy `auto` / `platform` values
+resolve to the compiled native style.
 The values of `UiMode`: `Auto`, `Light`, `Dark`.
 The values of `ViewMode`: `Wysiwyg`, `Source` (⚠️ **frontend only**:
 as of 2026-10-07 it is not a field in settings, see the last paragraph of §5.2).

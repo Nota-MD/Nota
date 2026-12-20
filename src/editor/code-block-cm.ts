@@ -370,35 +370,6 @@ const shareColorPlugin = ViewPlugin.fromClass(
 );
 
 const transparentCaret = "rgba(0, 0, 0, 0)";
-const imeComposingClass = "nota-ime-composing";
-
-/**
- * CodeMirror owns composition state, but its native caret is suppressed by the
- * custom glyph-height decoration. Give the native caret back for the preedit so
- * it follows IME candidates, then restore the decoration after the edit lands.
- */
-const imeNativeCaret = EditorView.domEventHandlers({
-  compositionstart(_event, view) {
-    view.contentDOM.classList.add(imeComposingClass);
-    view.contentDOM.style.setProperty("caret-color", "var(--accent)", "important");
-    return false;
-  },
-  compositionupdate(_event, view) {
-    view.contentDOM.classList.add(imeComposingClass);
-    return false;
-  },
-  compositionend(_event, view) {
-    const contentDOM = view.contentDOM;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (!contentDOM.isConnected) return;
-        contentDOM.classList.remove(imeComposingClass);
-        contentDOM.style.setProperty("caret-color", transparentCaret, "important");
-      });
-    });
-    return false;
-  },
-});
 
 
 
@@ -865,7 +836,6 @@ export function createCodeBlockEditor(option: codeBlockEditorOptions): codeBlock
         lineNumberCompartment.of(wantLineNumbers() ? lineNumbers() : []),
         line_wrapping_compartment.of(wantReplaceLine() ? EditorView.lineWrapping : []),
         theme,
-        imeNativeCaret,
         sharedCodeMirrorCaret(),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {

@@ -7,7 +7,8 @@ use crate::themes::{check_id, check_size, css_scope_root, resolve_user_css, scan
 
 const MAX_CSS_BYTES: u64 = 2 * 1024 * 1024;
 
-pub const BUILTIN_IDS: &[&str] = &["adwaita", "macos", "windows"];
+pub const SUPPORTED_BUILTIN_IDS: &[&str] = &["adwaita", "macos", "windows"];
+pub const BUILTIN_IDS: &[&str] = crate::distribution_profile::BUNDLED_UI_STYLES;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct UiStyleInfo {
@@ -94,6 +95,20 @@ pub fn user_styles_dir() -> Result<String> {
     paths::path_to_string(&dir)
 }
 
+pub fn is_retired_builtin(id: &str) -> bool {
+    SUPPORTED_BUILTIN_IDS.contains(&id) && !BUILTIN_IDS.contains(&id)
+}
+
+pub fn user_style_exists(id: &str) -> bool {
+    if check_id(id).is_err() {
+        return false;
+    }
+    let Ok(root) = paths::user_ui_styles_dir() else {
+        return false;
+    };
+    resolve_user_css(&root, id).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,12 +123,36 @@ mod tests {
         for id in BUILTIN_IDS {
             assert!(check_id(id).is_ok(), "invalid built-in id: {id}");
         }
-        assert_eq!(BUILTIN_IDS[0], "adwaita");
     }
 
     #[test]
     fn builtin_ids_are_explicitly_pinned() {
-        assert_eq!(BUILTIN_IDS, &["adwaita", "macos", "windows"]);
+        assert_eq!(
+            SUPPORTED_BUILTIN_IDS,
+            &["adwaita", "macos", "windows"],
+            "the supported source style definitions changed"
+        );
+        assert_eq!(
+            BUILTIN_IDS.len(),
+            1,
+            "a platform package must ship exactly one native UI style"
+        );
+        assert!(
+            SUPPORTED_BUILTIN_IDS.contains(&BUILTIN_IDS[0]),
+            "the packaged style is not a supported built-in style"
+        );
+    }
+
+    #[test]
+    fn non_bundled_builtins_are_reported_as_retired() {
+        for id in SUPPORTED_BUILTIN_IDS {
+            assert_eq!(
+                is_retired_builtin(id),
+                !BUILTIN_IDS.contains(id),
+                "retired classification for {id}"
+            );
+        }
+        assert!(!is_retired_builtin("user-style"));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # 06 · Dependencies, Build, Run, Debug, and Test
 
-> Last synced: 2026-12-15
+> Last synced: 2026-12-20
 >
 > This document is an **expansion** of `AGENTS.md` §3. §3 gives the "three commands"; here we explain **why these three**,
 > the known pitfalls of each step, how to view the UI without a monitor, and what each of the current `cargo test` entries pins down.
@@ -10,8 +10,13 @@
 ## 2026-12-13 current build notes
 
 - Official Distribution Profiles use `branding.uiStyle: "platform"` and
-  `branding.lockUiStyle: false`. Organization builds may set a concrete style
-  and lock it; validate with `node tools/build-dist.mjs <profile> --dry-run`.
+  `branding.lockUiStyle: false`. Each target compiles one native UI style:
+  Linux gets Adwaita, Windows gets Windows 11, and macOS gets macOS. Vite
+  filters all other `data-ui-style` CSS and Adwaita fonts from the frontend,
+  while Rust generates the same one-item `BUNDLED_UI_STYLES` list. Organization
+  builds may set a concrete built-in style and lock it; validate with
+  `node tools/build-dist.mjs <profile> --dry-run`, which prints the bundled
+  style.
 - Release and preview workflows build every target through
   `npm run build:dist -- official --target <target> --bundles <bundles>`, so
   each platform selects its own profile diffs and compiles an isolated patched
@@ -6987,23 +6992,32 @@ three runs are **1.769 / 1.790 / 1.840 seconds**; the installed 0.9.0 release ba
 **1.497 / 1.504 / 1.518 seconds**. The window-ready event is still queued after
 `handle.focusAtStart()`, and the frontend tests simultaneously pin down "no loading animation, no font waiting".
 
-### 5.72 Verify "body text blinking cursor" (2026-10-25)
+### 5.72 Verify the unified editor caret (2026-12-20)
 
-WebKitGTK does not guarantee native insertion cursor blinking in some environments. `editor/blink-caret.ts` now, outside
-`.ProseMirror`, creates a `.nota-blink-caret` overlay, using `coordsAtPos()` to follow the normal
-text empty selection; `styles/editor.css` hides the native caret, and uses the theme `--accent` to draw a 2px cursor.
+WebKitGTK does not guarantee native insertion cursor blinking in some environments, and WebView2 can paint the
+IME caret at the start of the preedit. `editor/blink-caret.ts`, `editor/code-caret.ts` and
+`editor/caret-overlay.ts` now share one `.nota-blink-caret` overlay on `document.body` for ProseMirror, source
+mode, code blocks and front matter on every platform. `styles/editor.css` keeps native editor carets transparent,
+and the overlay draws with the theme `--accent` at 2px.
+
+`editor/composition-caret.ts` follows the mutated preedit text so the visible caret remains at the composition
+endpoint even when the platform selection stays at composition start. `editor/caret-layout.ts` pulses recomputation
+during sidebar and dock margin transitions, live resizing, viewport changes and font loading, preventing fixed
+coordinates from remaining suspended over shifted text. `editor/caret-geometry.ts` uses actual line font metrics
+for source and code surfaces.
 
 ⚠️ **The first version made the cursor a `Decoration.widget`; it was visible but could not accept typing**. ProseMirror writes
 `contenteditable=false` to the widget, and WebKitGTK cannot receive input on a collapsed selection immediately adjacent to it.
 The overlay must remain outside the document DOM; the tests simultaneously forbid `Decoration.widget` and `decorations()`
 from reappearing. The animation period is 1.06 seconds; when the system requests reduced motion, the animation is canceled and the cursor remains visible.
 
-The parent nodes of code blocks, formula blocks, and diagram blocks carry the `code` or `atom` specification respectively, so the body overlay is not shown,
-and the cursors of the internal CodeMirror / NodeView are not covered. Read-only preview and export instances do not install this plugin.
+Code and source CodeMirror instances delegate to the same overlay through `sharedCodeMirrorCaret()`. Formula source
+inputs still use their native form-control caret. Read-only preview and export instances do not install this plugin.
 
-**Criteria**: `tests/blink-caret.test.ts` 9 items, covering normal paragraphs and headings, non-empty selections, code blocks,
-formula blocks, CSS animation, focus restriction, read-only isolation, and the regression of "must not reuse Widget"; the full frontend
-**92 files / at least 1734 items** pass, `tsc --noEmit` and `vite build` pass. Additionally, in
+**Criteria**: `tests/blink-caret.test.ts` 24 items, covering selection eligibility, composition endpoint resolution,
+single-overlay platform parity, code/source composition, no native scroll fallback, layout tracking, CSS behavior
+and the regression of "must not reuse Widget"; the focused caret, code-block, panel-motion, scrollbar and IME suites,
+the full frontend suite, `tsc --noEmit` and the production build pass. Additionally, in
 the headless window of `DISPLAY=:99`, actually typing `INPUT-OK`, the text enters the body; capturing two frames at 0.55-second intervals,
 confirms the overlay is hidden in one frame and shown in the other. Screenshots are saved locally at `/tmp/nota-input-fixed.png`,
 `/tmp/nota-overlay-a.png` and `/tmp/nota-overlay-b.png`, and do not enter the repository.
@@ -7248,9 +7262,21 @@ violations and runtime import cycles. All four counts must be zero.
 Distribution hardening has focused checks:
 
 ```sh
-bash tools/test-frontend.sh tests/frontend-hardening.test.ts tests/distribution-profile.test.ts
+bash tools/test-frontend.sh \
+  tests/frontend-hardening.test.ts \
+  tests/distribution-profile.test.ts \
+  tests/platform-theme.test.ts
 NOTA_HARDENING=standard NOTA_HARDENING_SEED=test \
   NOTA_HARDENING_REPORT=/tmp/nota-hardening.json npm run build
+```
+
+For platform-theme verification, build a target-specific frontend and inspect
+its CSS:
+
+```sh
+NOTA_BUILD_PLATFORM=x86_64-pc-windows-msvc npx vite build --outDir /tmp/nota-win
+test -z "$(grep -RhoE 'data-ui-style=(adwaita|macos)' /tmp/nota-win/assets/*.css)"
+test -z "$(find /tmp/nota-win -name '*Adwaita*.woff2')"
 ```
 
 The build must finish with no missing dynamic import, and the report records

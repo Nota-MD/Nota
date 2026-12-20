@@ -99,6 +99,12 @@ testCase("profile build reuses Tauri's config merge path and preserves a dry-run
   const preview = read(".github/workflows/build.yml");
   assert(build.includes('["tauri", "build", "--config", configPath'), "tauri merge path");
   assert(build.includes("NOTA_DISTRIBUTION_PROFILE"), "build-time profile injection");
+  assert(
+    build.includes("bundledUiStyle(") &&
+      build.includes("profile.branding.uiStyle") &&
+      build.includes("NOTA_UI_STYLE: bundledUiStyleId"),
+    "distribution builds do not select a single platform UI style",
+  );
   assert(build.includes("--dry-run"), "dry-run validation");
   assert(
     !build.includes("config.build.frontendDist =") &&

@@ -607,25 +607,23 @@ The theme color: that line in the imported profile can never win against `--acce
 
 **Adding a built-in style** (for example, adding another `gnome` / `elementary`) requires changes in **four places** (steps 1–3 are code, step 4 is documentation), **plus two mechanical sync points** (the union type in `ipc.ts` and the style table in the UI — missing either one will not fail silently: one is a compile-time error, the other just means users cannot click it):
 
-### Step 1 · `BUILTIN_IDS` of `src-tauri/src/ui_styles.rs`
+### Step 1 · `SUPPORTED_BUILTIN_IDS` of `src-tauri/src/ui_styles.rs`
 
-⚠️⚠️ **As of 2026-09-26 there is no `UiStyle` enum anymore**: `ui_style` is `String` (users can import profiles,
-the value set is open), and the ids of the built-in entries are listed in `ui_styles.rs::BUILTIN_IDS`, which is **the authoritative copy among the three copies
-** (the other two: the selector in `theme/shape.css`, and `STYLE_ORDER` in `AppearancePane.tsx`;
-`tools/doc-sync-check.sh` ⑦ checks that all three agree).
+There is no `UiStyle` enum; `ui_style` is an open `String` so users can
+import themes. `ui_styles.rs::SUPPORTED_BUILTIN_IDS` is the authoritative list
+of source-defined native styles (the other two copies are the selectors in
+`theme/shape.css` and `STYLE_ORDER` in `AppearancePane.tsx`; doc-sync check ⑦
+keeps them aligned). Each package compiles one entry into generated
+`BUNDLED_UI_STYLES`, selected by target platform or a concrete profile style.
 
 ```rust
-pub const BUILTIN_IDS: &[&str] = &[
-    "auto", "adwaita", "ghub", "plasma", "macos",
-    "windows", "windows10", "yaru",
-];
+pub const SUPPORTED_BUILTIN_IDS: &[&str] = &["adwaita", "macos", "windows"];
 ```
 
-Add an entry. ⚠️ This string is part of the **on-disk format** (`ui_style = "yaru"`), kebab-case.
-
-⚠️ The list now has **8 entries** in total; when counting, keep `auto` separate from the styles: `auto` is "follow system",
-which is resolved by the detection table in `applyTheme.ts` into one of the entries below (it is not a style itself); the styles that must each hold
-in both light and dark states number **seven** (the phrase "7 styles × 2 modes = 14 cells" in `theme.css` counts these seven).
+Add an entry here and provide both light and dark color blocks in
+`theme/color.css`, then map the platform/profile that should package it.
+`auto` / `platform` are pseudo-values resolved to the compiled native style,
+not entries in this list.
 ⚠️ **Before 2026-10-07, the example given here was `yaru-blue` and `yaru` sharing a shape** (the same language with a different accent color) —
 that entry was deleted that day, but **the pattern itself is kept as an example**: when adding an entry of the "same language with a different accent color" kind, write the shape section as a grouped selector.
 
@@ -634,6 +632,10 @@ must not be added to the main program. Theme files write component rules with th
 user styles are injected after the built-in styles, so they can override the appearance of modern controls. CDE is the
 reference implementation of this approach: all of its rules, icons, fonts, and licenses are
 self-contained within `src/styles/external-themes/cde/`.
+Global scrollbar hover shadows are also overridden there: external styles that
+own a complete scrollbar skin must explicitly replace the generic
+`::-webkit-scrollbar:hover`, thumb and active rules instead of inheriting a
+modern shadow on top of a beveled theme.
 
 ⚠️ **When adding a style, also ask "can `auto` detect it?"** Only add a row to the detection table in `applyTheme.ts` if it can be detected;
 `ghub` / `windows10` are **deliberately undetectable** (GitHub does not say what desktop it is,
@@ -964,12 +966,15 @@ that does not mean "the plugin is fine", it means **logging is off**. This is th
 ## Platform interface defaults
 
 Official builds choose `macos` on macOS, `windows` on Windows, and `adwaita` on
-Linux. Adwaita, macOS and Windows 11 are bundled; Typora is not imported into
-`theme.css` and must be installed externally.
+Linux. Each target package compiles **only** that native interface style:
+Vite filters the other style blocks out of the frontend CSS and excludes
+Adwaita fonts from non-Adwaita packages, while Rust lists only the same
+compiled id. A concrete built-in `branding.uiStyle` selects that style instead
+of the target default. Typora and other external themes must be installed
+separately.
 
-Editor motion exposes smooth movement and caret blinking separately. `step`
-uses native-style blinking; `fade` animates overlay opacity for macOS-style
-breathing, including an explicit Windows fallback to the shared overlay.
+Editor motion exposes smooth movement and caret blinking separately on every
+platform. `step` and `fade` both drive the shared Nota overlay.
 
 ## Math rendering and line breaking
 

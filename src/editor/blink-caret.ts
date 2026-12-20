@@ -3,63 +3,24 @@ import { Plugin } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
 import {
+  caretHeightInLine,
+  caretTopInLine,
+  readFontSize,
+  type CaretCoordinate,
+  type CaretMeasurement,
+} from "@/editor/caret-geometry";
+import { watchCaretLayout } from "@/editor/caret-layout";
+import {
   acquireCaretOverlay,
   type CaretOverlayHandle,
 } from "@/editor/caret-overlay";
 import { textCaretOwner } from "@/editor/caret-ownership";
+import { CompositionCaretTracker } from "@/editor/composition-caret";
+
+export { caretHeightInLine, caretTopInLine } from "@/editor/caret-geometry";
+export type { CaretCoordinate } from "@/editor/caret-geometry";
+
 const imeComposingClass = "nota-ime-composing";
-
-/**
- * Keep carets inside a text line.
- *
- * Headings keep the caret proportional to their own text metrics. Inline
- * images and other tall atoms can make `coordsAtPos` report the whole atom
- * height; that is not a caret, so pathological heights fall back to one body
- * text line.
- */
-export function caretHeightInLine(
-  _nodeType: string,
-  naturalHeight: number,
-  baseFontSize: number,
-): number {
-  const safeHeight = Number.isFinite(naturalHeight) ? Math.max(12, naturalHeight) : 12;
-  if (!Number.isFinite(baseFontSize) || baseFontSize <= 0) {
-    return safeHeight;
-  }
-  const bodyLineHeight = Math.max(12, baseFontSize * 1.2);
-  if (safeHeight > Math.max(64, baseFontSize * 3)) {
-    return Math.round(Math.min(safeHeight, bodyLineHeight));
-  }
-  return safeHeight;
-}
-
-/**
- * Pathological caret heights are anchored at the top of the atom instead of
- * being centered inside it. Centering a text-height caret in a tall image puts
- * it halfway down the image, far from the text boundary the user is editing.
- */
-export function caretTopInLine(
-  naturalHeight: number,
-  caretHeight: number,
-  coordinateTop: number,
-  baseFontSize: number,
-): number {
-  if (
-    !Number.isFinite(naturalHeight) ||
-    !Number.isFinite(baseFontSize) ||
-    baseFontSize <= 0 ||
-    naturalHeight > Math.max(64, baseFontSize * 3)
-  ) {
-    return coordinateTop;
-  }
-  return coordinateTop + (naturalHeight - caretHeight) / 2;
-}
-
-export interface CaretCoordinate {
-  left: number;
-  top: number;
-  bottom: number;
-}
 
 export interface InlineMathBoundary {
   position: number;
@@ -110,7 +71,9 @@ export function usableCaretCoordinate(
 ): CaretCoordinate | null {
   for (const coordinate of candidates) {
     if (!coordinate) continue;
-    if (![coordinate.left, coordinate.top, coordinate.bottom].every(Number.isFinite)) {
+    if (
+      ![coordinate.left, coordinate.top, coordinate.bottom].every(Number.isFinite)
+    ) {
       continue;
     }
     if (coordinate.bottom > coordinate.top) return coordinate;
@@ -118,21 +81,21 @@ export function usableCaretCoordinate(
   return null;
 }
 
-
 export function shouldShowBodyCaret(state: EditorState): boolean {
   const selection = state.selection;
   if (!selection.empty) return false;
   const parent = selection.$head.parent;
   // Link source text is code-like so Markdown punctuation stays literal, but
   // it is edited directly in the document and still needs the body caret.
-  if (parent.type.spec.code && parent.type.name !== "notaLinkSource") return false;
+  if (parent.type.spec.code && parent.type.name !== "notaLinkSource") {
+    return false;
+  }
   // `notaSyntax` is an inline marker atom owned by the paragraph. The caret
-  // legitimately sits between two marker characters there, so it must still
-  // be drawn by the document layer.
+  // legitimately sits between two marker characters there.
   return !parent.type.spec.atom || parent.type.name === "notaSyntax";
 }
 
-/** Inner editors (formula input, code-block CodeMirror) draw their own caret. */
+/** Inner editors (formula input, code-block CodeMirror) own their caret. */
 export function innerEditorOwnsCaret(
   active: Element | null,
   root: HTMLElement,
@@ -140,7 +103,8 @@ export function innerEditorOwnsCaret(
   if (
     root.classList.contains("nota-inline-math-input-focused") ||
     root.classList.contains("nota-inline-math-editing") ||
-    (root.ownerDocument.querySelector?.(".nota-inline-math-editing") ?? null) !== null
+    (root.ownerDocument.querySelector?.(".nota-inline-math-editing") ?? null) !==
+      null
   ) {
     return true;
   }
@@ -150,6 +114,10 @@ export function innerEditorOwnsCaret(
 
 function hideCursor(cursor: CaretOverlayHandle): void {
   cursor.hide();
+}
+
+function hideCursorNow(cursor: CaretOverlayHandle): void {
+  cursor.hideNow();
 }
 
 function markerTextRect(
@@ -166,65 +134,130 @@ function markerTextRect(
   return boundary.side === "after" ? (rects.at(-1) ?? null) : (rects[0] ?? null);
 }
 
+function fontSizeAtPosition(view: EditorView, position: number): number {
+  try {
+    const domPosition = view.domAtPos(position, 1);
+    return readFontSize(domPosition.node, view.dom);
+  } catch {
+    return readFontSize(null, view.dom);
+  }
+}
+
+function showCaretAtCoordinate(
+  cursor: CaretOverlayHandle,
+  view: EditorView,
+  coordinate: CaretCoordinate,
+  fontSize: number,
+  parentType: string,
+  animate: boolean,
+): void {
+  const editorArea = view.dom.getBoundingClientRect();
+  if (
+    coordinate.bottom < editorArea.top ||
+    coordinate.top > editorArea.bottom
+  ) {
+    hideCursor(cursor);
+    return;
+  }
+  const naturalHeight = Math.max(12, coordinate.bottom - coordinate.top);
+  const height = caretHeightInLine(parentType, naturalHeight, fontSize);
+  const top = caretTopInLine(
+    naturalHeight,
+    height,
+    coordinate.top,
+    fontSize,
+  );
+  cursor.show(
+    { left: coordinate.left, top, height },
+    animate,
+    { top: editorArea.top, bottom: editorArea.bottom },
+  );
+}
+
+function arrangeMeasurement(
+  cursor: CaretOverlayHandle,
+  view: EditorView,
+  measurement: CaretMeasurement,
+  animate: boolean,
+): void {
+  showCaretAtCoordinate(
+    cursor,
+    view,
+    measurement.coordinate,
+    measurement.fontSize,
+    view.state.selection.$head.parent.type.name,
+    animate,
+  );
+}
+
 function arrangeCursorAtRect(
   cursor: CaretOverlayHandle,
   view: EditorView,
   rect: DOMRect,
   side: "before" | "after",
+  fontSize: number,
   animate: boolean,
 ): void {
-  const editorArea = view.dom.getBoundingClientRect();
-  if (rect.bottom < editorArea.top || rect.top > editorArea.bottom) {
-    hideCursor(cursor);
-    return;
-  }
-  const naturalHeight = Math.max(12, rect.height);
-  const baseFontSize = Number.parseFloat(getComputedStyle(view.dom).fontSize);
-  const height = caretHeightInLine(
+  const coordinate: CaretCoordinate = {
+    left: side === "after" ? rect.right : rect.left,
+    top: rect.top,
+    bottom: rect.bottom,
+  };
+  showCaretAtCoordinate(
+    cursor,
+    view,
+    coordinate,
+    fontSize,
     view.state.selection.$head.parent.type.name,
-    naturalHeight,
-    baseFontSize,
-  );
-  const top = caretTopInLine(
-    naturalHeight,
-    height,
-    rect.top,
-    baseFontSize,
-  );
-  cursor.show(
-    {
-      left: side === "after" ? rect.right : rect.left,
-      top,
-      height,
-    },
     animate,
-    { top: editorArea.top, bottom: editorArea.bottom },
   );
 }
 
 function arrangeCursor(
   cursor: CaretOverlayHandle,
   view: EditorView,
+  composition: CompositionCaretTracker,
   animate = true,
 ): void {
   const active = view.dom.ownerDocument.activeElement;
   if (
     view.isDestroyed ||
-    view.dom.classList.contains(imeComposingClass) ||
     !view.hasFocus() ||
-    innerEditorOwnsCaret(active, view.dom) ||
-    !shouldShowBodyCaret(view.state)
+    innerEditorOwnsCaret(active, view.dom)
   ) {
     hideCursor(cursor);
     return;
   }
 
   try {
+    if (view.composing || composition.isActive) {
+      const measured = composition.measure(view.dom.ownerDocument.getSelection());
+      if (measured) {
+        arrangeMeasurement(cursor, view, measured, false);
+      } else {
+        hideCursorNow(cursor);
+      }
+      return;
+    }
+
+    if (!shouldShowBodyCaret(view.state)) {
+      hideCursor(cursor);
+      return;
+    }
+
     const syntaxBoundary = inlineSyntaxBoundary(view.state);
     if (syntaxBoundary) {
       const rect = markerTextRect(view, syntaxBoundary);
-      if (rect) {
-        arrangeCursorAtRect(cursor, view, rect, syntaxBoundary.side, animate);
+      const element = view.nodeDOM(syntaxBoundary.position);
+      if (rect && element instanceof Element) {
+        arrangeCursorAtRect(
+          cursor,
+          view,
+          rect,
+          syntaxBoundary.side,
+          readFontSize(element, view.dom),
+          animate,
+        );
         return;
       }
     }
@@ -236,8 +269,8 @@ function arrangeCursor(
         const rects = Array.from(element.getClientRects());
         const rect = mathBoundary.side === "after" ? rects.at(-1) : rects[0];
         if (rect && rect.height > 0) {
-          const baseFontSize = Number.parseFloat(getComputedStyle(element).fontSize);
-          const height = caretHeightInLine("paragraph", rect.height, baseFontSize);
+          const fontSize = readFontSize(element, view.dom);
+          const height = caretHeightInLine("paragraph", rect.height, fontSize);
           const editorArea = view.dom.getBoundingClientRect();
           cursor.show(
             {
@@ -265,13 +298,13 @@ function arrangeCursor(
     // Inline syntax atoms use `display: contents`, so the exact boundary can
     // have no DOM box in WebKit. Walk onto the nearest real text character.
     for (let delta = 1; delta <= 4; delta++) {
-      for (const [position2, assoc] of [
+      for (const [position, assoc] of [
         [head - delta, -1],
         [head + delta, 1],
       ] as const) {
-        if (position2 < 0 || position2 > view.state.doc.content.size) continue;
+        if (position < 0 || position > view.state.doc.content.size) continue;
         try {
-          candidates.push(view.coordsAtPos(position2, assoc));
+          candidates.push(view.coordsAtPos(position, assoc));
         } catch {
           candidates.push(null);
         }
@@ -282,67 +315,53 @@ function arrangeCursor(
       hideCursor(cursor);
       return;
     }
-    const editorArea = view.dom.getBoundingClientRect();
-    if (coordinate.bottom < editorArea.top || coordinate.top > editorArea.bottom) {
-      hideCursor(cursor);
-      return;
-    }
-    const naturalHeight = Math.max(12, coordinate.bottom - coordinate.top);
-    const baseFontSize = Number.parseFloat(getComputedStyle(view.dom).fontSize);
-    const height = caretHeightInLine(
+    showCaretAtCoordinate(
+      cursor,
+      view,
+      coordinate,
+      fontSizeAtPosition(view, head),
       view.state.selection.$head.parent.type.name,
-      naturalHeight,
-      baseFontSize,
-    );
-    const top = caretTopInLine(
-      naturalHeight,
-      height,
-      coordinate.top,
-      baseFontSize,
-    );
-    cursor.show(
-      {
-        left: coordinate.left,
-        top,
-        height,
-      },
       animate,
-      { top: editorArea.top, bottom: editorArea.bottom },
     );
   } catch {
     hideCursor(cursor);
   }
 }
 
-
-
-
-
-
-
-
 export function blinkingCaretPlugin(): Plugin {
   return new Plugin({
     view(view) {
       const cursor = acquireCaretOverlay();
+      const composition = new CompositionCaretTracker(view.dom);
 
       let frame = 0;
       let scrollSettleTimer = 0;
+      let layoutSettleTimer = 0;
       let animateMotion = true;
       let scrolling = false;
-      const refreshNewValue = () => {
+      let layoutMoving = false;
+
+      const cancelFrame = () => {
+        if (frame) cancelAnimationFrame(frame);
         frame = 0;
+      };
+      const arrangeNow = (animate: boolean) => {
         if (!view.isDestroyed) {
-          arrangeCursor(cursor, view, animateMotion);
+          arrangeCursor(cursor, view, composition, animate);
         }
       };
-      const safeArrange = () => {
-        if (scrolling) {
-          if (frame) cancelAnimationFrame(frame);
+      const scheduleComposition = () => {
+        cancelFrame();
+        frame = requestAnimationFrame(() => {
           frame = 0;
-          if (!view.isDestroyed) arrangeCursor(cursor, view, false);
-          return;
-        }
+          arrangeNow(false);
+        });
+      };
+      const refreshNewValue = () => {
+        frame = 0;
+        arrangeNow(animateMotion && !scrolling && !layoutMoving);
+      };
+      const safeArrange = () => {
         if (!frame) frame = requestAnimationFrame(refreshNewValue);
       };
       const afterScroll = () => {
@@ -352,53 +371,88 @@ export function blinkingCaretPlugin(): Plugin {
         scrollSettleTimer = window.setTimeout(() => {
           scrollSettleTimer = 0;
           scrolling = false;
-          animateMotion = true;
+          animateMotion = !layoutMoving;
           safeArrange();
         }, 140);
-        if (frame) cancelAnimationFrame(frame);
-        frame = 0;
-        if (!view.isDestroyed) arrangeCursor(cursor, view, false);
+        cancelFrame();
+        arrangeNow(false);
+      };
+      const afterLayout = () => {
+        layoutMoving = true;
+        animateMotion = false;
+        if (layoutSettleTimer) window.clearTimeout(layoutSettleTimer);
+        layoutSettleTimer = window.setTimeout(() => {
+          layoutSettleTimer = 0;
+          layoutMoving = false;
+          animateMotion = !scrolling;
+          safeArrange();
+        }, 140);
+        cancelFrame();
+        arrangeNow(false);
       };
       const windowBlur = () => {
+        composition.clear();
+        view.dom.classList.remove(imeComposingClass);
+        animateMotion = true;
         hideCursor(cursor);
       };
-      // The detached overlay cannot track IME preedits reliably. WebKit may
-      // keep the DOM selection at composition start while candidates advance,
-      // leaving the custom caret behind. Use the native caret until the IME
-      // commits, then resume the stable overlay for ordinary typing.
-      const beginComposition = () => {
-        view.dom.classList.add(imeComposingClass);
-        cursor.hideNow();
+      const onFocusOut = () => {
+        if (!view.hasFocus()) {
+          composition.clear();
+          view.dom.classList.remove(imeComposingClass);
+          animateMotion = true;
+        }
+        safeArrange();
       };
-      const endComposition = () => {
-        if (frame) cancelAnimationFrame(frame);
+      const beginComposition = (event: CompositionEvent) => {
+        composition.begin(event.data ?? "");
+        view.dom.classList.add(imeComposingClass);
+        animateMotion = false;
+        scheduleComposition();
+      };
+      const updateComposition = (event: CompositionEvent) => {
+        composition.update(event.data ?? "");
+        view.dom.classList.add(imeComposingClass);
+        animateMotion = false;
+        scheduleComposition();
+      };
+      const endComposition = (event: CompositionEvent) => {
+        composition.update(event.data ?? "");
+        cancelFrame();
+        view.dom.classList.remove(imeComposingClass);
         let attempts = 0;
         const settle = () => {
           frame = requestAnimationFrame(() => {
             frame = 0;
             if (view.isDestroyed) return;
-            if (view.composing && attempts < 5) {
+            if (view.composing && attempts < 12) {
               attempts += 1;
               settle();
               return;
             }
-            view.dom.classList.remove(imeComposingClass);
-            arrangeCursor(cursor, view);
+            composition.clear();
+            animateMotion = !scrolling && !layoutMoving;
+            safeArrange();
           });
         };
         settle();
       };
+
       const rollActionContainer = view.dom.closest(".editor-pane");
       const resizeObserver =
-        typeof ResizeObserver === "undefined" ? null : new ResizeObserver(safeArrange);
+        typeof ResizeObserver === "undefined"
+          ? null
+          : new ResizeObserver(safeArrange);
+      const stopLayoutWatch = watchCaretLayout(view.dom, afterLayout);
 
       view.dom.addEventListener("focusin", safeArrange);
-      view.dom.addEventListener("focusout", safeArrange);
+      view.dom.addEventListener("focusout", onFocusOut);
       view.dom.addEventListener("compositionstart", beginComposition);
-      view.dom.addEventListener("compositionupdate", beginComposition);
+      view.dom.addEventListener("compositionupdate", updateComposition);
       view.dom.addEventListener("compositionend", endComposition);
-      rollActionContainer?.addEventListener("scroll", afterScroll, { passive: true });
-      window.addEventListener("resize", safeArrange);
+      rollActionContainer?.addEventListener("scroll", afterScroll, {
+        passive: true,
+      });
       window.addEventListener("scroll", afterScroll, true);
       window.addEventListener("blur", windowBlur);
       window.addEventListener("focus", safeArrange);
@@ -420,17 +474,20 @@ export function blinkingCaretPlugin(): Plugin {
           safeArrange();
         },
         destroy() {
-          if (frame) cancelAnimationFrame(frame);
+          cancelFrame();
           if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer);
+          if (layoutSettleTimer) window.clearTimeout(layoutSettleTimer);
           scrolling = false;
+          layoutMoving = false;
+          stopLayoutWatch();
+          composition.destroy();
           view.dom.removeEventListener("focusin", safeArrange);
-          view.dom.removeEventListener("focusout", safeArrange);
+          view.dom.removeEventListener("focusout", onFocusOut);
           view.dom.removeEventListener("compositionstart", beginComposition);
-          view.dom.removeEventListener("compositionupdate", beginComposition);
+          view.dom.removeEventListener("compositionupdate", updateComposition);
           view.dom.removeEventListener("compositionend", endComposition);
           view.dom.classList.remove(imeComposingClass);
           rollActionContainer?.removeEventListener("scroll", afterScroll);
-          window.removeEventListener("resize", safeArrange);
           window.removeEventListener("scroll", afterScroll, true);
           window.removeEventListener("blur", windowBlur);
           window.removeEventListener("focus", safeArrange);

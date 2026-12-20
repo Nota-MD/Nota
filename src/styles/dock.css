@@ -408,9 +408,49 @@ body.dock-collapse-armed::after {
   height: 100%;
   cursor: col-resize;
   z-index: 5;
+  background: transparent;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .dock-resizer:hover {
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+
+.dock-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
   background: var(--accent);
-  opacity: 0.4;
+  opacity: 0;
+  box-shadow: 0 0 0 transparent;
+  transition:
+    left var(--duration-fast) var(--ease-out),
+    width var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.dock-resizer:hover::after {
+  left: 1.5px;
+  width: 3px;
+  opacity: 0.9;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent),
+    0 0 6px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+body.resizing-dock .dock-resizer {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+body.resizing-dock .dock-resizer::after {
+  left: 1.5px;
+  width: 3px;
+  opacity: 1;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent),
+    0 0 10px color-mix(in srgb, var(--accent) 56%, transparent);
 }

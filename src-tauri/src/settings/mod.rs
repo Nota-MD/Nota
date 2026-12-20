@@ -58,8 +58,29 @@ pub fn locked_ui_style() -> Option<&'static str> {
 }
 
 fn default_ui_style() -> &'static str {
-    locked_ui_style()
-        .unwrap_or_else(|| resolved_ui_style(crate::distribution_profile::DEFAULT_UI_STYLE))
+    if let Some(style) = locked_ui_style() {
+        return style;
+    }
+    if matches!(
+        crate::distribution_profile::DEFAULT_UI_STYLE,
+        "auto" | "platform"
+    ) {
+        return crate::distribution_profile::BUNDLED_UI_STYLES
+            .first()
+            .copied()
+            .unwrap_or(DEFAULT_UI_STYLE);
+    }
+    crate::distribution_profile::DEFAULT_UI_STYLE
+}
+
+fn normalize_ui_style(style: &str, fallback: &str, has_user_style: bool) -> String {
+    if matches!(style, "auto" | "platform") {
+        return fallback.to_owned();
+    }
+    if crate::ui_styles::is_retired_builtin(style) && !has_user_style {
+        return fallback.to_owned();
+    }
+    style.to_owned()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,7 +199,11 @@ impl Settings {
     pub fn apply_distribution_locks(&mut self) {
         if let Some(style) = locked_ui_style() {
             self.ui_style = style.to_owned();
+            return;
         }
+        let has_user_style = crate::ui_styles::is_retired_builtin(&self.ui_style)
+            && crate::ui_styles::user_style_exists(&self.ui_style);
+        self.ui_style = normalize_ui_style(&self.ui_style, default_ui_style(), has_user_style);
     }
 
     pub fn load() -> Result<Self> {
@@ -371,12 +396,12 @@ mod tests {
         let path = dir.join("settings.toml");
 
         let mut s = Settings::default();
-        s.ui_style = "macos".to_owned();
+        s.ui_style = "custom-style".to_owned();
         s.ui_mode = UiMode::Dark;
         s.save_to(&path).unwrap();
 
         let back = Settings::load_from(&path).unwrap();
-        assert_eq!(back.ui_style, "macos");
+        assert_eq!(back.ui_style, "custom-style");
 
         assert!(!back.enable_physics);
         assert_eq!(back.ui_mode, UiMode::Dark);
@@ -414,6 +439,19 @@ mod tests {
             settings.ui_style,
             locked_ui_style().unwrap_or("user-choice")
         );
+    }
+
+    #[test]
+    fn retired_builtin_styles_fall_back_unless_the_user_supplied_one() {
+        let retired = crate::ui_styles::SUPPORTED_BUILTIN_IDS
+            .iter()
+            .find(|id| !crate::ui_styles::BUILTIN_IDS.contains(id))
+            .expect("one platform style is omitted from each build");
+        let fallback = default_ui_style();
+        assert_eq!(normalize_ui_style(retired, fallback, false), fallback);
+        assert_eq!(normalize_ui_style(retired, fallback, true), *retired);
+        assert_eq!(normalize_ui_style("auto", fallback, false), fallback);
+        assert_eq!(normalize_ui_style("platform", fallback, false), fallback);
     }
 
     #[test]

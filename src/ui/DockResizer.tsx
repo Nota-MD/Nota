@@ -59,7 +59,7 @@ export function DockResizer({
     e.preventDefault();
     const takeHand = e.currentTarget;
     takeHand.setPointerCapture(e.pointerId);
-    document.body.classList.add("resizing-col");
+    document.body.classList.add("resizing-col", "resizing-dock");
     const box2 = takeHand.parentElement?.getBoundingClientRect();
     const rightEdge = box2?.right ?? window.innerWidth;
     const previousWidth = clampRightBarWidth(box2?.width ?? rightBarWidthDefault);
@@ -79,7 +79,7 @@ export function DockResizer({
       takeHand.removeEventListener("pointermove", move);
       takeHand.removeEventListener("pointerup", finish);
       takeHand.removeEventListener("pointercancel", cancel);
-      document.body.classList.remove("resizing-col");
+      document.body.classList.remove("resizing-col", "resizing-dock");
       document.body.classList.remove("dock-collapse-armed");
       if (commit && collapseArmed) {
         document.documentElement.style.setProperty("--dock-width", `${previousWidth}px`);

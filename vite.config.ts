@@ -4,13 +4,37 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+import {
+  bundledUiStyle,
+  platformUiCssPlugin,
+} from "./tools/platform-theme.mjs";
 import { woff2OnlyFonts } from "./tools/woff2-fonts";
 
 // Tauri uses a fixed development port referenced by `devUrl`.
 const host = process.env.TAURI_DEV_HOST;
 
+const distributionProfile = (() => {
+  const path =
+    process.env.NOTA_DISTRIBUTION_PROFILE ??
+    fileURLToPath(
+      new URL("./distributions/official/distribution.json", import.meta.url),
+    );
+  return JSON.parse(readFileSync(path, "utf8"));
+})();
+
+const buildPlatform =
+  process.env.NOTA_BUILD_PLATFORM ?? `${process.platform}-${process.arch}`;
+
+const bundledUiStyleId =
+  process.env.NOTA_UI_STYLE?.trim() ||
+  bundledUiStyle(distributionProfile.branding?.uiStyle, buildPlatform);
+
 export default defineConfig({
-  plugins: [react(), woff2OnlyFonts()],
+  plugins: [
+    platformUiCssPlugin(bundledUiStyleId),
+    react(),
+    woff2OnlyFonts(),
+  ],
 
   // Windows serves bundled assets through `http://tauri.localhost`. A relative
   // base resolves entry HTML, static assets and lazy chunks from the page.
@@ -79,12 +103,7 @@ export default defineConfig({
   define: {
     __NOTA_DISTRIBUTION__: JSON.stringify(
       (() => {
-        const path =
-          process.env.NOTA_DISTRIBUTION_PROFILE ??
-          fileURLToPath(
-            new URL("./distributions/official/distribution.json", import.meta.url),
-          );
-        const profile = JSON.parse(readFileSync(path, "utf8"));
+        const profile = distributionProfile;
         const resources = profile.resources ?? {};
         return {
           schemaVersion: profile.schemaVersion,
@@ -100,5 +119,6 @@ export default defineConfig({
         };
       })(),
     ),
+    __NOTA_UI_STYLES__: JSON.stringify([bundledUiStyleId]),
   },
 });

@@ -3,6 +3,10 @@ import { distribution } from "@/distribution";
 import { useT } from "@/i18n";
 import { accentVars, parseAccent } from "@/styles/accent";
 import { resolveStyle } from "@/styles/applyTheme";
+import {
+  activeBundledUiStyles,
+  uiPlatform,
+} from "@/styles/distribution-theme";
 import { useUiMode } from "@/ui/useUiMode";
 import { RECOMMENDED_EDITOR_FONT_SIZE } from "@/ui/useZoom";
 import { ColorPicker } from "../ColorPicker";
@@ -126,7 +130,16 @@ export function AppearancePane({
   const clearSingle: { value: string; label: string }[] =
     uiStyles.length > 0
       ? uiStyles.map((s) => ({ value: s.id, label: levelName(s) }))
-      : STYLE_ORDER.map((v) => ({ value: v, label: STYLES[v].label }));
+      : (() => {
+          const bundled = activeBundledUiStyles(
+            distribution.branding,
+            uiPlatform(navigator.userAgent),
+          ).filter((id): id is BuiltinUiStyle =>
+            STYLE_ORDER.includes(id as BuiltinUiStyle),
+          );
+          const order = bundled.length > 0 ? bundled : STYLE_ORDER;
+          return order.map((v) => ({ value: v, label: STYLES[v].label }));
+        })();
 
 
   const option = [...clearSingle];

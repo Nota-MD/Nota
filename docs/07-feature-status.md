@@ -1,6 +1,34 @@
 # 07 · Feature Status, Defect List, and Backlog
 
-> Last synced: 2026-12-19
+> Last synced: 2026-12-20
+
+**2026-12-20 unified caret and drag feedback batch:** ProseMirror, source
+mode, code blocks and front matter now use the same Nota-drawn caret on every
+platform. All platform-specific native-caret branches are removed. IME
+composition keeps the shared overlay at the end of the changed DOM preedit
+text instead of inheriting the platform caret's start position. The same
+composition tracker runs on Linux, Windows and macOS rather than only serving
+Microsoft Pinyin. A shared
+layout pulse follows sidebar, dock, zoom, theme and font shifts through the
+full margin transition. CodeMirror uses the current line's real font size for
+caret height, keeping large themed text and mixed-width surfaces aligned.
+Global scrollbars retain their square thumbs but add Typora-style hover/active
+track and thumb shadows; sidebar and dock dividers add hover and drag shadows
+with separate active body classes. Unit and static checks cover the shared
+composition endpoint, single-overlay platform parity, panel tracking, caret
+geometry and drag states. Windows real-device confirmation for issues `#20`
+and `#21` remains pending.
+
+**2026-12-20 per-platform UI theme bundling:** official builds no longer ship
+all three native interface styles in every installer. The Vite platform-theme
+plugin filters `theme.css`, component-specific selectors and Adwaita font
+assets to one target style; Rust generates the same one-item
+`BUNDLED_UI_STYLES` list from `NOTA_UI_STYLE` or the target triple. Linux
+packages therefore contain only Adwaita, Windows packages only Windows 11, and
+macOS packages only macOS. A concrete built-in Distribution Profile style
+overrides that default, while imported external themes remain available.
+Existing settings that select an omitted built-in style migrate to the package
+default unless the user installed a theme with the same id.
 
 **2026-12-19 Tauri CSP runtime-style batch:** themes that supply a custom
 `--font-math`, including IBM Documentation, select MathJax CHTML instead of

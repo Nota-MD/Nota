@@ -1,6 +1,6 @@
 # 14 - Distribution Profiles
 
-Last synchronized: 2026-11-27
+Last synchronized: 2026-12-20
 
 Distribution profiles are build-time configuration for official Nota and
 organization-branded distributions. A profile does not change the editor,
@@ -67,10 +67,20 @@ profile must specify `branding.uiStyle`.
 ```
 
 Official builds use `"uiStyle": "platform"` with `"lockUiStyle": false`.
-macOS, Windows and Linux therefore select their own bundled interface style.
-These values apply to new profiles only and do not overwrite an existing
-user-selected style in an unlocked profile. Typora is not bundled in any
-profile and remains an externally installed theme.
+The build resolves that value for its target and compiles only the matching
+native interface style into the frontend and Rust discovery list: Linux
+packages contain Adwaita, Windows packages contain Windows 11, and macOS
+packages contain macOS. The other source style definitions are filtered out of
+the distribution CSS and the Adwaita font assets are excluded from non-Adwaita
+packages. A profile with a concrete built-in `uiStyle` (`adwaita`, `macos`, or
+`windows`) receives only that style instead. External and imported styles
+remain available through the user UI-theme directory or a bootstrap package;
+Typora is not bundled in any profile.
+
+An unlocked profile keeps a user-selected external style. If an older settings
+file selects a built-in style that this platform package no longer contains,
+the host falls back to the distribution's native style unless the user
+installed a theme with that same id.
 
 ## Build-time source diffs
 

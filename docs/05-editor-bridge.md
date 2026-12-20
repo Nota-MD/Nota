@@ -949,6 +949,8 @@ Two points connect to the rule above: ① **the body is still fetched live by th
 ② **PDF has two paths** (pandoc first, falling back to Nota's built-in WebKit printing if that fails), so for PDF the
 frontend **always prepares the styled HTML first**—the fallback needs it; without it, "pandoc installed but no typesetting engine"
 leaves only an error message. ⚠️ `route` in the return value indicates which path was taken, and **it must be relayed to the user**.
+On Linux the fallback uses the WebKitGTK 3 print operation with GTK 0.19, aligned with Tauri 2.13. The load callback explicitly
+captures its print settings, page setup, and result sender so it remains compatible with the `glib` 0.22 callback API.
 
 ⚠️ **The PNG path has its own separate gate** (2026-09-27, share image): `ipc.ts::writeBytes` →
 host `nota_export_write_bytes(path, base64)` (`commands/export.rs`). It is **not the same thing** as the two paths above:

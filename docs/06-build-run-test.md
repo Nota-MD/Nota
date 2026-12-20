@@ -128,6 +128,12 @@ They are not in the install command above — they come with the toolbox image, 
 | `tauri-build` | `2` (`[build-dependencies]`) | Build-time code generation; `build.rs` has just one line, `tauri_build::build()` |
 | `libc` | `0.2` (`[target.'cfg(unix)'.dependencies]`) | `window_registry::process_alive`: on Unix, use `kill(pid, 0)` to clear window registrations of dead processes. ⚠️ **Do not** put it under `target_os = "linux"` — macOS is also `unix`, and a Linux-only declaration makes local macOS `cargo check` report `cannot find crate \`libc\`` |
 
+Linux bindings must stay in the same dependency family as Tauri. Tauri 2.13
+uses `gtk` 0.19 and `webkit2gtk` 3, and Cargo rejects a second crate linked to
+the same native GTK or WebKit library. Bump these direct dependencies with the
+Tauri runtime and update `Cargo.lock` together; do not leave the npm packages
+and Rust crates on different Tauri minor versions.
+
 #### The four features of `mlua`, each one is required
 
 | feature | What happens without it |

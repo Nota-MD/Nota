@@ -52,7 +52,7 @@ import { keyNameDescription } from "@/ui/pluginText";
 import type { Toast } from "@/ui/Toasts";
 import type { ConfirmAnswer, ConfirmRequest, PromptRequest } from "@/ui/useDialogs";
 import { pluginApiHintFromError, pluginApiHintKey } from "@/ui/plugin-api";
-import type { VimInputConfig } from "@/editor/plugin-vim-types";
+import type { VimInputConfig } from "@nota-md/core/editor/plugin-vim-types";
 import { useEditorInput } from "@/ui/useEditorInput";
 
 export interface PluginsWiring {

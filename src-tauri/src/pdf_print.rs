@@ -6,6 +6,7 @@ use std::time::Duration;
 use tauri::AppHandle;
 
 use crate::error::{NotaError, Result};
+use crate::page_layout::ExportPageLayout;
 
 #[cfg(target_os = "linux")]
 pub(crate) const PRINT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -21,7 +22,10 @@ pub struct PdfLayout {
 
     pub horizontal_item: bool,
 
-    pub edit_sentence_number_mi: f64,
+    pub margin_top_mm: f64,
+    pub margin_right_mm: f64,
+    pub margin_bottom_mm: f64,
+    pub margin_left_mm: f64,
 }
 
 impl Default for PdfLayout {
@@ -30,8 +34,26 @@ impl Default for PdfLayout {
             width_number_mi: 210.0,
             height_number_mi: 297.0,
             horizontal_item: false,
-            edit_sentence_number_mi: 12.0,
+            margin_top_mm: 12.0,
+            margin_right_mm: 12.0,
+            margin_bottom_mm: 12.0,
+            margin_left_mm: 12.0,
         }
+    }
+}
+
+impl PdfLayout {
+    pub fn with_export_layout(mut self, layout: Option<ExportPageLayout>) -> Self {
+        if let Some(margins) = layout
+            .and_then(ExportPageLayout::margins)
+            .map(crate::page_layout::PageMargins::millimeters)
+        {
+            self.margin_top_mm = margins.top;
+            self.margin_right_mm = margins.right;
+            self.margin_bottom_mm = margins.bottom;
+            self.margin_left_mm = margins.left;
+        }
+        self
     }
 }
 
@@ -248,8 +270,10 @@ mod linux {
         } else {
             (layout_2.width_number_mi, layout_2.height_number_mi)
         };
-        let printable_width_mm = (width - 2.0 * layout_2.edit_sentence_number_mi).max(40.0);
-        let printable_height_mm = (height - 2.0 * layout_2.edit_sentence_number_mi).max(40.0);
+        let printable_width_mm =
+            (width - layout_2.margin_left_mm - layout_2.margin_right_mm).max(40.0);
+        let printable_height_mm =
+            (height - layout_2.margin_top_mm - layout_2.margin_bottom_mm).max(40.0);
         let css_width = (printable_width_mm * 96.0 / 25.4).round().max(320.0) as i32;
         let css_height = (printable_height_mm * 96.0 / 25.4).round().max(480.0) as i32;
         window.set_default_size(css_width, css_height);
@@ -259,10 +283,10 @@ mod linux {
         let only_2 = gtk::PaperSize::new_custom("nota-print", "Nota", width, height, gtk::Unit::Mm);
         let page_surface = gtk::PageSetup::new();
         page_surface.set_paper_size(&only_2);
-        page_surface.set_top_margin(layout_2.edit_sentence_number_mi, gtk::Unit::Mm);
-        page_surface.set_bottom_margin(layout_2.edit_sentence_number_mi, gtk::Unit::Mm);
-        page_surface.set_left_margin(layout_2.edit_sentence_number_mi, gtk::Unit::Mm);
-        page_surface.set_right_margin(layout_2.edit_sentence_number_mi, gtk::Unit::Mm);
+        page_surface.set_top_margin(layout_2.margin_top_mm, gtk::Unit::Mm);
+        page_surface.set_bottom_margin(layout_2.margin_bottom_mm, gtk::Unit::Mm);
+        page_surface.set_left_margin(layout_2.margin_left_mm, gtk::Unit::Mm);
+        page_surface.set_right_margin(layout_2.margin_right_mm, gtk::Unit::Mm);
 
         webview.connect_load_changed(
             glib::clone!(@strong settings, @strong page_surface, @strong tx => move |view, event| {

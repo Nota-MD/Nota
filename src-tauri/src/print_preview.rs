@@ -20,9 +20,20 @@ pub fn prepared_html_with_auto_print(
     } else {
         (layout.width_number_mi, layout.height_number_mi)
     };
-    let margin = layout.edit_sentence_number_mi;
+    let top = layout.margin_top_mm;
+    let right = layout.margin_right_mm;
+    let bottom = layout.margin_bottom_mm;
+    let left = layout.margin_left_mm;
+    let margin = if (top - right).abs() < 0.0001
+        && (top - bottom).abs() < 0.0001
+        && (top - left).abs() < 0.0001
+    {
+        format!("{top}mm")
+    } else {
+        format!("{top}mm {right}mm {bottom}mm {left}mm")
+    };
     let mut extra = format!(
-        "<style data-nota-native-preview>@page {{ size: {width}mm {height}mm; margin: {margin}mm; }}\
+        "<style data-nota-native-preview>@page {{ size: {width}mm {height}mm; margin: {margin}; }}\
          html {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}\
          body {{ margin: 0; background: #fff; }}</style>"
     );

@@ -42,7 +42,7 @@ import {
   type ToolbarMode,
   type ViewMode,
 } from "@/bridge/ipc";
-import type { CommandState } from "@/editor/command-state";
+import type { CommandState } from "@nota-md/core/editor/command-state";
 import { useLanguage } from "@/i18n";
 import { accelSig, buildAccelIndex, eventAccel, isOutsideEditor } from "@/ui/accel";
 import {

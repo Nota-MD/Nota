@@ -186,44 +186,44 @@ PAIRS=(
   "src/bridge/ipc.ts                              02,05"
   "src/bridge/types.ts                            02,05"
   "src/bridge/payloads.ts                         02,05"
-  "src/editor/create.ts                           05"
+  "node_modules/@nota-md/core/src/editor/create.ts                           05"
   # 2026-09-28：命令白名单（COMMANDS 表）整块搬出 `create.ts`（那边到 1010 行、破了硬线）。
-  "src/editor/command-table.ts                    05"
-  "src/editor/inline-caret.ts                     02,05,06"
+  "node_modules/@nota-md/core/src/editor/command-table.ts                    05"
+  "node_modules/@nota-md/core/src/editor/inline-caret.ts                     02,05,06"
   # 2026-10-07：`createEditor` 那一长串**选项怎么装配**搬出去（`create.ts` 1006 → 502，
   # 第 89 项）。⚠️ 它管的是"哪一格接哪一份、谁不许传谁"，改一处就要看 `docs/05`。
-  "src/editor/assemble.ts                         05"
-  "src/editor/front-matter.ts                     05,07,10"
+  "node_modules/@nota-md/core/src/editor/assemble.ts                         05"
+  "node_modules/@nota-md/core/src/editor/front-matter.ts                     05,07,10"
   # ⚠️ 2026-10-04 新建：编辑器把**选区**报给宿主那一半（`docs/07` 第 14 项）。
   # 文件头是一张**量测表**：Markdown 偏移量在块边界上不存在，所以这条路只报
   # 「选中的那段字」、不报偏移。改它之前先读那张表，别把偏移量加回来。
-  "src/editor/caret-snapshot.ts                  05,07"
-  "src/editor/atx.ts 05,03,10" "src/editor/lax-heading.ts 05,03,07"
-  "src/editor/command-state.ts 05,04" "src/editor/insert.ts 05"
-  "src/editor/lang-icon.ts 05,04" "src/editor/lang-icon-registry.ts 02,05"
-  "src/editor/lang-picker.ts 05,04" "src/editor/refractor-runtime.ts 05,02,07A"
-  "src/editor/html-sanitize-policy.ts 02,05" "src/editor/html-sanitize.ts 02,05"
-  "src/editor/fence-lang.ts                       05,04,02,10"
-  "src/editor/diagram-size.ts                     05,02"
-  "src/editor/code-vim.ts 05,02,06" "src-tauri/src/theme_import/typora/tests.rs 06,02"
+  "node_modules/@nota-md/core/src/editor/caret-snapshot.ts                  05,07"
+  "node_modules/@nota-md/core/src/editor/atx.ts 05,03,10" "node_modules/@nota-md/core/src/editor/lax-heading.ts 05,03,07"
+  "node_modules/@nota-md/core/src/editor/command-state.ts 05,04" "node_modules/@nota-md/core/src/editor/insert.ts 05"
+  "node_modules/@nota-md/core/src/editor/lang-icon.ts 05,04" "node_modules/@nota-md/core/src/editor/lang-icon-registry.ts 02,05"
+  "node_modules/@nota-md/core/src/editor/lang-picker.ts 05,04" "node_modules/@nota-md/core/src/editor/refractor-runtime.ts 05,02,07A"
+  "node_modules/@nota-md/core/src/editor/html-sanitize-policy.ts 02,05" "node_modules/@nota-md/core/src/editor/html-sanitize.ts 02,05"
+  "node_modules/@nota-md/core/src/editor/fence-lang.ts                       05,04,02,10"
+  "node_modules/@nota-md/core/src/editor/diagram-size.ts                     05,02"
+  "node_modules/@nota-md/core/src/editor/code-vim.ts 05,02,06" "src-tauri/src/theme_import/typora/tests.rs 06,02"
   "src-tauri/src/theme_watch.rs 02,03"
-  "src/editor/find.ts                             05,04"
-  "src/editor/scroll-into-view.ts                 05,04,10"
-  "src/editor/writing-modes.ts                    05,04"
-  "src/editor/image-attrs.ts                      05,04"
-  "src/editor/math-macros.ts                      05,10,04"
-  "src/editor/source.ts                           05,04,10"
+  "node_modules/@nota-md/core/src/editor/find.ts                             05,04"
+  "node_modules/@nota-md/core/src/editor/scroll-into-view.ts                 05,04,10"
+  "node_modules/@nota-md/core/src/editor/writing-modes.ts                    05,04"
+  "node_modules/@nota-md/core/src/editor/image-attrs.ts                      05,04"
+  "node_modules/@nota-md/core/src/editor/math-macros.ts                      05,10,04"
+  "node_modules/@nota-md/core/src/editor/source.ts                           05,04,10"
   # 2026-10-25：源码模式大文件输入不在每个事务里复制全文；去抖结束后只读一次。
-  "src/editor/deferred-snapshot.ts                02,03,05,06"
+  "node_modules/@nota-md/core/src/editor/deferred-snapshot.ts                02,03,05,06"
   # 2026-10-07：源码模式的**编辑命令**那一块（行内标记 / 链接 / 缩进 / 表格那十条）
   # 搬出去（`source.ts` 1048 → 637，第 89 项）。
-  "src/editor/source-commands.ts                  05,04"
+  "node_modules/@nota-md/core/src/editor/source-commands.ts                  05,04"
   # 2026-10-07：「选择」那一族（选行 / 选词 / 选句 / 选词并删，`Ctrl+L`/`D`/`E`/
   # `Shift+D`）＋ `Alt+↑`/`Alt+↓` 上移下移。⚠️ 两份都进四条单子里的复数：
   # 判据是**两种模式共用**的（`05` 讲内部、`04` 讲菜单上那几条与键位、
   # `02` 是模块清单、`10` 是功能矩阵），下面那两行测试同理。
-  "src/editor/select.ts                          05,02,04,10"
-  "src/editor/move-block.ts                      05,02,04,10"
+  "node_modules/@nota-md/core/src/editor/select.ts                          05,02,04,10"
+  "node_modules/@nota-md/core/src/editor/move-block.ts                      05,02,04,10"
   "tests/select.test.ts                          02,06"
   "tests/move-block.test.ts                      02,06"
   "tests/deferred-snapshot.test.ts               02,05,06"
@@ -232,7 +232,7 @@ PAIRS=(
   # ⚠️ `link-edit.ts` 是**纯函数优先**的那一份（判据两种模式共用），所以它进
   # `05`（内部）、`02`（模块清单）、`04`（菜单与界面那一格）、`10`（功能矩阵）；
   # `LinkDialog.tsx` / `useLinkClick.ts` 是界面那一层，只进 `04`／`02`。
-  "src/editor/link-edit.ts                      05,02,04,10"
+  "node_modules/@nota-md/core/src/editor/link-edit.ts                      05,02,04,10"
   "src/ui/LinkDialog.tsx                        04,02"
   "src/ui/useLinkClick.ts                       04,02,05"
   "src/ui/context-menu-spell.ts                 02,04"
@@ -243,90 +243,90 @@ PAIRS=(
   "tests/key-conflicts.test.ts                   02,06"
   # ⚠️ 2026-09-28 新建：源码模式的查找那一整块（状态 / 三条效果 / 装饰），
   # 从 `source.ts` 整块搬出来的——那天它顶到了 1001 行、撞①那条硬上限。
-  "src/editor/source-find.ts                      05,04"
+  "node_modules/@nota-md/core/src/editor/source-find.ts                      05,04"
   # ⚠️ 2026-09-30 新建：源码模式里"行内标记能不能摘掉"那个**纯函数**（BUG-57：
   # 选中的文字已经加粗时再按 `Ctrl+B` 该摘掉、不是再包一层）。判据是纯字符串
   # 的事，分出来是为了 `tests/source-mark.test.ts` 能直接测——那几条嵌套边界
   # （`***甲***`）靠开窗手敲试不全，而它们最容易改坏。
-  "src/editor/source-mark.ts                      05,04,07"
-  "src/editor/instant-render.ts                   05,04,10"
-  "src/editor/task-list.ts                        05,04,10"
-  "src/editor/code-block.ts                       05,04,10"
-  "src/editor/code-block-change.ts                05,02"
-  "src/editor/code-block-boundary.ts              05,02,06"
-  "src/editor/math-inline-events.ts               05,02"
+  "node_modules/@nota-md/core/src/editor/source-mark.ts                      05,04,07"
+  "node_modules/@nota-md/core/src/editor/instant-render.ts                   05,04,10"
+  "node_modules/@nota-md/core/src/editor/task-list.ts                        05,04,10"
+  "node_modules/@nota-md/core/src/editor/code-block.ts                       05,04,10"
+  "node_modules/@nota-md/core/src/editor/code-block-change.ts                05,02"
+  "node_modules/@nota-md/core/src/editor/code-block-boundary.ts              05,02,06"
+  "node_modules/@nota-md/core/src/editor/math-inline-events.ts               05,02"
   # 2026-10-06（第 101 项：代码块换成 CodeMirror 编辑）。⚠️ 两份一起进——
   # 那一份纯函数的判据就是下面那行测试，改了 `算最小改动` / `回车续行` 而不同步
   # `docs/02` 与 `docs/06` 的话，这里会提醒。
-  "src/editor/code-block-cm.ts                    05,07,02"
+  "node_modules/@nota-md/core/src/editor/code-block-cm.ts                    05,07,02"
   "tests/code-block-editing.test.ts               02,06"
   "tests/refractor-runtime.test.ts                02,06"
-  "src/editor/heading-on-enter.ts                 05,04,02"
+  "node_modules/@nota-md/core/src/editor/heading-on-enter.ts                 05,04,02"
   # 2026-10-16（用户朋友清单第 12 条「INSERT 键无法使用」）：新文件。
   # ⚠️ 它和 `command-state.ts` 是一对——开关住在插件 state 里、状态栏那个
   # `OVR` 靠**签名串**发现它变了，所以改这个文件要连着 `05` 与 `04` 一起看。
-  "src/editor/overtype.ts                        05,04"
+  "node_modules/@nota-md/core/src/editor/overtype.ts                        05,04"
   # 2026-10-16（用户点名：「如果代码框语言是html的话，在下面可以直接显示预览」）。
   # ⚠️ 它和 `export.ts` 的 `整块删掉` 是一对：新增一个"编辑时零件"就回头看一眼
   # 那份名单，否则它会跟着导出走（第 69 项那次就是这么发现漏登记的）。
-  "src/editor/code-preview.ts                    05,04"
+  "node_modules/@nota-md/core/src/editor/code-preview.ts                    05,04"
   "tests/code-preview.test.ts                    02,06"
   # 2026-10-16（朋友清单第 7／16 条「退出软件时对更改进行保存/弹窗」）：新文件。
   # 它与 `src-tauri/src/lib.rs` 的 `CloseRequested` 是一对——改一边就要看一眼
   # 另一边，所以 `04`（界面上的那一问）与 `02`（模块账）都挂上。
   "src/ui/useQuitGuard.ts                        04,02"
-  "src/editor/table-input.ts                      05,04,10"
+  "node_modules/@nota-md/core/src/editor/table-input.ts                      05,04,10"
   # 2026-09-27：行首那颗多余的反斜杠（`\| 1 | 2 |`）。⚠️ 它**不改表格那条路**——只动"物理上只能占一行"的普通段落。
-  "src/editor/table-pipe.ts                      05,07"
+  "node_modules/@nota-md/core/src/editor/table-pipe.ts                      05,07"
   # 2026-10-04：表格里的 `Tab` / `Shift+Tab`（第 55 项 ②③）。⚠️ 上游 `preset-gfm` 的
   # `tableKeymap` **已经绑了这两颗键**，本文件接的是上游那条命令**撂挑子**的两种现场：
   # 最后一格 `Tab`（加一行）、第一格 `Shift+Tab`（吃掉——不吃焦点会静默飞出编辑器）。
   # ⚠️ "认键"得看 `keyCode`：GTK/X11 把 `Shift+Tab` 送成 `ISO_Left_Tab`
   # （`event.key` 是 `Unidentified`），只比 `event.key === "Tab"` 的那一版
   # **单测全绿、真窗口却是坏的**（`docs/06` §5.48）。
-  "src/editor/table-tab.ts                       05,07,02"
+  "node_modules/@nota-md/core/src/editor/table-tab.ts                       05,07,02"
   # 2026-10-23：表格普通回车——中间格前进、末格加行，Mod+Enter 仍退出。
-  "src/editor/table-enter.ts                     05,07,02"
-  "src/editor/table-context.ts                   05,04,02"
-  "src/editor/diagram-view.ts                     05,04,10"
-  "src/editor/diagram-render.ts                   05,02"
-  "src/editor/math-view.ts                      05,04,10"
-  "src/editor/math-view-source.ts               05,02"
-  "src/editor/math-schema.ts                    05,10"
-  "src/editor/math-options.ts                    02,05,10"
-  "src/editor/mathjax-engine.ts                  02,05,10"
-  "src/editor/mathjax-runtime.ts                 02,05,10"
-  "src/editor/knuth-plass/measure.ts             02,05,10"
-  "src/editor/knuth-plass/plugin.ts              02,05,10"
-  "src/editor/knuth-plass/rules.ts               02,05,10"
-  "src/editor/knuth-plass/solver.ts              02,05,10"
-  "src/editor/knuth-plass/types.ts               02,05,10"
-  "src/editor/micromark-math-html-placeholder.ts 02,05"
-  "src/editor/math-input.ts                     05,04,10"
+  "node_modules/@nota-md/core/src/editor/table-enter.ts                     05,07,02"
+  "node_modules/@nota-md/core/src/editor/table-context.ts                   05,04,02"
+  "node_modules/@nota-md/core/src/editor/diagram-view.ts                     05,04,10"
+  "node_modules/@nota-md/core/src/editor/diagram-render.ts                   05,02"
+  "node_modules/@nota-md/core/src/editor/math-view.ts                      05,04,10"
+  "node_modules/@nota-md/core/src/editor/math-view-source.ts               05,02"
+  "node_modules/@nota-md/core/src/editor/math-schema.ts                    05,10"
+  "node_modules/@nota-md/core/src/editor/math-options.ts                    02,05,10"
+  "node_modules/@nota-md/core/src/editor/mathjax-engine.ts                  02,05,10"
+  "node_modules/@nota-md/core/src/editor/mathjax-runtime.ts                 02,05,10"
+  "node_modules/@nota-md/core/src/editor/knuth-plass/measure.ts             02,05,10"
+  "node_modules/@nota-md/core/src/editor/knuth-plass/plugin.ts              02,05,10"
+  "node_modules/@nota-md/core/src/editor/knuth-plass/rules.ts               02,05,10"
+  "node_modules/@nota-md/core/src/editor/knuth-plass/solver.ts              02,05,10"
+  "node_modules/@nota-md/core/src/editor/knuth-plass/types.ts               02,05,10"
+  "node_modules/@nota-md/core/src/editor/micromark-math-html-placeholder.ts 02,05"
+  "node_modules/@nota-md/core/src/editor/math-input.ts                     05,04,10"
   # 行内公式"用几个 `$`"那一套（2026-09-27）：解析标注 ＋ 规格加属性 ＋ 序列化选处理器。
-  "src/editor/math-delim.ts                     05,04,10"
+  "node_modules/@nota-md/core/src/editor/math-delim.ts                     05,04,10"
   # `$` 当钱的时候不算公式（2026-10-04，backlog 第 54 项）：包的是分词器上那条 `mathText`。
-  "src/editor/math-currency.ts                  05,07,10"
+  "node_modules/@nota-md/core/src/editor/math-currency.ts                  05,07,10"
   # 行首 `[TOC]` / `[!NOTE]` 别被加反斜杠（2026-10-04，backlog 第 56 项那一族的收尾）：序列化第七层。
-  "src/editor/syntax-escape.ts                  05,07,02"
+  "node_modules/@nota-md/core/src/editor/syntax-escape.ts                  05,07,02"
   # 公式源码框里的命令补全（2026-10-04）：表与判据那一半 ＋ 弹窗那一半。
   # ⚠️ 这两份**都进 `docs/02`**（模块清单里各占一行），所以 02 在这两行的单子里。
-  "src/editor/math-commands.ts                  05,02,10"
-  "src/editor/math-suggest.ts                   05,02,10"
-  "src/editor/mark-hint.ts                      05,04,10"
-  "src/editor/inline-edit.ts                    05,02"
-  "src/editor/mark-hint-source.ts               05,02"
-  "src/editor/atom-space.ts                     05,04,10"
+  "node_modules/@nota-md/core/src/editor/math-commands.ts                  05,02,10"
+  "node_modules/@nota-md/core/src/editor/math-suggest.ts                   05,02,10"
+  "node_modules/@nota-md/core/src/editor/mark-hint.ts                      05,04,10"
+  "node_modules/@nota-md/core/src/editor/inline-edit.ts                    05,02"
+  "node_modules/@nota-md/core/src/editor/mark-hint-source.ts               05,02"
+  "node_modules/@nota-md/core/src/editor/atom-space.ts                     05,04,10"
   # 2026-09-27：那五层文本处理器的"谁在外层"（加第五层时 `create.ts` 顶破 1000 行，把这串拆了出去）。
-  "src/editor/text-handlers.ts                   05"
-  "src/editor/lang-icons-real.ts                05,04,10"
+  "node_modules/@nota-md/core/src/editor/text-handlers.ts                   05"
+  "node_modules/@nota-md/core/src/editor/lang-icons-real.ts                05,04,10"
   # 行内标记（高亮/上标/下标/下划线）与块级裸 HTML＋注释，2026-09-27 同批落地。
-  "src/editor/inline-marks.ts                   05,04,10"
-  "src/editor/html-block.ts                     05,04,10"
-  "src/editor/github-alert.ts                   04,05,10"
-  "src/editor/smart-punctuation.ts              05,04,10"
-  "src/editor/auto-correct.ts                   05,04,10"
-  "src/editor/auto-pair.ts                      05,04,10"
+  "node_modules/@nota-md/core/src/editor/inline-marks.ts                   05,04,10"
+  "node_modules/@nota-md/core/src/editor/html-block.ts                     05,04,10"
+  "node_modules/@nota-md/core/src/editor/github-alert.ts                   04,05,10"
+  "node_modules/@nota-md/core/src/editor/smart-punctuation.ts              05,04,10"
+  "node_modules/@nota-md/core/src/editor/auto-correct.ts                   05,04,10"
+  "node_modules/@nota-md/core/src/editor/auto-pair.ts                      05,04,10"
   # 2026-11-01：浏览器 E2E 页面与调度器。它们加载真实编辑器，不是产品构建入口；
   # 改场景或运行方式时同步 docs/06 §5.74 与 docs/02 的测试说明。
   "e2e/main.ts                                  02,06"
@@ -340,8 +340,8 @@ PAIRS=(
   "tools/woff2-fonts.ts                         02,06"
   "tools/check-woff2-assets.mjs                 02,06"
   # Emoji：短代码替换 ＋ 补全面板（2026-09-27）。
-  "src/editor/emoji.ts                          05,04,10"
-  "src/editor/footnote.ts                       05,10"
+  "node_modules/@nota-md/core/src/editor/emoji.ts                          05,04,10"
+  "node_modules/@nota-md/core/src/editor/footnote.ts                       05,10"
   "src/ui/EditorPane.tsx                          05"
   # 2026-10-07（第 89 项）：`EditorPane.tsx` 1171 → 800，搬出去的六份。
   # ⚠️ 它们是**一件事一件**的，不是一个文件碎成六块——每份各自盯着的文档见下面那行注释。
@@ -378,7 +378,7 @@ PAIRS=(
   # 2026-10-04（第 50 / 27 项那批）：弹层封闭、页签方向键、图表节点三份新文件。
   "src/ui/useModalTrap.ts 04"
   "src/ui/useTablistKeys.ts 04"
-  "src/editor/diagram-node.ts 10"
+  "node_modules/@nota-md/core/src/editor/diagram-node.ts 10"
   # 2026-10-04（右键菜单那批）：整个接管 WebKitGTK 那份英文原生菜单。
   # ⚠️ 三份都要列；`context-menu.ts` 多一份 `06`，它的单测与目检配方都在那。
   "src/ui/context-menu.ts 02,04,06"
@@ -415,10 +415,10 @@ PAIRS=(
   "src/ui/useFocusDim.ts 02,04"
   "src/ui/useZoom.ts 02,04"
   "src/ui/useRecordingAssistant.ts               02,04,06"
-  "src/editor/export.ts 05,10"
-  "src/editor/review.ts                          05,04"
-  "src/editor/review-prose.ts                    05,04"
-  "src/editor/review-source.ts                   05,04"
+  "node_modules/@nota-md/core/src/editor/export.ts 05,10"
+  "node_modules/@nota-md/core/src/editor/review.ts                          05,04"
+  "node_modules/@nota-md/core/src/editor/review-prose.ts                    05,04"
+  "node_modules/@nota-md/core/src/editor/review-source.ts                   05,04"
   "src/ui/nativeMenu.ts                           04"
   "src/ui/accel.ts                                04,05"
   "src/ui/commands.ts                             04,05"
@@ -476,7 +476,7 @@ PAIRS=(
   "src/styles/theme.css                           04,08"
   # ⚠️ 2026-09-26：`theme.css` 原 1117 行顶破 1000 行硬线，就地拆成这四份。
   # **四份的顺序是承重的**（base → shape → color → extras），理由写在 `theme.css` 头上。
-  "src/styles/theme/base.css                      04"
+  "node_modules/@nota-md/core/src/styles/theme/base.css                      04"
   "src/styles/theme/shape.css                     04"
   "src/styles/theme/color.css                     04"
   "src/styles/theme/extras.css                    04"
@@ -498,9 +498,9 @@ PAIRS=(
   "src/styles/toast.css                           04"
   "src/styles/sidebar.css                         04"
   # ⚠️ 2026-09-29：`editor.css` 945 行，按功能拆成三份（外壳 / 行内 / 块级）。
-  "src/styles/editor.css                          04"
-  "src/styles/editor-inline.css                   04,05"
-  "src/styles/editor-blocks.css                   04,05"
+  "node_modules/@nota-md/core/src/styles/editor.css                          04"
+  "node_modules/@nota-md/core/src/styles/editor-inline.css                   04,05"
+  "node_modules/@nota-md/core/src/styles/editor-blocks.css                   04,05"
   "src/styles/bars.css                            04"
   # 2026-10-07（第 89 项）：`math-view.test.ts` 涨到 1024 行（而 ① 当时扫不到
   # `tests/`），按职责拆开，地基抽成 `math-fixture.ts`。
@@ -552,7 +552,7 @@ PAIRS=(
   # 2026-09-30：下栏照 Typora 重做那一批。夹侧栏宽 ＋ 三个 240（CSS/TS/Rust）
   # 同值。真拖动那半见 docs/06 §5.40。
   "tests/sidebar-resize.test.ts                 02,06"
-  # 2026-09-30：BUG-57 那一批。第④组读 `src/editor/source.ts` 的源码文本对账
+  # 2026-09-30：BUG-57 那一批。第④组读 `node_modules/@nota-md/core/src/editor/source.ts` 的源码文本对账
   # （数 `切换行内标记(view,` 出现几次、链接那一行还在不在 `wrapSelection` 上），
   # 所以 `source.ts` 一改它就该被重看。真按键那半见 docs/06 §5.43。
   "tests/find.test.ts                          02,06"
@@ -583,7 +583,7 @@ PAIRS=(
   # ⚠️ 2026-09-27 从 `app.css` 拆出来的浮层那一族（四个对话框 ＋ Emoji 补全面板）。
   "src/styles/overlay.css                         04"
   "src/styles/command-palette.css                04"
-  "src/styles/github-alert.css                    04"
+  "node_modules/@nota-md/core/src/styles/github-alert.css                    04"
   "src/styles/gate.css                            04"
   "src/styles/diff.css                            04,05"
   "src/styles/review.css                          04,05"
@@ -605,11 +605,11 @@ PAIRS=(
   "src/styles/themes/dark/minimal.css            04"
   "src/styles/themes/adwaita/dark.css            04"
   "src/styles/themes/dark/latex.css              04"
-  "src/styles/diagram.css                        04,05"
-  "src/styles/math.css                          04,05"
-  "src/editor/video-view.ts                       05,04,10"
-  "src/styles/video.css                           04,05"
-  "src/styles/marks.css                         04,05"
+  "node_modules/@nota-md/core/src/styles/diagram.css                        04,05"
+  "node_modules/@nota-md/core/src/styles/math.css                          04,05"
+  "node_modules/@nota-md/core/src/editor/video-view.ts                       05,04,10"
+  "node_modules/@nota-md/core/src/styles/video.css                           04,05"
+  "node_modules/@nota-md/core/src/styles/marks.css                         04,05"
   # ⚠️ 2026-10-09：**插件源码搬去独立仓库了**（`Nota-plugins`，与主仓库同级），
   #    所以这一段原来那十几行 `plugins/...` 的映射**整段删掉**——文件不在本仓库里，
   #    留着的行只会是"指向不存在的文件"的死账（② 会静默跳过它们，谁也不知道）。
@@ -651,16 +651,16 @@ PAIRS=(
   "src-tauri/src/commands/window.rs              02,04,10"
   "src-tauri/src/lua/api/assets.rs               13,11"
   # ── 前端（20）────────────────────────────────────────────────────────
-  "src/editor/url-link.ts                        05,04,10"
-  "src/editor/keyboard-experience.ts             05,04,10"
-  "src/editor/link-source-reveal.ts              05,02"
-  "src/editor/paste.ts                           05,04,10"
-  "src/editor/paste-clean.ts                     05,04,10"
-  "src/editor/lang-guess.ts                      05,04,10"
-  "src/editor/file-kind.ts                       05,04,10"
-  "src/editor/empty-paragraph.ts                 05,06"
-  "src/editor/headings.ts                        02,05,10"
-  "src/editor/toc.ts                             05,02,10"
+  "node_modules/@nota-md/core/src/editor/url-link.ts                        05,04,10"
+  "node_modules/@nota-md/core/src/editor/keyboard-experience.ts             05,04,10"
+  "node_modules/@nota-md/core/src/editor/link-source-reveal.ts              05,02"
+  "node_modules/@nota-md/core/src/editor/paste.ts                           05,04,10"
+  "node_modules/@nota-md/core/src/editor/paste-clean.ts                     05,04,10"
+  "node_modules/@nota-md/core/src/editor/lang-guess.ts                      05,04,10"
+  "node_modules/@nota-md/core/src/editor/file-kind.ts                       05,04,10"
+  "node_modules/@nota-md/core/src/editor/empty-paragraph.ts                 05,06"
+  "node_modules/@nota-md/core/src/editor/headings.ts                        02,05,10"
+  "node_modules/@nota-md/core/src/editor/toc.ts                             05,02,10"
   "src/ui/tree-options.ts                        02,04,07,10"
   "src/ui/useFileKindMode.ts                     04,07"
   "src/ui/useWindowControls.ts                   02,04,10"

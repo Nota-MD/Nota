@@ -33,12 +33,12 @@
 import { useMemo } from "react";
 
 import type { MarkdownSettings } from "@/bridge/ipc";
-import { DefaultInlineExtensionFlags } from "@/editor/inline-marks";
-import { DefaultPunctuationSettings, type punctuationSettings } from "@/editor/smart-punctuation";
+import { DefaultInlineExtensionFlags } from "@nota-md/core/editor/inline-marks";
+import { DefaultPunctuationSettings, type punctuationSettings } from "@nota-md/core/editor/smart-punctuation";
 import {
   DefaultMarkdownSyntaxStyle,
   type MarkdownSyntaxStyle,
-} from "@/editor/markdown-syntax-style";
+} from "@nota-md/core/editor/markdown-syntax-style";
 
 
 export interface editorSettings {

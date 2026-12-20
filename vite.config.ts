@@ -47,14 +47,6 @@ export default defineConfig({
         find: "@",
         replacement: fileURLToPath(new URL("./src", import.meta.url)),
       },
-      {
-        // The package index exports both syntax and HTML extensions. The HTML
-        // branch imports KaTeX eagerly; the editor only needs the syntax branch.
-        find: /micromark-extension-math\/lib\/html\.js$/,
-        replacement: fileURLToPath(
-          new URL("./src/editor/micromark-math-html-placeholder.ts", import.meta.url),
-        ),
-      },
     ],
   },
 

@@ -125,7 +125,7 @@ files are directly informed by that lineage.
 | [`@tauri-apps/plugin-opener`](https://github.com/tauri-apps/plugins-workspace) | 2.5.5 | MIT OR Apache-2.0 | — |
 | [`katex`](https://github.com/KaTeX/KaTeX) | 0.16.47 | MIT | 公式渲染 |
 | [`mdast-util-math`](https://github.com/syntax-tree/mdast-util-math) | 3.0.0 | MIT | 行内公式**用几个 `$`** 的序列化（2026-09-27 起显式列出）。⚠️ 它本来是 `remark-math` 的传递依赖，之所以写进 `package.json`，是因为 `src/editor/math-delim.ts` **直接 import 了它**（用 `mathToMarkdown({singleDollarTextMath:false})` 那条上游现成的处理器）。另一条路是自己抄一份 handler，那样会漏掉上游那两段边界处理——理由在那个文件头 |
-| [`mermaid`](https://github.com/mermaid-js/mermaid) | 10.9.8 | MIT | 图表渲染。⚠️ **显式列在 `package.json` 里**（`src/editor/diagram-view.ts` 里动态 `import()`，只在真的出图时加载）。⚠️ 2026-10-04 起 `@milkdown/plugin-diagram`（7.7.0，MIT）**退役**：它只做"围栏→节点"那四件不含 mermaid 的小活，却把 mermaid 静态打进首屏——那四件如今是本仓自己的 `src/editor/diagram-node.ts`（判据逐条照抄，第 27 项） |
+| [`mermaid`](https://github.com/mermaid-js/mermaid) | 13.0.0 | MIT | Diagram rendering. `@nota-md/core` also carries the Mermaid 11.12.0 error-diagram artwork in an isolated compatibility module because Mermaid 13 removed the classic bomb while Nota continues to support it |
 | [`qrcode`](https://github.com/soldair/node-qrcode) | 1.5.4 | MIT | 分享图里可选的 Nota 官网二维码。**只在用户打开“包含官网二维码”时动态加载**；二维码矩阵由宿主生成并内嵌为 SVG 路径，不请求外部图片服务 |
 | [`react`](https://github.com/react/react) | 19.3.0 | MIT | 界面框架 |
 | [`react-dom`](https://github.com/react/react) | 19.3.0 | MIT | — |

@@ -36,7 +36,7 @@ import { useT } from "@/i18n";
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 import type { Dialogs } from "@/ui/useDialogs";
 import { linkAtSelection } from "@/ui/useLinkClick";
-import type { CommandPayload, EditorCommand } from "@/editor/create";
+import type { CommandPayload, EditorCommand } from "@nota-md/core/editor/create";
 import type { Toast } from "@/ui/Toasts";
 
 export interface commandWiring {

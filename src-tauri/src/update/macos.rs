@@ -1,5 +1,8 @@
+#[cfg(any(target_os = "macos", test))]
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+#[cfg(any(target_os = "macos", test))]
+use std::path::{Component, PathBuf};
+use std::path::Path;
 
 use crate::error::{NotaError, Result};
 

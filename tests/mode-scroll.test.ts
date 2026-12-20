@@ -1,13 +1,13 @@
 /** Mode changes restore the position just left, not the position from document load. */
 
 import { readFileSync } from "node:fs";
-import { readElementScrollRatio } from "../src/editor/scroll-into-view";
-import { typewriterPaddingForViewport } from "../src/editor/writing-modes";
+import { readElementScrollRatio } from "@nota-md/core/editor/scroll-into-view";
+import { typewriterPaddingForViewport } from "@nota-md/core/editor/writing-modes";
 
 const source = readFileSync("src/ui/EditorPane.tsx", "utf8");
-const writingModes = readFileSync("src/editor/writing-modes.ts", "utf8");
-const sourceEditor = readFileSync("src/editor/source.ts", "utf8");
-const editorCss = readFileSync("src/styles/editor.css", "utf8");
+const writingModes = readFileSync("node_modules/@nota-md/core/src/editor/writing-modes.ts", "utf8");
+const sourceEditor = readFileSync("node_modules/@nota-md/core/src/editor/source.ts", "utf8");
+const editorCss = readFileSync("node_modules/@nota-md/core/src/styles/editor.css", "utf8");
 let passed = 0;
 let failure = 0;
 

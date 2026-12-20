@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { inlineDifference } from "@/editor/review";
+import { inlineDifference } from "@nota-md/core/editor/review";
 
 let passed = 0;
 let failed = 0;
@@ -80,7 +80,7 @@ testCase("large unrelated paragraphs fall back instead of allocating a huge tabl
 });
 
 testCase("the ProseMirror layer emits inline decorations and widgets", () => {
-  const prose = readFileSync("src/editor/review-prose.ts", "utf8");
+  const prose = readFileSync("node_modules/@nota-md/core/src/editor/review-prose.ts", "utf8");
   const css = readFileSync("src/styles/review.css", "utf8");
   assert(prose.includes("appendInlineChange"), "inline adapter is missing");
   assert(prose.includes("textMarkSequence"), "mark-compatible fallback guard is missing");

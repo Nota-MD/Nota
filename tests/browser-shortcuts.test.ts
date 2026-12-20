@@ -136,7 +136,7 @@ testCase("native internal DevTools toggle is not granted", () => {
 });
 
 testCase("rendered HTML stays inside the app context-menu boundary", () => {
-  const htmlBlock = readFileSync("src/editor/html-block-view.ts", "utf8");
+  const htmlBlock = readFileSync("node_modules/@nota-md/core/src/editor/html-block-view.ts", "utf8");
   const contextMenu = readFileSync("src/ui/ContextMenu.tsx", "utf8");
   assert(!htmlBlock.includes("<iframe"), "HTML preview uses an iframe escape hatch");
   assert(

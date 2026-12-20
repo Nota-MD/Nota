@@ -1,3 +1,5 @@
+import type { BrowserPrintMargins } from "@/ui/export-layout";
+
 const paperSizeMm: Record<string, [number, number]> = {
   a4: [210, 297],
   a5: [148, 210],
@@ -15,12 +17,35 @@ export function browserPrintHtml(
   paper: string,
   landscape: boolean,
   marginMm: number,
+  margins?: BrowserPrintMargins,
 ): string {
   const base = paperSizeMm[paper] ?? paperSizeMm.a4!;
   const [width, height] = landscape ? [base[1], base[0]] : base;
-  const margin = Math.max(0, Math.min(60, Number.isFinite(marginMm) ? marginMm : 12));
+  const clampMargin = (value: number, maximum: number): number =>
+    Math.max(
+      0,
+      Math.min(maximum, Number.isFinite(value) ? value : 12),
+    );
+  const format = (value: number, maximum: number): string =>
+    `${Number(clampMargin(value, maximum).toFixed(3))}mm`;
+  const maximumCustomMarginMm = 400 * 25.4 / 96;
+  const margin = margins
+    ? [
+        format(margins.topMm, maximumCustomMarginMm),
+        format(margins.rightMm, maximumCustomMarginMm),
+        format(margins.bottomMm, maximumCustomMarginMm),
+        format(margins.leftMm, maximumCustomMarginMm),
+      ]
+    : (() => {
+        const all = format(marginMm, 60);
+        return [all, all, all, all];
+      })();
+  const marginValue =
+    margin.every((value) => value === margin[0])
+      ? margin[0]
+      : margin.join(" ");
   const style = `<style data-nota-browser-print>
-@page { size: ${width}mm ${height}mm; margin: ${margin}mm; }
+@page { size: ${width}mm ${height}mm; margin: ${marginValue}; }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body { margin: 0; background: #fff; }
 </style>`;
@@ -37,7 +62,10 @@ let activePrintFrame: HTMLIFrameElement | null = null;
  * conservative timeout). Chromium can return from `print()` before the native
  * dialog closes; removing the frame at that moment may cancel the job.
  */
-export async function openBrowserSystemPrint(html: string): Promise<void> {
+export async function openBrowserSystemPrint(
+  html: string,
+  margins?: BrowserPrintMargins,
+): Promise<void> {
   activePrintFrame?.remove();
   activePrintFrame = null;
 
@@ -52,7 +80,7 @@ export async function openBrowserSystemPrint(html: string): Promise<void> {
     frame.addEventListener("load", () => resolve(), { once: true });
   });
 
-  frame.srcdoc = browserPrintHtml(html, "a4", false, 12);
+  frame.srcdoc = browserPrintHtml(html, "a4", false, 12, margins);
   document.body.appendChild(frame);
   activePrintFrame = frame;
   await loaded;

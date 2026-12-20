@@ -73,7 +73,7 @@ import {
   actualMode,
   fileKindReason,
   type FileKindReason,
-} from "@/editor/file-kind";
+} from "@nota-md/core/editor/file-kind";
 import type { Toast } from "@/ui/Toasts";
 
 

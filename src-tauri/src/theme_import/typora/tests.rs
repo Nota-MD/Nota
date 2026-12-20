@@ -104,6 +104,36 @@ fn imports_one_ui_css_into_the_ui_theme_root() {
 }
 
 #[test]
+fn imports_percent_encoded_and_windows_style_font_assets() {
+    let root = temp_root("encoded-ui-font");
+    std::fs::create_dir_all(root.join("assets/fonts")).unwrap();
+    std::fs::write(root.join("assets/fonts/My Font.ttf"), [0, 1, 2, 3]).unwrap();
+    std::fs::write(
+        root.join("my-ui.css"),
+        r#"
+[data-ui-style="my-ui"] {
+  --font-ui: "My Font", sans-serif;
+}
+@font-face {
+  font-family: "My Font";
+  src: url("assets\fonts\My%20Font.ttf") format("truetype");
+}
+"#,
+    )
+    .unwrap();
+
+    let ui_root = root.join("ui-installed");
+    let document_root = root.join("document-installed");
+    let report = install_source_bundle(&root.join("my-ui.css"), &ui_root, &document_root).unwrap();
+    assert_eq!(report.ui, vec!["my-ui"]);
+    assert!(
+        ui_root.join("my-ui/assets/fonts/My Font.ttf").is_file(),
+        "a Windows-style or percent-encoded theme font was not copied"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn does_not_list_user_overrides_as_themes() {
     let root = temp_root("user-override");
     std::fs::write(

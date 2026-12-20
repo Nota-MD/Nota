@@ -29,7 +29,7 @@ import { useEffect } from "react";
 
 import { useT } from "@/i18n";
 import type { PluginReviewDiff } from "@/bridge/ipc";
-import type { previewMode } from "@/editor/review";
+import type { previewMode } from "@nota-md/core/editor/review";
 
 interface Props {
 

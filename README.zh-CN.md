@@ -18,7 +18,10 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="版本" src="https://img.shields.io/badge/release-v0.22.2--unstable--rc1-e95420?style=flat-square">
+    <img alt="版本" src="https://img.shields.io/badge/release-v0.22.2--unstable-e95420?style=flat-square">
+  </a>
+  <a href="https://www.npmjs.com/package/@nota-md/core">
+    <img alt="npm 上的 Nota Core" src="https://img.shields.io/npm/v/@nota-md/core?label=core&style=flat-square">
   </a>
   <a href="LICENSE">
     <img alt="许可证" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
@@ -53,6 +56,17 @@ Arch Linux 用户可以安装预编译的 [AUR nota-md-bin](https://aur.archlinu
 Nota 是一个基于 Tauri 构建的自由、开源 Markdown 编辑器，采用 [BSD 2-Clause](LICENSE) 许可证。它面向习惯 Typora 工作流的用户，提供本地优先、所见即所得的写作体验。
 
 Nota 首先关注写作与编辑的连贯感。性能和 AI 能力应当服务于这一目标，而不是反过来支配编辑器。
+
+### npm 上的 Nota Core
+
+与宿主无关的编辑器内核以
+[`@nota-md/core`](https://www.npmjs.com/package/@nota-md/core) 发布。它在独立的
+[`nota-core`](https://github.com/nota-md/nota-core) 仓库中开发，桌面外壳通过
+包依赖使用：
+
+```sh
+npm install @nota-md/core
+```
 
 ## 独特能力
 

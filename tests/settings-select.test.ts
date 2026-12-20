@@ -23,7 +23,7 @@ function assertValue(value: unknown, message: string): asserts value {
 
 const primitives = readFileSync("src/ui/settings/primitives.tsx", "utf8");
 const controls = readFileSync("src/styles/settings-controls.css", "utf8");
-const theme = readFileSync("src/styles/theme/base.css", "utf8");
+const theme = readFileSync("node_modules/@nota-md/core/src/styles/theme/base.css", "utf8");
 const modalTrap = readFileSync("src/ui/useModalTrap.ts", "utf8");
 const pluginPane = readFileSync("src/ui/settings/panes/PluginSettingsPane.tsx", "utf8");
 const pluginState = readFileSync("src/ui/usePlugins.ts", "utf8");

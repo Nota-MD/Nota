@@ -45,7 +45,7 @@
 
 
 
-import { replaceInlineStyle } from "./inline-style";
+import { replaceInlineStyle } from "@nota-md/core/inline-style";
 
 
 const ANCHOR = ".editor-pane";
@@ -145,9 +145,15 @@ const TYPORA_STRUCTURE_SELECTORS: readonly [RegExp, string][] = [
  * scope so third-party colours cannot leak into the application shell.
  */
 export function typoraCompatibilityCss(css: string): string {
+  const cleaned = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const hasTyporaVariables =
-    /--(?:bg-color|text-color|code-bg-color|syntax-keyword-color)\s*:/.test(css);
+    /--(?:bg-color|text-color|code-bg-color|syntax-keyword-color)\s*:/.test(cleaned);
   if (!hasTyporaVariables) return "";
+  const hasThemeMathFont = /(?:^|[;{])\s*--math-font\s*:/m.test(cleaned);
+  const hasThemeFontMath = /(?:^|[;{])\s*--font-math\s*:/m.test(cleaned);
+  const mathFont = !hasThemeFontMath && hasThemeMathFont
+    ? "  --font-math: var(--math-font);\n"
+    : "";
 
   return `${ANCHOR} {
   --doc-bg: var(--bg-color, var(--surface-color, #ffffff));
@@ -163,8 +169,7 @@ export function typoraCompatibilityCss(css: string): string {
   --link: var(--link-color, var(--accent));
   --font-doc: var(--font-family, serif);
   --font-mono: var(--monospace, "Noto Sans Mono CJK SC"), var(--font-cjk-ui), monospace;
-  --font-math: var(--math-font, var(--monospace, serif));
-  --code-comment: var(--syntax-comment-color, var(--muted-text-color));
+${mathFont}  --code-comment: var(--syntax-comment-color, var(--muted-text-color));
   --code-keyword: var(--syntax-keyword-color, var(--text-color));
   --code-string: var(--syntax-string-color, var(--text-color));
   --code-number: var(--syntax-number-color, var(--text-color));
@@ -433,7 +438,17 @@ export function applyAdaptiveSelectionTheme(
   linkProbeHost.appendChild(linkProbe);
   const renderedLinkColor = getComputedStyle(linkProbe).color;
   linkProbe.remove();
-  anchor.style.setProperty("--nota-rendered-link-color", renderedLinkColor);
+  const linkTokenProbe = document.createElement("span");
+  linkTokenProbe.style.cssText =
+    "position:absolute;visibility:hidden;pointer-events:none;color:var(--link)";
+  linkProbeHost.appendChild(linkTokenProbe);
+  const linkTokenColor = getComputedStyle(linkTokenProbe).color;
+  linkTokenProbe.remove();
+  if (renderedLinkColor === linkTokenColor) {
+    anchor.style.removeProperty("--nota-rendered-link-color");
+  } else {
+    anchor.style.setProperty("--nota-rendered-link-color", renderedLinkColor);
+  }
   const pageBackground =
     resolveCssColor(style.getPropertyValue("--doc-bg"), anchor) ??
     parseColor(style.backgroundColor) ??
@@ -604,7 +619,10 @@ export function scopeDocThemeSelector(
   // its language picker beside the <pre>, not inside it.
   s = s.replace(
     /(?:#write\s*>?\s*)?pre\.md-fences(?:\.[\w-]+)*\s+\.md-fences-adv-panel(?![\w-])(?:\s+(?:\.ty-cm-lang-input|\.md-lang)(?![\w-]))?/g,
-    ".nota-code-lang-wrap",
+    (match) =>
+      /\.(?:ty-cm-lang-input|md-lang)(?![\w-])\s*$/.test(match)
+        ? ".nota-code-lang-wrap .nota-code-lang-input"
+        : ".nota-code-lang-wrap",
   );
 
 

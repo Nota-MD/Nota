@@ -1,4 +1,4 @@
-import type { NotaCoreHost } from "@/editor/core-host";
+import type { NotaCoreHost } from "@nota-md/core/editor/core-host";
 import { t } from "@/i18n";
 import { scopeDocThemeCss, scopeExportedDocThemeCss } from "@/styles/doc-theme";
 import { debugEvent } from "./debug-log";

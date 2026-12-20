@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
-import type { CommandPayload, EditorCommand } from "@/editor/create";
+import type { CommandPayload, EditorCommand } from "@nota-md/core/editor/create";
 import { useT } from "@/i18n";
 import { Icon } from "@/ui/Icon";
 

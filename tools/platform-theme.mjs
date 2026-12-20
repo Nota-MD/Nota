@@ -22,7 +22,7 @@ const FILTERED_CSS_SUFFIXES = Object.freeze([
 
 const ADWAITA_FONTS_SUFFIX = "/styles/theme/adwaita-fonts.css";
 const THEME_ENTRY_SUFFIX = "/styles/theme.css";
-const THEME_ENTRY_FILES = ["base.css", "shape.css", "color.css", "extras.css"];
+const THEME_ENTRY_FILES = ["shape.css", "color.css", "extras.css"];
 const STYLE_NAMED_KEYFRAME = /@(?:-webkit-)?keyframes\s+[^\{]*?(?:^|[-_])(adwaita|ghub|macos|plasma|typora|windows10|windows|yaru)\s*$/i;
 
 export function distributionPlatformFamily(buildPlatform) {

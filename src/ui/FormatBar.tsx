@@ -34,8 +34,8 @@
 
 import { useEffect, useState, type Ref } from "react";
 
-import type { CommandState } from "@/editor/command-state";
-import type { EditorCommand } from "@/editor/create";
+import type { CommandState } from "@nota-md/core/editor/command-state";
+import type { EditorCommand } from "@nota-md/core/editor/create";
 import { useT, language } from "@/i18n";
 import { formatAccel } from "@/ui/accel";
 import { getItem, MENUS, walkMenuItems, type MenuEntry, type MenuItemSpec } from "@/ui/commands";

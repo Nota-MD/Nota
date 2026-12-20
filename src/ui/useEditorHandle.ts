@@ -33,9 +33,9 @@
 
 import { useImperativeHandle, type Ref, type RefObject } from "react";
 
-import type { SelectionContent, CommandPayload, EditorCommand, EditorHandle } from "@/editor/create";
-import type { FindOptions } from "@/editor/find";
-import type { SourceHandle } from "@/editor/source";
+import type { SelectionContent, CommandPayload, EditorCommand, EditorHandle } from "@nota-md/core/editor/create";
+import type { FindOptions } from "@nota-md/core/editor/find";
+import type { SourceHandle } from "@nota-md/core/editor/source";
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 
 

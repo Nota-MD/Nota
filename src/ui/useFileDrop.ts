@@ -54,8 +54,8 @@ import { getCurrentWebview } from "@/bridge/platform";
 import type { FilesSettings } from "@/bridge/types";
 import { t as FlipTranslate, useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
-import { isMarkdownExtension } from "@/editor/file-kind";
-import { isImageExtension } from "@/editor/image-kind";
+import { isMarkdownExtension } from "@nota-md/core/editor/file-kind";
+import { isImageExtension } from "@nota-md/core/editor/image-kind";
 
 
 const maxPerCall = 12;

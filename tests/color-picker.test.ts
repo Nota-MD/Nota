@@ -58,7 +58,7 @@ testCase("the custom palette preserves selection, keyboard input and custom colo
 
 testCase("inline dots use the active theme accent list", () => {
   const picker = readFileSync("src/ui/settings/ColorPicker.tsx", "utf8");
-  const base = readFileSync("src/styles/theme/base.css", "utf8");
+  const base = readFileSync("node_modules/@nota-md/core/src/styles/theme/base.css", "utf8");
   const macos = readFileSync("src/styles/theme/color.css", "utf8");
   assertValue(
     picker.includes("--accent-choice-${index + 1}"),

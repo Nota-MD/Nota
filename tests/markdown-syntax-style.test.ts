@@ -8,7 +8,7 @@ import {
   markdownStringifyOptions,
   resolveMarkdownSyntaxStyle,
   type MarkdownSyntaxStyle,
-} from "../src/editor/markdown-syntax-style";
+} from "@nota-md/core/editor/markdown-syntax-style";
 
 let passed = 0;
 let failed = 0;
@@ -122,8 +122,8 @@ testCase("mixed styles use the dominant form and resolve ties by first use", () 
 });
 
 testCase("editor creation and settings pass the syntax style through", () => {
-  const assemble = readFileSync("src/editor/assemble.ts", "utf8");
-  const create = readFileSync("src/editor/create.ts", "utf8");
+  const assemble = readFileSync("node_modules/@nota-md/core/src/editor/assemble.ts", "utf8");
+  const create = readFileSync("node_modules/@nota-md/core/src/editor/create.ts", "utf8");
   const settings = readFileSync("src/ui/useEditorSettings.ts", "utf8");
   const pane = readFileSync("src/ui/EditorPane.tsx", "utf8");
   const editors = readFileSync("src/ui/pane-editors.ts", "utf8");

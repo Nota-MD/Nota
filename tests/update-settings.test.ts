@@ -264,8 +264,8 @@ testCase("Settings uses one shared presentation and keeps legacy fields readable
 });
 
 testCase("source mode keeps monospace and configurable line overflow", () => {
-  const css = read("src", "styles", "editor.css");
-  const source = read("src", "editor", "source.ts");
+  const css = read("node_modules", "@nota-md", "core", "src", "styles", "editor.css");
+  const source = read("node_modules", "@nota-md", "core", "src", "editor", "source.ts");
   const pane = read("src", "ui", "settings", "panes", "EditorPane.tsx");
   const types = read("src", "bridge", "types-settings.ts");
   assertValue(

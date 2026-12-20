@@ -793,11 +793,6 @@ export const uiMessages: Record<string, string> = {
   "This extension was modified, so its signature no longer matches. The package does not contain a signature. It can still be installed, but it will be shown as unsigned.": "此拓展已被修改，现有签名不再匹配，压缩包中也不包含签名。此包仍可安装，但会显示为“未签名”。",
   "This extension was never signed.": "这个拓展本来就没有签名。",
 
-  // ⑦ 首选字体缺失那一条（`ui/useDocTheme.ts`，2026-10-17）
-  "Missing font": "缺少字体",
-  "The “{0}” theme prefers “{1}”, which is not installed on this machine. The editor is using a fallback font.":
-    "「{0}」这套主题首选「{1}」，但这台机器上没有装它；编辑器已经退回系统字体。",
-
   // ⑥ 系统打印入口（2026-11-01 起不再使用自绘打印框）
   "Light theme required": "需要浅色主题",
   "Printing supports an explicit light theme, or an adaptive theme while Nota is in light mode. PDF export is not restricted.":
@@ -806,6 +801,7 @@ export const uiMessages: Record<string, string> = {
   // ⑤ 退出前那一问（`ui/useQuitGuard.ts`，2026-10-16 新建，朋友清单第 7／16 条）。
   // ⚠️ 与「关掉一份文档」那一组（`"Save and Close"` / `"Discard and Close"`）
   // **措辞必须不一样**：那组问的是"这一份"，这组问的是"全部"。
+  "\"{0}\"": "「{0}」",
   "Still unsaved: {0}. Save before quitting?": "以下文档尚未保存：{0}。是否在退出前保存？",
   "Could not check unsaved changes: {0}": "无法检查未保存内容：{0}",
   "Save All and Quit": "全部保存并退出",

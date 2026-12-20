@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { sentenceRangeAt } from "../src/editor/focus-scope";
+import { sentenceRangeAt } from "@nota-md/core/editor/focus-scope";
 
 let passed = 0;
 let failed = 0;
@@ -69,9 +69,9 @@ testCase("settings, editor wiring and CSS expose paragraph and sentence scopes",
   const settingsPane = read("src/ui/settings/panes/EditorPane.tsx");
   const pane = read("src/ui/EditorPane.tsx");
   const area = read("src/ui/EditorArea.tsx");
-  const modes = read("src/editor/writing-modes.ts");
-  const source = read("src/editor/source.ts");
-  const css = read("src/styles/editor.css");
+  const modes = read("node_modules/@nota-md/core/src/editor/writing-modes.ts");
+  const source = read("node_modules/@nota-md/core/src/editor/source.ts");
+  const css = read("node_modules/@nota-md/core/src/styles/editor.css");
 
   assertValue(rust.includes("pub enum FocusScope"), "Rust focus scope enum is missing");
   assertValue(

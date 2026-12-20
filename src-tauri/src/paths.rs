@@ -104,7 +104,7 @@ mod tests {
         let sibling_base = repository_root
             .parent()
             .expect("工作区那一级")
-            .join("Nota-plugins")
+            .join("nota-plugins")
             .join("plugins");
         let old_target = repository_root.join("plugins");
 
@@ -327,7 +327,7 @@ fn start_emit_platform_candidates(env: Option<PathBuf>, repository_root: &Path) 
     }
     let mut out = Vec::new();
     if let Some(workspace_2) = repository_root.parent() {
-        out.push(workspace_2.join("Nota-plugins").join("plugins"));
+        out.push(workspace_2.join("nota-plugins").join("plugins"));
     }
     out.push(repository_root.join("plugins"));
     out

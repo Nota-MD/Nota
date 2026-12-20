@@ -4,6 +4,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::error::{NotaError, Result};
+use crate::page_layout::ExportPageLayout;
 
 use crate::proc::{command_or_default, run_capture, Ran, RunOpts};
 
@@ -272,6 +273,7 @@ pub(crate) struct PandocExtras {
     pub theme_css: String,
 
     pub pandoc_args: String,
+    pub page_layout: Option<ExportPageLayout>,
 }
 
 fn export_with(
@@ -292,7 +294,7 @@ fn export_with(
 
     let e_wai = part_word(&extras.pandoc_args)?;
 
-    let css = theme_css_file(&extras.theme_css, format)?;
+    let css = theme_css_file(&extras.theme_css, format, extras.page_layout)?;
     let args = build_args(
         &land.args,
         format,
@@ -301,6 +303,7 @@ fn export_with(
         engine,
         &e_wai,
         css.as_ref().map(|c| c.path_3.as_path()),
+        extras.page_layout,
     );
 
     let mut opts = RunOpts::timeout(EXPORT_TIMEOUT)
@@ -329,6 +332,7 @@ fn export_with(
                     target.display()
                 )));
             }
+            crate::pandoc_layout::apply_output_layout(format, target, extras.page_layout)?;
 
             Ok(success_work_is_warning(&stderr))
         }
@@ -372,8 +376,17 @@ impl Drop for TempCss {
     }
 }
 
-fn theme_css_file(theme_css: &str, format: Format) -> Result<Option<TempCss>> {
-    if theme_css.trim().is_empty() || !can_pending_css(format) {
+fn theme_css_file(
+    theme_css: &str,
+    format: Format,
+    page_layout: Option<ExportPageLayout>,
+) -> Result<Option<TempCss>> {
+    let layout_css = if format == Format::Epub {
+        crate::pandoc_layout::epub_layout_css(page_layout)
+    } else {
+        String::new()
+    };
+    if theme_css.trim().is_empty() && layout_css.trim().is_empty() || !can_pending_css(format) {
         return Ok(None);
     }
 
@@ -386,7 +399,14 @@ fn theme_css_file(theme_css: &str, format: Format) -> Result<Option<TempCss>> {
         std::process::id()
     ));
     std::fs::create_dir_all(std::env::temp_dir()).ok();
-    std::fs::write(&path_3, theme_css.as_bytes()).map_err(|source| NotaError::Write {
+    let mut css = theme_css.to_string();
+    if !layout_css.is_empty() {
+        if !css.is_empty() {
+            css.push('\n');
+        }
+        css.push_str(&layout_css);
+    }
+    std::fs::write(&path_3, css.as_bytes()).map_err(|source| NotaError::Write {
         path: path_3.clone(),
         source,
     })?;
@@ -412,6 +432,7 @@ fn build_args(
     engine: Option<&str>,
     e_wai: &[String],
     css: Option<&Path>,
+    page_layout: Option<ExportPageLayout>,
 ) -> Vec<String> {
     let mut args = prefix.to_vec();
 
@@ -436,6 +457,7 @@ fn build_args(
             args.push(format!("--css={}", css.display()));
         }
     }
+    crate::pandoc_layout::append_latex_layout_args(&mut args, format, page_layout);
     args.push("-o".to_string());
     args.push(target.display().to_string());
     args

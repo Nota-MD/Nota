@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use tauri::AppHandle;
 
 use crate::error::Result;
+use crate::page_layout::ExportPageLayout;
 use crate::print_job::{self, LayoutRequest, PrintEnvironment, PrintPreview};
 
 #[tauri::command]
@@ -18,6 +19,7 @@ pub async fn nota_print_prepare(
     paper: String,
     landscape: bool,
     margin_mm: f64,
+    page_layout: Option<ExportPageLayout>,
 ) -> Result<PrintPreview> {
     let directory_2: Option<PathBuf> = base_dir.map(PathBuf::from);
     print_job::ready_passive(
@@ -28,6 +30,7 @@ pub async fn nota_print_prepare(
             paper,
             landscape,
             margin_mm,
+            page_layout,
         },
     )
 }
@@ -40,6 +43,7 @@ pub async fn nota_print_system(
     paper: String,
     landscape: bool,
     margin_mm: f64,
+    page_layout: Option<ExportPageLayout>,
 ) -> Result<()> {
     let directory_2: Option<PathBuf> = base_dir.map(PathBuf::from);
     print_job::system_print(
@@ -50,6 +54,7 @@ pub async fn nota_print_system(
             paper,
             landscape,
             margin_mm,
+            page_layout,
         },
     )
 }

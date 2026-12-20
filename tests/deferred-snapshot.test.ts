@@ -5,7 +5,7 @@
  * 的文档保存由 CodeMirror 负责，本层不该在按键时复制它。
  */
 
-import { createDeferredSnapshot } from "../src/editor/deferred-snapshot";
+import { createDeferredSnapshot } from "@nota-md/core/editor/deferred-snapshot";
 import { readFileSync } from "node:fs";
 
 let failures = 0;
@@ -88,7 +88,7 @@ function fakeClock() {
 }
 
 {
-  const source = readFileSync("src/editor/source.ts", "utf8");
+  const source = readFileSync("node_modules/@nota-md/core/src/editor/source.ts", "utf8");
   const pane = readFileSync("src/ui/EditorPane.tsx", "utf8");
   check(
     source.includes(

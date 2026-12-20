@@ -4,7 +4,7 @@ import {
   findView,
   recheckSpelling,
   replaceSpellSuggestion,
-} from "@/editor/spell-check";
+} from "@nota-md/core/editor/spell-check";
 import {
   ADD_TO_DICTIONARY_COMMAND,
   IGNORE_WORD_COMMAND,

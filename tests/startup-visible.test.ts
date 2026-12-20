@@ -108,7 +108,7 @@ testCase("startup does not restore settings or about windows", () => {
 });
 
 testCase("Milkdown 根节点在创建视图前接入文档", () => {
-  const source = readFileSync(join(process.cwd(), "src/editor/assemble.ts"), "utf8");
+  const source = readFileSync(join(process.cwd(), "node_modules/@nota-md/core/src/editor/assemble.ts"), "utf8");
   const attach = source.indexOf("root.replaceChildren(mount)");
   const create = source.indexOf("const editor = await Editor.make()");
   assertValue(attach >= 0, "缺少 Milkdown 根节点接入");
@@ -119,7 +119,7 @@ testCase("Milkdown 根节点在创建视图前接入文档", () => {
 });
 
 testCase("旧编辑器销毁不会清空替代实例的挂载点", () => {
-  const source = readFileSync(join(process.cwd(), "src/editor/create.ts"), "utf8");
+  const source = readFileSync(join(process.cwd(), "node_modules/@nota-md/core/src/editor/create.ts"), "utf8");
   const destroy = source.indexOf("destroy: () => {");
   const destroyEnd = source.indexOf("};", destroy);
   const block = source.slice(destroy, destroyEnd);
@@ -142,6 +142,11 @@ testCase("字体诊断排在窗口揭幕后的空闲帧", () => {
   const load = source.indexOf("document.fonts.load", gate);
   assertValue(gate >= 0, "字体诊断没有等待窗口揭幕");
   assertValue(load > gate, "字体诊断仍在揭幕前主动加载全部主题字体");
+  assertValue(
+    !source.includes('t("Missing font")') &&
+      !source.includes("missingPreferredFontFamily"),
+    "切换文档主题时仍会弹出缺少字体提示",
+  );
 });
 
 testCase("大体积文档主题只保留最后一份绘制缓存", () => {
@@ -188,7 +193,7 @@ testCase("窗口真正显示后重新把焦点交给正文", () => {
 });
 
 testCase("source mode fills the editor viewport without a lower boundary", () => {
-  const css = readFileSync(join(process.cwd(), "src/styles/editor.css"), "utf8");
+  const css = readFileSync(join(process.cwd(), "node_modules/@nota-md/core/src/styles/editor.css"), "utf8");
   const paneRule = /\.editor-pane-source\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
   const rule = /\.editor-pane-source\s+\.editor-mount\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
   const editorRule =

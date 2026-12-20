@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 
 import type { Document } from "@/bridge/ipc";
-import { auditMarkdown, type DocumentAuditCode } from "@/editor/document-audit";
+import { auditMarkdown, type DocumentAuditCode } from "@nota-md/core/editor/document-audit";
 import type { Dialogs } from "@/ui/useDialogs";
 import { useT } from "@/i18n";
 import type { RefObject } from "react";

@@ -141,7 +141,7 @@ testCase("主题字体鸣谢留在字体包内，不进入关于页鸣谢窗口"
 console.log("\n【LaTeX 主题的 CM Unicode 等宽字体】");
 
 testCase("built-in monospace stacks include a Windows CJK fallback", () => {
-  const base = read("src/styles/theme/base.css");
+  const base = read("node_modules/@nota-md/core/src/styles/theme/base.css");
   const shape = read("src/styles/theme/shape.css");
   const typora = read("src/styles/theme/typora.css");
   const latex = read("src/styles/themes/latex.css");
@@ -189,9 +189,9 @@ testCase("LaTeX 主题通过 @font-face 使用包内 cmuntt，且许可证不随
 });
 
 testCase("MathJax formulas use the document font stack without legacy KaTeX selectors", () => {
-  const base = read("src/styles/theme/base.css");
-  const codeBlock = read("src/styles/code-block.css");
-  const math = read("src/styles/math.css");
+  const base = read("node_modules/@nota-md/core/src/styles/theme/base.css");
+  const codeBlock = read("node_modules/@nota-md/core/src/styles/code-block.css");
+  const math = read("node_modules/@nota-md/core/src/styles/math.css");
   contains(base, '"Noto Serif CJK SC"', "数学字体栈的中文衬线回退");
   contains(base, '"Source Han Serif SC"', "数学字体栈的思源宋体回退");
   contains(codeBlock, ".nota-code-math-render mjx-container", "math fence MathJax root");
@@ -218,7 +218,7 @@ testCase("MathJax formulas use the document font stack without legacy KaTeX sele
 });
 
 testCase("块公式的源码与预览是上下两块，预览参与文档流", () => {
-  const math = read("src/styles/math.css");
+  const math = read("node_modules/@nota-md/core/src/styles/math.css");
   const openHead = math.indexOf(".nota-math-editing.nota-math-block .nota-math-preview");
   assertValue(openHead >= 0, "块公式预览选择器");
   const tail = math.indexOf("}", openHead);

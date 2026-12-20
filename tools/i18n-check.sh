@@ -52,6 +52,23 @@ import sys
 )
 # `en.ts` 自己是表，不是调用方。
 调用方 = [f for f in 界面文件 if not f.endswith("i18n/en.ts")]
+核心目录 = next(
+    (
+        path
+        for path in (
+            os.environ.get("NOTA_CORE_DIR"),
+            "../nota-core/src",
+            "node_modules/@nota-md/core/src",
+        )
+        if path and os.path.isdir(path)
+    ),
+    "",
+)
+if 核心目录:
+    调用方 += sorted(
+        glob.glob(核心目录 + "/**/*.ts", recursive=True)
+        + glob.glob(核心目录 + "/**/*.tsx", recursive=True)
+    )
 
 def 去注释_前端(源: str) -> str:
     """把 `//` 与 `/* */` 注释去掉，免得注释里举例写的 `t("…")` 被算成调用。"""
@@ -267,7 +284,7 @@ def 读表(路径: str) -> set[str]:
     (
         p
         for p in (
-            "../Nota-plugins/plugins",
+            "../nota-plugins/plugins",
             ".nota-plugins/plugins",
             "plugins",
         )

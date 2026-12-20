@@ -1,5 +1,5 @@
 /**
- * `src/editor/caret-snapshot.ts`（**选区快照**，`docs/07` 第 14 项）的
+ * `node_modules/@nota-md/core/src/editor/caret-snapshot.ts`（**选区快照**，`docs/07` 第 14 项）的
  * **可运行**测试集。2026-10-04 写，与那个文件同批落地。
  *
  * # 跑法
@@ -57,7 +57,7 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 
-import { createSelectionSnapshotPlugin, readSelectionSnapshot } from "../src/editor/caret-snapshot";
+import { createSelectionSnapshotPlugin, readSelectionSnapshot } from "@nota-md/core/editor/caret-snapshot";
 
 /* ── 一支极小的测试工装（与 `empty-doc-save.test.ts` 同一套长相）── */
 

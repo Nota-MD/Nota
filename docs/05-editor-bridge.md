@@ -86,7 +86,7 @@ the dependency goes the other way, otherwise it would be a cycle).
 | `./math-suggest` (**this repo**) | None (not a plugin, but **the DOM tree of the popup**) | **Command candidate popup** (2026-10-04): creates elements, updates content as you type, ↑↓ to select, Enter/Tab to accept, clicking an entry also accepts, Escape only closes the popup. ⚠️ **Mounted inside the formula's own NodeView tree**, absolutely positioned — unlike `lang-picker.ts` which mounts on `document.body` (rationale in §4.6d: gets theme variables for free, no need to compute screen coordinates, **runs under fake DOM**). ⚠️ This layer **does not touch the document**: the computed new source is handed back to `math-view.ts` via `收下后`, and writing back still goes through that single entry point |
 | `./mark-hint` (**this repo**) | `markHint` | **Literal hints for all inline marks**: when the cursor enters bold, italic, inline code, strikethrough, highlight, superscript, subscript, or underline, show the real left/right source symbols on both sides. ⚠️ Uses `notaSyntax` atom nodes with document positions, `marks:""`, and participates in backtracking pair detection; differing left/right symbols are also supported. Installed only on editable instances. See §4.11 |
 
-| `./fence-lang` (**this repo**) | `围栏语言补全` | Typing ``` 后的语言补全：`mat` 显示 `math` / `mathematica` / `matlab`；↑↓、Enter/Tab/Space、点击、Esc 与点外关闭都在同一插件。确认前不改文档，确认后一笔事务替换为 `code_block` |
+| `./fence-lang` (**this repo**) | `围栏语言补全` | Typing three or more backticks followed by a language prefix opens completion: `mat` shows `math` / `mathematica` / `matlab`; arrows, Enter/Tab/Space, click, Escape and outside-click close are all in the same plugin. Confirmation keeps the paragraph unchanged until one transaction replaces it with `code_block` |
 | `./atom-space` (**this repo**) | `原子后的空格` (**wraps a `handlers.text`, not the `.use()` chain**) | A space typed after an **inline atom node** (formula, image, hard break) is turned back into a normal space — WebKit inserts **U+00A0** there. ⚠️ Mounted in `create.ts`'s `.config()`, **on the same `handlers.text` as** `不转义行首井号`. ⚠️ **Cannot intercept inside the editor** (that space would be lost), **nor mount on `$remark`** (the converter is never called); both failed versions in §4.11 |
 
 ⚠️ **The inline feel baseline changed to Typedown on 2026-11-02**: cursor, tokens, input, and deletion are all interpreted by in-block
@@ -1678,10 +1678,11 @@ and really opens the next paragraph" is a matter for visual inspection with a wi
 node, selects it with a `NodeSelection`, and focuses its source editor.
 Backspace at the start of the empty paragraph immediately below an otherwise
 empty text block removes the preceding diagram through an explicit transaction.
-On a Mermaid syntax error, the native error SVG is captured before Mermaid's
-temporary DOM is removed, rendered in the preview, and fitted like a normal
-diagram; its bomb and message use the document `--danger` color. Rendering
-still never edits `attrs.value`. Pending debounced source is registered with
+On a Mermaid syntax error, the isolated Mermaid 11.12.0 compatibility renderer
+produces the classic bomb diagram and the preview fits it like a normal
+diagram; its bomb and built-in labels use the document `--danger` color, and
+the complete parser message is displayed below as a visible `ERROR: ...` line.
+Rendering still never edits `attrs.value`. Pending debounced source is registered with
 `flushPendingDiagramSources()` and flushed on Ctrl/Cmd+S and before
 `getMarkdown()` serialization, so pressing Save during an error persists the
 exact invalid source instead of an older valid value.
@@ -1708,6 +1709,13 @@ ArrowUp/ArrowDown enters the diagram and focuses its source editor, using the
 same boundary rules as ordinary code blocks. Read-only preview and export do
 not show the source box.
 
+Mermaid returns an SVG string with its own `<style>` block. The diagram frame
+inserts that markup through a template, stamps every generated style element
+with the current Tauri page nonce before connection, and restores inline SVG
+style attributes through CSSOM when a nonce policy blocks their parsed form.
+Without this treatment, production CSP leaves the SVG's shapes and edge paths
+on browser-default black fills even though the document theme is valid.
+
 ⚠️ **2026-10-04 (item 27)**: `@milkdown/plugin-diagram` is **fully retired**—this section's
 "upstream only does three things" is still an accurate description of that time, but those three things (plus input rules and commands) are now
 **this repo's own** `editor/diagram-node.ts` (the criteria are copied line by line, and shapes such as `attrs.value`/`identity` are unchanged);
@@ -1725,11 +1733,10 @@ Clicking the preview enters source mode. After entering source mode, **the diagr
 so you can edit and watch at the same time, and the moment a syntax error is fixed the diagram appears.
 - ⚠️ **The truth in the document is always the source**: rendering is only display,
 and rendering failure never writes back to the document. When Mermaid throws,
-its native bomb SVG is copied out of the temporary `document.body` subtree
-before that subtree is removed. The preview displays the bomb rather than a
-text-only replacement card, and the error foreground/background follow the
-document danger color. The invalid source stays in `attrs.value` and is saved
-verbatim.
+the dedicated Mermaid 11.12.0 compatibility module supplies the classic bomb
+SVG; Mermaid 13 itself is never patched or downgraded. The preview displays the
+bomb and then the full `ERROR: ...` detail, with both following the document
+danger color. The invalid source stays in `attrs.value` and is saved verbatim.
 - ⚠️ **The width upper limit takes `viewBox`'s natural width** (`min(100%, 自然宽)`): writing it as `100%` will cause **small diagrams**
 to be proportionally enlarged by the container width (measured on 2026-09-26).
 - ⚠️ **mermaid is an explicit dependency in `package.json`**: it is installed in a nested location, while `plugin-diagram`'s
@@ -3401,12 +3408,16 @@ also passes the page CSP nonce through `EditorView.cspNonce`. Without it,
 WebKit and WebView2 block the gutter layout CSS and line numbers no longer sit
 beside their source lines.
 
-Code-block selection stays a native range: when a selection crosses all lines,
-the browser paints full-line blocks rather than separate runs of selected
-characters. Do not override `pre.nota-source-surface::selection` or
-`.cm-line *::selection` in `code-block.css`; the embedded theme alone uses a
-foreground-mixed selection surface that stays visible in both light and dark
-document themes.
+Code-block selection has two coordinated modes. A focused embedded editor
+mounts CodeMirror's `drawSelection()`, which paints full-line selection
+rectangles: a line whose selected range continues through its newline fills to
+the right edge, the final partial line stops at the selected character, and the
+line-number gutter stays outside the selection. The shared Nota caret hides
+CodeMirror's own `.cm-cursor` layer. When the CodeMirror surface is not focused,
+`editor-blocks.css` restores native `::selection` painting with the same
+foreground-mixed color, so whole-document and reverse drag selections can still
+cross code blocks. Removing either half breaks one of those two selection
+paths.
 
 ⚠️ **Inline marker re-parsing must exclude code blocks**: `code_block` is also `isTextblock`, and looking only at this item will cause `markHint` to re-pair `*` / `_` in code as if it were an ordinary paragraph and feed it back. On 2026-10-31 in the real window, every input in a code block copied the tail into a top-level paragraph below; the four inline rewrite entry points now uniformly use `parent.type.spec.code` to block it, and code blocks only go through the minimal text transaction from CodeMirror → ProseMirror.
 
@@ -3779,6 +3790,11 @@ are all measured in the window half (`docs/06` §5.67).
 
 - **Enter on an empty list item**: `editor/block-keys.ts::exitEmptyListItem` calls
 `liftListItem`; top-level items fall back to a normal paragraph, nested items lift one level. Non-empty items still go through normal splitting.
+- **Shift+Enter**: `editor/block-keys.ts::hardLineBreakKeymap` uses priority 130
+  to override Milkdown's default hardbreak shortcut. It always inserts a
+  `hardbreak` into the current paragraph, including when the caret already
+  follows another hardbreak, so repeated presses never become paragraph
+  splitting. Tables and code blocks keep their contextual behavior.
 - **Backspace on an empty blockquote line**: any empty body line anywhere in the blockquote is an exit point. When there's only one empty paragraph,
 replace the whole blockquote with a normal paragraph; when there's already blockquote body text before it, just move this empty line outside the blockquote,
 keeping the written body in the blockquote.

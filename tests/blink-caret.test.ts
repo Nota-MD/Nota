@@ -18,8 +18,8 @@ import {
   inlineSyntaxBoundary,
   shouldShowBodyCaret,
   usableCaretCoordinate,
-} from "../src/editor/blink-caret";
-import { compositionEndOffset } from "../src/editor/composition-caret";
+} from "@nota-md/core/editor/blink-caret";
+import { compositionEndOffset } from "@nota-md/core/editor/composition-caret";
 
 let pass = 0;
 let fail = 0;
@@ -250,10 +250,10 @@ testCase("IME preedit endpoints stay at the end of the composition text", () => 
 
 console.log("\n[Caret styles]");
 
-const css = readFileSync(`${process.cwd()}/src/styles/editor.css`, "utf8");
-const assemble = readFileSync(`${process.cwd()}/src/editor/assemble.ts`, "utf8");
-const blinkSource = readFileSync(`${process.cwd()}/src/editor/blink-caret.ts`, "utf8");
-const overlaySource = readFileSync(`${process.cwd()}/src/editor/caret-overlay.ts`, "utf8");
+const css = readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/styles/editor.css`, "utf8");
+const assemble = readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/assemble.ts`, "utf8");
+const blinkSource = readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/blink-caret.ts`, "utf8");
+const overlaySource = readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/caret-overlay.ts`, "utf8");
 
 testCase("the native caret is hidden and the overlay follows the accent color", () => {
   assertValue(css.includes("caret-color: transparent"), "the native caret is not hidden");
@@ -263,7 +263,7 @@ testCase("the native caret is hidden and the overlay follows the accent color", 
 });
 
 testCase("the overlay stays outside the body DOM and follows focus and selection", () => {
-  const source = readFileSync(`${process.cwd()}/src/editor/blink-caret.ts`, "utf8");
+  const source = readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/blink-caret.ts`, "utf8");
   assertValue(css.includes("position: fixed"), "the overlay is not fixed-positioned");
   assertValue(css.includes("display: none"), "the overlay is not hidden by default");
   assertValue(source.includes("view.hasFocus()"), "editor focus is not checked");
@@ -277,11 +277,11 @@ testCase("the overlay stays outside the body DOM and follows focus and selection
 
 testCase("IME composition keeps the shared caret at the preedit endpoint", () => {
   const codeCaretSource = readFileSync(
-    `${process.cwd()}/src/editor/code-caret.ts`,
+    `${process.cwd()}/node_modules/@nota-md/core/src/editor/code-caret.ts`,
     "utf8",
   );
   const codeBlockSource = readFileSync(
-    `${process.cwd()}/src/editor/code-block-cm.ts`,
+    `${process.cwd()}/node_modules/@nota-md/core/src/editor/code-block-cm.ts`,
     "utf8",
   );
   assertValue(
@@ -373,12 +373,12 @@ testCase("IME composition keeps the shared caret at the preedit endpoint", () =>
     "the shared caret does not follow panel and viewport layout shifts",
   );
   for (const file of [
-    "src/editor/blink-caret.ts",
-    "src/editor/code-caret.ts",
-    "src/editor/caret-overlay.ts",
-    "src/editor/caret-geometry.ts",
-    "src/editor/caret-layout.ts",
-    "src/editor/composition-caret.ts",
+    "node_modules/@nota-md/core/src/editor/blink-caret.ts",
+    "node_modules/@nota-md/core/src/editor/code-caret.ts",
+    "node_modules/@nota-md/core/src/editor/caret-overlay.ts",
+    "node_modules/@nota-md/core/src/editor/caret-geometry.ts",
+    "node_modules/@nota-md/core/src/editor/caret-layout.ts",
+    "node_modules/@nota-md/core/src/editor/composition-caret.ts",
   ]) {
     const source = readFileSync(`${process.cwd()}/${file}`, "utf8");
     assertValue(
@@ -398,7 +398,7 @@ testCase("the body overlay hides while inner editors draw their own caret", () =
   assertValue(
     blinkSource.includes("textCaretOwner(active)") &&
       readFileSync(
-        `${process.cwd()}/src/editor/caret-ownership.ts`,
+        `${process.cwd()}/node_modules/@nota-md/core/src/editor/caret-ownership.ts`,
         "utf8",
       ).includes('".nota-keyboard-link-source"'),
     "inputs and CodeMirror are not part of the shared inner-caret predicate",
@@ -439,15 +439,16 @@ testCase("caret movement follows the smooth-caret setting", () => {
   );
   assertValue(
     overlaySource.includes("show(box: CaretBox, animate?: boolean, clip?: CaretClip)") &&
-      overlaySource.includes("if (!animate ||") &&
+      overlaySource.includes('dataset.smoothCaret === "on"') &&
+      overlaySource.includes("!smoothMotion ||") &&
       blinkSource.includes("scrollSettleTimer") &&
-      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+      readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/code-caret.ts`, "utf8").includes(
         "scrollSettleTimer",
       ),
     "scrolling can still animate the caret behind the text",
   );
   const codeCaretSource = readFileSync(
-    `${process.cwd()}/src/editor/code-caret.ts`,
+    `${process.cwd()}/node_modules/@nota-md/core/src/editor/code-caret.ts`,
     "utf8",
   );
   assertValue(
@@ -472,10 +473,10 @@ testCase("caret movement follows the smooth-caret setting", () => {
     "the setting cannot enable smooth caret movement",
   );
   assertValue(
-    readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+    readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/code-caret.ts`, "utf8").includes(
       "acquireCaretOverlay()",
     ) &&
-      readFileSync(`${process.cwd()}/src/editor/code-caret.ts`, "utf8").includes(
+      readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/code-caret.ts`, "utf8").includes(
         "EditorView.editorAttributes.of({ class: sharedCaretClass })",
       ) &&
       css.includes(".cm-editor.nota-shared-caret .cm-cursor") &&
@@ -484,8 +485,8 @@ testCase("caret movement follows the smooth-caret setting", () => {
     "CodeMirror does not delegate its caret to the shared smooth-caret layer",
   );
   for (const file of [
-    "src/editor/source.ts",
-    "src/editor/code-block-cm.ts",
+    "node_modules/@nota-md/core/src/editor/source.ts",
+    "node_modules/@nota-md/core/src/editor/code-block-cm.ts",
     "src/ui/FrontMatterBanner.tsx",
   ]) {
     assertValue(
@@ -517,7 +518,7 @@ testCase("caret movement follows the smooth-caret setting", () => {
 });
 
 testCase("decoration-only focus updates do not restart the caret", () => {
-  const source = readFileSync(`${process.cwd()}/src/editor/blink-caret.ts`, "utf8");
+  const source = readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/blink-caret.ts`, "utf8");
   assertValue(
     source.includes("view.state.doc === previousState.doc") &&
       source.includes("view.state.selection.eq(previousState.selection)"),
@@ -539,7 +540,7 @@ testCase("all platforms use the single shared caret overlay", () => {
     "step, fade and steady styles no longer share one overlay",
   );
   const layout = readFileSync(
-    `${process.cwd()}/src/editor/caret-layout.ts`,
+    `${process.cwd()}/node_modules/@nota-md/core/src/editor/caret-layout.ts`,
     "utf8",
   );
   assertValue(
@@ -566,6 +567,12 @@ testCase("caret blinking style is configurable and fades only in macOS mode", ()
     "Editor Preferences lacks the caret blinking choices",
   );
   assertValue(
+    /label=\{t\("Caret blinking"\)\}[\s\S]*?layout="stacked"[\s\S]*?description=/.test(
+      pane,
+    ),
+    "the wide caret blinking choices still share one row with their description",
+  );
+  assertValue(
     settings.includes('root.dataset.caretBlink = settings.editor.caret_blink_style ?? "step"'),
     "the selected caret blinking style is not published",
   );
@@ -574,7 +581,7 @@ testCase("caret blinking style is configurable and fades only in macOS mode", ()
       css.includes(".nota-blink-caret.nota-blink-caret-on.nota-blink-caret-dim"),
     "fade mode does not animate the caret opacity",
   );
-  const overlay = readFileSync(`${process.cwd()}/src/editor/caret-overlay.ts`, "utf8");
+  const overlay = readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/caret-overlay.ts`, "utf8");
   assertValue(
     overlay.includes('dataset.caretBlink === "steady"'),
     "steady mode still starts the blink timer",

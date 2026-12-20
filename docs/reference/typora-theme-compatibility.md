@@ -105,6 +105,7 @@ Now, at runtime, a variable bridge layer is added within the document scope:
 - Code surface: `--code-bg-color` → `--bg-subtle`;
 - Syntax colors: `--syntax-*-color` → `--code-*`;
 - Fonts: `--font-family` / `--monospace` → `--font-doc` / `--font-mono`;
+- Math font: `--math-font` → `--font-math` only when the theme explicitly declares it; otherwise Nota keeps the default MathJax SVG output;
 - `.cm-*` token selectors are mapped to Nota's `.token.*`;
 - A custom editor font size explicitly takes over the base font size of `.editor-pane`, while the automatic setting still lets the theme decide.
 
@@ -122,6 +123,13 @@ are not implemented with exactly the same names. The corresponding rules are ret
 - The Mermaid-specific DOM of Typora themes differs from Nota's Mermaid container; chart colors should be supplemented with rules according to
 the mapped `.nota-diagram` structure.
 - Typora-exclusive editor DOM and shell controls can still only match mapped semantic structures.
+- A Typora document theme may define a fixed `#write` measure (LaTeXTypora uses
+  `32em` content plus `4em` padding on each side). Nota applies that rule to
+  the ProseMirror column, so the column moves with the editor layout but its
+  line width stays fixed while the available editor width exceeds the theme
+  measure. This is theme geometry, not a sidebar layout failure; the separate
+  `themes/ui/typora` interface theme only supplies shell variables and does
+  not lock the editor layout.
 
 ## Conclusion
 
@@ -149,3 +157,19 @@ but the `.nota-source-surface` source surfaces of code, LaTeX, Mermaid, and HTML
 forced to left alignment;
 - These mappings are executed first and then uniformly collected into `.editor-pane` by `doc-theme.ts`, so Typora's
 application shell rules do not leak into the Nota UI.
+
+## 2026-12-20 Code Surface and Math Font Corrections
+
+- Imported Typora themes may paint both `pre.md-fences` and `.cm-s-inner`.
+  Nota now forces the inner CodeMirror editor, scroller, content, and gutter
+  backgrounds transparent so only the outer fence owns the code surface.
+- The Typora language panel maps to `.nota-code-lang-wrap`, while its nested
+  `.ty-cm-lang-input` maps to `.nota-code-lang-input`. Theme border, background,
+  padding, and font rules therefore style the actual input once instead of
+  drawing nested boxes on both the wrapper and input.
+- A Typora theme that does not declare `--math-font` no longer receives
+  `--monospace` as `--font-math`. This removes accidental monospaced math while
+  retaining explicit custom math fonts from themes such as IBM Documentation.
+- Focused code-block selection uses CodeMirror's full-line selection layer;
+  unfocused CodeMirror surfaces restore native selection so whole-document and
+  reverse drag selection still cross code blocks.

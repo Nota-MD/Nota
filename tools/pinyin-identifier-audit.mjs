@@ -2,7 +2,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import * as ast from "typescript/ast";
+import { API, ScriptKind, ScriptTarget } from "typescript/sync";
 
 const roots = ["src", "tests", "src-tauri/src"];
 const sourceExtensions = new Set([".rs", ".ts", ".tsx"]);
@@ -141,52 +142,54 @@ function rustIdentifiers(source) {
 }
 
 function typescriptIdentifiers(file, source) {
-  const scriptKind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const sourceFile = ts.createSourceFile(
-    file,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
+  const scriptKind = file.endsWith(".tsx") ? ScriptKind.TSX : ScriptKind.TS;
+  const retained = api.createSourceFile(file, source, {
     scriptKind,
-  );
+    scriptTarget: ScriptTarget.Latest,
+  });
   const identifiers = [];
   const isDeclaration = (identifier) => {
     const parent = identifier.parent;
     if (!parent || !("name" in parent) || parent.name !== identifier) return false;
     return (
-      ts.isVariableDeclaration(parent) ||
-      ts.isBindingElement(parent) ||
-      ts.isParameter(parent) ||
-      ts.isFunctionDeclaration(parent) ||
-      ts.isFunctionExpression(parent) ||
-      ts.isArrowFunction(parent) ||
-      ts.isMethodDeclaration(parent) ||
-      ts.isGetAccessorDeclaration(parent) ||
-      ts.isSetAccessorDeclaration(parent) ||
-      ts.isTypeAliasDeclaration(parent) ||
-      ts.isInterfaceDeclaration(parent) ||
-      ts.isClassDeclaration(parent) ||
-      ts.isEnumDeclaration(parent) ||
-      ts.isTypeParameterDeclaration(parent) ||
-      ts.isPropertyDeclaration(parent) ||
-      ts.isPropertySignature(parent) ||
-      ts.isMethodSignature(parent) ||
-      ts.isEnumMember(parent) ||
-      ts.isImportSpecifier(parent) ||
-      ts.isImportClause(parent) ||
-      ts.isNamespaceImport(parent)
+      ast.isVariableDeclaration(parent) ||
+      ast.isBindingElement(parent) ||
+      ast.isParameterDeclaration(parent) ||
+      ast.isFunctionDeclaration(parent) ||
+      ast.isFunctionExpression(parent) ||
+      ast.isArrowFunction(parent) ||
+      ast.isMethodDeclaration(parent) ||
+      ast.isGetAccessorDeclaration(parent) ||
+      ast.isSetAccessorDeclaration(parent) ||
+      ast.isTypeAliasDeclaration(parent) ||
+      ast.isInterfaceDeclaration(parent) ||
+      ast.isClassDeclaration(parent) ||
+      ast.isEnumDeclaration(parent) ||
+      ast.isTypeParameterDeclaration(parent) ||
+      ast.isPropertyDeclaration(parent) ||
+      ast.isPropertySignatureDeclaration(parent) ||
+      ast.isMethodSignatureDeclaration(parent) ||
+      ast.isEnumMember(parent) ||
+      ast.isImportSpecifier(parent) ||
+      ast.isImportClause(parent) ||
+      ast.isNamespaceImport(parent)
     );
   };
   const visit = (node) => {
-    if (ts.isIdentifier(node) && isDeclaration(node)) identifiers.push(node.text);
-    ts.forEachChild(node, visit);
+    if (ast.isIdentifier(node) && isDeclaration(node)) identifiers.push(node.text);
+    node.forEachChild(visit);
   };
-  visit(sourceFile);
+  try {
+    visit(retained.sourceFile);
+  } finally {
+    retained.dispose();
+  }
   return identifiers;
 }
 
 const offenders = [];
 let filesScanned = 0;
+const api = new API();
 for (const root of roots) {
   if (!fs.existsSync(root)) continue;
   for (const file of collect(root)) {
@@ -201,6 +204,7 @@ for (const root of roots) {
     }
   }
 }
+api.close();
 
 if (details) {
   for (const offender of offenders) {

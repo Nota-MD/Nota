@@ -167,8 +167,8 @@ async function main() {
       const codePre=document.querySelector('.nota-code-wrap > pre');
       const codeLine=document.querySelector('.nota-code-cm .cm-line');
       const codeNumber=document.querySelector('.nota-code-cm .cm-gutterElement');
-      const foreign=svg?.querySelector('foreignObject');
-      const nodeLabel=svg?.querySelector('foreignObject .nodeLabel');
+      const node=svg?.querySelector('.node');
+      const nodeLabel=node?.querySelector('text');
       const mathRender=document.querySelector('.nota-math-render');
       const mathTarget=mathRender?.querySelector('mjx-container, .nota-math-result')||mathRender;
       const mathBlock=document.querySelector('.nota-math-block');
@@ -192,10 +192,9 @@ async function main() {
         codePre:selectedStyle(codePre,'::selection','backgroundColor'),
         codeLine:selectedStyle(codeLine,'::selection','backgroundColor'),
         codeNumber:selectedStyle(codeNumber,'::selection','backgroundColor'),
-        foreign:selectedStyle(foreign,'::selection','backgroundColor'),
         nodeLabel:selectedStyle(nodeLabel,'::selection','backgroundColor'),
         nodeLabelInk:selectedStyle(nodeLabel,'::selection','color'),
-        foreignWidth:foreign?.getBoundingClientRect().width??0,
+        nodeWidth:node?.getBoundingClientRect().width??0,
         nodeLabelWidth:nodeLabel?.getBoundingClientRect().width??0,
         mathMarked:mathRender?.classList.contains('nota-in-text-selection')??false,
         mathWidth:mathTarget?.getBoundingClientRect().width??0,
@@ -210,12 +209,11 @@ async function main() {
       "rgba(0, 0, 0, 0)",
       JSON.stringify(selection),
     );
-    assert.equal(selection.foreign, "rgba(0, 0, 0, 0)", JSON.stringify(selection));
     assert.equal(selection.nodeLabel, selection.expectedBackground, JSON.stringify(selection));
     assert.equal(selection.nodeLabelInk, selection.expectedInk, JSON.stringify(selection));
     assert.ok(
       selection.nodeLabelWidth > 0 &&
-        selection.nodeLabelWidth < selection.foreignWidth * 0.75,
+        selection.nodeLabelWidth < selection.nodeWidth * 0.9,
       `Mermaid label is not shrink-wrapped: ${JSON.stringify(selection)}`,
     );
     assert.ok(selection.mathMarked, JSON.stringify(selection));
@@ -653,11 +651,13 @@ async function main() {
           "if(!preview||preview.dataset.state!=='error')return null;" +
           "const icon=preview.querySelector('.error-icon');" +
           "const text=preview.querySelector('.error-text');" +
+          "const detail=preview.querySelector('.nota-diagram-error-detail');" +
           "const probe=document.createElement('span');" +
           "probe.style.color='var(--danger)';preview.append(probe);" +
-          "const result={hasIcon:!!icon,hasText:!!text," +
+          "const result={hasIcon:!!icon,hasText:!!text,detailText:detail?.textContent||''," +
           "iconFill:icon?getComputedStyle(icon).fill:''," +
           "textFill:text?getComputedStyle(text).fill:''," +
+          "detailColor:detail?getComputedStyle(detail).color:''," +
           "expected:getComputedStyle(probe).color,title:preview.title};" +
           "probe.remove();return result;",
       );
@@ -666,6 +666,11 @@ async function main() {
     }
     assert.ok(diagramError?.hasIcon, "Mermaid's native error bomb is missing");
     assert.ok(diagramError?.hasText, "Mermaid's error message is missing");
+    assert.equal(
+      diagramError?.detailText,
+      `ERROR: ${diagramError?.title}`,
+      "the visible Mermaid error detail does not match the parser message",
+    );
     assert.equal(
       diagramError?.iconFill,
       diagramError?.expected,
@@ -676,6 +681,11 @@ async function main() {
       diagramError?.expected,
       "the error message did not use the document danger color",
     );
+    assert.equal(
+      diagramError?.detailColor,
+      diagramError?.expected,
+      "the visible error detail did not use the document danger color",
+    );
     assert.ok(diagramError?.title, "the diagram error tooltip is empty");
     current = await state();
     assert.ok(
@@ -684,6 +694,207 @@ async function main() {
     );
     await execute(
       "document.documentElement.style.removeProperty('--danger');",
+    );
+
+    const previousCodeLineNumbers = await execute(
+      "return document.documentElement.dataset.codeLineNumbers ?? null;",
+    );
+    await execute("document.documentElement.dataset.codeLineNumbers='on';");
+    const typoraThemeCss = `
+      :root {
+        --bg-color: #ffffff;
+        --surface-color: #ffffff;
+        --text-color: #111111;
+        --code-bg-color: #fbfaf7;
+        --monospace: "DejaVu Sans Mono", monospace;
+      }
+      .cm-s-inner {
+        background-color: #ffffff;
+      }
+      pre.md-fences {
+        background-color: #fbfaf7;
+        border: 1px solid #d0d0d0;
+        padding: 1em 1.2em;
+      }
+      pre.md-fences.ty-contain-cm .md-fences-adv-panel .ty-cm-lang-input {
+        background-color: #dbeafe;
+        border: 1px solid #93c5fd;
+      }
+    `;
+    await execute(
+      `window.__notaWebkitProbe.applyTheme(${JSON.stringify(typoraThemeCss)});`,
+    );
+    try {
+      editor = await mount(
+        [
+          "```python",
+          "jlfds",
+          "",
+          "jhkj",
+          "```",
+          "",
+          "$$",
+          "\\LaTeX\\:support.",
+          "$$",
+        ].join("\n"),
+      );
+      let typoraTheme = null;
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        typoraTheme = await execute(`
+          const code=document.querySelector('.nota-code-wrap > pre.md-fences');
+          const cm=document.querySelector('.nota-code-wrap .cm-editor');
+          const wrap=document.querySelector('.nota-code-wrap .nota-code-lang-wrap');
+          const input=document.querySelector('.nota-code-wrap .nota-code-lang-input');
+          const math=document.querySelector('.nota-math-block mjx-container');
+          const render=math?.closest('.nota-math-render');
+          if(!code||!cm||!wrap||!input||!math)return null;
+          return {
+            cmBackground:getComputedStyle(cm).backgroundColor,
+            codeBackground:getComputedStyle(code).backgroundColor,
+            wrapBackground:getComputedStyle(wrap).backgroundColor,
+            inputBackground:getComputedStyle(input).backgroundColor,
+            mathJax:math.getAttribute('jax'),
+            mathSvg:!!math.querySelector('svg'),
+            mathFont:render?getComputedStyle(render).getPropertyValue('--font-math'):''
+          };
+        `);
+        if (typoraTheme) break;
+        await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+      }
+      assert.ok(typoraTheme, "the Typora code and math surfaces did not render");
+      assert.equal(
+        typoraTheme.cmBackground,
+        "rgba(0, 0, 0, 0)",
+        "the Typora CodeMirror surface painted a second code background",
+      );
+      assert.equal(
+        typoraTheme.codeBackground,
+        "rgb(251, 250, 247)",
+        "the Typora code-frame background was lost",
+      );
+      assert.equal(
+        typoraTheme.wrapBackground,
+        "rgba(0, 0, 0, 0)",
+        "the Typora language input style was painted on its wrapper",
+      );
+      assert.equal(
+        typoraTheme.inputBackground,
+        "rgb(219, 234, 254)",
+        "the Typora language input style did not reach the input",
+      );
+      assert.equal(typoraTheme.mathJax, "SVG", JSON.stringify(typoraTheme));
+      assert.ok(typoraTheme.mathSvg, JSON.stringify(typoraTheme));
+      assert.ok(
+        !typoraTheme.mathFont.includes("DejaVu Sans Mono"),
+        "the Typora monospace font leaked into the math font",
+      );
+      assert.equal(
+        await execute("return window.__notaWebkitProbe.selectCodeBlockAll();"),
+        true,
+        "the embedded code editor could not select its source",
+      );
+      await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+      const codeSelection = await execute(`
+        const cm=document.querySelector('.nota-code-wrap .cm-editor');
+        const gutter=cm?.querySelector('.cm-gutters');
+        const content=cm?.querySelector('.cm-content');
+        const parts=[...(cm?.querySelectorAll('.cm-selectionLayer .cm-selectionBackground')||[])]
+          .map((element)=>{
+            const rect=element.getBoundingClientRect();
+            return {
+              left:rect.left,
+              top:rect.top,
+              width:rect.width,
+              height:rect.height,
+              background:getComputedStyle(element).backgroundColor
+            };
+          })
+          .filter((part)=>part.width>0&&part.height>0)
+          .sort((left,right)=>left.top-right.top);
+        return {
+          layer:!!cm?.querySelector('.cm-selectionLayer'),
+          gutterRight:gutter?.getBoundingClientRect().right??0,
+          contentWidth:content?.getBoundingClientRect().width??0,
+          parts
+        };
+      `);
+      assert.ok(
+        codeSelection.layer && codeSelection.parts.length >= 3,
+        `the code block lost CodeMirror's full-line selection rectangles: ${JSON.stringify(codeSelection)}`,
+      );
+      assert.ok(
+        codeSelection.parts.every((part) => part.left >= codeSelection.gutterRight - 1),
+        `the code-block selection painted over line numbers: ${JSON.stringify(codeSelection)}`,
+      );
+      const firstCodeSelection = codeSelection.parts[0];
+      const lastCodeSelection = codeSelection.parts.at(-1);
+      assert.ok(
+        firstCodeSelection.width >= codeSelection.contentWidth * 0.75,
+        `a selected line that continues past the newline did not fill the line: ${JSON.stringify(codeSelection)}`,
+      );
+      assert.ok(
+        lastCodeSelection.width < firstCodeSelection.width * 0.5,
+        `the final partial line was stretched across the code block: ${JSON.stringify(codeSelection)}`,
+      );
+      assert.ok(
+        codeSelection.parts.every(
+          (part) => part.background !== "rgba(0, 0, 0, 0)",
+        ),
+        `the code-block selection layer was transparent: ${JSON.stringify(codeSelection)}`,
+      );
+    } finally {
+      await execute("window.__notaWebkitProbe.applyTheme(null);");
+      await execute(
+        previousCodeLineNumbers === null
+          ? "delete document.documentElement.dataset.codeLineNumbers;"
+          : `document.documentElement.dataset.codeLineNumbers=${JSON.stringify(previousCodeLineNumbers)};`,
+      );
+    }
+
+    editor = await mount("hello");
+    await execute(
+      "document.querySelector('.ProseMirror').focus();" +
+        "window.__notaWebkitProbe.restoreSelection(6,6);",
+    );
+    for (let index = 0; index < 2; index += 1) {
+      await execute(`
+        document.querySelector('.ProseMirror').dispatchEvent(
+          new KeyboardEvent('keydown',{
+            key:'Enter',code:'Enter',shiftKey:true,bubbles:true,cancelable:true
+          })
+        );
+      `);
+    }
+    await press(["w", "o", "r", "l", "d"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    current = await state();
+    const shiftEnterState = await execute(`
+      const paragraphs=[...document.querySelectorAll('.ProseMirror > p')];
+      const first=paragraphs[0];
+      return {
+        nonEmpty:paragraphs.filter((p)=>p.textContent.trim()!=='').length,
+        breaks:first?.querySelectorAll('br[data-type="hardbreak"]').length||0,
+        text:first?.textContent||''
+      };
+    `);
+    assert.equal(
+      shiftEnterState.nonEmpty,
+      1,
+      `Shift+Enter split the paragraph: ${JSON.stringify(shiftEnterState)}`,
+    );
+    assert.equal(
+      shiftEnterState.breaks,
+      2,
+      `Shift+Enter did not insert two hard line breaks: ${JSON.stringify(shiftEnterState)}`,
+    );
+    assert.equal(
+      shiftEnterState.text,
+      "helloworld",
+      `Shift+Enter changed the surrounding text: ${JSON.stringify(shiftEnterState)}`,
+    );
+    assert.ok(
+      /^hello(?:\\\n| {2}\n){2}world$/.test(current.md),
+      `Shift+Enter produced the wrong Markdown hard break: ${JSON.stringify(current.md)}`,
     );
 
     editor = await mount("");
@@ -927,13 +1138,10 @@ async function main() {
     editor = await mount("Before\n\n[github](https://github.com) after", {
       keyboardExperience: true,
     });
-    await execute(
-      "const link=document.querySelector('.ProseMirror a[href=\"https://github.com\"]');" +
-        "const r=link.getBoundingClientRect();" +
-        "for(const type of ['mousedown','mouseup','click']){" +
-        "link.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,button:0," +
-        "clientX:r.left+r.width/2,clientY:r.top+r.height/2}));}",
+    const renderedGithubLink = await element(
+      '.ProseMirror a[href="https://github.com"]',
     );
+    await post(`${sessionPath}/element/${renderedGithubLink}/click`, {});
     await new Promise((resolveWait) => setTimeout(resolveWait, 100));
     const linkSource = await execute(
       "const source=document.querySelector('.nota-link-source');" +

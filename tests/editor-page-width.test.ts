@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-const css = readFileSync("src/styles/editor.css", "utf8");
+const css = readFileSync("node_modules/@nota-md/core/src/styles/editor.css", "utf8");
 const pane = readFileSync("src/ui/EditorPane.tsx", "utf8");
 
 if (!css.includes("max-width: var(--doc-page-width, 1120px);")) {

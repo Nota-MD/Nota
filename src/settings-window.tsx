@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { installErrorHooks } from "@/ui/ErrorBoundary";
 import { SettingsWindow } from "@/ui/SettingsWindow";
 
+import "@nota-md/core/base.css";
 import "./styles/theme.css";
 import "./styles/theme/adwaita-fonts.css";
 import "./styles/app.css";

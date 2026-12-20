@@ -1,5 +1,5 @@
 /**
- * `src/editor/empty-paragraph.ts` 里那条**保镖**（`文档别导出空根`）的**可运行**测试集。
+ * `node_modules/@nota-md/core/src/editor/empty-paragraph.ts` 里那条**保镖**（`文档别导出空根`）的**可运行**测试集。
  *
  * # 它盯的是什么
  *
@@ -56,7 +56,7 @@ import { docSchema, paragraphSchema } from "@milkdown/kit/preset/commonmark";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
-import { emptyDocumentSchema, paragraphWithoutBlankLine } from "../src/editor/empty-paragraph";
+import { emptyDocumentSchema, paragraphWithoutBlankLine } from "@nota-md/core/editor/empty-paragraph";
 
 /* ── 一支极小的测试工装（与 `math-delim.test.ts` 同一套长相）── */
 

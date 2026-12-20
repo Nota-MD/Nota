@@ -25,7 +25,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import type { previewMode } from "@/editor/review";
+import type { previewMode } from "@nota-md/core/editor/review";
 import type { PluginReview, PluginReviewDiff, PluginReviewPanel } from "@/bridge/types";
 
 export interface ReviewViewWiring {

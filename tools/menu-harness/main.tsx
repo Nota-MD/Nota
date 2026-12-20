@@ -19,8 +19,8 @@ import "@/styles/theme.css";
 import "@/styles/app.css";
 import { MenuBar } from "@/ui/MenuBar";
 // front matter 那条场景（`#frontmatter`）：**真**编辑器＋**真**那两个纯函数。
-import { createEditor } from "@/editor/create";
-import { 拆前置块, 拼回前置块 } from "@/editor/front-matter";
+import { createEditor } from "@nota-md/core/editor/create";
+import { 拆前置块, 拼回前置块 } from "@nota-md/core/editor/front-matter";
 import { Sidebar, type SidebarTab } from "@/ui/Sidebar";
 import { accelSig, buildAccelIndex, eventAccel, formatAccel, parseAccel } from "@/ui/accel";
 import { MENUS, walkMenuItems, type MenuEntry } from "@/ui/commands";
@@ -30,8 +30,8 @@ import {
   PHYSICS_MACROS,
   PHYSICS_SAMPLES,
   mathOptionsFor,
-} from "@/editor/math-macros";
-import { renderMathToHtml } from "@/editor/mathjax-engine";
+} from "@nota-md/core/editor/math-macros";
+import { renderMathToHtml } from "@nota-md/core/editor/mathjax-engine";
 
 // 一栏里**故意**一半亮一半灰：灰的那些就是"当前做不到"的能力，
 // 截图要看的就是这两者**一眼能分开**。

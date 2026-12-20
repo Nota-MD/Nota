@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { cssAssetMime } from "../src/editor/export-assets";
+import { cssAssetMime } from "@nota-md/core/editor/export-assets";
 
 let pass = 0;
 let fail = 0;
@@ -27,7 +27,7 @@ function assertValue(value: unknown, message: string): asserts value {
 console.log("\n【导出渲染完整性】");
 
 testCase("export keeps the complete document style layer with MathJax rules", () => {
-  const source = readFileSync(join(process.cwd(), "src/editor/export.ts"), "utf8");
+  const source = readFileSync(join(process.cwd(), "node_modules/@nota-md/core/src/editor/export.ts"), "utf8");
   assertValue(source.includes('import("@/styles/editor-inline.css?inline")'), "inline layer is missing");
   assertValue(source.includes('import("@/styles/editor-blocks.css?inline")'), "block layer is missing");
   assertValue(source.includes('import("@/styles/diagram.css?inline")'), "diagram layer is missing");
@@ -37,8 +37,14 @@ testCase("export keeps the complete document style layer with MathJax rules", ()
 
 testCase("MathJax loads lazily in SVG mode without injecting KaTeX CSS", () => {
   const main = readFileSync(join(process.cwd(), "src", "main.tsx"), "utf8");
-  const runtime = readFileSync(join(process.cwd(), "src", "editor", "mathjax-runtime.ts"), "utf8");
-  const engine = readFileSync(join(process.cwd(), "src", "editor", "mathjax-engine.ts"), "utf8");
+  const runtime = readFileSync(
+    join(process.cwd(), "node_modules", "@nota-md", "core", "src", "editor", "mathjax-runtime.ts"),
+    "utf8",
+  );
+  const engine = readFileSync(
+    join(process.cwd(), "node_modules", "@nota-md", "core", "src", "editor", "mathjax-engine.ts"),
+    "utf8",
+  );
   assertValue(!main.toLowerCase().includes("katex"), "main still imports KaTeX");
   assertValue(
     runtime.includes('import("./mathjax-engine")'),
@@ -52,7 +58,10 @@ testCase("MathJax loads lazily in SVG mode without injecting KaTeX CSS", () => {
 });
 
 testCase("MathJax error colors are fixed across themes", () => {
-  const styles = readFileSync(join(process.cwd(), "src", "styles", "math.css"), "utf8");
+  const styles = readFileSync(
+    join(process.cwd(), "node_modules", "@nota-md", "core", "src", "styles", "math.css"),
+    "utf8",
+  );
   assertValue(
     styles.includes('mjx-container [data-mml-node="merror"]'),
     "MathJax error nodes are not styled",
@@ -69,7 +78,10 @@ testCase("MathJax error colors are fixed across themes", () => {
 });
 
 testCase("inline MathJax previews isolate their layout from host page styles", () => {
-  const source = readFileSync(join(process.cwd(), "src", "editor", "math-render-target.ts"), "utf8");
+  const source = readFileSync(
+    join(process.cwd(), "node_modules", "@nota-md", "core", "src", "editor", "math-render-target.ts"),
+    "utf8",
+  );
   assertValue(source.includes("attachShadow({ mode: \"open\" })"), "preview has no shadow boundary");
   assertValue(source.includes("adoptedStyleSheets = [sheet]"), "preview styles are not adopted");
   assertValue(source.includes("data-nota-mathjax-surface"), "preview has no dedicated MathJax surface");
@@ -92,7 +104,7 @@ testCase("font and image assets keep the correct data URL MIME", () => {
 });
 
 testCase("HTML 导出保留沙箱预览，PDF/打印不保留", () => {
-  const exportSource = readFileSync(join(process.cwd(), "src/editor/export.ts"), "utf8");
+  const exportSource = readFileSync(join(process.cwd(), "node_modules/@nota-md/core/src/editor/export.ts"), "utf8");
   const caller = readFileSync(join(process.cwd(), "src/ui/useExport.ts"), "utf8");
   assertValue(exportSource.includes('sel === ".nota-code-preview" && includeHtmlPreviews'), "没有条件保留");
   assertValue(exportSource.includes('"nota-code-preview-frame"'), "预览类名会被前缀清洗");
@@ -102,15 +114,15 @@ testCase("HTML 导出保留沙箱预览，PDF/打印不保留", () => {
 });
 
 testCase("HTML 导出仍保留 iframe 的 sandbox 与 srcdoc", () => {
-  const source = readFileSync(join(process.cwd(), "src/editor/export.ts"), "utf8");
+  const source = readFileSync(join(process.cwd(), "node_modules/@nota-md/core/src/editor/export.ts"), "utf8");
   assertValue(source.includes('frame?.getAttribute("srcdoc")'), "没有确认 srcdoc");
   assertValue(!source.includes('removeAttribute("sandbox")'), "不许移除沙箱");
   assertValue(!source.includes('removeAttribute("srcdoc")'), "不许清空预览正文");
 });
 
 testCase("流程图与数学围栏的生成物保留框线", () => {
-  const source = readFileSync(join(process.cwd(), "src/editor/export.ts"), "utf8");
-  const diagram = readFileSync(join(process.cwd(), "src/styles/diagram.css"), "utf8");
+  const source = readFileSync(join(process.cwd(), "node_modules/@nota-md/core/src/editor/export.ts"), "utf8");
+  const diagram = readFileSync(join(process.cwd(), "node_modules/@nota-md/core/src/styles/diagram.css"), "utf8");
   assertValue(source.includes('"nota-diagram"'), "导出的流程图类名被清掉");
   assertValue(source.includes('math.className = "md-math-code"'), "数学围栏没有生成专用块");
   assertValue(source.includes(".md-math-code {"), "数学围栏没有框线样式");

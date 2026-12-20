@@ -79,7 +79,10 @@ function equal(actual: unknown, expected: unknown, description: string): void {
 
 group("一、⚠️ 出厂宽度在 CSS / TS / Rust 三处同值");
 
-const cSSSource = readFileSync(join("src", "styles", "theme", "base.css"), "utf8");
+const cSSSource = readFileSync(
+  join("node_modules", "@nota-md", "core", "src", "styles", "theme", "base.css"),
+  "utf8",
+);
 const rustSource = readFileSync(
   join("src-tauri", "src", "settings", "appearance.rs"),
   "utf8",

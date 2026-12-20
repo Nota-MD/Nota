@@ -35,16 +35,16 @@
 
 import type { PluginReviewDiff, SourceOverflow } from "@/bridge/ipc";
 import { notaCoreHost } from "@/bridge/nota-core-host";
-import type { SelectionSnapshot } from "@/editor/caret-snapshot";
-import type { CommandState } from "@/editor/command-state";
-import { createEditor, type EditorHandle } from "@/editor/create";
-import type { FindStatus } from "@/editor/find";
-import type { InlineExtensionFlags } from "@/editor/inline-marks";
-import type { SourceHandle } from "@/editor/source";
-import type { punctuationSettings } from "@/editor/smart-punctuation";
-import type { WritingMode } from "@/editor/writing-modes";
-import type { VimInputConfig, VimInputHooks } from "@/editor/plugin-vim-types";
-import type { MarkdownSyntaxStyle } from "@/editor/markdown-syntax-style";
+import type { SelectionSnapshot } from "@nota-md/core/editor/caret-snapshot";
+import type { CommandState } from "@nota-md/core/editor/command-state";
+import { createEditor, type EditorHandle } from "@nota-md/core/editor/create";
+import type { FindStatus } from "@nota-md/core/editor/find";
+import type { InlineExtensionFlags } from "@nota-md/core/editor/inline-marks";
+import type { SourceHandle } from "@nota-md/core/editor/source";
+import type { punctuationSettings } from "@nota-md/core/editor/smart-punctuation";
+import type { WritingMode } from "@nota-md/core/editor/writing-modes";
+import type { VimInputConfig, VimInputHooks } from "@nota-md/core/editor/plugin-vim-types";
+import type { MarkdownSyntaxStyle } from "@nota-md/core/editor/markdown-syntax-style";
 
 
 export interface MainWindowContext {
@@ -215,7 +215,7 @@ export async function createSourceEditingDevice(parameter: sourceOptions): Promi
     onSelection,
     onDocumentActivity,
   } = parameter;
-  const { createSourceEditor } = await import("@/editor/source");
+  const { createSourceEditor } = await import("@nota-md/core/editor/source");
   return createSourceEditor({
     root,
     initialMarkdown: initial,

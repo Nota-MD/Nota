@@ -24,6 +24,10 @@ function css(name: string): string {
   return readFileSync(join("src", "styles", name), "utf8");
 }
 
+function coreCss(name: string): string {
+  return readFileSync(join("node_modules", "@nota-md", "core", "src", "styles", name), "utf8");
+}
+
 console.log("\n[Extension surface theme tokens]");
 
 testCase("AI conversation tabs follow the interface radius token", () => {
@@ -48,7 +52,7 @@ testCase("plugin badges and extension chart surfaces follow shape tokens", () =>
 });
 
 testCase("zero-radius profiles can remove pill rounding", () => {
-  const base = css("theme/base.css");
+  const base = coreCss("theme/base.css");
   const shape = css("theme/shape.css");
   const cde = css("external-themes/cde/theme.css");
   assert(base.includes("--radius-pill: 999px"), "base pill token is missing");

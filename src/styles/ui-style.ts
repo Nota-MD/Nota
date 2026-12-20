@@ -27,7 +27,7 @@
 
 
 
-import { replaceInlineStyle } from "./inline-style";
+import { replaceInlineStyle } from "@nota-md/core/inline-style";
 
 
 const STYLE_ID = "nota-user-ui-style";

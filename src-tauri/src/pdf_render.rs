@@ -38,10 +38,21 @@ fn page_geometry_style(layout_2: PdfLayout) -> String {
     } else {
         (layout_2.width_number_mi, layout_2.height_number_mi)
     };
-    let edit_sentence = layout_2.edit_sentence_number_mi;
+    let top = layout_2.margin_top_mm;
+    let right = layout_2.margin_right_mm;
+    let bottom = layout_2.margin_bottom_mm;
+    let left = layout_2.margin_left_mm;
+    let margin = if (top - right).abs() < 0.0001
+        && (top - bottom).abs() < 0.0001
+        && (top - left).abs() < 0.0001
+    {
+        format!("{top}mm")
+    } else {
+        format!("{top}mm {right}mm {bottom}mm {left}mm")
+    };
     format!(
         "<style data-nota-print-page>\
-         @page {{ size: {width}mm {height}mm; margin: {edit_sentence}mm; }}\
+         @page {{ size: {width}mm {height}mm; margin: {margin}; }}\
          html {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}\
          </style>"
     )
@@ -279,11 +290,14 @@ mod tests {
                 width_number_mi: 210.0,
                 height_number_mi: 297.0,
                 horizontal_item: true,
-                edit_sentence_number_mi: 12.0,
+                margin_top_mm: 12.0,
+                margin_right_mm: 18.0,
+                margin_bottom_mm: 24.0,
+                margin_left_mm: 6.0,
             },
         );
         assert!(data_out.contains("size: 297mm 210mm"));
-        assert!(data_out.contains("margin: 12mm"));
+        assert!(data_out.contains("margin: 12mm 18mm 24mm 6mm"));
         assert!(data_out.find(data_marker()).unwrap() < data_out.find("</head>").unwrap());
     }
 

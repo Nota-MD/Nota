@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { SelectionSnapshot } from "@/editor/caret-snapshot";
+import type { SelectionSnapshot } from "@nota-md/core/editor/caret-snapshot";
 
 /** Keep the latest editor selection for UI consumers such as the status bar. */
 export function useLiveSelection(documentId: number | null) {

@@ -1,4 +1,4 @@
-import type { CommandPayload, EditorCommand } from "@/editor/create";
+import type { CommandPayload, EditorCommand } from "@nota-md/core/editor/create";
 
 export interface DevBridgeInputHost {
   focus: () => void;

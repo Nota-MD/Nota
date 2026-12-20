@@ -8,6 +8,7 @@ import {
 } from "../src/styles/doc-theme";
 import {
   declaredThemeFamilies,
+  missingPreferredFontFamily,
   selectableFontFamilies,
 } from "../src/ui/font-check";
 
@@ -113,6 +114,54 @@ testCase("Typora 字体声明和字体栈被识别", () => {
   );
 });
 
+testCase("bundled primary theme fonts do not trigger false missing-font prompts", () => {
+  const bundled = `
+    @font-face {
+      font-family: "Bundled Display";
+      src: url("data:font/woff2;base64,AA");
+    }
+    :root {
+      --font-doc: "Bundled Display", "Windows-only Fallback", serif;
+    }
+  `;
+  assertValue(
+    missingPreferredFontFamily(bundled, () => false) === null,
+    "a bundled primary font was still reported as missing",
+  );
+  assertValue(
+    missingPreferredFontFamily(
+      ':root { --font-doc: "Not Bundled", sans-serif; }',
+      () => false,
+    ) === "Not Bundled",
+    "a genuinely missing primary font was not reported",
+  );
+  assertValue(
+    missingPreferredFontFamily(
+      ':root { --font-doc: "Installed Locally", sans-serif; }',
+      () => true,
+    ) === null,
+    "an installed primary font was reported as missing",
+  );
+  assertValue(
+    missingPreferredFontFamily(
+      ":root { --font-doc: BlinkMacSystemFont, -apple-system, sans-serif; }",
+      () => false,
+    ) === null,
+    "a CSS system-font alias was reported as a missing installed font",
+  );
+});
+
+testCase("commented font declarations do not participate in diagnostics", () => {
+  const css = `
+    /* --font-doc: "Commented", serif; */
+    :root { --font-doc: "Actual", sans-serif; }
+  `;
+  assertValue(
+    selectableFontFamilies(css)[0] === "Actual",
+    "a commented font stack was selected instead of the real stack",
+  );
+});
+
 testCase("Typora 文档变量桥接为 Nota 语义变量", () => {
   const bridge = typoraCompatibilityCss(`
     :root {
@@ -128,11 +177,38 @@ testCase("Typora 文档变量桥接为 Nota 语义变量", () => {
   assertValue(bridge.includes("--link: var(--link-color"), "链接色没有跟随 Typora 主题");
   assertValue(bridge.includes("--code-keyword: var(--syntax-keyword-color"), "语法色没有桥接");
   assertValue(bridge.startsWith(".editor-pane {"), "桥接变量没有限制在文档作用域");
+  assertValue(
+    !bridge.includes("--font-math:"),
+    "a Typora theme without --math-font was given the monospace font as its math font",
+  );
   assertValue(!typoraCompatibilityCss(":root { --doc-bg: white; }"), "内置主题不应被桥接覆盖");
-  const marks = read("src/styles/marks.css");
-  const blocks = read("src/styles/editor-blocks.css");
+  const marks = read("node_modules/@nota-md/core/src/styles/marks.css");
+  const blocks = read("node_modules/@nota-md/core/src/styles/editor-blocks.css");
   assertValue(!marks.includes("color: var(--link-color"), "link source still bypasses --link");
   assertValue(!blocks.includes("color: var(--link-color"), "live TOC still bypasses --link");
+});
+
+testCase("Typora themes only override the math font when they declare one", () => {
+  const bridge = typoraCompatibilityCss(`
+    :root {
+      --text-color: #111111;
+      --math-font: "Theme Math", serif;
+    }
+  `);
+  assertValue(
+    bridge.includes("--font-math: var(--math-font);"),
+    "an explicit Typora math font was not forwarded to Nota",
+  );
+  const direct = typoraCompatibilityCss(`
+    :root {
+      --text-color: #111111;
+      --font-math: "Direct Math", serif;
+    }
+  `);
+  assertValue(
+    !direct.includes("--font-math: var(--math-font);"),
+    "the compatibility layer overrode a theme's direct --font-math declaration",
+  );
 });
 
 testCase("Typora 主题只保留标题居中，正文块按书写方向靠左", () => {
@@ -146,7 +222,7 @@ testCase("Typora 主题只保留标题居中，正文块按书写方向靠左", 
   );
   assertValue(!/:is\([^)]*h1/.test(bridge), "标题不应被正文对齐兜底覆盖");
 
-  const editorCss = read("src/styles/editor.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const editorCss = read("node_modules/@nota-md/core/src/styles/editor.css").replace(/\/\*[\s\S]*?\*\//g, "");
   assertValue(
     /\.editor-mount \.ProseMirror\s*\{[^}]*width:\s*100%/s.test(editorCss),
     "正文根没有吃满可用列宽，主题的 auto margin 会让空段落缩到中间",
@@ -238,9 +314,17 @@ testCase("Typora TOC and language controls map to Nota DOM", () => {
     "pre.md-fences.ty-contain-cm .md-fences-adv-panel .ty-cm-lang-input",
   );
   assertValue(
-    language.endsWith(" .nota-code-lang-wrap") &&
+    language.endsWith(".nota-code-lang-wrap .nota-code-lang-input") &&
       !language.includes(".md-fences-adv-panel"),
-    "Typora's language picker subtree was mapped inside the pre instead of beside it",
+    "Typora's language input styles were applied to the wrapper instead of the input",
+  );
+  const panel = scopeDocThemeSelector(
+    "pre.md-fences.ty-contain-cm.md-focus .md-fences-adv-panel",
+  );
+  assertValue(
+    panel.endsWith(".nota-code-lang-wrap") &&
+      !panel.includes(".nota-code-lang-input"),
+    "Typora's language picker positioning was not kept on its wrapper",
   );
 });
 
@@ -260,7 +344,7 @@ testCase("HTML export applies export-only Typora rules and compatibility variabl
     editor.includes(".typora-export"),
     "export-only Typora rules leaked into the editor surface",
   );
-  const exportSource = read("src/editor/export.ts");
+  const exportSource = read("node_modules/@nota-md/core/src/editor/export.ts");
   const bridge = read("src/bridge/nota-core-host.ts");
   const docTheme = read("src/styles/doc-theme.ts");
   assertValue(

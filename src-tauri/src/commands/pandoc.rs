@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
 use crate::error::{NotaError, Result};
+use crate::page_layout::ExportPageLayout;
 use crate::pandoc::{self, Format, ImportFormat, PandocExport, PandocImport, PandocProbe, Route};
 use crate::pdf_render;
 
@@ -37,6 +38,7 @@ pub async fn nota_pandoc_export(
     html: Option<String>,
     theme_css: Option<String>,
     pandoc_args: Option<String>,
+    page_layout: Option<ExportPageLayout>,
 ) -> Result<PandocExport> {
     let kind = Format::from_id(&format)
         .ok_or_else(|| NotaError::other(format!("Unsupported export format: {format}")))?;
@@ -46,6 +48,7 @@ pub async fn nota_pandoc_export(
     let extras = pandoc::PandocExtras {
         theme_css: theme_css.unwrap_or_default(),
         pandoc_args: pandoc_args.unwrap_or_default(),
+        page_layout,
     };
 
     let export_target = target.clone();
@@ -77,12 +80,14 @@ pub async fn nota_pandoc_export(
                     display_error_message(&e)
                 )));
             };
+            let layout = crate::pdf_print::PdfLayout::default()
+                .with_export_layout(page_layout);
             let engine = pdf_render::render_2(
                 &app,
                 &html,
                 doc_dir.as_deref(),
                 &target,
-                crate::pdf_print::PdfLayout::default(),
+                layout,
             )?;
             Ok(PandocExport {
                 path: target.display().to_string(),

@@ -237,6 +237,7 @@ export function EditorPane({ settings, onChange }: PaneProps) {
         </SettingRow>
         <SettingRow
           label={t("Caret blinking")}
+          layout="stacked"
           description={t(
             "Step switches the caret between visible and hidden. Fade uses the smooth macOS-style breathing transition. Steady keeps the caret always visible.",
           )}

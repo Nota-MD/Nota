@@ -1,5 +1,5 @@
 /**
- * `src/editor/link-edit.ts`（插入 / 编辑 / 去掉链接的判据，`docs/07` 第 96 ＋ 102 项，
+ * `node_modules/@nota-md/core/src/editor/link-edit.ts`（插入 / 编辑 / 去掉链接的判据，`docs/07` 第 96 ＋ 102 项，
  * 2026-10-07）的**可运行**测试集。
  *
  * # 跑法（不装任何包：`esbuild` 与 `node` 仓库里都现成）
@@ -48,7 +48,7 @@ import {
   sourceLinkRange,
   linkRange,
   linkDropPoint,
-} from "../src/editor/link-edit";
+} from "@nota-md/core/editor/link-edit";
 
 /* ── 极小的测试工装（与 `select.test.ts` 同一套长相）───────────────────── */
 
@@ -384,7 +384,7 @@ testCase("摘链接事务：空区间 → 不派事务", () => {
 });
 
 testCase("Ctrl/Cmd click skips source reveal and reaches the opener path", () => {
-  const reveal = readFileSync("src/editor/link-source-reveal.ts", "utf8");
+  const reveal = readFileSync("node_modules/@nota-md/core/src/editor/link-source-reveal.ts", "utf8");
   const click = readFileSync("src/ui/useLinkClick.ts", "utf8");
   assertValue(
     /mousedown:[\s\S]*?event\.ctrlKey[\s\S]*?event\.metaKey[\s\S]*?preventDefault\(\)/s.test(reveal),
@@ -397,7 +397,8 @@ testCase("Ctrl/Cmd click skips source reveal and reaches the opener path", () =>
 });
 
 testCase("one Left at the rendered link tail enters the editable source", () => {
-  const reveal = readFileSync("src/editor/link-source-reveal.ts", "utf8");
+  const reveal = readFileSync("node_modules/@nota-md/core/src/editor/link-source-reveal.ts", "utf8");
+  const linkEdit = readFileSync("node_modules/@nota-md/core/src/editor/link-edit.ts", "utf8");
   assertValue(
     /caretAtSourceEnd\s*&&\s*caret\s*>=\s*run\.to\s*\?\s*run\.from\s*\+\s*node\.nodeSize\s*-\s*1/s.test(
       reveal,
@@ -405,7 +406,8 @@ testCase("one Left at the rendered link tail enters the editable source", () => 
     "the first tail Left still parks outside the source node",
   );
   assertValue(
-    reveal.includes("getComputedStyle(anchor).color") &&
+    reveal.includes("renderedInlineLinkColor(view, anchor)") &&
+      linkEdit.includes("getComputedStyle(element).color") &&
       reveal.includes("--nota-inline-link-color"),
     "the source node does not preserve the rendered link color",
   );
@@ -416,7 +418,8 @@ testCase("one Left at the rendered link tail enters the editable source", () => 
   );
   assertValue(
     reveal.includes("https://nota.invalid/") &&
-      reveal.includes("getComputedStyle(probe).color"),
+      reveal.includes("renderedInlineLinkColor(view, probe)") &&
+      linkEdit.includes("color:var(--link)"),
     "newly completed links cannot resolve the document theme link color",
   );
   assertValue(
@@ -427,7 +430,7 @@ testCase("one Left at the rendered link tail enters the editable source", () => 
 });
 
 testCase("opening a document does not reveal a link at the initial caret", () => {
-  const create = readFileSync("src/editor/create.ts", "utf8");
+  const create = readFileSync("node_modules/@nota-md/core/src/editor/create.ts", "utf8");
   assertValue(
     /setSelection\(TextSelection\.atStart\(view\.state\.doc\)\)[\s\S]*?setMeta\(linkSourceRevealKey,\s*"settle"\)/.test(
       create,

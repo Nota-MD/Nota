@@ -7,12 +7,12 @@ import {
   type SetStateAction,
 } from "react";
 
-import type { CommandState } from "@/editor/command-state";
-import type { SelectionSnapshot } from "@/editor/caret-snapshot";
+import type { CommandState } from "@nota-md/core/editor/command-state";
+import type { SelectionSnapshot } from "@nota-md/core/editor/caret-snapshot";
 import type { DocId, Document, PluginReviewDiff, ViewMode } from "@/bridge/ipc";
 import type { Settings } from "@/bridge/types";
 import type { Toast } from "@/ui/Toasts";
-import { recognizeTextItemType } from "@/editor/file-kind";
+import { recognizeTextItemType } from "@nota-md/core/editor/file-kind";
 import { EditorPane, type EditorPaneHandle } from "@/ui/EditorPane";
 import { ExternalChangeBar } from "@/ui/ExternalChangeBar";
 import { FindBar } from "@/ui/FindBar";

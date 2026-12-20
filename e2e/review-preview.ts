@@ -3,19 +3,14 @@ import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 
 import type { PluginReviewDiff } from "@/bridge/ipc";
-import { createEditor } from "@/editor/create";
-import type { previewMode } from "@/editor/review";
+import { createEditor } from "@nota-md/core/editor/create";
+import type { previewMode } from "@nota-md/core/editor/review";
 import { ReviewBar } from "@/ui/ReviewBar";
 
+import "@nota-md/core/base.css";
 import "@/styles/theme.css";
 import "@/styles/app.css";
-import "@/styles/editor.css";
-import "@/styles/editor-inline.css";
-import "@/styles/editor-blocks.css";
-import "@/styles/code-block.css";
-import "@/styles/marks.css";
-import "@/styles/diagram.css";
-import "@/styles/math.css";
+import "@nota-md/core/editor.css";
 import "@/styles/review.css";
 
 mockIPC((command) => {

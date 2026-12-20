@@ -1,11 +1,24 @@
 # 16 - Nota Core
 
-> Last synchronized: 2026-12-13
+> Last synchronized: 2026-12-20
 
 Nota Core is the host-neutral editor engine exported as `@nota-md/core`. It
 contains the editing surface, Markdown schema, input rules, NodeViews, commands
 and editor CSS. It does not contain the Nota application shell or the Lua plugin
 platform.
+
+## Published package
+
+- npm: <https://www.npmjs.com/package/@nota-md/core>
+- Install: `npm install @nota-md/core`
+- Repository: <https://github.com/nota-md/nota-core>
+- Package version in this release cycle: `0.23.0-unstable`
+- Stylesheet entry: `@nota-md/core/styles.css`
+
+The package is built and published from the separate `nota-core` repository.
+The desktop shell consumes it as the `@nota-md/core` dependency. The npm tarball
+includes only the built JavaScript, CSS, type declarations, source used by the
+source-contract tests, README and license.
 
 ## Boundary
 
@@ -30,32 +43,55 @@ points only as ordinary programmatic composition.
 
 ## Source and version
 
-The editor source remains under `src/editor`, is built into
-`packages/nota-core/dist`, and uses the root Nota release version. Core is not a
-second hand-maintained source tree: `tools/check-version.sh` requires
-`package.json` and `packages/nota-core/package.json` to match.
+The editor source lives under `src/editor` in the `nota-core` repository, is
+built into its `dist/`, and is published as `@nota-md/core`. The package version
+is independent from the desktop application version. The shell repository's
+`tools/check-version.sh` keeps the application version sources aligned and
+validates the declared Core dependency as semver separately.
 
-Build the package with:
+Verify the published package metadata with:
 
 ```sh
-podman exec -u 1000 -w "$PWD" tauri-dev npm run build:core
+npm view @nota-md/core version dist-tags dist.tarball
+```
+
+Build and test the package from the `nota-core` repository:
+
+```sh
+podman exec -u 1000 -w "$PWD" tauri-dev npm run build
+podman exec -u 1000 -w "$PWD" tauri-dev npm test
 ```
 
 The package contains:
 
-- `dist/nota-core.js`
-- lazy chunks under `dist/`
+- per-module ESM entries under `dist/editor/` and supporting chunks under `dist/`
 - `dist/nota-core.css`
 - generated TypeScript declarations under `dist/types/`
+- `README.md`
+- `LICENSE`
+
+`publishConfig.access` is `public`, and the build embeds the version from
+the Core repository's `package.json` into `NOTA_CORE_VERSION`.
 
 The built JavaScript must not reference `@tauri-apps`, the Nota bridge, Nota UI
-or application i18n. `tools/architecture-audit.mjs` enforces the same rule at
-source level by rejecting editor imports from `bridge` and `i18n`.
+or application i18n. The shell repository's `tools/architecture-audit.mjs`
+scans the installed Core source as well as the shell source and rejects those
+imports.
+
+## Mermaid error diagram compatibility
+
+Core uses Mermaid 13.0.0 for parsing and rendering valid diagrams. Mermaid 13
+removed the classic bomb error diagram, so Core keeps the official Mermaid
+11.12.0 error artwork in the isolated
+`src/editor/mermaid-error-diagram.ts` module. That compatibility module keeps
+the upstream 2412x512 viewBox, six bomb paths, labels, and 512px native maximum
+display width. Error rendering never patches, forks, or downgrades the
+installed Mermaid package.
 
 ## Electron proof
 
-`e2e/electron-core` is an independent Electron host. It imports the built
-workspace package, supplies its own host adapter and verifies:
+`e2e/electron-core` in the Core repository is an independent Electron host. It
+imports the built package, supplies its own host adapter and verifies:
 
 - the editor mounts without Tauri globals;
 - Markdown is parsed and serialized;
@@ -66,7 +102,7 @@ workspace package, supplies its own host adapter and verifies:
 Run the source probe and packaged Linux x86_64 probe with:
 
 ```sh
-podman exec -u 1000 -w "$PWD" tauri-dev npm run test:electron-core
+podman exec -u 1000 -w "$PWD" tauri-dev npm run test:electron
 ```
 
 The packaged output is written under

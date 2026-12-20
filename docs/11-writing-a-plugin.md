@@ -1434,6 +1434,12 @@ fallback metadata only and missing bases resolve to English. Plugin Lua locale
 tables remain extension-owned and may require reload when their language is
 changed.
 
+The host may also localize punctuation around interpolated values. For example,
+the quit guard calls `t("\"{0}\"", title)` so English uses straight quotation
+marks while the Chinese table maps the same ASCII source key to corner
+brackets. Keep the source key ASCII and put locale-specific punctuation in the
+translation table rather than hardcoding it in TypeScript.
+
 ## 0.22.0-unstable host localization note
 
 The Recording Assistant and new Settings labels use the host's existing

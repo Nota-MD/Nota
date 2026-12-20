@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, on, type PluginInfo } from "@/bridge/ipc";
-import type { VimInputConfig } from "@/editor/plugin-vim-types";
+import type { VimInputConfig } from "@nota-md/core/editor/plugin-vim-types";
 
 /**
  * Pull the keyboard adapter published by a loaded `editor.input` extension.

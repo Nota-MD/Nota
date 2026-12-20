@@ -3,13 +3,13 @@ import {
   handleVimKey,
   recordVimInsertText,
   type VimEngineHost,
-} from "@/editor/plugin-vim-engine";
-import type { EditorOp } from "@/editor/plugin-vim-ops";
+} from "@nota-md/core/editor/plugin-vim-engine";
+import type { EditorOp } from "@nota-md/core/editor/plugin-vim-ops";
 import {
   initialVimStatus,
   type VimInputConfig,
   type VimInputStatus,
-} from "@/editor/plugin-vim-types";
+} from "@nota-md/core/editor/plugin-vim-types";
 import { readFileSync } from "node:fs";
 
 let passed = 0;

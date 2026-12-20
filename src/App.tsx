@@ -37,7 +37,7 @@ import { useClipboard } from "@/ui/useClipboard";
 import { useFindBar } from "@/ui/useFindBar";
 import { useFocusSession } from "@/ui/useFocusSession";
 import { useMenus, zenChromeActive } from "@/ui/useMenus";
-import type { CommandState } from "@/editor/command-state";
+import type { CommandState } from "@nota-md/core/editor/command-state";
 import { useDocTheme, useDocThemeSlot } from "@/ui/useDocTheme";
 import { useUiStyles } from "@/ui/useUiStyles";
 import { useSettingsFile } from "@/ui/useSettingsFile";
@@ -49,6 +49,7 @@ import { useWindowControls } from "@/ui/useWindowControls";
 import { EditorArea } from "@/ui/EditorArea";
 import { useAppWindowRegistry } from "@/ui/useAppWindowRegistry";
 import { WindowIdOverlay } from "@/ui/WindowIdOverlay";
+import { documentExportLayout } from "@/ui/export-layout";
 import { useExportFeature } from "@/ui/useExportFeature";
 import { useCommandTable } from "@/ui/useCommandTable";
 import { usePlugins } from "@/ui/usePlugins";
@@ -345,6 +346,7 @@ export default function App() {
     docs,
     getMarkdown: getEditorMarkdown,
     themeId: slot.id,
+    settings,
     exportSettings: settings?.export,
     toast,
     askConfirm,
@@ -400,7 +402,13 @@ export default function App() {
       toast(t("Could not change read-only mode: {0}", String(error)), "error");
     });
   }, [aboutOnly, menuFeatures.readOnly, settingsOnly, t, toast]);
-  useDevBridgePreview({ markdown: getEditorMarkdown, themeId: slot.id, title: activeDoc?.title ?? "Nota", editorRef });
+  useDevBridgePreview({
+    markdown: getEditorMarkdown,
+    themeId: slot.id,
+    title: activeDoc?.title ?? "Nota",
+    editorRef,
+    pageLayout: documentExportLayout(settings),
+  });
 
   //
 
@@ -411,7 +419,6 @@ export default function App() {
 
     heavyScan: () => void api.theme.list().then(setThemes),
     toast,
-    askConfirm: dialog.askConfirm,
   });
 
   const { styles: uiStyles, openStylesDir, refreshStyles, importTheme, importTyporaTheme } = useUiStyles(settings, toast, refreshThemes, !settingsOnly);

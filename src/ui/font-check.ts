@@ -119,6 +119,10 @@ export function firstSelectableFontFamily(css: string): string | null {
   return selectableFontFamilies(css)[0] ?? null;
 }
 
+function withoutComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
 
 
 
@@ -127,6 +131,7 @@ export function firstSelectableFontFamily(css: string): string | null {
 
 
 export function selectableFontFamilies(css: string): string[] {
+  css = withoutComments(css);
   const match =
     /--font-doc\s*:\s*([^;]+);/.exec(css) ??
     /--font-family\s*:\s*([^;]+);/.exec(css);
@@ -146,6 +151,7 @@ export function selectableFontFamilies(css: string): string[] {
     "initial",
     "unset",
     "-apple-system",
+    "blinkmacsystemfont",
     "",
   ]);
   return match[1]
@@ -156,6 +162,7 @@ export function selectableFontFamilies(css: string): string[] {
 
 /** Font families supplied by `@font-face` rules in a theme stylesheet. */
 export function declaredThemeFamilies(css: string): string[] {
+  css = withoutComments(css);
   const families = new Set<string>();
   const rules = /@font-face\s*\{([^}]*)\}/gi;
   for (const match of css.matchAll(rules)) {
@@ -164,4 +171,23 @@ export function declaredThemeFamilies(css: string): string[] {
     if (name) families.add(name);
   }
   return [...families];
+}
+
+/**
+ * A theme warning is only valid when its first preferred family is neither
+ * bundled by the stylesheet nor installed. Later OS-specific fallbacks are
+ * intentionally allowed to be absent on another platform.
+ */
+export function missingPreferredFontFamily(
+  css: string,
+  available: (family: string) => boolean = canUseFontFamily,
+): string | null {
+  const preferred = firstSelectableFontFamily(css);
+  if (!preferred) return null;
+  const preferredKey = normalizeFontFamily(preferred).toLowerCase();
+  const bundled = declaredThemeFamilies(css).some(
+    (family) => normalizeFontFamily(family).toLowerCase() === preferredKey,
+  );
+  if (bundled || available(preferred)) return null;
+  return preferred;
 }

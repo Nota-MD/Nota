@@ -70,7 +70,7 @@ testCase("the second preview editor and its synchronization chain are gone", () 
 });
 
 testCase("split layout CSS is gone while source and typewriter styles remain", () => {
-  const css = read("src", "styles", "editor.css");
+  const css = read("node_modules", "@nota-md", "core", "src", "styles", "editor.css");
   assertValue(!css.includes("editor-pane-split"), "split pane layout CSS remains");
   assertValue(!css.includes("editor-preview"), "split preview marker CSS remains");
   assertValue(

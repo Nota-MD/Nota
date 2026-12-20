@@ -1,5 +1,5 @@
 /**
- * `src/editor/smart-punctuation.ts`（智能标点）的**可运行**测试集。
+ * `node_modules/@nota-md/core/src/editor/smart-punctuation.ts`（智能标点）的**可运行**测试集。
  * 2026-09-27 写，与那个文件同批落地。
  *
  * # 跑法（不装任何包：`esbuild` 与 `node` 仓库里都现成）
@@ -43,7 +43,7 @@
  *   第一件事**（敲一次 `---`，再敲一次 `a--b`，还要敲一次 `| --- | --- |`
  *   看表格出不出来）。
  * - **`Render` 那条装饰的真长相没验**：`.nota-smart-hide` 压成 0 宽、
- *   widget 顶上去，是 CSS ＋ DOM 的事（`src/styles/editor.css`）。
+ *   widget 顶上去，是 CSS ＋ DOM 的事（`node_modules/@nota-md/core/src/styles/editor.css`）。
  *   这里只验到"该挂哪儿"，验不到"看着对不对"。
  * - **行内代码里的行为没验**：`inCodeMark: false` 那一句守的是
  *   `run()` 里的分支，要真 view 才走得到（见那个常量上的长注释）。
@@ -61,7 +61,7 @@ import {
   isTableDelimiterOnly,
   DefaultPunctuationSettings,
   type punctuationSettings,
-} from "../src/editor/smart-punctuation";
+} from "@nota-md/core/editor/smart-punctuation";
 
 /* ── 一支极小的测试工装（与 `inline-marks.test.ts` 同一套长相）── */
 

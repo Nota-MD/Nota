@@ -67,7 +67,7 @@ testCase("Windows prints through WebView2 system print UI without opening Edge",
     "await api.print.system({",
     "PDF export does not request native Windows printing",
   );
-  const bridge = read("src/bridge/ipc.ts");
+  const bridge = read("src/bridge/ipc-export.ts");
   contains(bridge, 'invoke<PrintBackend>("nota_print_backend")', "IPC 没有后端查询");
   const rust = read("src-tauri/src/commands/print.rs");
   contains(rust, 'cfg!(target_os = "linux")', "Linux 未标记支持");

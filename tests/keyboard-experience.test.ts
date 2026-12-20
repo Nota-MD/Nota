@@ -26,7 +26,7 @@ import {
   parseKeyboardLinkSource,
   sourceImageAtCaret,
   sourceLinkAtCaret,
-} from "../src/editor/keyboard-experience";
+} from "@nota-md/core/editor/keyboard-experience";
 
 let pass = 0;
 let fail = 0;
@@ -236,10 +236,10 @@ testCase("the optional plugin is not installed when disabled", () => {
 });
 
 testCase("the editor, settings and click path are wired to the same switch", () => {
-  const assemble = readFileSync("src/editor/assemble.ts", "utf8");
+  const assemble = readFileSync("node_modules/@nota-md/core/src/editor/assemble.ts", "utf8");
   const area = readFileSync("src/ui/EditorArea.tsx", "utf8");
   const pane = readFileSync("src/ui/EditorPane.tsx", "utf8");
-  const create = readFileSync("src/editor/create.ts", "utf8");
+  const create = readFileSync("node_modules/@nota-md/core/src/editor/create.ts", "utf8");
   const clicks = readFileSync("src/ui/useLinkClick.ts", "utf8");
   const settingsPane = readFileSync("src/ui/settings/panes/EditorPane.tsx", "utf8");
   const rustSettings = readFileSync("src-tauri/src/settings/editor.rs", "utf8");
@@ -278,10 +278,11 @@ testCase("the editor, settings and click path are wired to the same switch", () 
 });
 
 testCase("styles reveal both media kinds without touching document text", () => {
-  const marks = readFileSync("src/styles/marks.css", "utf8");
-  const source = readFileSync("src/editor/keyboard-experience.ts", "utf8");
-  const reveal = readFileSync("src/editor/link-source-reveal.ts", "utf8");
-  const video = readFileSync("src/styles/video.css", "utf8");
+  const marks = readFileSync("node_modules/@nota-md/core/src/styles/marks.css", "utf8");
+  const source = readFileSync("node_modules/@nota-md/core/src/editor/keyboard-experience.ts", "utf8");
+  const reveal = readFileSync("node_modules/@nota-md/core/src/editor/link-source-reveal.ts", "utf8");
+  const linkEdit = readFileSync("node_modules/@nota-md/core/src/editor/link-edit.ts", "utf8");
+  const video = readFileSync("node_modules/@nota-md/core/src/styles/video.css", "utf8");
   equal(marks.includes(".nota-keyboard-link-source"), true, "link source style");
   equal(marks.includes(".nota-link-source-label"), true, "link-source label style");
   equal(
@@ -385,9 +386,11 @@ testCase("styles reveal both media kinds without touching document text", () => 
   );
   equal(
     source.includes("--nota-inline-link-color") &&
-      source.includes("getComputedStyle(anchor).color"),
+      source.includes("renderedInlineLinkColor(view, anchor ?? null)") &&
+      linkEdit.includes("getComputedStyle(element).color") &&
+      linkEdit.includes("color:var(--link)"),
     true,
-    "link source editing does not snapshot the rendered link color",
+    "link source editing does not snapshot a theme-specific rendered link color",
   );
   const docTheme = readFileSync("src/styles/doc-theme.ts", "utf8");
   equal(

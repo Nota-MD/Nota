@@ -23,12 +23,12 @@
 # # 名称表：`file_type_<名字>.svg`
 #
 # ⚠️ **这张表是"哪些图标有"，不是"哪些语言有图标"**——语言 id 到图标的映射
-# 在 `src/editor/lang-icons-real.ts` 里（那边一个图标可以对应好几个语言 id，
+# 在 `node_modules/@nota-md/core/src/editor/lang-icons-real.ts` 里（那边一个图标可以对应好几个语言 id，
 # 比如 `js` 与 `javascript`）。两边对不上的话，`tests/lang-icons.test.ts` 会红。
 #
 # ⚠️ **这张表里没有的，不代表语言没有图标可用**：`refractor` 里一共 400 个
 # 语言 id，任何图标集都覆盖不全，查不到的一律回落到首字母徽章
-# （`src/editor/lang-icon.ts`）。所以**少一个名字不是错**，只是那个语言少一颗图。
+# （`node_modules/@nota-md/core/src/editor/lang-icon.ts`）。所以**少一个名字不是错**，只是那个语言少一颗图。
 #
 # ⚠️ 有几个名字是"vscode-icons 里就叫这个、和语言名不一样"的，别照语言名猜：
 #   - `dartlang` 不是 `dart`      - `shell` 不是 `bash`

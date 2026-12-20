@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { open as selectTextItem } from "@/ui/file-picker";
 
-import { imageSliceExtension } from "@/editor/image-kind";
+import { imageSliceExtension } from "@nota-md/core/editor/image-kind";
 import { useT } from "@/i18n";
 import { DialogClose } from "@/ui/DialogClose";
 import type { ImageAnswer, ImageRequest } from "@/ui/useDialogs";

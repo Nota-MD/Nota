@@ -9,6 +9,7 @@ import { FocusAlarmWindow } from "./ui/FocusAlarmWindow";
 import { ZoomHud } from "./ui/ZoomHud";
 import adwaitaFontLicense from "./assets/fonts/adwaita/LICENSE.txt?url";
 
+import "@nota-md/core/base.css";
 import "./styles/theme.css";
 import "./styles/theme/adwaita-fonts.css";
 
@@ -75,40 +76,7 @@ import "./styles/color-picker.css";
 
 
 
-import "./styles/editor.css";
-import "./styles/github-alert.css";
-
-import "./styles/editor-inline.css";
-
-import "./styles/editor-blocks.css";
-
-
-
-
-
-import "./styles/code-block.css";
-
-
-
-
-
-
-import "./styles/marks.css";
-
-
-
-import "./styles/diagram.css";
-
-
-
-
-
-import "./styles/math.css";
-
-
-
-
-import "./styles/video.css";
+import "@nota-md/core/editor.css";
 
 
 

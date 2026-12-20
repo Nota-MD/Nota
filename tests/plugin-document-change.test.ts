@@ -17,9 +17,9 @@ const events = readFileSync("src/ui/useAppEvents.ts", "utf8");
 const editor = readFileSync("src/ui/EditorPane.tsx", "utf8");
 const handle = readFileSync("src/ui/useEditorHandle.ts", "utf8");
 const editorArea = readFileSync("src/ui/EditorArea.tsx", "utf8");
-const create = readFileSync("src/editor/create.ts", "utf8");
+const create = readFileSync("node_modules/@nota-md/core/src/editor/create.ts", "utf8");
 const review = readFileSync("src/styles/review.css", "utf8");
-const theme = readFileSync("src/styles/theme/base.css", "utf8");
+const theme = readFileSync("node_modules/@nota-md/core/src/styles/theme/base.css", "utf8");
 
 ok(
   events.includes('p.op === "replace-all"') &&

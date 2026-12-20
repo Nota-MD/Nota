@@ -39,7 +39,7 @@ check("字体大小写编辑区变量，不写外壳字体变量", () => {
 
 check("外壳根字号与编辑区基准字号来自不同变量", () => {
   const app = read("src/styles/app.css");
-  const editor = read("src/styles/editor.css");
+  const editor = read("node_modules/@nota-md/core/src/styles/editor.css");
   contains(app, "font-size: var(--ui-font-size);", "外壳根字号不是 UI 变量");
   contains(
     editor,
@@ -91,8 +91,8 @@ check("双指缩放固定走整页缩放，并拦截 WebView 原生缩放", () =
 });
 
 check("源码模式跟随编辑区字号，行内公式分隔符跟随正文", () => {
-  const source = read("src/editor/source.ts");
-  const math = read("src/styles/math.css");
+  const source = read("node_modules/@nota-md/core/src/editor/source.ts");
+  const math = read("node_modules/@nota-md/core/src/styles/math.css");
   contains(
     source,
     'fontSize: "var(--editor-font-size, var(--ui-font-size, 15px))"',

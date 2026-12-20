@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import { Schema } from "@milkdown/kit/prose/model";
 import { EditorState, NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 
-import { keyboardEntryPosition } from "../src/editor/code-block-boundary";
+import { keyboardEntryPosition } from "@nota-md/core/editor/code-block-boundary";
 import {
   createTypedDiagramBlock,
   deleteDiagramBeforeEmptyTextBlock,
   imageTableConvertReplace,
   isMermaidFenceLanguage,
   mermaidSourceForLanguage,
-} from "../src/editor/diagram-node";
+} from "@nota-md/core/editor/diagram-node";
 
 let passed = 0;
 let failed = 0;
@@ -94,8 +94,8 @@ testCase("sequence and flow fences convert to diagram nodes", () => {
 });
 
 testCase("typed diagram fences wait for Enter and use the shared alias gate", () => {
-  const source = readFileSync("src/editor/diagram-node.ts", "utf8");
-  const view = readFileSync("src/editor/diagram-view.ts", "utf8");
+  const source = readFileSync("node_modules/@nota-md/core/src/editor/diagram-node.ts", "utf8");
+  const view = readFileSync("node_modules/@nota-md/core/src/editor/diagram-view.ts", "utf8");
   assert(
     !source.includes("new InputRule("),
     "diagram fence still commits before Enter",
@@ -324,7 +324,7 @@ testCase("arrow keys enter a diagram from adjacent paragraphs", () => {
     ) === before.nodeSize,
     "ArrowLeft from the following paragraph did not target the diagram",
   );
-  const view = readFileSync("src/editor/diagram-view.ts", "utf8");
+  const view = readFileSync("node_modules/@nota-md/core/src/editor/diagram-view.ts", "utf8");
   assert(
     view.includes('dom.addEventListener("nota-code-block-focus", focusSource)') &&
       view.includes('dom.removeEventListener("nota-code-block-focus", focusSource)'),
@@ -338,24 +338,50 @@ testCase("arrow keys enter a diagram from adjacent paragraphs", () => {
   );
 });
 
-testCase("diagram errors keep the native bomb and never discard invalid source", () => {
-  const view = readFileSync("src/editor/diagram-view.ts", "utf8");
-  const renderer = readFileSync("src/editor/diagram-render.ts", "utf8");
-  const create = readFileSync("src/editor/create.ts", "utf8");
+testCase("diagram errors use the dedicated Mermaid 11 bomb and never discard invalid source", () => {
+  const view = readFileSync("node_modules/@nota-md/core/src/editor/diagram-view.ts", "utf8");
+  const renderer = readFileSync("node_modules/@nota-md/core/src/editor/diagram-render.ts", "utf8");
+  const bomb = readFileSync(
+    "node_modules/@nota-md/core/src/editor/mermaid-error-diagram.ts",
+    "utf8",
+  );
+  const create = readFileSync("node_modules/@nota-md/core/src/editor/create.ts", "utf8");
+  const css = readFileSync("node_modules/@nota-md/core/src/styles/diagram.css", "utf8");
   assert(
-    renderer.includes("document.querySelector(`#d${editNumber} svg`)?.outerHTML"),
-    "the native Mermaid bomb SVG is discarded before it can be displayed",
+    renderer.includes('from "@/editor/mermaid-error-diagram"') &&
+      renderer.includes("mermaidErrorDiagramSvg(clearMessage, editNumber)") &&
+      !renderer.includes("errorBombPaths"),
+    "render failures do not use the isolated Mermaid 11 error diagram",
+  );
+  assert(
+    bomb.includes("viewBoxWidth: 2412") &&
+      bomb.includes("viewBoxHeight: 512") &&
+      bomb.includes("maxWidth: 512") &&
+      bomb.includes('"Syntax error in text"') &&
+      bomb.includes("mermaid version ${version}"),
+    "the classic Mermaid 11 bomb geometry or labels changed",
   );
   assert(
     view.includes("if (result2.imageShape)") &&
-      view.includes("preview.innerHTML = result2.imageShape") &&
-      view.includes("fitDiagramToPreview()"),
-    "the diagram view does not show the native error graphic",
+      view.includes("installRenderedSvg(preview, result2.imageShape)") &&
+      view.includes("fitDiagramToPreview()") &&
+      view.includes('detail.className = "nota-diagram-error-detail"') &&
+      view.includes("detail.textContent = `ERROR: ${result2.clearMessage}`"),
+    "the diagram view does not show the native bomb with its full error message",
   );
   assert(
-    renderer.includes("errorBkgColor: theme.danger") &&
-      renderer.includes("errorTextColor: theme.danger"),
-    "the native bomb and message do not follow the document danger color",
+    css.includes(".error-icon") &&
+      css.includes(".error-text") &&
+      css.includes(".nota-diagram-error-detail") &&
+      css.includes("fill: var(--danger);") &&
+      css.includes("stroke: var(--danger);") &&
+      !css.includes(".error-frame"),
+    "the error bomb and message do not follow the document danger color",
+  );
+  assert(
+    renderer.includes("clearRemoveRemnantKeep(editNumber)") &&
+      view.includes("your source is untouched in the document"),
+    "Mermaid render failure leaks generated nodes or discards the source",
   );
   assert(
     view.includes("pendingDiagramFlushes.add(firstDispatch)") &&
@@ -372,6 +398,42 @@ testCase("diagram errors keep the native bomb and never discard invalid source",
     view.includes("if (isSaveShortcut(event))") &&
       view.includes("firstDispatch();"),
     "saving while the diagram source has focus can persist stale text",
+  );
+});
+
+testCase("Mermaid SVG styles inherit the page CSP nonce", () => {
+  const renderer = readFileSync("node_modules/@nota-md/core/src/editor/diagram-render.ts", "utf8");
+  const view = readFileSync("node_modules/@nota-md/core/src/editor/diagram-view.ts", "utf8");
+  assert(
+    renderer.includes('import { pageNonce } from "@/styles/inline-style"') &&
+      renderer.includes("style.nonce = nonce") &&
+      renderer.includes("element.style.cssText = cssText"),
+    "Mermaid does not attach the page nonce or restore blocked inline styles",
+  );
+  assert(
+    view.includes("installRenderedSvg(preview, result2.imageShape)") &&
+      !view.includes("preview.innerHTML = result2.imageShape"),
+    "diagram frames still insert raw Mermaid SVG markup without CSP handling",
+  );
+});
+
+testCase("Mermaid 11 bomb stays isolated from the Mermaid 13 dependency", () => {
+  const source = readFileSync(
+    "node_modules/@nota-md/core/src/editor/mermaid-error-diagram.ts",
+    "utf8",
+  );
+  const dependency = JSON.parse(
+    readFileSync("node_modules/mermaid/package.json", "utf8"),
+  ) as { version: string };
+  assert(
+    source.includes("Mermaid 11.12.0 error diagram compatibility renderer") &&
+      source.includes("without modifying or downgrading the installed Mermaid package"),
+    "the Mermaid 11 port is not documented as an isolated compatibility module",
+  );
+  assert(dependency.version === "13.0.0", "Mermaid was downgraded instead of keeping 13.x");
+  assert(
+    !source.includes("@mermaid-js/mermaid-core") && !source.includes("node_modules/mermaid"),
+    "the compatibility module edits or patches the installed Mermaid 13 package",
   );
 });
 

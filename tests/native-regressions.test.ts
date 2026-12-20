@@ -29,7 +29,7 @@ function equal(actual: unknown, expected: unknown, message: string): void {
 console.log("\n[Native platform regressions]");
 
 testCase("Windows source mode keeps a nonzero unbounded wrapping content width", () => {
-  const css = read("src", "styles", "editor.css");
+  const css = read("node_modules", "@nota-md", "core", "src", "styles", "editor.css");
   const block =
     /\.editor-pane-source \.editor-mount \.cm-content\.cm-lineWrapping\s*\{([\s\S]*?)\n\}/.exec(
       css,
@@ -45,7 +45,7 @@ testCase("Windows source mode keeps a nonzero unbounded wrapping content width",
 
 
 testCase("Windows CJK fallback stays sans instead of Songti", () => {
-  const base = read("src", "styles", "theme", "base.css");
+  const base = read("node_modules", "@nota-md", "core", "src", "styles", "theme", "base.css");
   const latex = read("src", "styles", "themes", "latex.css");
   const typography = read("src", "styles", "doc-typography.ts");
   equal(
@@ -68,7 +68,7 @@ testCase("settings and about windows are not restored at startup", () => {
 });
 
 testCase("selected opaque nodes fall back to Markdown for Ctrl+C", () => {
-  const create = read("src", "editor", "create.ts");
+  const create = read("node_modules", "@nota-md", "core", "src", "editor", "create.ts");
   equal(create.includes("NodeSelection"), true, "node selection import");
   equal(create.includes("ctx.get(serializerCtx)(sel.node)"), true, "node serializer fallback");
   equal(create.includes('return { text: markdown, html: dom.innerHTML };'), true, "clipboard payload");

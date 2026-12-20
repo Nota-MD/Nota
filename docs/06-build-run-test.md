@@ -244,13 +244,21 @@ The four commands match the "four before commit" in `docs/09` §6. Script compar
 |---|---|---|
 | `dev` | `vite` | Frontend only |
 | `build` | `tsc --noEmit && vite build` | Combined version of ②③ |
-| `build:core` | Vite library build plus TypeScript declarations | Produces `packages/nota-core/dist` |
 | `typecheck` | `tsc --noEmit` | ② |
-| `test:electron-core` | Build Core, build an Electron renderer, run source and packaged Linux x64 probes | Proves that the package has no Tauri dependency |
+| `test:dom` | Chromium E2E followed by WebKitGTK E2E | Browser integration coverage |
 | `app` | `tauri dev` | ④, tauri starts vite itself per `beforeDevCommand` |
 | `app:build` | `tauri build` | Produce installer packages, see §2.4 |
 
 ⚠️ **Running `cargo build` directly outside the container fails** (no GTK/WebKit development headers).
+
+`@nota-md/core` is developed in the separate
+[`nota-core`](https://github.com/nota-md/nota-core) repository and uses its own
+version. `tools/check-version.sh` validates the application's three version
+sources together and validates the declared Core dependency as an independent
+semver value. The tag argument applies only to the desktop release. The
+published package is at <https://www.npmjs.com/package/@nota-md/core> and
+installs with `npm install @nota-md/core`. Core build, test and Electron probe
+commands run from that repository.
 
 ### 2.3 ⚠️ Two runtime pitfalls you will definitely hit
 
@@ -7287,6 +7295,10 @@ NOTA_BUILD_PLATFORM=x86_64-pc-windows-msvc npx vite build --outDir /tmp/nota-win
 test -z "$(grep -RhoE 'data-ui-style=(adwaita|macos)' /tmp/nota-win/assets/*.css)"
 test -z "$(find /tmp/nota-win -name '*Adwaita*.woff2')"
 ```
+
+The isolated CSP page also renders a Mermaid flowchart. It verifies that
+Mermaid's generated stylesheet carries the page nonce and that node fills and
+edge paths keep their themed values instead of falling back to black.
 
 The build must finish with no missing dynamic import, and the report records
 which first-party chunks changed. `none` is a no-op and remains the official

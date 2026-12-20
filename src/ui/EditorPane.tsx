@@ -20,19 +20,19 @@ import {
 import { documentTypographyVars } from "@/styles/doc-typography";
 import { useT } from "@/i18n";
 import { finishEditorBootstrap } from "@/ui/useBootReveal";
-import { LARGE_TEXT_THRESHOLD } from "@/editor/file-kind";
-import type { previewMode } from "@/editor/review";
+import { LARGE_TEXT_THRESHOLD } from "@nota-md/core/editor/file-kind";
+import type { previewMode } from "@nota-md/core/editor/review";
 import {
   type CommandPayload,
   type EditorCommand,
   type EditorHandle,
   type SelectionContent,
-} from "@/editor/create";
+} from "@nota-md/core/editor/create";
 
 
 import { FrontMatterBanner, type FrontMatterBannerHandle } from "@/ui/FrontMatterBanner";
-import type { CommandState } from "@/editor/command-state";
-import type { SelectionSnapshot } from "@/editor/caret-snapshot";
+import type { CommandState } from "@nota-md/core/editor/command-state";
+import type { SelectionSnapshot } from "@nota-md/core/editor/caret-snapshot";
 import { countText, type Counts } from "@/ui/outline";
 
 
@@ -46,13 +46,13 @@ import {
   typewriterPaddingCssProperty,
   typewriterPaddingForViewport,
   type WritingMode,
-} from "@/editor/writing-modes";
-import { emptyFindState, type FindOptions, type FindStatus } from "@/editor/find";
-import { readElementScrollRatio, readScrollRatio, restoreScrollRatio } from "@/editor/scroll-into-view";
-import { createDeferredSnapshot } from "@/editor/deferred-snapshot";
-import type { DeferredSnapshot } from "@/editor/deferred-snapshot";
+} from "@nota-md/core/editor/writing-modes";
+import { emptyFindState, type FindOptions, type FindStatus } from "@nota-md/core/editor/find";
+import { readElementScrollRatio, readScrollRatio, restoreScrollRatio } from "@nota-md/core/editor/scroll-into-view";
+import { createDeferredSnapshot } from "@nota-md/core/editor/deferred-snapshot";
+import type { DeferredSnapshot } from "@nota-md/core/editor/deferred-snapshot";
 import { debugError, debugEvent } from "@/ui/debug-log";
-import type { SourceHandle } from "@/editor/source";
+import type { SourceHandle } from "@nota-md/core/editor/source";
 
 
 import { createSourceEditingDevice, createWysiwygEditor } from "@/ui/pane-editors";
@@ -60,7 +60,7 @@ import {
   initialVimStatus,
   type VimInputConfig,
   type VimInputStatus,
-} from "@/editor/plugin-vim-types";
+} from "@nota-md/core/editor/plugin-vim-types";
 import { VimStatusOverlay } from "@/ui/VimStatusOverlay";
 import { recallEditorSelection, rememberEditorSelection } from "@/ui/editor-selection-memory";
 

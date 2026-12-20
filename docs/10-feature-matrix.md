@@ -27,10 +27,11 @@ It is the single source of truth for this matter: all **145** feature points, th
 > elsewhere.
 
 > **2026-12-13 Nota Core:** the editor is now buildable as the host-neutral
-> `@nota-md/core` package from the same repository version. Tauri services are
-> injected through `NotaCoreHost`; application plugin management remains in the
-> host. An Electron source/package probe verifies operation without Tauri,
-> Nota UI, the application bridge or `mockIPC`.
+> `@nota-md/core` package in the separate `nota-core` repository, with an
+> independent package version. Tauri services are injected through `NotaCoreHost`; application
+> plugin management remains in the host. An Electron source/package probe
+> verifies operation without Tauri, Nota UI, the application bridge or
+> `mockIPC`.
 
 > **2026-12-13:** source mode restores its top paper margin and removes the
 > CodeMirror focus frame. Typed or plain-text-pasted complete block-level HTML

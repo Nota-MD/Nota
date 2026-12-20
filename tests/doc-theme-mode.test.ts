@@ -30,7 +30,7 @@ function settings(partShare: Record<string, unknown>): Settings {
 console.log("\n【文档主题与界面明暗】");
 
 testCase("document background covers the full editor gutter", () => {
-  const editorCss = readFileSync("src/styles/editor.css", "utf8");
+  const editorCss = readFileSync("node_modules/@nota-md/core/src/styles/editor.css", "utf8");
   const appCss = readFileSync("src/styles/app.css", "utf8");
   assertValue(
     /\.editor-mount\s*\{[^}]*background:\s*var\(--doc-bg\)/s.test(editorCss),
@@ -79,7 +79,7 @@ testCase("Adwaita 深色补丁覆盖浅色表头、隔行底色和行内代码�
 });
 
 testCase("正文高亮色不继承深色界面主题", () => {
-  const css = readFileSync("src/styles/editor.css", "utf8");
+  const css = readFileSync("node_modules/@nota-md/core/src/styles/editor.css", "utf8");
   const pane = /\.editor-pane\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
   assertValue(pane.includes("--find-hit:"), "编辑区没有自己的查找普通命中色");
   assertValue(pane.includes("--find-current:"), "编辑区没有自己的查找当前命中色");
@@ -89,9 +89,9 @@ testCase("正文高亮色不继承深色界面主题", () => {
 });
 
 testCase("front matter is an inline themed CodeMirror block, not a sticky banner", () => {
-  const css = readFileSync("src/styles/editor.css", "utf8");
+  const css = readFileSync("node_modules/@nota-md/core/src/styles/editor.css", "utf8");
   const component = readFileSync("src/ui/FrontMatterBanner.tsx", "utf8");
-  const assemble = readFileSync("src/editor/assemble.ts", "utf8");
+  const assemble = readFileSync("node_modules/@nota-md/core/src/editor/assemble.ts", "utf8");
   const packageJson = JSON.parse(readFileSync("package.json", "utf8")) as {
     dependencies?: Record<string, string>;
   };
@@ -100,7 +100,7 @@ testCase("front matter is an inline themed CodeMirror block, not a sticky banner
   const scroller =
     /\.editor-frontmatter-source \.cm-scroller\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ??
     "";
-  const base = readFileSync("src/styles/theme/base.css", "utf8");
+  const base = readFileSync("node_modules/@nota-md/core/src/styles/theme/base.css", "utf8");
   assertValue(component.includes("new EditorView"), "front matter is not a CodeMirror editor");
   assertValue(component.includes("yaml()"), "front matter has no YAML language mode");
   assertValue(component.includes("syntaxHighlighting(yamlHighlight)"), "YAML uses fixed light colors");
@@ -145,8 +145,8 @@ testCase("front matter is an inline themed CodeMirror block, not a sticky banner
 });
 
 testCase("source mode leaves wrapping and horizontal overflow to CodeMirror", () => {
-  const css = readFileSync("src/styles/editor.css", "utf8");
-  const source = readFileSync("src/editor/source.ts", "utf8");
+  const css = readFileSync("node_modules/@nota-md/core/src/styles/editor.css", "utf8");
+  const source = readFileSync("node_modules/@nota-md/core/src/editor/source.ts", "utf8");
   const content =
     /\.editor-pane-source \.editor-mount \.cm-content\s*\{([\s\S]*?)\n\}/.exec(
       css,

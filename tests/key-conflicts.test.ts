@@ -41,7 +41,7 @@
 
 import { defaultKeymap, historyKeymap } from "@codemirror/commands";
 
-import { collideCarKeyPosition } from "@/editor/key-conflicts";
+import { collideCarKeyPosition } from "@nota-md/core/editor/key-conflicts";
 import { accelSig, parseAccel } from "@/ui/accel";
 import { MENUS, walkMenuItems } from "@/ui/commands";
 

@@ -57,14 +57,14 @@ import { useCallback, useEffect, useRef } from "react";
 import { api, type DocId, type ImageSourceArg } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import type { Dialogs } from "@/ui/useDialogs";
-import type { CommandPayload, EditorCommand } from "@/editor/create";
+import type { CommandPayload, EditorCommand } from "@nota-md/core/editor/create";
 import {
   automaticImageName,
   imageAddressOfPastedText,
   imageExtensionFromMime,
-} from "@/editor/image-kind";
-import { resolveLocalImageSourcePath } from "@/editor/video-view";
-import { provisionalImageSource } from "@/editor/image-insert-policy";
+} from "@nota-md/core/editor/image-kind";
+import { resolveLocalImageSourcePath } from "@nota-md/core/editor/video-view";
+import { provisionalImageSource } from "@nota-md/core/editor/image-insert-policy";
 import type { Toast } from "@/ui/Toasts";
 import { readImage } from "@/bridge/platform";
 

@@ -5,7 +5,7 @@ import {
   shouldHydrateNearViewport,
   shouldPauseOptionalFeatures,
   viewportHydrationThreshold,
-} from "../src/editor/large-doc";
+} from "@nota-md/core/editor/large-doc";
 
 let passed = 0;
 let failed = 0;
@@ -55,10 +55,10 @@ testCase("optional feature suspension has a separate, much larger threshold", ()
 });
 
 testCase("math and diagrams share the near-viewport release contract", () => {
-  const math = readFileSync("src/editor/math-view.ts", "utf8");
-  const mathDeferred = readFileSync("src/editor/math-view-deferred.ts", "utf8");
-  const diagram = readFileSync("src/editor/diagram-view.ts", "utf8");
-  const visibility = readFileSync("src/editor/viewport-visibility.ts", "utf8");
+  const math = readFileSync("node_modules/@nota-md/core/src/editor/math-view.ts", "utf8");
+  const mathDeferred = readFileSync("node_modules/@nota-md/core/src/editor/math-view-deferred.ts", "utf8");
+  const diagram = readFileSync("node_modules/@nota-md/core/src/editor/diagram-view.ts", "utf8");
+  const visibility = readFileSync("node_modules/@nota-md/core/src/editor/viewport-visibility.ts", "utf8");
   assert(math.includes("observeNearViewport"), "math has no viewport observer");
   assert(mathDeferred.includes("renderStatic"), "math has no rendered-only tier");
   assert(mathDeferred.includes("hydrateEditing"), "math has no editing tier");
@@ -77,9 +77,9 @@ testCase("math and diagrams share the near-viewport release contract", () => {
 });
 
 testCase("large documents defer heading ids, syntax highlighting and code editors", () => {
-  const headings = readFileSync("src/editor/heading-id.ts", "utf8");
-  const prism = readFileSync("src/editor/lazy-prism.ts", "utf8");
-  const code = readFileSync("src/editor/code-block.ts", "utf8");
+  const headings = readFileSync("node_modules/@nota-md/core/src/editor/heading-id.ts", "utf8");
+  const prism = readFileSync("node_modules/@nota-md/core/src/editor/lazy-prism.ts", "utf8");
+  const code = readFileSync("node_modules/@nota-md/core/src/editor/code-block.ts", "utf8");
   assert(
     headings.includes("headingSchemaWithIds"),
     "heading ids are not applied during parsing",

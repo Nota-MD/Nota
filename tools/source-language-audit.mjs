@@ -184,8 +184,8 @@ for (const root of roots) {
     const lines = productionLines(key, text);
     const count = lines.filter((line) => han.test(line)).length;
     if (
-      !key.endsWith("src/editor/emoji.ts") &&
-      !key.endsWith("src/editor/github-docs.ts")
+      !key.endsWith("node_modules/@nota-md/core/src/editor/emoji.ts") &&
+      !key.endsWith("node_modules/@nota-md/core/src/editor/github-docs.ts")
     ) {
       emojiCount += lines.filter((line) => emoji.test(line)).length;
     }

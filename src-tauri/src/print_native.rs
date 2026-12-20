@@ -141,7 +141,6 @@ fn run_wkwebview_print(webview: &tauri::webview::PlatformWebview, layout: PdfLay
     } else {
         (layout.width_number_mi, layout.height_number_mi)
     };
-    let margin = millimeters_to_points(layout.edit_sentence_number_mi);
     let print_info = NSPrintInfo::sharedPrintInfo();
     print_info.setPaperSize(NSSize {
         width: millimeters_to_points(width),
@@ -152,10 +151,10 @@ fn run_wkwebview_print(webview: &tauri::webview::PlatformWebview, layout: PdfLay
     } else {
         NSPaperOrientation::Portrait
     });
-    print_info.setLeftMargin(margin);
-    print_info.setRightMargin(margin);
-    print_info.setTopMargin(margin);
-    print_info.setBottomMargin(margin);
+    print_info.setLeftMargin(millimeters_to_points(layout.margin_left_mm));
+    print_info.setRightMargin(millimeters_to_points(layout.margin_right_mm));
+    print_info.setTopMargin(millimeters_to_points(layout.margin_top_mm));
+    print_info.setBottomMargin(millimeters_to_points(layout.margin_bottom_mm));
 
     unsafe {
         let view = &*view_ptr;
@@ -163,10 +162,13 @@ fn run_wkwebview_print(webview: &tauri::webview::PlatformWebview, layout: PdfLay
         let operation = view.printOperationWithPrintInfo(&print_info);
         operation.setCanSpawnSeparateThread(true);
         crate::debug_log!(
-            "[print] macos print panel opening paper={}x{}mm margin={}mm",
+            "[print] macos print panel opening paper={}x{}mm margins={}/{}/{}/{}mm",
             width,
             height,
-            layout.edit_sentence_number_mi
+            layout.margin_top_mm,
+            layout.margin_right_mm,
+            layout.margin_bottom_mm,
+            layout.margin_left_mm
         );
         operation.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
             window,

@@ -101,7 +101,7 @@ function allClosed(): DocumentSettings {
 
 /** 从 CSS 里抠出 `var(--名字, 兜底)` 的那个兜底值。抠不到就抛（那说明这条规则没了）。 */
 function cssFallback(changeMeasure: string): string {
-  const css = readFileSync(resolve(repositoryLibrary, "src/styles/editor.css"), "utf8");
+  const css = readFileSync(resolve(repositoryLibrary, "node_modules/@nota-md/core/src/styles/editor.css"), "utf8");
   // ⚠️ 用**正则找那一处**而不是把整份 CSS 解析一遍：这里要的就是那三个已知的
   // 兜底值，解析器只会多一层会坏的机器。
   const m = new RegExp(`var\\(\\s*${changeMeasure}\\s*,\\s*([^)]+?)\\s*\\)`).exec(css);

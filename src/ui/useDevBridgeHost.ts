@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 import { api, events, on } from "@/bridge/ipc";
-import { exportHtml } from "@/editor/export";
+import {
+  exportHtml,
+  type exportPageLayout,
+} from "@nota-md/core/editor/export";
 import {
   createDevBridgeInputHost,
   playDevBridgeActions,
@@ -104,11 +107,13 @@ export function useDevBridgePreview({
   themeId,
   title,
   editorRef,
+  pageLayout,
 }: {
   markdown: () => string | undefined;
   themeId: string;
   title: string;
   editorRef: RefObject<EditorPaneHandle | null>;
+  pageLayout: exportPageLayout;
 }) {
   const inputAbortRef = useRef<AbortController | null>(null);
   const renderPreview = useCallback(
@@ -125,10 +130,11 @@ export function useDevBridgePreview({
         styled: true,
         themeCss,
         includeHtmlPreviews: true,
+        pageLayout,
         title: typeof args.title === "string" ? args.title : title,
       });
     },
-    [markdown, themeId, title],
+    [markdown, pageLayout, themeId, title],
   );
   const playInput = useCallback(
     async (args: Record<string, unknown>) => {

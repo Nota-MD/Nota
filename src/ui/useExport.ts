@@ -46,10 +46,15 @@ import {
   type PandocFormatInfo,
   type PandocProbe,
 } from "@/bridge/ipc";
-import { exportHtml, defaultExportName } from "@/editor/export";
+import {
+  exportHtml,
+  defaultExportName,
+  type exportPageLayout,
+} from "@nota-md/core/editor/export";
 import { htmlToPngBase64 } from "@/ui/export-image";
-import { convertMathCodeBlocks } from "@/editor/math-code";
+import { convertMathCodeBlocks } from "@nota-md/core/editor/math-code";
 import { printableThemeCss } from "@/styles/theme-contrast";
+import { browserPrintMargins } from "@/ui/export-layout";
 import type { Dialogs } from "@/ui/useDialogs";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
@@ -80,6 +85,8 @@ export interface exportWiring {
   getMarkdown: () => string | undefined;
 
   themeId: string;
+
+  pageLayout: exportPageLayout;
 
   exportSettings: ExportSettings;
   toast: (message: string, level?: Toast["level"]) => void;
@@ -152,6 +159,7 @@ export function useExport(w: exportWiring): exportApi {
     docs,
     getMarkdown,
     themeId,
+    pageLayout,
     exportSettings,
     toast,
     askConfirm,
@@ -258,6 +266,7 @@ export function useExport(w: exportWiring): exportApi {
           styled,
           themeCss: styled ? await readThemeCss() : undefined,
           includeHtmlPreviews: true,
+          pageLayout,
           title: doc.title,
         });
         const written = await api.export.write(picked, html);
@@ -268,7 +277,7 @@ export function useExport(w: exportWiring): exportApi {
         toast(t("Could not export: {0}", String(e)), "error");
       }
     },
-    [activeId, docs, getMarkdown, readThemeCss, toast, defaultDrop, openAfterExport],
+    [activeId, docs, getMarkdown, pageLayout, readThemeCss, toast, defaultDrop, openAfterExport],
   );
 
   const exportImage = useCallback(async () => {
@@ -280,6 +289,7 @@ export function useExport(w: exportWiring): exportApi {
         styled: true,
         themeCss: await readThemeCss(),
         includeHtmlPreviews: false,
+        pageLayout,
         title: doc.title,
       });
       const base64 = await htmlToPngBase64(html);
@@ -295,7 +305,7 @@ export function useExport(w: exportWiring): exportApi {
     } catch (e) {
       toast(t("Could not export: {0}", String(e)), "error");
     }
-  }, [activeId, docs, getMarkdown, readThemeCss, toast, defaultDrop, openAfterExport, t]);
+  }, [activeId, docs, getMarkdown, pageLayout, readThemeCss, toast, defaultDrop, openAfterExport, t]);
 
   const print = useCallback(async () => {
     const doc = docs.find((d) => d.id === activeId);
@@ -313,6 +323,7 @@ export function useExport(w: exportWiring): exportApi {
         styled: true,
         themeCss,
         lightOutput: true,
+        pageLayout,
         title: doc.title,
       });
 
@@ -329,9 +340,10 @@ export function useExport(w: exportWiring): exportApi {
             paper: "a4",
             landscape: false,
             marginMm: 12,
+            pageLayout,
           });
         } else {
-          await openBrowserSystemPrint(html);
+          await openBrowserSystemPrint(html, browserPrintMargins(pageLayout));
         }
       } else {
         const path = await api.export.print(doc.path, doc.title, html);
@@ -343,7 +355,7 @@ export function useExport(w: exportWiring): exportApi {
     } catch (e) {
       toast(t("Could not print: {0}", String(e)), "error");
     }
-  }, [activeId, docs, getMarkdown, getPrintThemeCSS, toast]);
+  }, [activeId, docs, getMarkdown, getPrintThemeCSS, pageLayout, toast]);
 
 
 
@@ -365,6 +377,7 @@ export function useExport(w: exportWiring): exportApi {
           ? await exportHtml(text, {
               styled: true,
               themeCss: printThemeCss ?? "",
+              pageLayout,
               title: doc.title,
             })
           : null;
@@ -377,11 +390,12 @@ export function useExport(w: exportWiring): exportApi {
               paper: "a4",
               landscape: false,
               marginMm: 12,
+              pageLayout,
             });
             return;
           }
           if (backend === "browser") {
-            await openBrowserSystemPrint(html!);
+            await openBrowserSystemPrint(html!, browserPrintMargins(pageLayout));
             return;
           }
         }
@@ -413,6 +427,7 @@ export function useExport(w: exportWiring): exportApi {
           themeCss: pdf ? "" : ((await readThemeCss()) ?? ""),
 
           pandocArgs: exportArguments.filter(Boolean).join(" "),
+          pageLayout,
         });
 
 
@@ -425,6 +440,7 @@ export function useExport(w: exportWiring): exportApi {
     [
       getMarkdown,
       getPrintThemeCSS,
+      pageLayout,
       readThemeCss,
       exportSettings.pandoc_args,
       toast,

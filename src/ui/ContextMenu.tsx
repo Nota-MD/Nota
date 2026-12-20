@@ -57,8 +57,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { writeClipboard } from "@/editor/code-block";
-import type { CommandState } from "@/editor/command-state";
+import { writeClipboard } from "@nota-md/core/editor/code-block";
+import type { CommandState } from "@nota-md/core/editor/command-state";
 import { useT } from "@/i18n";
 import { formatAccel } from "@/ui/accel";
 import { getItem } from "@/ui/commands";
@@ -66,7 +66,7 @@ import { isInsidePopup } from "@/ui/popup-scroll";
 import { api } from "@/bridge/ipc";
 import {
   currentLanguageLabel,
-} from "@/editor/spell-check";
+} from "@nota-md/core/editor/spell-check";
 import {
   buildRows,
   inlineBelowValueCell,

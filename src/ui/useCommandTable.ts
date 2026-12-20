@@ -37,7 +37,7 @@ import { useMemo } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
 import type { CustomExporter, DocId, Settings, ViewMode } from "@/bridge/ipc";
-import type { CommandPayload, EditorCommand } from "@/editor/create";
+import type { CommandPayload, EditorCommand } from "@nota-md/core/editor/create";
 import { clearRemoveRecentItem } from "@/ui/commands";
 import { recentItemid } from "@/ui/recentMenu";
 import type { SidebarTab } from "@/ui/Sidebar";

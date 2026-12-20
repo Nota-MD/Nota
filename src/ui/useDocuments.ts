@@ -51,7 +51,7 @@ import {
   type TreeNode,
   type ViewMode,
 } from "@/bridge/ipc";
-import { markdownExtensions } from "@/editor/file-kind";
+import { markdownExtensions } from "@nota-md/core/editor/file-kind";
 import { useT } from "@/i18n";
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 import { optionKey, readMouthPath } from "@/ui/tree-options";

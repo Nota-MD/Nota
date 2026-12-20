@@ -1,4 +1,4 @@
-import type { CommandPayload, EditorCommand } from "@/editor/create";
+import type { CommandPayload, EditorCommand } from "@nota-md/core/editor/create";
 import type { DevBridgeInputHost } from "@/ui/devBridgeInputTypes";
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 

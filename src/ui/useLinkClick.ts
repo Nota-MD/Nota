@@ -31,13 +31,13 @@ import { useEffect } from "react";
 import { openUrl } from "@/bridge/platform";
 import type { RefObject } from "react";
 
-import { hasDangerousProtocol, NormalizeBrowserUrl } from "@/editor/url-link";
-import type { CommandPayload, EditorCommand } from "@/editor/create";
+import { hasDangerousProtocol, NormalizeBrowserUrl } from "@nota-md/core/editor/url-link";
+import type { CommandPayload, EditorCommand } from "@nota-md/core/editor/create";
 import type { Dialogs } from "@/ui/useDialogs";
 import type { Toast } from "@/ui/Toasts";
 import { useT } from "@/i18n";
-import { resolveLocalImageSourcePath } from "@/editor/video-view";
-import { anchor } from "@/editor/toc";
+import { resolveLocalImageSourcePath } from "@nota-md/core/editor/video-view";
+import { anchor } from "@nota-md/core/editor/toc";
 
 
 export interface LinkTarget {
@@ -214,7 +214,7 @@ export function usePointLink({
       })();
     };
 
-    host.addEventListener("click", pointHit);
-    return () => host.removeEventListener("click", pointHit);
+    host.addEventListener("click", pointHit, true);
+    return () => host.removeEventListener("click", pointHit, true);
   }, [mainArea, askLink, runCommand, toast, openDocument, documentPath, keyboardExperience, t]);
 }

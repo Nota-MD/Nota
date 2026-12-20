@@ -20,11 +20,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppLang, Diagnostics, DiffLine, DocId, DocThemeInfo, Document, DraftInfo, FocusState, ImagePlaced,
   ImageSourceArg, ImageUploadSettings, ImageUploadSnapshot, ImageUploaded,
-  NativeMenuNode, PandocExport, PandocImport, PandocProbe, PluginInfo, PluginMenuItem,
+  NativeMenuNode, PluginInfo, PluginMenuItem,
   PluginPanel, PluginReview, Settings, ThemeImportReport, TreeNode, TreeOptions, UiStyleInfo, WorkspaceExcerpt,
   trustRecord, exportReport,
   PickerEntry, PickerPlace, PluginUpdateInfo, PluginUpdateResult, UpdateInstallResult, UpdateStatus,
-  MeetingSpeech, PathKindClass, SpellcheckDictionary, PrintBackend, PrintEnvironment, PrintPreview,
+  MeetingSpeech, PathKindClass, SpellcheckDictionary,
   WindowRegistrySnapshot, WindowTransferRequest,
   DistributionOnboarding,
   DistributionLegal,
@@ -43,7 +43,8 @@ import type {
 
 
 
-import type { SelectionSnapshot } from "@/editor/caret-snapshot";
+import type { SelectionSnapshot } from "@nota-md/core/editor/caret-snapshot";
+import { pandocApi, printApi } from "./ipc-export";
 import { languageDevApi, languagePacksApi } from "./ipc-language-dev";
 
 export * from "./types";
@@ -436,41 +437,7 @@ export const api = {
   },
 
 
-  print: {
-
-    supported: () => invoke<boolean>("nota_print_supported"),
-
-    backend: () => invoke<PrintBackend>("nota_print_backend"),
-
-    printers: () => invoke<PrintEnvironment>("nota_print_printers"),
-
-    prepare: (req: {
-      html: string;
-      baseDir: string | null;
-      paper: string;
-      landscape: boolean;
-      marginMm: number;
-    }) =>
-      invoke<PrintPreview>("nota_print_prepare", req),
-
-    system: (req: {
-      html: string;
-      baseDir: string | null;
-      paper: string;
-      landscape: boolean;
-      marginMm: number;
-    }) => invoke<void>("nota_print_system", req),
-
-    send: (req: {
-      pdf: string;
-      printer: string;
-      copies: number;
-      ranges: string | null;
-    }) => invoke<string>("nota_print_send", req),
-
-    savePdf: (pdf: string, target: string) =>
-      invoke<string>("nota_print_save_pdf", { pdf, target }),
-  },
+  print: printApi,
 
 
 
@@ -523,54 +490,7 @@ export const api = {
 
 
 
-  pandoc: {
-
-
-
-    probe: () => invoke<PandocProbe>("nota_pandoc_probe"),
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    export: (args: {
-      format: string;
-      markdown: string;
-      target: string;
-      docPath: string | null;
-      html: string | null;
-      themeCss: string;
-      pandocArgs: string;
-    }) =>
-      invoke<PandocExport>("nota_pandoc_export", {
-        format: args.format,
-        markdown: args.markdown,
-        target: args.target,
-        docPath: args.docPath,
-        html: args.html,
-        themeCss: args.themeCss,
-        pandocArgs: args.pandocArgs,
-      }),
-
-
-
-
-
-
-    importFile: (format: string, source: string) =>
-      invoke<PandocImport>("nota_pandoc_import", { format, source }),
-  },
+  pandoc: pandocApi,
 
 
 

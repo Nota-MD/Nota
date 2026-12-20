@@ -11,7 +11,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import * as ast from "typescript/ast";
+import { API, ScriptKind, ScriptTarget } from "typescript/sync";
 
 const roots = ["src", "tests"];
 const checkOnly = process.argv.includes("--check");
@@ -29,38 +30,42 @@ function collectFiles(directory, files = []) {
 function declarationKind(identifier) {
   const parent = identifier.parent;
   if (!parent || !("name" in parent) || parent.name !== identifier) return null;
-  if (ts.isVariableDeclaration(parent) || ts.isBindingElement(parent)) return "variable";
-  if (ts.isParameter(parent)) return "parameter";
+  if (ast.isVariableDeclaration(parent) || ast.isBindingElement(parent)) return "variable";
+  if (ast.isParameterDeclaration(parent)) return "parameter";
   if (
-    ts.isFunctionDeclaration(parent) ||
-    ts.isMethodDeclaration(parent) ||
-    ts.isGetAccessorDeclaration(parent) ||
-    ts.isSetAccessorDeclaration(parent)
+    ast.isFunctionDeclaration(parent) ||
+    ast.isMethodDeclaration(parent) ||
+    ast.isGetAccessorDeclaration(parent) ||
+    ast.isSetAccessorDeclaration(parent)
   ) {
     return "function_or_method";
   }
   if (
-    ts.isTypeAliasDeclaration(parent) ||
-    ts.isInterfaceDeclaration(parent) ||
-    ts.isClassDeclaration(parent) ||
-    ts.isEnumDeclaration(parent) ||
-    ts.isTypeParameterDeclaration(parent)
+    ast.isTypeAliasDeclaration(parent) ||
+    ast.isInterfaceDeclaration(parent) ||
+    ast.isClassDeclaration(parent) ||
+    ast.isEnumDeclaration(parent) ||
+    ast.isTypeParameterDeclaration(parent)
   ) {
     return "type";
   }
   if (
-    ts.isPropertyDeclaration(parent) ||
-    ts.isPropertyAssignment(parent) ||
-    ts.isPropertySignature(parent) ||
-    ts.isMethodSignature(parent) ||
-    ts.isEnumMember(parent)
+    ast.isPropertyDeclaration(parent) ||
+    ast.isPropertyAssignment(parent) ||
+    ast.isPropertySignatureDeclaration(parent) ||
+    ast.isMethodSignatureDeclaration(parent) ||
+    ast.isEnumMember(parent)
   ) {
     return "property";
   }
-  if (ts.isImportSpecifier(parent) || ts.isImportClause(parent) || ts.isNamespaceImport(parent)) {
+  if (
+    ast.isImportSpecifier(parent) ||
+    ast.isImportClause(parent) ||
+    ast.isNamespaceImport(parent)
+  ) {
     return "import";
   }
-  if (ts.isShorthandPropertyAssignment(parent)) return "shorthand_property";
+  if (ast.isShorthandPropertyAssignment(parent)) return "shorthand_property";
   return null;
 }
 
@@ -74,6 +79,7 @@ const totals = {
   kinds: {},
 };
 const offenders = [];
+const api = new API();
 
 for (const root of roots) {
   let rootDeclarations = 0;
@@ -81,19 +87,20 @@ for (const root of roots) {
   for (const filePath of collectFiles(root)) {
     totals.filesScanned += 1;
     const source = fs.readFileSync(filePath, "utf8");
-    const scriptKind = filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const sourceFile = ts.createSourceFile(
+    const scriptKind = filePath.endsWith(".tsx") ? ScriptKind.TSX : ScriptKind.TS;
+    const retained = api.createSourceFile(
       filePath,
       source,
-      ts.ScriptTarget.Latest,
-      true,
-      scriptKind,
+      {
+        scriptKind,
+        scriptTarget: ScriptTarget.Latest,
+      },
     );
     let fileDeclarations = 0;
     let fileOccurrences = 0;
 
     const visit = (node) => {
-      if (ts.isIdentifier(node) && cjkPattern.test(node.text)) {
+      if (ast.isIdentifier(node) && cjkPattern.test(node.text)) {
         fileOccurrences += 1;
         totals.occurrences += 1;
         totals.uniqueIdentifiers.add(node.text);
@@ -105,9 +112,13 @@ for (const root of roots) {
           totals.kinds[kind] = (totals.kinds[kind] ?? 0) + 1;
         }
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
-    visit(sourceFile);
+    try {
+      visit(retained.sourceFile);
+    } finally {
+      retained.dispose();
+    }
 
     if (fileOccurrences > 0) {
       totals.files += 1;
@@ -130,6 +141,7 @@ for (const root of roots) {
     }),
   );
 }
+api.close();
 
 const summary = {
   scope: roots,

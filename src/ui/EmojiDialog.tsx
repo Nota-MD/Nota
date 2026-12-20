@@ -24,7 +24,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { useT } from "@/i18n";
-import { emojiTable, emojiCategory, withEmergeNumber, type EmojiItem } from "@/editor/emoji";
+import { emojiTable, emojiCategory, withEmergeNumber, type EmojiItem } from "@nota-md/core/editor/emoji";
 import { DialogClose } from "@/ui/DialogClose";
 import { useTablistKeys } from "@/ui/useTablistKeys";
 

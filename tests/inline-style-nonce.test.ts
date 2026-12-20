@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { pageNonce, replaceInlineStyle } from "../src/styles/inline-style";
+import { pageNonce, replaceInlineStyle } from "@nota-md/core/inline-style";
 
 let passed = 0;
 let failed = 0;
@@ -115,8 +115,8 @@ testCase("pageNonce 从页面上现有的 style 读取 nonce", () => {
 
 testCase("所有 CodeMirror 编辑器都传递页面 nonce", () => {
   for (const file of [
-    "src/editor/source.ts",
-    "src/editor/code-block-cm.ts",
+    "node_modules/@nota-md/core/src/editor/source.ts",
+    "node_modules/@nota-md/core/src/editor/code-block-cm.ts",
     "src/ui/FrontMatterBanner.tsx",
   ]) {
     const source = readFileSync(file, "utf8");

@@ -6,7 +6,7 @@ import { useT } from "@/i18n";
 import { Icon } from "@/ui/Icon";
 
 
-import { extractOutline, type OutlineItem } from "@/editor/headings";
+import { extractOutline, type OutlineItem } from "@nota-md/core/editor/headings";
 
 import { SidebarResizer } from "@/ui/SidebarResizer";
 import { FileList } from "@/ui/SidebarFiles";

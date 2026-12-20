@@ -615,11 +615,44 @@ fn url_target(css: &str, mut at: usize) -> Option<(String, usize)> {
     Some((value, end))
 }
 
-fn local_url_path(raw: &str) -> Option<&str> {
+fn decode_css_path(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut at = 0usize;
+    while at < bytes.len() {
+        if bytes[at] == b'%' && at + 2 < bytes.len() {
+            let high = hex(bytes[at + 1]);
+            let low = hex(bytes[at + 2]);
+            if let (Some(high), Some(low)) = (high, low) {
+                decoded.push(high * 16 + low);
+                at += 3;
+                continue;
+            }
+        }
+        decoded.push(if bytes[at] == b'\\' {
+            b'/'
+        } else {
+            bytes[at]
+        });
+        at += 1;
+    }
+    String::from_utf8(decoded).ok()
+}
+
+fn hex(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn local_url_path(raw: &str) -> Option<String> {
     let value = raw.trim();
     if value.is_empty()
         || value.contains("var(")
-        || value.bytes().any(|byte| byte == b'\0' || byte == b'\\')
+        || value.bytes().any(|byte| byte == b'\0')
     {
         return None;
     }
@@ -636,8 +669,16 @@ fn local_url_path(raw: &str) -> Option<&str> {
         return None;
     }
     let end = value.find(['?', '#']).unwrap_or(value.len());
-    let path = &value[..end];
-    (!path.is_empty() && !Path::new(path).is_absolute()).then_some(path)
+    let decoded = decode_css_path(&value[..end])?;
+    if decoded.is_empty()
+        || decoded.starts_with('/')
+        || decoded.starts_with("//")
+        || decoded.as_bytes().get(1) == Some(&b':')
+        || Path::new(&decoded).is_absolute()
+    {
+        return None;
+    }
+    Some(decoded)
 }
 
 fn collect_directory(

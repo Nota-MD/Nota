@@ -204,7 +204,7 @@ testCase("写回去的是同一格（`写({ focus_mode_dim })`）", () => {
 
 group("组四 CSS：三档都有值，两条选择器都读同一个变量");
 
-const css = read("src/styles/editor.css");
+const css = read("node_modules/@nota-md/core/src/styles/editor.css");
 
 testCase("标准那一档写在 `:root` 上（默认态不落属性，值只写这一份）", () => {
   const m = /:root \{\s*--focus-dim: ([\d.]+);\s*\}/.exec(css);
@@ -255,7 +255,7 @@ testCase("两条压暗路径都读 `var(--focus-dim)`（不能一条写死数值
 });
 
 testCase("专注模式只标记光标路径，不逐块生成压暗装饰", () => {
-  const modes = read("src/editor/writing-modes.ts");
+  const modes = read("node_modules/@nota-md/core/src/editor/writing-modes.ts");
   assertValue(
     modes.includes("focusPathClass") && modes.includes("focusContainerClass"),
     "缺少光标路径与容器装饰类",
@@ -304,7 +304,7 @@ testCase("embedded CodeMirror always keeps exactly the active code line bright",
 });
 
 testCase("source mode tracks its bright line with CodeMirror", () => {
-  const source = read("src/editor/source.ts");
+  const source = read("node_modules/@nota-md/core/src/editor/source.ts");
   const pane = read("src/ui/EditorPane.tsx");
   assertValue(source.includes("highlightActiveLine()"), "source mode lacks active-line tracking");
   assertValue(

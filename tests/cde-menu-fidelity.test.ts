@@ -40,7 +40,7 @@ const menuBar = read("src/ui/MenuBar.tsx");
 const menuPopup = read("src/ui/MenuPopup.tsx");
 const roving = read("src/ui/useMenuRovingFocus.ts");
 const about = read("src/ui/AboutDialog.tsx");
-const commandTable = read("src/editor/command-table.ts");
+const commandTable = read("node_modules/@nota-md/core/src/editor/command-table.ts");
 
 console.log("\n【CDE 菜单几何与启动路径】");
 

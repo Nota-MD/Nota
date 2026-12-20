@@ -95,9 +95,9 @@ testCase("只读模式接到 Milkdown 与源码编辑器，并有菜单勾", () 
 });
 
 testCase("注释、复制图片和图片导出使用真实编辑器/导出链", () => {
-  const types = read("src/editor/create-types.ts");
-  const table = read("src/editor/command-table.ts");
-  const source = read("src/editor/source-commands.ts");
+  const types = read("node_modules/@nota-md/core/src/editor/create-types.ts");
+  const table = read("node_modules/@nota-md/core/src/editor/command-table.ts");
+  const source = read("node_modules/@nota-md/core/src/editor/source-commands.ts");
   const clipboard = read("src/ui/useClipboard.ts");
   const exportImage = read("src/ui/export-image.ts");
   contains(types, '| "comment"', "注释命令类型");
@@ -150,7 +150,7 @@ testCase("无定义的其他格式占位已移除，不再伪装成功能", () =
 });
 
 testCase("GitHub Alert children are wired and work in nested textblocks", () => {
-  const alert = read("src/editor/github-alert-edit.ts");
+  const alert = read("node_modules/@nota-md/core/src/editor/github-alert-edit.ts");
   assertValue(!alert.includes("$from.depth !== 1"), "Alert still rejects paragraphs inside lists or quotes");
   contains(alert, "githubAlertTransaction(view.state, kind)", "menu does not use the testable transaction path");
   contains(alert, "const depth = $from.depth", "Alert does not use the current textblock depth");
@@ -181,7 +181,7 @@ testCase("sidebar context actions target the selected directory and can delete",
 });
 
 testCase("list conversion keeps the only empty paragraph in a list item", () => {
-  const empty = read("src/editor/empty-paragraph.ts");
+  const empty = read("node_modules/@nota-md/core/src/editor/empty-paragraph.ts");
   contains(empty, 'parentType === "root"', "empty-paragraph patch still breaks list item structure");
 });
 

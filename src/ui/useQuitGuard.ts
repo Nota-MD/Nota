@@ -115,7 +115,7 @@ export function useQuitGuard(w: {
 }
 
 function nameSingle(dirty: readonly Document[]): string {
-  const names = dirty.map((document) => document.title);
+  const names = dirty.map((document) => t("\"{0}\"", document.title));
   if (names.length <= 3) return names.join(", ");
   return t("{0} and {1} more", names.slice(0, 3).join(", "), names.length - 3);
 }

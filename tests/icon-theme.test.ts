@@ -34,8 +34,10 @@ function read(...paragraph: string[]): string {
 
 const Icon = read("src", "ui", "Icon.tsx");
 const iconsCss = read("src", "styles", "icons.css");
-const marksCss = read("src", "styles", "marks.css");
-const editorBlocksCss = read("src", "styles", "editor-blocks.css");
+const coreStyles = (...parts: string[]): string =>
+  read("node_modules", "@nota-md", "core", "src", "styles", ...parts);
+const marksCss = coreStyles("marks.css");
+const editorBlocksCss = coreStyles("editor-blocks.css");
 const cdeCss = read("src", "styles", "external-themes", "cde", "theme.css");
 const mainTsx = read("src", "main.tsx");
 const assetsRs = read("src-tauri", "src", "theme_assets.rs");
@@ -93,12 +95,11 @@ testCase("CDE is not a bundled style or a static stylesheet import", () => {
 });
 
 testCase("core CSS contains no CDE-specific selectors", () => {
-  const root = join(process.cwd(), "src", "styles");
-  const externalPlace = join(root, "external-themes");
+  const root = join(process.cwd(), "node_modules", "@nota-md", "core", "src", "styles");
   const cssTextItem = (itemRecord: string): string[] =>
     readdirSync(itemRecord, { withFileTypes: true }).flatMap((item5) => {
       const path = join(itemRecord, item5.name);
-      if (item5.isDirectory()) return path === externalPlace ? [] : cssTextItem(path);
+      if (item5.isDirectory()) return cssTextItem(path);
       return item5.isFile() && item5.name.endsWith(".css") ? [path] : [];
     });
   for (const path of cssTextItem(root)) {

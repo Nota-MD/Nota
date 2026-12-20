@@ -25,6 +25,7 @@ command -v WebKitWebDriver >/dev/null || {
   exec node node_modules/vite/bin/vite.js \
     --host 127.0.0.1 \
     --port "$port" \
+    --bypass-lock \
     >"$log_dir/vite.log" 2>&1
 ) &
 vite_pid=$!
@@ -36,6 +37,11 @@ for _ in $(seq 1 100); do
   if curl -fsS "http://127.0.0.1:$port/e2e/index.html" >/dev/null 2>&1; then break; fi
   sleep 0.1
 done
+if ! curl -fsS "http://127.0.0.1:$port/e2e/index.html" >/dev/null 2>&1; then
+  echo "WebKit E2E Vite server failed to start:" >&2
+  cat "$log_dir/vite.log" >&2
+  exit 1
+fi
 
 WEBKIT_DRIVER_URL="http://127.0.0.1:$driver_port" \
 WEBKIT_E2E_URL="http://127.0.0.1:$port/e2e/index.html?webkitProbe=1" \

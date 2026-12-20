@@ -1,5 +1,5 @@
 /**
- * `src/editor/math-delim.ts`（**行内公式用几个 `$`：用户敲几个就存几个**）的
+ * `node_modules/@nota-md/core/src/editor/math-delim.ts`（**行内公式用几个 `$`：用户敲几个就存几个**）的
  * **可运行**测试集。2026-09-27 写，同批落地的三件事见那个文件的文件头。
  *
  * ⚠️ **2026-10-04 又加了三组**（六、七、八）：那个文件里新长出来的第四格
@@ -64,7 +64,7 @@ import {
   mathBlockSchema,
   mathInlineSchema,
   mathOptionsCtx,
-} from "../src/editor/math-schema";
+} from "@nota-md/core/editor/math-schema";
 import { defaultHandlers } from "mdast-util-to-markdown";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
@@ -82,7 +82,7 @@ import {
   mathDelimiterAttribute,
   readDollarCount,
   readMathDelimiter,
-} from "../src/editor/math-delim";
+} from "@nota-md/core/editor/math-delim";
 
 /* ── 一支极小的测试工装（与 `math-input.test.ts` / `math-view.test.ts` 同一套长相）── */
 
@@ -688,7 +688,7 @@ group("九、第五格已撤回：贴空格的 `$…$` 照旧是公式");
 // 普通文字，当场拍了「整条撤回」。这一组量的是**撤回之后**的行为，它同时钉两件事：
 // ① 这类写法**是**公式（预览里渲染得出来，那正是用户要的）；② 代价：存盘会把值两端
 // 那两颗空格 trim 掉——**知情接受**的，记成已知差别。
-// ⚠️ 谁要再照 Typora 加回来，先看 `src/editor/math-delim.ts` 文件头最后那段 ⚠️：
+// ⚠️ 谁要再照 Typora 加回来，先看 `node_modules/@nota-md/core/src/editor/math-delim.ts` 文件头最后那段 ⚠️：
 // 那里写着当天为什么加、为什么撤、以及再想加得先解决什么。
 
 testCase("⚠️ 解析那一趟：`$ 你好 $` 与 `$ \\LaTeX $` **都是**公式节点", () => {

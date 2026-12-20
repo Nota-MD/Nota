@@ -169,29 +169,76 @@ async function cdpClient(webSocketUrl) {
   };
 }
 
-async function waitForReport(client) {
+async function pageTarget(port) {
+  try {
+    const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then((response) =>
+      response.json(),
+    );
+    return targets.find((target) => target.type === "page") ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function withTimeout(promise, milliseconds, message) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), milliseconds);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function waitForReport(client, debugPort, expectedOrigin) {
   const deadline = Date.now() + 300_000;
   let handledNativeRequest = "";
   let handledPointerRequest = "";
   let handledDragRequest = "";
+  let runningTest = "";
   for (;;) {
-    const evaluated = await client.send("Runtime.evaluate", {
-      expression: `(() => {
-        const report = document.querySelector("#nota-e2e-report");
-        if (!report) return null;
-        return {
-          status: report.dataset.status || "",
-          count: Number(report.dataset.count || "0"),
-          report: report.dataset.report || "",
-          text: report.textContent || "",
-          nativeKey: document.documentElement.dataset.e2eNativeKey || "",
-          nativePointer: document.documentElement.dataset.e2eNativePointer || "",
-          nativeDrag: document.documentElement.dataset.e2eNativeDrag || ""
-        };
-      })()`,
-      returnByValue: true,
-    });
+    const target = await pageTarget(debugPort);
+    if (target?.url && !target.url.startsWith(expectedOrigin)) {
+      throw new Error(
+        `E2E page navigated away during ${runningTest || "startup"}: ${target.url}`,
+      );
+    }
+    let evaluated;
+    try {
+      evaluated = await withTimeout(
+        client.send("Runtime.evaluate", {
+          expression: `(() => {
+            const report = document.querySelector("#nota-e2e-report");
+            if (!report) return null;
+            return {
+              status: report.dataset.status || "",
+              count: Number(report.dataset.count || "0"),
+              report: report.dataset.report || "",
+              text: report.textContent || "",
+              nativeKey: document.documentElement.dataset.e2eNativeKey || "",
+              nativePointer: document.documentElement.dataset.e2eNativePointer || "",
+              nativeDrag: document.documentElement.dataset.e2eNativeDrag || ""
+            };
+          })()`,
+          returnByValue: true,
+        }),
+        30_000,
+        "Chromium stopped responding to the E2E probe",
+      );
+    } catch (error) {
+      const latest = await pageTarget(debugPort);
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)} (${runningTest || latest?.title || "unknown test"})`,
+      );
+    }
     const state = evaluated.result?.value;
+    if (typeof state?.text === "string" && state.text.startsWith("RUNNING ")) {
+      runningTest = state.text.slice("RUNNING ".length);
+    }
     if (state?.nativeKey && state.nativeKey !== handledNativeRequest) {
       handledNativeRequest = state.nativeKey;
       const nativeKey = state.nativeKey.replace(/@\d+$/, "");
@@ -454,7 +501,10 @@ async function main() {
   try {
     client = await cdpClient(await pageSocket(debugPort));
     await client.send("Runtime.enable");
-    const report = await waitForReport(client);
+    await client.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+    });
+    const report = await waitForReport(client, debugPort, new URL(url).origin);
     for (const result of report.results) {
       console.log(`${result.passed ? "✔" : "✘"} ${result.name}`);
       if (!result.passed) console.log(`  ${result.detail.replace(/\n/g, "\n  ")}`);

@@ -89,7 +89,7 @@ testCase("the toolbar is out of document flow, docks at the bottom and opens men
 });
 
 testCase("the toolbar and controls follow theme radii instead of forcing a pill shape", () => {
-  const base = readFileSync("src/styles/theme/base.css", "utf8");
+  const base = readFileSync("node_modules/@nota-md/core/src/styles/theme/base.css", "utf8");
   assertValue(
     base.includes("--format-bar-radius: var(--radius);"),
     "the floating toolbar does not inherit the active theme radius",

@@ -15,8 +15,8 @@ function testCase(name: string, body: () => void): void {
   }
 }
 
-const source = readFileSync(`${process.cwd()}/src/editor/ime-guard.ts`, "utf8");
-const assemble = readFileSync(`${process.cwd()}/src/editor/assemble.ts`, "utf8");
+const source = readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/ime-guard.ts`, "utf8");
+const assemble = readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/assemble.ts`, "utf8");
 const read = (path: string) => readFileSync(`${process.cwd()}/${path}`, "utf8");
 
 console.log("\n【IME composition guard】");
@@ -93,11 +93,11 @@ testCase("installs both guards only for editable editors", () => {
 
 testCase("capture-phase inner-editor shortcuts yield to IME composition", () => {
   const guarded = [
-    ["src/editor/math-view.ts", "editor.view.composing"],
-    ["src/editor/diagram-view.ts", "editor.view.composing"],
-    ["src/editor/video-view.ts", "event.isComposing || event.keyCode === 229"],
-    ["src/editor/image-markdown-input.ts", "event.keyCode === 229"],
-    ["src/editor/html-block-view.ts", "event.isComposing || event.keyCode === 229"],
+    ["node_modules/@nota-md/core/src/editor/math-view.ts", "editor.view.composing"],
+    ["node_modules/@nota-md/core/src/editor/diagram-view.ts", "editor.view.composing"],
+    ["node_modules/@nota-md/core/src/editor/video-view.ts", "event.isComposing || event.keyCode === 229"],
+    ["node_modules/@nota-md/core/src/editor/image-markdown-input.ts", "event.keyCode === 229"],
+    ["node_modules/@nota-md/core/src/editor/html-block-view.ts", "event.isComposing || event.keyCode === 229"],
   ] as const;
   for (const [file, marker] of guarded) {
     if (!read(file).includes(marker)) {
@@ -106,7 +106,7 @@ testCase("capture-phase inner-editor shortcuts yield to IME composition", () => 
   }
   if (
     !/sourceBootstrap\.addEventListener\("keydown", \(event\) => \{\s*if \(event\.isComposing \|\| event\.keyCode === 229\) return;/s.test(
-      read("src/editor/diagram-view.ts"),
+      read("node_modules/@nota-md/core/src/editor/diagram-view.ts"),
     )
   ) {
     throw new Error("diagram bootstrap can consume Escape owned by IME composition");
@@ -114,7 +114,7 @@ testCase("capture-phase inner-editor shortcuts yield to IME composition", () => 
 });
 
 testCase("inline delimiter caret pinning pauses during composition", () => {
-  const markHint = read("src/editor/mark-hint.ts");
+  const markHint = read("node_modules/@nota-md/core/src/editor/mark-hint.ts");
   for (const marker of [
     "const composingEditors = new WeakSet<EditorView>()",
     "composingEditors.add(view)",

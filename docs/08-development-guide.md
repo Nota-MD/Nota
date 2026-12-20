@@ -582,10 +582,11 @@ is the entire shell; wrapping a `.editor-pane` prefix around it means the whole 
 document order: the injected `<style>` is appended to the end of `<head>`, and at equal specificity the latter wins.
 
 📌 **2026-12-13 icon declarations survive oversized stylesheets**: `ui_styles::css_of`
-copies every top-level `--icon-nota-*` declaration into a leading `:root` rule
-before injecting the original CSS. The original scoped declarations remain in
-place and still win when parsed. This prevents large embedded font sheets from
-leaving a Windows theme with fallback icons.
+copies every top-level `--icon-nota-*` and `--nota-source-*` declaration into a
+leading `:root` rule before injecting the original CSS. The original scoped
+declarations remain in place and still win when parsed. This prevents large
+embedded font sheets from leaving a Windows theme with fallback interface icons
+or source-marker icons.
 
 ⚠️ **If one rule has a syntax error, WebKit discards that rule itself;** we do not do a second error report** (no parsing means no validation).
 

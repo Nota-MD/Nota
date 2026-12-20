@@ -105,7 +105,7 @@ testCase("the Vite plugin strips unused platform CSS and Adwaita font assets", (
   assert(!entry.code.includes('data-ui-style="macos"'), "theme entry kept macOS");
   assert(!entry.code.includes('data-ui-style="adwaita"'), "theme entry kept Adwaita");
   assert(!entry.code.includes("menu-in-macos"), "theme entry kept a macOS-only keyframe");
-  assert(watched.length === 4, "theme subtrees are not in Vite's watch set");
+  assert(watched.length === 3, "theme subtrees are not in Vite's watch set");
 
   const shapeId = "/tmp/repo/src/styles/theme/shape.css";
   const shape = windowsPlugin.transform(

@@ -5,7 +5,7 @@ import {
   isInvalidRegex,
   type FindOptions,
   type FindStatus,
-} from "@/editor/find";
+} from "@nota-md/core/editor/find";
 import { useT } from "@/i18n";
 import { Icon } from "@/ui/Icon";
 

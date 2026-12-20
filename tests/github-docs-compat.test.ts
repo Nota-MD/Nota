@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { githubOcticonGlyph, isGithubRowDirective } from "../src/editor/github-docs";
+import { githubOcticonGlyph, isGithubRowDirective } from "@nota-md/core/editor/github-docs";
 
 let pass = 0;
 let fail = 0;
@@ -35,9 +35,9 @@ testCase("rowheaders 边界与常见 Octicon 有本地语义", () => {
 });
 
 testCase("兼容层不改源文，编辑与导出分别做装饰/语义转换", () => {
-  const editor = read("src/editor/github-docs.ts");
-  const exporter = read("src/editor/export.ts");
-  const assemble = read("src/editor/assemble.ts");
+  const editor = read("node_modules/@nota-md/core/src/editor/github-docs.ts");
+  const exporter = read("node_modules/@nota-md/core/src/editor/export.ts");
+  const assemble = read("node_modules/@nota-md/core/src/editor/assemble.ts");
   assert(editor.includes("Decoration.node"), "缺少编辑器装饰");
   assert(editor.includes('heading.setAttribute("scope", "row")'), "导出未生成行标题");
   assert(exporter.includes("applyGithubDocsToExport(pm)"), "导出未接兼容层");
@@ -61,7 +61,7 @@ testCase("五种 Alert、脚注、按键、表格行标题与文档检查都有�
 });
 
 testCase("命名锚点与无障碍属性已进入 HTML 白名单", () => {
-  const html = read("src/editor/html-sanitize-policy.ts");
+  const html = read("node_modules/@nota-md/core/src/editor/html-sanitize-policy.ts");
   for (const attribute of ["name", "aria-label", "aria-hidden"]) {
     assert(html.includes(`"${attribute}"`), `缺少 ${attribute}`);
   }
@@ -69,7 +69,7 @@ testCase("命名锚点与无障碍属性已进入 HTML 白名单", () => {
 });
 
 testCase("GitHub and Obsidian callout titles use semantic icons", () => {
-  const css = read("src/styles/github-alert.css");
+  const css = read("node_modules/@nota-md/core/src/styles/github-alert.css");
   for (const marker of [
     "ⓘ",
     "¶",

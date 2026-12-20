@@ -28,9 +28,11 @@ pub mod lua;
 mod mcp;
 pub mod native_menu;
 pub mod pandoc;
+mod pandoc_layout;
 pub mod pandoc_format;
 
 pub mod pandoc_probe;
+pub mod page_layout;
 pub mod paths;
 pub mod pdf_print;
 pub mod pdf_render;

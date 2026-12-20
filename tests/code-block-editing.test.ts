@@ -1,5 +1,5 @@
 /**
- * `src/editor/code-block-cm.ts` 里那**几个纯函数**的判据
+ * `node_modules/@nota-md/core/src/editor/code-block-cm.ts` 里那**几个纯函数**的判据
  * （backlog 第 101 项：代码块换成 CodeMirror 之后的编辑手感；
  * 第五组是 2026-10-07 补的空选区复制/剪切）。
  *
@@ -37,7 +37,7 @@ import {
   wholeLineCutPaste,
   lineBoundary,
   shouldDebounceHighlight,
-} from "../src/editor/code-block-cm";
+} from "@nota-md/core/editor/code-block-cm";
 import {
   bootstrapCodeBlockExit,
   clampCodeBlockSelectionOffset,
@@ -45,7 +45,7 @@ import {
   codeBlockSourceEdge,
   createBareFenceBlock,
   moveBootstrapCodeBlockCaret,
-} from "../src/editor/code-block-boundary";
+} from "@nota-md/core/editor/code-block-boundary";
 import { Schema } from "@milkdown/kit/prose/model";
 import { EditorState, TextSelection } from "@milkdown/kit/prose/state";
 import { readFileSync } from "node:fs";
@@ -409,7 +409,7 @@ testCase("加载前的 textarea 在块内按原生方向键移动", () => {
 });
 
 testCase("ArrowLeft / ArrowUp / ArrowRight / ArrowDown 接到正确边界", () => {
-  const editor = readFileSync("src/editor/code-block-cm.ts", "utf8");
+  const editor = readFileSync("node_modules/@nota-md/core/src/editor/code-block-cm.ts", "utf8");
   assertValue(editor.includes('key: "ArrowLeft"'), "ArrowLeft 没有接边界动作");
   assertValue(editor.includes('key: "ArrowUp"'), "ArrowUp 没有接边界动作");
   assertValue(editor.includes('key: "ArrowRight"'), "ArrowRight 没有接块尾动作");
@@ -420,8 +420,8 @@ testCase("ArrowLeft / ArrowUp / ArrowRight / ArrowDown 接到正确边界", () =
 });
 
 testCase("NodeView 把首尾退出接到同一套文档选区事务", () => {
-  const node = readFileSync("src/editor/code-block.ts", "utf8");
-  const boundary = readFileSync("src/editor/code-block-boundary.ts", "utf8");
+  const node = readFileSync("node_modules/@nota-md/core/src/editor/code-block.ts", "utf8");
+  const boundary = readFileSync("node_modules/@nota-md/core/src/editor/code-block-boundary.ts", "utf8");
   assertValue(node.includes('const leaveCodeBlock = (side: CodeBlockExitSide)'), "NodeView 没有首尾退出实现");
   assertValue(node.includes('leaveHeadCell = () => leaveCodeBlock("before")'), "块首没有退出到块前");
   assertValue(node.includes('leaveTailCell = () => leaveCodeBlock("after")'), "块尾没有退出到块后");
@@ -433,7 +433,7 @@ testCase("NodeView 把首尾退出接到同一套文档选区事务", () => {
 });
 
 testCase("Mermaid 图表源码框接入同一套首尾退出", () => {
-  const diagram = readFileSync("src/editor/diagram-view.ts", "utf8");
+  const diagram = readFileSync("node_modules/@nota-md/core/src/editor/diagram-view.ts", "utf8");
   assertValue(diagram.includes("const leaveHeadCell = () => leaveDiagram(\"before\")"), "Mermaid 块首没有退出");
   assertValue(diagram.includes("const leaveTailCell = () => leaveDiagram(\"after\")"), "Mermaid 块尾没有退出");
   assertValue(diagram.includes("leaveHeadCell,"), "Mermaid 块首钩子没有传给 CodeMirror");
@@ -539,7 +539,7 @@ testCase("只输入围栏再回车时，段落变成代码块且光标落在块�
 });
 
 testCase("代码块配色区分预处理、类型、命名空间与转义", () => {
-  const css = readFileSync("src/styles/editor-blocks.css", "utf8");
+  const css = readFileSync("node_modules/@nota-md/core/src/styles/editor-blocks.css", "utf8");
   for (const token of ["directive", "directive-hash", "macro", "preprocessor", "type", "namespace", "parameter", "escape"]) {
     assertValue(css.includes(`.token.${token}`), `缺少 ${token} token 配色`);
   }

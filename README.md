@@ -18,7 +18,10 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="Release" src="https://img.shields.io/badge/release-v0.22.2--unstable--rc1-e95420?style=flat-square">
+    <img alt="Release" src="https://img.shields.io/badge/release-v0.22.2--unstable-e95420?style=flat-square">
+  </a>
+  <a href="https://www.npmjs.com/package/@nota-md/core">
+    <img alt="Nota Core on npm" src="https://img.shields.io/npm/v/@nota-md/core?label=core&style=flat-square">
   </a>
   <a href="LICENSE">
     <img alt="License" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
@@ -53,6 +56,17 @@ Arch Linux users can install the prebuilt package from [AUR nota-md-bin](https:/
 Nota is a free and open-source Markdown editor built with Tauri and released under the [BSD 2-Clause](LICENSE) license. It is designed for people accustomed to the Typora workflow, with a local-first, WYSIWYG writing experience.
 
 Nota prioritizes a continuous, fluid writing and editing experience. Performance and AI capabilities should support that goal rather than dictate how the editor works.
+
+### Nota Core on npm
+
+The host-neutral editor engine is published as
+[`@nota-md/core`](https://www.npmjs.com/package/@nota-md/core). It is developed
+in the separate [`nota-core`](https://github.com/nota-md/nota-core) repository,
+and the desktop shell consumes it as a package:
+
+```sh
+npm install @nota-md/core
+```
 
 ## Distinctive capabilities
 

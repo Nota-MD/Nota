@@ -9,7 +9,7 @@ const bridge = read("src/bridge/types-app-settings.ts");
 const pane = read("src/ui/EditorPane.tsx");
 const area = read("src/ui/EditorArea.tsx");
 const settingsPane = read("src/ui/settings/panes/EditorPane.tsx");
-const css = read("src/styles/editor.css");
+const css = read("node_modules/@nota-md/core/src/styles/editor.css");
 
 const fields = [
   "limit_page_margin",

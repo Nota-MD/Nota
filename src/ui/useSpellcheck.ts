@@ -42,7 +42,7 @@ import {
   currentLanguageLabel,
   setSpellCheckEnabled,
   setSpellCheckLanguage,
-} from "@/editor/spell-check";
+} from "@nota-md/core/editor/spell-check";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
 

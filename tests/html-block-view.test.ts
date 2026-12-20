@@ -1,5 +1,5 @@
 /**
- * `src/editor/html-block-view.ts` 的纯判据。
+ * `node_modules/@nota-md/core/src/editor/html-block-view.ts` 的纯判据。
  *
  * 本仓没有 jsdom，所以这里不伪造一次 DOMPurify 渲染。这里钉住的是两件能在
  * Node 里精确验证、也最容易在维护白名单时改坏的事：
@@ -15,7 +15,7 @@ import {
   allowedHtmlAttributes,
   allowedHtmlTags,
   isSafeHtmlUrl,
-} from "../src/editor/html-block-view";
+} from "@nota-md/core/editor/html-block-view";
 import { Schema } from "@milkdown/kit/prose/model";
 import { NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 import { readFileSync } from "node:fs";
@@ -141,8 +141,8 @@ testCase("Windows 本地图片路径可以交给宿主读取", () => {
 });
 
 testCase("整块渲染区域进入编辑，右上角使用统一源码标签", () => {
-  const source = readFileSync("src/editor/html-block-view.ts", "utf8");
-  const css = readFileSync("src/styles/editor-inline.css", "utf8");
+  const source = readFileSync("node_modules/@nota-md/core/src/editor/html-block-view.ts", "utf8");
+  const css = readFileSync("node_modules/@nota-md/core/src/styles/editor-inline.css", "utf8");
   assertValue(source.includes("if (!sourceMode) setSourceMode(true)"), "渲染区域没有整块编辑入口");
   assertValue(source.includes('splitReplace.title = open2 ? t("Finish editing")'), "编辑态按钮不是结束编辑");
   assertValue(
@@ -174,7 +174,7 @@ testCase("整块渲染区域进入编辑，右上角使用统一源码标签", (
 });
 
 testCase("HTML 标签和边框只在悬停或块内获得焦点时出现", () => {
-  const css = readFileSync("src/styles/editor-inline.css", "utf8");
+  const css = readFileSync("node_modules/@nota-md/core/src/styles/editor-inline.css", "utf8");
   assertValue(
     /\.nota-html-block\s*\{[^}]*outline:\s*1px solid transparent;/s.test(css),
     "HTML 块没有预留透明边框",
@@ -201,9 +201,9 @@ testCase("HTML 标签和边框只在悬停或块内获得焦点时出现", () =>
 });
 
 testCase("HTML 渲染块在启动与拖动时都不会产生原生蓝色选区", () => {
-  const css = readFileSync("src/styles/editor-inline.css", "utf8");
-  const view = readFileSync("src/editor/html-block-view.ts", "utf8");
-  const create = readFileSync("src/editor/create.ts", "utf8");
+  const css = readFileSync("node_modules/@nota-md/core/src/styles/editor-inline.css", "utf8");
+  const view = readFileSync("node_modules/@nota-md/core/src/editor/html-block-view.ts", "utf8");
+  const create = readFileSync("node_modules/@nota-md/core/src/editor/create.ts", "utf8");
   assertValue(
     /\.nota-html-render\s*\{[^}]*user-select:\s*none;[^}]*\}?/s.test(css) &&
       css.includes("-webkit-user-select: none"),
@@ -245,7 +245,7 @@ testCase("HTML 渲染块在启动与拖动时都不会产生原生蓝色选区",
 });
 
 testCase("HTML 源码里的 align 不被文档主题的普通标签对齐覆盖", () => {
-  const css = readFileSync("src/styles/editor-inline.css", "utf8");
+  const css = readFileSync("node_modules/@nota-md/core/src/styles/editor-inline.css", "utf8");
   assertValue(
     /\.nota-html-render \[align="center"\][\s\S]*?text-align:\s*center\s*!important/s.test(css),
     "显式居中的 HTML 块仍会被文档主题压成左对齐",
@@ -288,7 +288,7 @@ testCase("文档以 HTML 原子块开头时，打开位置会越过它落到文�
 });
 
 testCase("HTML 链接与 Markdown 链接共用同一条点击规则", () => {
-  const view = readFileSync("src/editor/html-block-view.ts", "utf8");
+  const view = readFileSync("node_modules/@nota-md/core/src/editor/html-block-view.ts", "utf8");
   const links = readFileSync("src/ui/useLinkClick.ts", "utf8");
   assertValue(
     view.includes('target.closest("a[href]") && (event.ctrlKey || event.metaKey)'),
@@ -312,7 +312,7 @@ testCase("HTML 链接与 Markdown 链接共用同一条点击规则", () => {
 });
 
 testCase("HTML 远程图片加载后缓存为 data URL，返回文档时复用", () => {
-  const view = readFileSync("src/editor/html-block-view.ts", "utf8");
+  const view = readFileSync("node_modules/@nota-md/core/src/editor/html-block-view.ts", "utf8");
   assertValue(view.includes("remoteHtmlImages"), "没有远程图片缓存");
   assertValue(view.includes('cache: "force-cache"'), "缓存请求没有复用已加载资源");
   assertValue(view.includes("reader.readAsDataURL(blob)"), "已加载图片没有转成 data URL");

@@ -30,7 +30,7 @@ import { useCallback, useState } from "react";
 import type { RefObject } from "react";
 
 import type { useT } from "@/i18n";
-import { emptyFindState, type FindStatus } from "@/editor/find";
+import { emptyFindState, type FindStatus } from "@nota-md/core/editor/find";
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 import type { Toast } from "@/ui/Toasts";
 

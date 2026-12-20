@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { basename, extname } from "node:path";
-import type { OutputAsset, OutputBundle } from "rollup";
+import type { OutputAsset, OutputBundle } from "rolldown";
 import type { Plugin } from "vite";
 
 import { collapseFontFaces } from "./font-css";
@@ -50,7 +50,7 @@ export function woff2OnlyFonts(): Plugin {
           names: [woff2Name],
           originalFileName: woff2Name,
           originalFileNames: [woff2Name],
-          needsCodeReference: false,
+          immutable: false,
           source: compressed,
         };
       }

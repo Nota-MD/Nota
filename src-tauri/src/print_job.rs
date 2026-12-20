@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::error::{NotaError, Result};
+use crate::page_layout::ExportPageLayout;
 #[cfg(target_os = "linux")]
 use crate::proc::{run_capture, Ran, RunOpts};
 
@@ -34,6 +35,31 @@ pub struct LayoutRequest {
     pub paper: String,
     pub landscape: bool,
     pub margin_mm: f64,
+    pub page_layout: Option<ExportPageLayout>,
+}
+
+impl LayoutRequest {
+    fn pdf_layout(&self) -> crate::pdf_print::PdfLayout {
+        let (width_number_mi, height_number_mi) = resolve_paper_size(&self.paper);
+        let fallback = if self.margin_mm.is_finite() {
+            self.margin_mm.clamp(0.0, 60.0)
+        } else {
+            12.0
+        };
+        let margins = self
+            .page_layout
+            .and_then(ExportPageLayout::margins)
+            .map(|margins| margins.millimeters());
+        crate::pdf_print::PdfLayout {
+            width_number_mi,
+            height_number_mi,
+            horizontal_item: self.landscape,
+            margin_top_mm: margins.map_or(fallback, |value| value.top),
+            margin_right_mm: margins.map_or(fallback, |value| value.right),
+            margin_bottom_mm: margins.map_or(fallback, |value| value.bottom),
+            margin_left_mm: margins.map_or(fallback, |value| value.left),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -132,7 +158,6 @@ pub fn ready_passive(
 ) -> Result<PrintPreview> {
     #[cfg(target_os = "linux")]
     {
-        let (width, height) = resolve_paper_size(&layout_2.paper);
         let preview_directory = create_preview_directory()?;
         let pdf = preview_directory.join("print.pdf");
         let engine = crate::pdf_render::render_2(
@@ -140,12 +165,7 @@ pub fn ready_passive(
             html,
             base_dir,
             &pdf,
-            crate::pdf_print::PdfLayout {
-                width_number_mi: width,
-                height_number_mi: height,
-                horizontal_item: layout_2.landscape,
-                edit_sentence_number_mi: layout_2.margin_mm,
-            },
+            layout_2.pdf_layout(),
         )?;
 
         let page_data = data_page(&pdf)?;
@@ -200,13 +220,7 @@ pub fn system_print(
         layout_2.margin_mm,
         html.len()
     );
-    let (width, height) = resolve_paper_size(&layout_2.paper);
-    let layout = crate::pdf_print::PdfLayout {
-        width_number_mi: width,
-        height_number_mi: height,
-        horizontal_item: layout_2.landscape,
-        edit_sentence_number_mi: layout_2.margin_mm,
-    };
+    let layout = layout_2.pdf_layout();
     #[cfg(target_os = "windows")]
     {
         return crate::print_preview::open(app, html, base_dir, layout);

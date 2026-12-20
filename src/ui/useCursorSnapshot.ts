@@ -51,7 +51,7 @@
 import { useRef } from "react";
 
 import { api, type DocId } from "@/bridge/ipc";
-import type { SelectionSnapshot } from "@/editor/caret-snapshot";
+import type { SelectionSnapshot } from "@nota-md/core/editor/caret-snapshot";
 
 
 

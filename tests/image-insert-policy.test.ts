@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { provisionalImageSource } from "../src/editor/image-insert-policy";
+import { provisionalImageSource } from "@nota-md/core/editor/image-insert-policy";
 
 let passed = 0;
 let failed = 0;
@@ -71,7 +71,7 @@ testCase("multiple dropped images are separated into paragraphs", () => {
 });
 
 testCase("inserting while an image is selected updates that image in place", () => {
-  const source = readFileSync(`${process.cwd()}/src/editor/command-table.ts`, "utf8");
+  const source = readFileSync(`${process.cwd()}/node_modules/@nota-md/core/src/editor/command-table.ts`, "utf8");
   for (const marker of [
     "selected instanceof NodeSelection && selected.node.type.name === \"image\"",
     "view.state.tr.setNodeMarkup(selected.from, undefined",

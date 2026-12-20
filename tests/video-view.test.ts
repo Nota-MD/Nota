@@ -1,5 +1,5 @@
 /**
- * `src/editor/video-view.ts`（图片语法指向视频时画成播放器）的**可运行**测试集。
+ * `node_modules/@nota-md/core/src/editor/video-view.ts`（图片语法指向视频时画成播放器）的**可运行**测试集。
  * 2026-09-28 写，与那个文件同批落地。
  *
  * # 跑法
@@ -40,12 +40,12 @@ import {
   isVideoSource,
   imageSourceSelectionRange,
   parseImageMarkdownSource,
-} from "@/editor/video-view";
+} from "@nota-md/core/editor/video-view";
 import {
   imageFromHtmlOnly,
   normalizeImageHtmlNodes,
-} from "@/editor/image-attrs";
-import { htmlImageSource } from "@/editor/image-source-schema";
+} from "@nota-md/core/editor/image-attrs";
+import { htmlImageSource } from "@nota-md/core/editor/image-source-schema";
 
 /* ── 一支极小的测试工装（与 `file-kind.test.ts` 同一套长相）── */
 
@@ -181,7 +181,7 @@ testCase(
     // ⚠️ 写完不接的症状：`![](a.mp4)` 还画着破图标，而代码"看起来写完了"。
     // ⚠️ 2026-10-07：读的文件从 `create.ts` 换成了 `assemble.ts`——整条 `.use()`
     //    链搬去了那边（`docs/07` 第 89 项），"挂了没有"这件事只有那边答得了。
-    const source = read("src/editor/assemble.ts");
+    const source = read("node_modules/@nota-md/core/src/editor/assemble.ts");
     if (!source.includes('from "./video-view"'))
       throw new Error("assemble.ts 没有引 video-view");
     if (!source.includes(".use(videoView(documentPath))"))
@@ -189,16 +189,19 @@ testCase(
   },
 );
 
-testCase("`main.tsx` 真的引了 `video.css`", () => {
+testCase("`main.tsx` 真的引了包含视频样式的 Core 编辑器样式", () => {
   // ⚠️ 漏引**不报错**，只是编辑区里那段视频不缩、把正文列顶宽。
   const source = read("src/main.tsx");
-  if (!source.includes('import "./styles/video.css"'))
-    throw new Error("main.tsx 里没有 import ./styles/video.css");
+  if (!source.includes('import "@nota-md/core/editor.css"'))
+    throw new Error("main.tsx 里没有 import @nota-md/core/editor.css");
+  const videoStyles = read("node_modules/@nota-md/core/src/styles/video.css");
+  if (!videoStyles.includes(".nota-video"))
+    throw new Error("Core 编辑器样式没有包含视频规则");
 });
 
 testCase("⚠️ 内置文档主题里有那条 `video`（导出那条路全靠它）", () => {
   // ⚠️ 导出会把 `nota-` 开头的类名全摘掉（`editor/export.ts`），所以
-  // `src/styles/video.css` 里那条选择器在导出的 HTML 里**一个字都匹配不上**。
+  // `node_modules/@nota-md/core/src/styles/video.css` 里那条选择器在导出的 HTML 里**一个字都匹配不上**。
   // 2026-10-18 起安装包只内置 Adwaita；深色主题由同一份 theme.css 拼接颜色
   // 补丁，因此排版规则只存在于这一份。漏掉时症状是导出后视频顶宽。
   const source = read("src/styles/themes/adwaita/theme.css");
@@ -209,7 +212,7 @@ testCase("⚠️ 内置文档主题里有那条 `video`（导出那条路全靠�
 group("四、图片的 Markdown 源文行");
 
 testCase("点击后显示、离开后隐藏", () => {
-  const source = read("src/editor/video-view.ts");
+  const source = read("node_modules/@nota-md/core/src/editor/video-view.ts");
   if (!source.includes('source.className = "nota-image-source"'))
     throw new Error("没有图片源文输入框");
   if (!source.includes('sourceIcon.className = "nota-image-source-icon"'))
@@ -231,7 +234,7 @@ testCase("点击后显示、离开后隐藏", () => {
 });
 
 testCase("隐藏源文不使用输入框外框或焦点色", () => {
-  const source = read("src/styles/video.css");
+  const source = read("node_modules/@nota-md/core/src/styles/video.css");
   if (
     !/\.nota-image-source\s*\{[\s\S]*?padding:\s*0;[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/s.test(
       source,
@@ -261,8 +264,8 @@ testCase("隐藏源文不使用输入框外框或焦点色", () => {
 });
 
 testCase("图片源码使用可自动换行的 textarea，长地址不会被截断", () => {
-  const view = read("src/editor/video-view.ts");
-  const css = read("src/styles/video.css");
+  const view = read("node_modules/@nota-md/core/src/editor/video-view.ts");
+  const css = read("node_modules/@nota-md/core/src/styles/video.css");
   if (!view.includes('document.createElement("textarea")'))
     throw new Error("图片源码仍是单行 input");
   if (!view.includes('source.wrap = "soft"'))
@@ -284,7 +287,7 @@ testCase("图片源码使用可自动换行的 textarea，长地址不会被截�
 });
 
 testCase("点击无 alt 图片会生成名称并选中源码里的名称", () => {
-  const view = read("src/editor/video-view.ts");
+  const view = read("node_modules/@nota-md/core/src/editor/video-view.ts");
   if (
     !view.includes(
       "alt: automaticImageName(stringValue(currentNode.attrs.src))",
@@ -299,7 +302,7 @@ testCase("点击无 alt 图片会生成名称并选中源码里的名称", () =>
 });
 
 testCase("图片源码实时刷新；清空源码时删除整张图片", () => {
-  const view = read("src/editor/video-view.ts");
+  const view = read("node_modules/@nota-md/core/src/editor/video-view.ts");
   if (!view.includes('source.addEventListener("input"'))
     throw new Error("图片源码没有 input 实时监听");
   if (!view.includes("parseImageMarkdownSource(source.value)"))
@@ -315,9 +318,9 @@ testCase("图片源码实时刷新；清空源码时删除整张图片", () => {
 });
 
 testCase("images expose a delete control and load-failure warning", () => {
-  const view = read("src/editor/video-view.ts");
-  const css = read("src/styles/video.css");
-  const exportSource = read("src/editor/export.ts");
+  const view = read("node_modules/@nota-md/core/src/editor/video-view.ts");
+  const css = read("node_modules/@nota-md/core/src/styles/video.css");
+  const exportSource = read("node_modules/@nota-md/core/src/editor/export.ts");
   if (!view.includes('document.createElement("button")'))
     throw new Error("image delete control is missing");
   if (!view.includes('className = "nota-media-delete"'))
@@ -342,7 +345,7 @@ testCase("images expose a delete control and load-failure warning", () => {
 testCase(
   "switching image sources does not scroll the editor back to selection",
   () => {
-    const view = read("src/editor/video-view.ts");
+    const view = read("node_modules/@nota-md/core/src/editor/video-view.ts");
     equal(
       view.includes(
         'source.addEventListener("blur", () => commitSource(false))',

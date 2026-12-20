@@ -19,6 +19,50 @@ composition endpoint, single-overlay platform parity, panel tracking, caret
 geometry and drag states. Windows real-device confirmation for issues `#20`
 and `#21` remains pending.
 
+**2026-12-20 silent font fallback batch:** document theme application no longer
+opens a missing-font confirmation dialog when the preferred family is absent.
+The editor keeps its browser-native fallback chain and offline theme stylesheets
+continue to work unchanged. Font loading remains available in developer debug
+logs after window reveal, without interrupting normal editing.
+
+**2026-12-20 Mermaid native error compatibility batch:** valid Mermaid fences
+continue to render with Mermaid 13.0.0. Because Mermaid 13 removed the classic
+bomb error diagram, the official Mermaid 11.12.0 error artwork is kept in a
+separate Core module with the original 2412x512 viewBox, six bomb paths,
+150px/100px labels, and native 512px maximum display width. The error diagram
+still follows the document `--danger` color, and the complete parser message is
+shown below it as a visible `ERROR: ...` line rather than only in a tooltip.
+No file in the installed Mermaid package is patched or downgraded.
+
+**2026-12-20 Typora theme surface and code selection batch:** imported Typora
+themes now keep one code-block surface because inner CodeMirror editor,
+scroller, content and gutter backgrounds are forced transparent. The Typora
+language-panel selector remains on `.nota-code-lang-wrap`, while its
+`.ty-cm-lang-input` descendant maps separately to `.nota-code-lang-input`, ending
+the double border. A theme's `--math-font` is forwarded only when explicitly
+declared; themes without one no longer inherit `--monospace` as their formula
+font. Focused code-block selections again use CodeMirror `drawSelection()` for
+full-line rectangles that exclude the gutter, while unfocused CodeMirror
+surfaces restore native selection so whole-document and reverse drag selection
+continue to cross code blocks.
+
+**2026-12-20 hard line break key batch:** `Shift+Enter` now has an explicit
+priority-130 keymap in Core. Consecutive presses always insert `hardbreak` nodes
+inside the same paragraph instead of converting an existing hardbreak into a
+paragraph split. Tables and code blocks retain their own contextual Enter
+handling.
+
+**2026-12-20 export layout batch:** HTML, print, PDF, DOCX, ODT, RTF,
+EPUB and LaTeX exports now receive one shared page-layout object derived from
+the editor page margins and whole-interface zoom. Margins are emitted in the
+native unit of each format (CSS millimeters, DOCX/RTF twips, ODT centimeters,
+and LaTeX geometry), and zoom scales HTML content and document font sizes.
+Disabled page margins stay unset, while zoom is always propagated within the
+editor's 50-300% range. The same layout reaches the built-in PDF renderer,
+system print, browser print fallback and Pandoc post-processing. Non-paginated
+interchange formats such as MediaWiki, reStructuredText, Textile and OPML are
+left unchanged.
+
 **2026-12-20 per-platform UI theme bundling:** official builds no longer ship
 all three native interface styles in every installer. The Vite platform-theme
 plugin filters `theme.css`, component-specific selectors and Adwaita font
@@ -295,7 +339,7 @@ This section lists things **someone has clicked in the UI**. Not "the code was w
 | Typing and live rendering | Type `# 第一份 Nota 文档` → rendered as a level-1 heading; `**正文**` → actually bolded |
 | **Headings: only Enter makes a block (Typora-style)** (2026-09-26; 📌 **from 2026-09-30 the loose variant merged into the same path**) | While typing `# 你好` **it is still a paragraph** (`#` + a space drawn in the left gutter, body text bolded), and only **pressing Enter** makes it an h1, at which moment **an empty paragraph is opened below**; after it becomes a heading, **pressing Backspace at the start of the line** reverts it to a normal paragraph. All four were captured item by item in a headless window. ⚠️⚠️ **for the start-of-line Backspace item, this row originally said "not a single line written in this repo, don't go implement it casually"—that was the old draft from the first round on 2026-09-26, voided in the second round that same day**: the upstream set does **level-by-level** demotion (`###`→`##`→`#`→paragraph), and the user explicitly did not want it ("pressing Backspace before any heading uniformly deletes all headings, rather than going from ### to ## then #"), so this file did indeed write `标题行首退格` to override upstream, see `docs/05` §4.9b. 📌 **from 2026-09-30 the loose variant (`#你好`, no space after the hash marks) goes the same path**: during input it likewise **only bolds**, and Enter likewise **makes a block and enlarges** (user's verbatim words: "similar to `# 你好`. That is, without Enter it only displays bold, with Enter it becomes a heading."). ⚠️ **one cost**: after the loose variant becomes a block, serialization is `# 你好`—**one extra space**; this is the **only exception** to "loose mode does not change a single byte," and it is produced only by the Enter the user presses. ⚠️ Landing points: `src/editor/heading-on-enter.ts` (`算装饰条目()` / `建装饰集()`; judging "whether it is finished" relies on **node type**, not cursor position) + `docs/05` §4.9c + `docs/06` §5.39. ⚠️ this row was **changed twice on 2026-09-30 itself**; the first set—"arrange by that level's font size + do not enlarge what is being written"—has been entirely deleted—**do not understand it according to the old draft** |
 | **Table input** (2026-09-26) | `\| name \| qty \|` + Enter + `\| --- \| --- \|` + Enter → a **real table** appears (header name/qty, one empty row below, cursor in the first cell), without going through the menu. Landing point: `src/editor/table-input.ts` |
-| **Diagrams (Mermaid)** (2026-09-26) | ` ```mermaid ` 围栏 → 画出图。⚠️ **画图的是本仓**（`src/editor/diagram-view.ts`）：`@milkdown/plugin-diagram` 自己不画（`toDOM` 只有一句 `dom.textContent = code`). ⚠️ **A render failure is never written back to the document**: a syntax error displays Mermaid's native bomb SVG and message in the document danger color, while an empty block shows only the compact "Empty" state. The invalid source remains saveable verbatim, including pending debounce flushes. ArrowUp/ArrowDown enters the diagram from either adjacent paragraph and focuses its source. ⚠️ 2026-09-26 fixed a real BUG: small diagrams were stretched to fill the entire column (cause and fix recorded in the same-day entry in §4) |
+| **Diagrams (Mermaid)** (2026-09-26) | ` ```mermaid ` 围栏 → 画出图。⚠️ Valid diagrams render through Mermaid 13 in `@nota-md/core`; the Nota host owns the surrounding diagram frame. ⚠️ **A render failure is never written back to the document**: a syntax error displays the isolated Mermaid 11.12.0 native bomb diagram in the document danger color, while an empty block shows only the compact "Empty" state. The invalid source remains saveable verbatim, including pending debounce flushes. ArrowUp/ArrowDown enters the diagram from either adjacent paragraph and focuses its source. ⚠️ 2026-09-26 fixed a real BUG: small diagrams were stretched to fill the entire column (cause and fix recorded in the same-day entry in §4) |
 | **The divider spans the full line** (2026-09-26) | `---` plus Enter → the horizontal rule stretches from 198px to **1195px** (full column width), no longer drawn only on the left half |
 | Tab title auto-derived | After typing a title, the tab follows and shows "First Nota document" (`derive_title()` takes effect) |
 | Word count | The status bar follows along, and **only one number is drawn on the bar** (default "25 words"). 📌 **Starting the evening of 2026-09-30, the other three numbers live in a hover menu**: move the pointer into this bar → two buttons `A✓` and `⌄` appear on the right → click `⌄` to pop up "Word count", with four items (`≤1 分钟` / `6 行` / `25 词` / `48 字符`) **each carrying its current value**, the selected item checked, and clicking an item swaps that cell to it (persisted as `appearance.status_metric`). ⚠️ **The above string was assembled from static tests plus the design spec, and has not been clicked through in a real window**—the three things (hover reveal, menu popping upward, click-to-switch-number) all need a real pointer plus real React, see `docs/06` §5.41 (that section says "not run") |

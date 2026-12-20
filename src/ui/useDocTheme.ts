@@ -22,12 +22,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, events, on, type DocThemeInfo, type Settings } from "@/bridge/ipc";
 import { useT } from "@/i18n";
-import {
-  canUseFontFamily,
-  selectableFontFamilies,
-  declaredThemeFamilies,
-} from "@/ui/font-check";
-import type { Dialogs } from "@/ui/useDialogs";
+import { declaredThemeFamilies } from "@/ui/font-check";
 import {
   applyDocTheme,
   scheduleAdaptiveSelectionTheme,
@@ -136,7 +131,6 @@ export interface themeWiring {
 
 
 
-  askConfirm: Dialogs["askConfirm"];
 }
 
 export interface themeApi {
@@ -150,8 +144,6 @@ export interface themeApi {
 
 
 
-
-const sayPassOfMissingCharacterBody = new Set<string>();
 
 function deferUntilWindowIdle(task: () => void): () => void {
   let cancelled = false;
@@ -196,7 +188,7 @@ export function useDocTheme(w: themeWiring): themeApi {
 
 
   const t = useT();
-  const { themeId, writeTheme, themes, heavyScan, toast, askConfirm } = w;
+  const { themeId, writeTheme, themes, heavyScan, toast } = w;
   const [changeRevision, setChangeRevision] = useState(0);
 
   useEffect(() => {
@@ -289,30 +281,6 @@ export function useDocTheme(w: themeWiring): themeApi {
 
 
 
-
-
-        const declared = new Set(declaredFamilies);
-        const candidate = css
-          ? selectableFontFamilies(css).filter((family) => !declared.has(family))
-          : [];
-        const first = candidate[0] ?? null;
-        if (alive && first && !candidate.some(canUseFontFamily)) {
-          const key = `${themeId}|${first}`;
-          if (!sayPassOfMissingCharacterBody.has(key)) {
-            sayPassOfMissingCharacterBody.add(key);
-            const name3 = themes.find((x) => x.id === themeId)?.name ?? themeId;
-            void askConfirm({
-              title: t("Missing font"),
-              message: t(
-                "The “{0}” theme prefers “{1}”, which is not installed on this machine. The editor is using a fallback font.",
-                name3,
-                first,
-              ),
-              confirmLabel: t("OK"),
-              hideCancel: true,
-            });
-          }
-        }
       } catch (e) {
 
 
@@ -333,7 +301,7 @@ export function useDocTheme(w: themeWiring): themeApi {
       alive = false;
       stopFontAudit?.();
     };
-  }, [themeId, themes, askConfirm, t, changeRevision]);
+  }, [themeId, themes, changeRevision]);
 
   const pickTheme = useCallback(
     (id: string) => {

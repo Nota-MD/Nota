@@ -1,18 +1,12 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 
-import { createEditor, type EditorHandle } from "@/editor/create";
+import { createEditor, type EditorHandle } from "@nota-md/core/editor/create";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
+import "@nota-md/core/base.css";
 import "@/styles/theme.css";
 import "@/styles/app.css";
-import "@/styles/editor.css";
-import "@/styles/editor-inline.css";
-import "@/styles/editor-blocks.css";
-import "@/styles/code-block.css";
-import "@/styles/marks.css";
-import "@/styles/diagram.css";
-import "@/styles/math.css";
-import "@/styles/github-alert.css";
+import "@nota-md/core/editor.css";
 
 interface PerfReport {
   profile: string;

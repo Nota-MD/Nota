@@ -17,7 +17,7 @@
 import { useEffect } from "react";
 
 import { api } from "@/bridge/ipc";
-import type { EditorSelectionRange } from "@/editor/selection-range";
+import type { EditorSelectionRange } from "@nota-md/core/editor/selection-range";
 
 const EDITOR_READY_EVENT = "nota-editor-ready";
 const DOCUMENT_THEME_READY_EVENT = "nota-document-theme-ready";
@@ -84,11 +84,11 @@ export function useBootReveal(ready: boolean): void {
           const preheatOptionalEditors = () => {
             if (cancelled) return;
             void Promise.allSettled([
-              import("@/editor/mathjax-runtime").then((m) => m.preHotMath()),
-              import("@/editor/code-block-cm"),
-              import("@/editor/source"),
-              import("@/editor/html-sanitize"),
-              import("@/editor/lang-icons-real"),
+              import("@nota-md/core/editor/mathjax-runtime").then((m) => m.preHotMath()),
+              import("@nota-md/core/editor/code-block-cm"),
+              import("@nota-md/core/editor/source"),
+              import("@nota-md/core/editor/html-sanitize"),
+              import("@nota-md/core/editor/lang-icons-real"),
             ]);
           };
           const idleWindow = window as Window & {

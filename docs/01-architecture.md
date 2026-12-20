@@ -38,8 +38,8 @@ The most important design decision is: **the truth of the text lives in the fron
 | Layer | What is used |
 |---|---|
 | Backend | Rust 2021 (`rust-version = 1.85`), Tauri 2, crate `nota_lib` |
-| Frontend | React 19 + TypeScript 5.9, Vite 7, `@/` alias points to `src/` |
-| Editor core | Milkdown 7 (underneath it is bare ProseMirror + remark) |
+| Frontend | React 19 + TypeScript 7, Vite 8, `@/` alias points to `src/` |
+| Editor core | `@nota-md/core` 0.23 (Milkdown 7, ProseMirror, remark, MathJax 4, Mermaid 13) |
 | Plugin runtime | Lua 5.4 (mlua 0.12, `vendored` + `send`), **one `Lua` state per plugin** |
 | Shell | A single WebView inside WebKitGTK 4.1 (`webkit2gtk-4.1`) |
 
@@ -48,16 +48,19 @@ struct fails to compile, while the error message does not indicate that `send` n
 
 ### Nota Core boundary
 
-The editor is also built as `@nota-md/core` from the same repository and release
-version. It has no direct dependency on Tauri, the Nota bridge, Nota UI or the
+The editor is built and maintained as `@nota-md/core` in the separate
+[`nota-core`](https://github.com/nota-md/nota-core) repository. The desktop
+shell consumes the npm package, and the two repositories are versioned and
+released independently.
+Core has no direct dependency on Tauri, the Nota bridge, Nota UI or the
 application i18n store. Those services arrive through `NotaCoreHost`.
 
 The application Lua plugin platform is not part of Core. Plugin discovery,
 installation, signatures, trust, permissions, enablement and updates remain in
 the Nota host. Core only exposes programmatic editor composition.
 
-The Electron probe under `e2e/electron-core` imports the built package and runs
-without Nota or `mockIPC`. See `docs/16-nota-core.md`.
+The Electron probe lives in the Core repository, imports the built package and
+runs without Nota or `mockIPC`. See `docs/16-nota-core.md`.
 
 ---
 

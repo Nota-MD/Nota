@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
-import type { VimInputStatus } from "@/editor/plugin-vim-types";
+import type { VimInputStatus } from "@nota-md/core/editor/plugin-vim-types";
 
 /**
  * Vim mode badge.

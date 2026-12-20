@@ -2,8 +2,8 @@ import { revealItemInDir } from "@/bridge/platform";
 import type { RefObject } from "react";
 
 import { api, type Document, type Settings } from "@/bridge/ipc";
-import { writeClipboard } from "@/editor/code-block";
-import { resolveLocalImageSourcePath } from "@/editor/video-view";
+import { writeClipboard } from "@nota-md/core/editor/code-block";
+import { resolveLocalImageSourcePath } from "@nota-md/core/editor/video-view";
 import { t } from "@/i18n";
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 import type { Toast } from "@/ui/Toasts";

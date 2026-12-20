@@ -102,7 +102,7 @@ testCase("printing guidance explains the adaptive-light exception", () => {
 });
 
 testCase("打印布局恢复普通文档流并保留分页规则", () => {
-  const source = readFileSync(join(process.cwd(), "src/editor/export.ts"), "utf8");
+  const source = readFileSync(join(process.cwd(), "node_modules/@nota-md/core/src/editor/export.ts"), "utf8");
   assertValue(source.includes("display: block !important"), "打印时仍保留 flex 编辑器布局");
   assertValue(source.includes("height: auto !important"), "打印时仍限制为视口高度");
   assertValue(source.includes("overflow: visible !important"), "打印内容仍可能被滚动容器裁掉");

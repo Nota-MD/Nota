@@ -27,6 +27,7 @@ fn build_args_include_markdown_source() {
         None,
         &[],
         None,
+        None,
     );
     assert!(args.contains(&"--from=markdown".to_string()));
     assert!(args.contains(&"--to=docx".to_string()));
@@ -82,6 +83,7 @@ fn pdf_args_include_engine() {
         Some("xelatex"),
         &[],
         None,
+        None,
     );
     assert!(pdf.contains(&"--pdf-engine=xelatex".to_string()), "{pdf:?}");
 
@@ -93,6 +95,7 @@ fn pdf_args_include_engine() {
         None,
         &[],
         None,
+        None,
     );
     assert!(!each_engine.iter().any(|a| a.starts_with("--pdf-engine")));
 
@@ -103,6 +106,7 @@ fn pdf_args_include_engine() {
         None,
         Some("xelatex"),
         &[],
+        None,
         None,
     );
     assert!(
@@ -121,6 +125,7 @@ fn extra_args_precede_input() {
         None,
         &[],
         None,
+        None,
     );
     assert_eq!(args[0], "--sandbox");
     assert_eq!(args[1], "--from=markdown");
@@ -135,6 +140,7 @@ fn extra_args_are_appended_after_base_args() {
         None,
         None,
         &["--reference-doc=我的模板.docx".to_string()],
+        None,
         None,
     );
     let e_wai = args
@@ -180,6 +186,7 @@ fn theme_css_is_only_passed_to_epub() {
         None,
         &[],
         Some(css),
+        None,
     );
     assert!(
         epub.contains(&"--css=/tmp/主题.css".to_string()),
@@ -194,7 +201,16 @@ fn theme_css_is_only_passed_to_epub() {
         (Format::Rtf, "/tmp/a.rtf"),
         (Format::Opml, "/tmp/a.opml"),
     ] {
-        let args = build_args(&[], is, Path::new(target_3), None, None, &[], Some(css));
+        let args = build_args(
+            &[],
+            is,
+            Path::new(target_3),
+            None,
+            None,
+            &[],
+            Some(css),
+            None,
+        );
         assert!(
             !args.iter().any(|a| a.starts_with("--css=")),
             "{} 吃不下 CSS，不该拿到 --css：{args:?}",
@@ -206,15 +222,15 @@ fn theme_css_is_only_passed_to_epub() {
 #[test]
 fn unusable_theme_css_is_not_materialized() {
     assert!(
-        theme_css_file("", Format::Epub).unwrap().is_none(),
+        theme_css_file("", Format::Epub, None).unwrap().is_none(),
         "没有主题就不带"
     );
     assert!(
-        theme_css_file("   \n", Format::Epub).unwrap().is_none(),
+        theme_css_file("   \n", Format::Epub, None).unwrap().is_none(),
         "全是空白也一样"
     );
     assert!(
-        theme_css_file("h1 { color: red }", Format::Docx)
+        theme_css_file("h1 { color: red }", Format::Docx, None)
             .unwrap()
             .is_none(),
         "docx 吃不下 CSS，连文件都不该落"
@@ -239,6 +255,7 @@ fn epub_export_embeds_theme_css() {
     let extras = PandocExtras {
         theme_css: "h1 { color: #123456 }\n".to_string(),
         pandoc_args: String::new(),
+        page_layout: None,
     };
     export_with(
         &add_pandoc.display().to_string(),

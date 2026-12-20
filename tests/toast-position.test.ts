@@ -58,7 +58,7 @@ test("bottom-right toasts sit above every visible bar", () => {
 });
 
 test("shared height tokens match the rendered bars", () => {
-  const base = read("src/styles/theme/base.css");
+  const base = read("node_modules/@nota-md/core/src/styles/theme/base.css");
   const bars = read("src/styles/tabs-status.css");
   assert(base.includes("--tabbar-height: 32px"), "missing tab bar token");
   assert(base.includes("--statusbar-height: 26px"), "missing status bar token");

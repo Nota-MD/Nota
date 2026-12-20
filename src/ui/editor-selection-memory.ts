@@ -1,5 +1,5 @@
 import type { DocId, ViewMode } from "@/bridge/types";
-import type { EditorSelectionRange } from "@/editor/selection-range";
+import type { EditorSelectionRange } from "@nota-md/core/editor/selection-range";
 
 const rememberedSelections = new Map<string, EditorSelectionRange>();
 

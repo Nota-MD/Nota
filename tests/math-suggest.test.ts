@@ -1,5 +1,5 @@
 /**
- * `src/editor/math-suggest.ts`（公式源码框的**命令候选弹窗**）的**可运行**测试集。
+ * `node_modules/@nota-md/core/src/editor/math-suggest.ts`（公式源码框的**命令候选弹窗**）的**可运行**测试集。
  *
  * # 跑法（不装任何包：`esbuild` 与 `node` 仓库里都现成）
  *
@@ -37,9 +37,9 @@
  */
 
 import { setLanguage, t } from "@/i18n";
-import { configureNotaCoreHost } from "../src/editor/core-host";
-import { createCommandTable, pickCandidate, candidateLimit, type candidate } from "../src/editor/math-commands";
-import { createProposalBox, type CreateProposalBox } from "../src/editor/math-suggest";
+import { configureNotaCoreHost } from "@nota-md/core/editor/core-host";
+import { createCommandTable, pickCandidate, candidateLimit, type candidate } from "@nota-md/core/editor/math-commands";
+import { createProposalBox, type CreateProposalBox } from "@nota-md/core/editor/math-suggest";
 import { fakeElement, installFakedocument } from "./fake-dom";
 
 installFakedocument();

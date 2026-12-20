@@ -1,6 +1,11 @@
-import { renderMath } from "@/editor/mathjax-engine";
-import { createSourceEditor } from "@/editor/source";
-import "@/styles/editor.css";
+import { renderMath } from "@nota-md/core/editor/mathjax-engine";
+import {
+  installRenderedSvg,
+  render as renderMermaid,
+} from "@nota-md/core/editor/diagram-render";
+import { createSourceEditor } from "@nota-md/core/editor/source";
+import "@nota-md/core/base.css";
+import "@nota-md/core/editor.css";
 
 const reportElement = document.querySelector<HTMLElement>("#nota-csp-report");
 if (!reportElement) throw new Error("CSP E2E report mount is missing");
@@ -139,6 +144,52 @@ async function assertSourceEditorStyles(): Promise<void> {
   }
 }
 
+async function assertMermaidStyles(): Promise<void> {
+  const host = document.createElement("pre");
+  host.className = "nota-diagram-preview";
+  document.body.append(host);
+  try {
+    const result = await renderMermaid(
+      "flowchart LR\n  A[Start] --> B[End]",
+      {
+        mode: "light",
+        accent: "#1c71d8",
+        danger: "#c01c28",
+        fontFamily: "sans-serif",
+        fontSize: 16,
+        key: "csp-test",
+      },
+    );
+    assert(result.state === "ok", "Mermaid CSP render failed");
+    const svg = installRenderedSvg(host, result.imageShape);
+    assert(svg, "Mermaid CSP SVG is missing");
+    await nextFrames();
+
+    const styles = Array.from(svg.querySelectorAll<SVGStyleElement>("style"));
+    assert(
+      styles.every((style) => style.nonce === expectedNonce),
+      `Mermaid style lost the page nonce (${JSON.stringify(
+        styles.map((style) => style.nonce),
+      )})`,
+    );
+    const shape = svg.querySelector<SVGElement>(".node rect, .node polygon, .node path");
+    assert(shape, "Mermaid node shape is missing under CSP");
+    const fill = getComputedStyle(shape).fill;
+    assert(
+      fill !== "rgb(0, 0, 0)" && fill !== "none",
+      `Mermaid node fill collapsed under CSP: ${fill}`,
+    );
+    const edge = svg.querySelector<SVGElement>(".edgePath .path, .flowchart-link");
+    assert(edge, "Mermaid edge path is missing under CSP");
+    assert(
+      getComputedStyle(edge).fill === "none",
+      `Mermaid edge path was filled under CSP: ${getComputedStyle(edge).fill}`,
+    );
+  } finally {
+    host.remove();
+  }
+}
+
 async function run(): Promise<void> {
   const light = document.querySelector<HTMLElement>("#nota-csp-light");
   assert(light, "light DOM mount is missing");
@@ -173,6 +224,7 @@ async function run(): Promise<void> {
   );
 
   await assertSourceEditorStyles();
+  await assertMermaidStyles();
 
   report.dataset.status = "passed";
   report.dataset.report = "passed";

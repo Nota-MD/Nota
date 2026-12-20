@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Document, ViewMode } from "@/bridge/ipc";
 import type { FocusState } from "@/bridge/types";
-import type { CommandState } from "@/editor/command-state";
-import type { SelectionSnapshot } from "@/editor/caret-snapshot";
+import type { CommandState } from "@nota-md/core/editor/command-state";
+import type { SelectionSnapshot } from "@nota-md/core/editor/caret-snapshot";
 import type { StatusMetric } from "@/bridge/types-settings";
 import { useT } from "@/i18n";
 import { FocusMeter } from "@/ui/FocusMeter";

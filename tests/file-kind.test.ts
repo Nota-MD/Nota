@@ -1,5 +1,5 @@
 /**
- * `src/editor/file-kind.ts`（按文件名认类型）的**可运行**测试集。
+ * `node_modules/@nota-md/core/src/editor/file-kind.ts`（按文件名认类型）的**可运行**测试集。
  * 2026-09-28 写，与那个文件同批落地。
  *
  * # 跑法
@@ -41,7 +41,7 @@ import {
   isMarkdownExtension,
   recognizeTextItemType,
   fileKindReason,
-} from "@/editor/file-kind";
+} from "@nota-md/core/editor/file-kind";
 
 /* ── 一支极小的测试工装（与 `auto-correct.test.ts` 同一套长相）── */
 
@@ -129,7 +129,7 @@ testCase("`ui/useFileDrop.ts` 与 `ui/useDocuments.ts` 都得**引**这张表，
     ["useDocuments.ts", "markdownExtensions"],
   ] as const) {
     const source = readFileSync(join("src", "ui", textItem), "utf8");
-    if (!source.includes(`from "@/editor/file-kind"`) || !source.includes(name2)) {
+    if (!source.includes(`from "@nota-md/core/editor/file-kind"`) || !source.includes(name2)) {
       throw new Error(`${textItem} 没有引 \`${name2}\`——后缀单子只能有一份`);
     }
   }

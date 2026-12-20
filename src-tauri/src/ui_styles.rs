@@ -67,14 +67,17 @@ pub fn css_of(id: &str) -> Result<String> {
 
 /// A UI theme that embeds large fonts can produce a multi-megabyte stylesheet.
 /// Icon overrides sit near the end of those files, where a renderer may drop
-/// them while parsing the oversized sheet. Copying the `--icon-nota-*`
-/// declarations to the front keeps the theme's icons alive; the original
-/// scoped declarations still win when they are parsed.
+/// them while parsing the oversized sheet. Copying the icon declarations to
+/// the front keeps the theme's icons alive; the original scoped declarations
+/// still win when they are parsed.
 fn hoist_icon_variables(css: &str) -> String {
     let declarations: Vec<&str> = css
         .lines()
         .map(str::trim)
-        .filter(|line| line.starts_with("--icon-nota-") && line.ends_with(';'))
+        .filter(|line| {
+            (line.starts_with("--icon-nota-") || line.starts_with("--nota-source-"))
+                && line.ends_with(';')
+        })
         .collect();
     if declarations.is_empty() {
         return css.to_owned();
@@ -186,11 +189,19 @@ mod tests {
 
     #[test]
     fn theme_icon_variables_are_hoisted_before_large_font_rules() {
-        let css = "@font-face { src: url(\"big.woff2\"); }\n[data-ui-style=\"x\"] {\n  --icon-nota-document-open-symbolic: url(\"./icons/open.svg\");\n}\n";
+        let css = concat!(
+            "@font-face { src: url(\"big.woff2\"); }\n",
+            "[data-ui-style=\"x\"] {\n",
+            "  --icon-nota-document-open-symbolic: url(\"./icons/open.svg\");\n",
+            "  --nota-source-bullet-icon: url(\"./icons/bullet.svg\");\n",
+            "}\n"
+        );
         let hoisted = hoist_icon_variables(css);
         assert!(hoisted.starts_with(":root {"));
         assert!(hoisted.contains("--icon-nota-document-open-symbolic"));
+        assert!(hoisted.contains("--nota-source-bullet-icon"));
         assert!(hoisted.find("--icon-nota-").unwrap() < hoisted.find("@font-face").unwrap());
+        assert!(hoisted.find("--nota-source-").unwrap() < hoisted.find("@font-face").unwrap());
         assert!(hoisted.contains("[data-ui-style=\"x\"]"));
     }
 

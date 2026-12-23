@@ -2,6 +2,11 @@
 
 > Last synced: 2026-12-06
 
+> **2026-12-23 Force Focus removal:** the Force Focus account, alarm window,
+> settings page, IPC commands, events, status-bar meter and summary dialog were
+> temporarily removed. Historical references below are retained as design
+> history unless explicitly marked current.
+
 This document covers **the editor half**: why the ProseMirror family, what `src/editor/create.ts` actually installs,
 **the three editing modes** (WYSIWYG / source / split, see §3.1 and §2.5), where the boundary between React and the editor is drawn,
 the direction and debouncing of the two frontend↔backend channels, and the error margin of the `src/ui/outline.ts` heuristic.
@@ -3793,10 +3798,11 @@ are all measured in the window half (`docs/06` §5.67).
 - **Enter on an empty list item**: `editor/block-keys.ts::exitEmptyListItem` calls
 `liftListItem`; top-level items fall back to a normal paragraph, nested items lift one level. Non-empty items still go through normal splitting.
 - **Shift+Enter**: `editor/block-keys.ts::hardLineBreakKeymap` uses priority 130
-  to override Milkdown's default hardbreak shortcut. It always inserts a
-  `hardbreak` into the current paragraph, including when the caret already
-  follows another hardbreak, so repeated presses never become paragraph
-  splitting. Tables and code blocks keep their contextual behavior.
+  to insert an inline `hardbreak` (`isInline: true`) inside the current
+  paragraph. It renders as a line break with no paragraph gap and serializes
+  as one plain newline, never as a trailing backslash. A single newline in
+  Markdown stays inside its paragraph; only a blank line creates a new
+  paragraph. Tables and code blocks keep their contextual behavior.
 - **Backspace on an empty blockquote line**: any empty body line anywhere in the blockquote is an exit point. When there's only one empty paragraph,
 replace the whole blockquote with a normal paragraph; when there's already blockquote body text before it, just move this empty line outside the blockquote,
 keeping the written body in the blockquote.
@@ -4202,6 +4208,11 @@ returning `true` only means "the intent was sent out" (the editor may not be mou
 **and it does not touch `revision`** (the mirror is unchanged; the body is later pushed up by the editor via `nota_doc_sync`).
 
 Whole-document replacement now uses `replaceAllFromHost(md)`: the replacement is one editor transaction, undo restores the previous document, and the selection is mapped into the new document. The shell clears an active preview through the editor handle before dispatching the replacement, then cancels the synchronization scheduled by that transaction. Disk reload, `documentChanged`, and plugin/MCP `replace-all` all use this path; plugin selection edits continue to use `insert_at_cursor`.
+
+`PluginInfo` crossing the bridge includes `allow_insecure_http`, sourced from
+the manifest's separate `allowInsecureHttp` declaration. The shell uses it only
+to present a distinct permission warning; it does not change HTTP enforcement,
+which remains in the Rust `nota.http` host boundary.
 
 ---
 

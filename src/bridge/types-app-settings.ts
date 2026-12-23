@@ -8,7 +8,6 @@
 
 import type {
   DocumentSettings,
-  FocusSettings,
   KeysSettings,
   UiMode,
   UiStyle,
@@ -55,8 +54,6 @@ export interface Settings {
   download: DownloadSettings;
 
   updates: UpdateSettings;
-
-  focus: FocusSettings;
 
   document: DocumentSettings;
 

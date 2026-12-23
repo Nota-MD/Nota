@@ -1,6 +1,6 @@
 use mlua::{Lua, Table, Value};
 
-use super::{json_to_lua, mlua_to_nota};
+use super::{json_to_lua, lua_to_json, mlua_to_nota};
 use crate::error::Result as NotaResult;
 
 pub fn build(lua: &Lua) -> NotaResult<Table> {
@@ -21,6 +21,15 @@ pub fn build(lua: &Lua) -> NotaResult<Table> {
         })
         .map_err(mlua_to_nota)?;
     t.set("decode", decode).map_err(mlua_to_nota)?;
+
+    let encode = lua
+        .create_function(|lua, value: Value| {
+            let value = lua_to_json(lua, value)?;
+            serde_json::to_string(&value)
+                .map_err(|error| mlua::Error::RuntimeError(format!("Could not encode JSON: {error}")))
+        })
+        .map_err(mlua_to_nota)?;
+    t.set("encode", encode).map_err(mlua_to_nota)?;
 
     Ok(t)
 }

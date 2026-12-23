@@ -421,12 +421,13 @@ testCase("ArrowLeft / ArrowUp / ArrowRight / ArrowDown 接到正确边界", () =
 
 testCase("NodeView 把首尾退出接到同一套文档选区事务", () => {
   const node = readFileSync("node_modules/@nota-md/core/src/editor/code-block.ts", "utf8");
-  const boundary = readFileSync("node_modules/@nota-md/core/src/editor/code-block-boundary.ts", "utf8");
-  assertValue(node.includes('const leaveCodeBlock = (side: CodeBlockExitSide)'), "NodeView 没有首尾退出实现");
-  assertValue(node.includes('leaveHeadCell = () => leaveCodeBlock("before")'), "块首没有退出到块前");
-  assertValue(node.includes('leaveTailCell = () => leaveCodeBlock("after")'), "块尾没有退出到块后");
-  assertValue(boundary.includes("TextSelection.near("), "退出时没有移动 ProseMirror 选区");
-  assertValue(node.includes("codeBlockExitTransaction(view.state, pos, current, side)"), "NodeView 没有使用统一退出事务");
+  const surface = readFileSync("node_modules/@nota-md/core/src/editor/block-surface.ts", "utf8");
+  assertValue(
+    node.includes('createBlockSurfaceExitNavigator(view, getPos, "code_block")'),
+    "NodeView 没有接入统一块级退出导航",
+  );
+  assertValue(surface.includes("blockSurfaceExitTransaction("), "公共层没有统一退出事务");
+  assertValue(surface.includes("TextSelection.create(state.doc"), "退出时没有移动 ProseMirror 选区");
   assertValue(node.includes("leaveHeadCell,"), "退出钩子没有传给 CodeMirror");
   assertValue(node.includes("leaveTailCell,"), "块尾钩子没有传给 CodeMirror");
   assertValue(node.includes('bootstrap.addEventListener("keydown"'), "加载中的代码块没有边界键");
@@ -434,11 +435,13 @@ testCase("NodeView 把首尾退出接到同一套文档选区事务", () => {
 
 testCase("Mermaid 图表源码框接入同一套首尾退出", () => {
   const diagram = readFileSync("node_modules/@nota-md/core/src/editor/diagram-view.ts", "utf8");
-  assertValue(diagram.includes("const leaveHeadCell = () => leaveDiagram(\"before\")"), "Mermaid 块首没有退出");
-  assertValue(diagram.includes("const leaveTailCell = () => leaveDiagram(\"after\")"), "Mermaid 块尾没有退出");
+  assertValue(
+    diagram.includes("createBlockSurfaceExitNavigator("),
+    "Mermaid 没有接入统一块级退出导航",
+  );
   assertValue(diagram.includes("leaveHeadCell,"), "Mermaid 块首钩子没有传给 CodeMirror");
   assertValue(diagram.includes("leaveTailCell,"), "Mermaid 块尾钩子没有传给 CodeMirror");
-  assertValue(diagram.includes("bootstrapCodeBlockExit"), "Mermaid 加载中的 textarea 没有边界键");
+  assertValue(diagram.includes("bootstrapBlockSurfaceExit"), "Mermaid 加载中的 textarea 没有边界键");
 });
 
 const boundarySchema = new Schema({
@@ -547,6 +550,22 @@ testCase("代码块配色区分预处理、类型、命名空间与转义", () =
   assertValue(adwaita.includes("--code-keyword: #116329;"), "Adwaita keyword color is still muted");
   assertValue(adwaita.includes("--code-string: #cf222e;"), "Adwaita string color is still muted");
   assertValue(adwaita.includes("--code-function: #0550ae;"), "Adwaita function color is still muted");
+});
+
+testCase("Vite resolves one CodeMirror and ProseMirror instance across Core", () => {
+  const vite = readFileSync("vite.config.ts", "utf8");
+  for (const id of [
+    "@codemirror/state",
+    "@codemirror/view",
+    "@codemirror/language",
+    "@milkdown/kit",
+    "prosemirror-view",
+  ]) {
+    assertValue(
+      vite.includes(`"${id}"`),
+      `Vite does not dedupe ${id}; source mode can receive two instances`,
+    );
+  }
 });
 
 /* ── 汇总 ─────────────────────────────────────────────────────────────── */

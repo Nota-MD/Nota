@@ -122,6 +122,7 @@ export interface CommandTableInput {
   cutPasteBoardCutSplit: () => Promise<void>;
   cutPasteBoardCopy: () => Promise<boolean>;
   cutPasteBoardPastePaste: () => Promise<void>;
+  cutPasteBoardPastePlain: () => Promise<void>;
   cutPasteBoardCopyAsMarkdown: () => Promise<void>;
 
   cutPasteBoardCopyAsPlainText: () => Promise<void>;
@@ -166,7 +167,6 @@ export interface CommandTableInput {
 
 
 
-  toggleFocusSession: () => void;
   toggleFullscreen: () => void;
   showWindowId: () => void;
 
@@ -237,6 +237,7 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
     cutPasteBoardCutSplit,
     cutPasteBoardCopy,
     cutPasteBoardPastePaste,
+    cutPasteBoardPastePlain,
     cutPasteBoardCopyAsMarkdown,
    cutPasteBoardCopyAsPlainText,
    cutPasteBoardCopyAsHTML,
@@ -251,7 +252,6 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
     menuBarOpen: menuBarOpen,
     strictCellMode: strictMarkdown,
     toggleFocusMode,
-    toggleFocusSession,
     toggleFullscreen,
     showWindowId,
     toggleAlwaysOnTop,
@@ -267,6 +267,7 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
     cutSplit: cutPasteBoardCutSplit,
     copy: cutPasteBoardCopy,
     pasteFromClipboard: cutPasteBoardPastePaste,
+    pastePlainFromClipboard: cutPasteBoardPastePlain,
     copyAsMarkdown: cutPasteBoardCopyAsMarkdown,
     copyAsPlainText: cutPasteBoardCopyAsPlainText,
     copyAsHTML: cutPasteBoardCopyAsHTML,
@@ -364,7 +365,7 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
 
 
 
-      "edit.pastePlain": () => void cutPasteBoard.pasteFromClipboard(),
+      "edit.pastePlain": () => void cutPasteBoard.pastePlainFromClipboard(),
 
 
 
@@ -505,7 +506,6 @@ export function useCommandTable(input: CommandTableInput): Record<string, () => 
 
 
 
-      "view.forceFocus": toggleFocusSession,
       "view.typewriter": () => setTypewriter((v) => !v),
       "view.fullscreen": toggleFullscreen,
       "view.windowId": showWindowId,

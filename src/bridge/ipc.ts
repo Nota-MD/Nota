@@ -18,7 +18,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type {
-  AppLang, Diagnostics, DiffLine, DocId, DocThemeInfo, Document, DraftInfo, FocusState, ImagePlaced,
+  AppLang, Diagnostics, DiffLine, DocId, DocThemeInfo, Document, DraftInfo, ImagePlaced,
   ImageSourceArg, ImageUploadSettings, ImageUploadSnapshot, ImageUploaded,
   NativeMenuNode, PluginInfo, PluginMenuItem,
   PluginPanel, PluginReview, Settings, ThemeImportReport, TreeNode, TreeOptions, UiStyleInfo, WorkspaceExcerpt,
@@ -818,35 +818,6 @@ export const api = {
 
 
 
-
-
-
-
-
-  focus: {
-
-    get: () => invoke<FocusState>("nota_focus_get"),
-
-    start: () => invoke<FocusState>("nota_focus_start"),
-
-    stop: () => invoke<FocusState>("nota_focus_stop"),
-
-
-
-
-
-
-    ack: () => invoke<FocusState>("nota_focus_ack"),
-
-
-
-
-
-
-    beep: () => invoke<void>("nota_focus_beep"),
-
-    closeAlarm: () => invoke<void>("nota_focus_close_alarm"),
-  },
 
 
 

@@ -79,7 +79,7 @@ fn api_minor_compatibility_is_one_way() {
 
     write_manifest(
         &dir,
-        "[plugin]\nid = \"x.y\"\nname = \"X\"\napi = \"v2.8\"\n",
+        "[plugin]\nid = \"x.y\"\nname = \"X\"\napi = \"v2.9\"\n",
     );
     assert!(Manifest::load(&dir.join("plugin.toml")).is_err());
 
@@ -139,6 +139,30 @@ fn rejects_unknown_capabilities() {
     let err = Manifest::load(&dir.join("plugin.toml")).unwrap_err();
     assert!(err.to_string().contains("fs.everything"), "实际：{err}");
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn parses_v28_capabilities_and_insecure_http_separately() {
+    let dir = std::env::temp_dir().join("nota-manifest-v28");
+    let _ = std::fs::remove_dir_all(&dir);
+    write_manifest(
+        &dir,
+        r#"
+[plugin]
+id = "x.y"
+name = "X"
+api = "v2.8"
+allowInsecureHttp = true
+capabilities = ["network.http", "system.exec", "state", "mcp.client"]
+"#,
+    );
+    let manifest = Manifest::load(&dir.join("plugin.toml")).unwrap();
+    assert!(manifest.allow_insecure_http);
+    assert!(manifest.has(Capability::NetworkHttp));
+    assert!(manifest.has(Capability::SystemExec));
+    assert!(manifest.has(Capability::State));
+    assert!(manifest.has(Capability::McpClient));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

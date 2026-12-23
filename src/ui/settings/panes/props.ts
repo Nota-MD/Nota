@@ -107,7 +107,6 @@ export type PageKey =
   | "general"
   | "download"
   | "updates"
-  | "focus"
 
 
   | "document";

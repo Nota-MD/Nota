@@ -2,6 +2,11 @@
 
 > Last synced: 2026-11-14
 
+> **2026-12-23 Force Focus removal:** the Force Focus account, alarm window,
+> settings page, IPC commands, events, status-bar meter and summary dialog were
+> temporarily removed. Historical references below are retained as design
+> history unless explicitly marked current.
+
 **The signatures of public functions are governed by this document; when this document and the code disagree, the code prevails and this document must be corrected immediately.**
 This document only covers "what this function does, what the parameters mean, and what happens on failure"; it does not cover why it is designed this way—
 that is the concern of `docs/01-architecture.md` and `docs/03-data-structures.md`.
@@ -111,7 +116,11 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `lua/api/ui.rs` | `nota.ui`, **seven members**: `notify` (push events) / `open_url` (**only recognizes `https://`**, the only opening that "lets the user break out of Nota") / `register_panel` (includes `wide`) / `register_menu` / `refresh` / `review` / **`stream`** (added 2026-10-04, item 58 — the last five are all under `ui.panel`). ⚠️ Panels/menus **store** into the registry for the host to pull; ⚠️⚠️ **`stream` is the only exception**: it **pushes content** (event `nota:plugin-stream`), because while it is running the host holds the lock and the pull path of `refresh` cannot come back ([docs/13](13-lua-api.md) §8.6) |
 | `lua/api/diff.rs` | `nota.diff`: parsing and applying **change blocks** (pure functions, no capability needed). ⚠️ Only parses and applies, **does not touch the document** — writing it in is the plugin's job |
 | `lua/api/http.rs` | `nota.http`, **four members**: `request` / `get` / `post` / **`stream`** (added 2026-10-04). ⚠️ Blocking (runs on `spawn_blocking`); `stream` reads a chunk and hands over a chunk, **only handing it to Lua once a complete UTF-8 sequence is accumulated** (`切出完整段`). ⚠️ "cannot connect / timeout / read broken" are folded into the result table `{ok = false, error}` and **returned**; only "the author wrote it wrong" throws (item 60) |
-| `lua/api/json.rs` | `nota.json.decode` (added 2026-10-04): a pure decoding table that **requires no capability**. ⚠️ On success it gives a value, on failure it gives `nil, "原因"` (**does not throw**) — "this text is not valid JSON" is an **environment** condition, and the plugin should be able to handle it. ⚠️ **Decode only, no encode**: to send JSON, go the route of "`body` writes a table, the host sends it as JSON" |
+| `lua/api/http.rs` | `nota.http.request/get/post/stream`. HTTPS is the default. Plain HTTP requires the separate manifest field `allowInsecureHttp = true`; the old implicit loopback exception is removed. |
+| `lua/api/process.rs` | `nota.process.run`: exact `git` / `pandoc` / `slidev` whitelist, bounded arguments/stdin/output, timeout, and canonical cwd inside the workspace sandbox. Windows uses the hidden-process launcher. |
+| `lua/api/storage.rs` | `nota.storage.get/set/delete/clear`: per-plugin JSON object at `plugin-data/<id>/storage.json`, atomic fsync/rename, private permissions, 1 MiB total cap. |
+| `lua/api/mcp.rs` | Outbound localhost-only Streamable HTTP MCP client. Initializes one session per URL, keeps `Mcp-Session-Id`, parses JSON/SSE, and exposes raw requests plus `tools/list` and `tools/call`. |
+| `lua/api/json.rs` | `nota.json.decode` and `nota.json.encode` require no capability. Decode returns a value or `nil, reason`; encode uses the same consecutive-array/object convention as request bodies. |
 | `lua/api/unified_diff.rs` | `nota.diff.parse_unified` (2026-09-25): parses the **standard format** of `git diff` / `diff -u` into the same set of `{path, added, deleted, lines}`. ⚠️ Three rules are written at the top of the file: only `---`/`---` after `diff --git` count (**just running `diff -u` yields empty**), **context lines are not recognized**, and paths depend on `-c core.quotePath=false`. ⚠️ It is kept separate from `diff.rs` because **the input formats are completely different** (that one is the `nota-diff` fence agreed on by the plugin itself and the model) |
 | `lua/api/i18n.rs` | `nota.i18n` (2026-09-25): `{app_lang, lang, ok, text(s)}`. **No capability needed** — the path is assembled by the host using **the plugin's own directory** (`lang/<tag>.toml`), and the plugin only supplies the **key**; **the key is exactly the original sentence the author wrote**, and if it cannot be found, `nil` is returned. ⚠️ **Negotiation is done at load time** (`i18n::装`, before `on_load`), so changing the language requires a restart. ⚠️ **`ok` only looks at the manifest, not the files**: declaring `zh-CN` but not shipping the file still yields `ok = true` (a missing file only falls back to the original text and does not overstate things). ⚠️ `langs` missing `en` is a **load refusal**, and the criterion is in `plugin/manifest.rs` |
 | `mcp/tools.rs` | Internal live-document operations reused by Host Control: `nota_info` / `nota_documents` / `nota_read` / `nota_write` / `nota_open`. The public MCP transport is gone; the tested host abstraction remains because DevKit calls these operations through `documents.*`. |
@@ -196,7 +205,7 @@ and `preview.render` produced a complete HTML document from the live renderer.
 | `editor/diagram-view.ts` | Diagram NodeView with a source editor and rendered preview. Long-document diagrams render once after viewport entry and stay rendered. A newly typed Mermaid fence selects the node and focuses its source; Backspace in the following empty paragraph deletes the diagram, and ArrowUp/ArrowDown enters it from either adjacent paragraph. Empty diagrams show only the compact "Empty" state, while the shared code-block language picker can switch to another diagram or convert the block back to ordinary code. Pending source is flushed before Markdown serialization, so Ctrl/Cmd+S saves invalid source exactly as written. Failure displays the dedicated Mermaid 11.12.0 native bomb diagram, preserving its 2412x512 geometry and 512px native maximum width, followed by the full visible `ERROR: ...` parser message in the document danger color. |
 | `editor/diagram-render.ts` | **Mermaid rendering layer**: serializes global Mermaid configuration, derives light/dark, accent and danger colors from the body theme, LRU cache, and dynamic loading. Mermaid 13 remains the parser and renderer for valid diagrams. On failure it calls the isolated Mermaid 11.12.0 error-diagram compatibility module in `@nota-md/core`, never patches the installed dependency, and colors both graphic and text from `--danger`. Rendering never writes back to the document. |
 | `editor/lang-picker.ts` | **Code block language selector**: custom-drawn dropdown supporting icons, input filtering, and the full language table. The popup is mounted on `document.body` and must be removed when the NodeView is destroyed; keyboard/click/click-outside dismissal and context-menu yielding logic remain unchanged |
-| `editor/fence-lang.ts` | **Language completion when typing a fence**: typing ``` + 前缀立刻显示最多三项候选；`mat` 固定为 `math` / `mathematica` / `matlab`。确认前不改文档，Enter / Tab / Space / 点击后才换成 `code_block(language)`；↑↓、Esc 与点外关闭都已接上。📌 **2026-10-31**：候选首次出现时按需加载完整语言表；到货后原地重画候选，因此长尾语言仍可补全，普通文档却不需要常驻它们。⚠️ 2026-10-25 起按键处理挂在编辑器 DOM 的 `keydown` capture 上：候选显示后 Enter 优先提交，不再被普通段落换行抢走；`isComposing` / `keyCode 229` 仍留给输入法。弹层复用语言图标并挂 `document.body` in an ordinary paragraph |
+| `editor/fence-lang.ts` | **Language completion when typing a fence**: typing ``` + 前缀立刻显示最多三项候选；`mat` 固定为 `math` / `mathematica` / `matlab`。确认前不改文档，Enter / Space / 点击后才换成 `code_block(language)`（Tab 插入真 Tab，不参与补全）；↑↓、Esc 与点外关闭都已接上。📌 **2026-10-31**：候选首次出现时按需加载完整语言表；到货后原地重画候选，因此长尾语言仍可补全，普通文档却不需要常驻它们。⚠️ 2026-10-25 起按键处理挂在编辑器 DOM 的 `keydown` capture 上：候选显示后 Enter 优先提交，不再被普通段落换行抢走；`isComposing` / `keyCode 229` 仍留给输入法。弹层复用语言图标并挂 `document.body` in an ordinary paragraph |
 | `editor/lang-icon.ts` | **The sole entry point for `languageIcon(lang)`** (271 lines): "ask for the real icon first, fall back to the badge if unavailable" is contained in this one function. ⚠️ Badge = rounded small square + letter abbreviation + the language's representative color, **all 400 language ids have one** (the fallback is the main path, not an edge case: no icon set covers everything); real icons are in `lang-icons-real.ts` |
 | `editor/lang-icon-registry.ts` | **Asynchronous registration layer for real language icons**: draw a lightweight badge on the first frame, then upgrade in place to the color logo when the `lang-icons-real` chunk arrives; the language selector waits for the full table |
 | `editor/html-sanitize-policy.ts` | **Pure whitelist for block-level HTML**: allowed tags, attributes, dangerous tags, and URL protocol criteria; no DOM, no DOMPurify, directly unit-testable. Since 2026-12-12 it allows the extended inline set `bdo` / `cite` / `dfn` / `rp` / `rt` / `ruby` / `strike` / `time` / `tt` / `wbr` plus the `dir` / `datetime` attributes; the focused browser E2E mounts one block containing all of them and checks that sanitization keeps both elements and attributes |
@@ -3144,9 +3153,9 @@ for an unsigned package all three provenance columns are empty, forgetting also 
 
 Parsing and validation of the plugin manifest (`plugin.toml`). The file header contains a complete manifest example and the meaning of each field.
 
-### `pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 7);`
+### `pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 8);`
 
-The current host API is `v2.7`. API versions use `vMAJOR.MINOR`. Minor releases
+The current host API is `v2.8`. API versions use `vMAJOR.MINOR`. Minor releases
 are backward compatible; major releases are not. A plugin is accepted only when
 its major matches the host and its minor is not newer than the host minor.
 
@@ -3196,12 +3205,16 @@ pub enum Capability {
 | `FsWrite` | `fs.write` | Write/delete files in the workspace |
 | `ProcessGit` | `process.git` | Start a `git` subprocess. **Only the git command is allowed**, not a general subprocess |
 | `ProcessDevServer` | `process.devserver` | Start **the one** development server command declared in the `[devserver]` section of the manifest, and embed it in the panel. ⚠️ **Same criterion as `process.git`**: what is allowed is "that one command", not "any command". Without a `[devserver]` section, nothing can start (the entire `nota.devserver` table is `nil`) |
-| `NetworkHttp` | `network.http` | Send HTTP requests. `nota.http` is provided only if installed (`request` / `get` / `post` / **`stream`**); for the implementation see `lua/api/http.rs` ([docs/13](13-lua-api.md) §9, streaming in §9.1) |
+| `SystemExec` | `system.exec` | Install `nota.process`; only the three whitelisted commands may run, inside the workspace cwd fence and bounded timeout. |
+| `NetworkHttp` | `network.http` | Install `nota.http`. HTTPS needs this capability only. Any plain HTTP URL additionally needs `allowInsecureHttp = true` in `[plugin]`. |
 | `UiNotify` | `ui.notify` | Show notifications |
 | `UiOpenUrl` | `ui.open_url` | Open the user's **system browser** to a `https://` address. ⚠️ **Only `https` is accepted**: this is the only opening through which "a plugin can make the user leave Nota"; allowing `http`/`file`/custom schemes would amount to providing a way to send the user elsewhere. What the plugin wants to say should still be said in `nota.ui.notify`; this is only for "go to the official website to read the docs" |
 | `UiPanel` | `ui.panel` | Register a sidebar panel |
 | `UiMenu` | `ui.menu` | Add entries to the menu. ⚠️ **Requesting it alone will not install `nota.ui`**, see `lua/api/mod.rs` |
 | `SettingsOwn` | `settings.own` | Read and write the plugin's own settings section. `nota.settings` is provided only if installed; for the implementation see `lua/api/settings.rs` ([docs/13](13-lua-api.md) §10) |
+| `DataOwn` | `data.own` | Install the legacy file-oriented `nota.data` directory API. |
+| `State` | `state` | Install the structured per-plugin JSON store `nota.storage`. |
+| `McpClient` | `mcp.client` | Install the outbound localhost MCP client `nota.mcp`; it does not create an inbound server. |
 
 ### `Capability::parse`
 

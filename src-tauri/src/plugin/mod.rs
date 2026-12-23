@@ -359,6 +359,7 @@ impl PluginHost {
                     authors: m.authors.clone(),
                     license: m.license.clone(),
                     capabilities: m.capabilities.clone(),
+                    allow_insecure_http: p.manifest.allow_insecure_http,
                     entry: m.entry.clone(),
                     dir: p.manifest.dir.display().to_string(),
                     state: state.to_owned(),

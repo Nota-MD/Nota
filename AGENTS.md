@@ -302,7 +302,6 @@ settings/appearance.rs
 settings/document.rs
 settings/editor.rs
 settings/files.rs
-settings/focus.rs
 settings/general.rs
 settings/image.rs
 settings/markdown.rs
@@ -319,7 +318,6 @@ table_width.rs
 window_registry.rs
 styles/code-block.css
 styles/distribution-theme.ts
-styles/focus.css
 styles/github-alert.css
 styles/settings-export.css
 styles/theme/adwaita-fonts.css
@@ -335,8 +333,6 @@ ui/ExternalChangeBar.tsx
 ui/ExternalDiffPane.tsx
 ui/CommandPalette.tsx
 ui/command-palette.ts
-ui/FocusAlarmWindow.tsx
-ui/FocusMeter.tsx
 ui/LanguageDevLayer.tsx
 ui/PanelDiffBlock.tsx
 ui/ReviewBar.tsx
@@ -352,7 +348,6 @@ ui/settings/panes/AppearancePane.tsx
 ui/settings/panes/DocThemePane.tsx
 ui/settings/panes/EditorPane.tsx
 ui/settings/panes/FilesPane.tsx
-ui/settings/panes/FocusPane.tsx
 ui/settings/panes/GeneralPane.tsx
 ui/settings/panes/MarkdownPane.tsx
 ui/settings/panes/SpellLangPicker.tsx
@@ -373,9 +368,6 @@ tools/architecture-audit.mjs
 tools/harden-frontend.mjs
 tests/frontend-hardening.test.ts
 ui/useFindBar.ts
-ui/useFocusAlarmSound.ts
-ui/useFocusIntro.ts
-ui/useForceFocus.ts
 ui/useImeCursorBridge.ts
 ui/useReviewView.ts
 ui/useSession.ts

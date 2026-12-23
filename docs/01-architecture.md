@@ -2,6 +2,11 @@
 
 > Last synced: 2026-12-20
 
+> **2026-12-23 Force Focus removal:** the Force Focus account, alarm window,
+> settings page, IPC commands, events, status-bar meter and summary dialog were
+> temporarily removed. Historical references below are retained as design
+> history unless explicitly marked current.
+
 This document covers the **runtime**: how the process starts, where state lives, what each of the two channels provides, and at which layer plugins are assembled.
 Per-file interface signatures are in `docs/02-modules.md`; field-level data structures are in `docs/03-data-structures.md`.
 
@@ -941,8 +946,12 @@ lua/api::build(lua, manifest, ctx)  -> Result<Table, NotaError>   lua/api/mod.rs
   ├─ process.devserver              → nota.devserver （宿主替插件起清单里那**一条**命令，
   │                                                  见 devserver.rs 文件头，2026-09-25 加）
   ├─ ui.notify|ui.open_url|ui.panel|ui.menu → nota.ui
-  ├─ network.http                   → nota.http      （ureq，阻塞，走 spawn_blocking）
-  └─ settings.own                   → nota.settings  （一个插件一份明文 TOML）
+  ├─ system.exec                    → nota.process   （git/pandoc/slidev whitelist + cwd/timeout）
+  ├─ network.http                   → nota.http      （HTTPS default; allowInsecureHttp separate）
+  ├─ settings.own                   → nota.settings
+  ├─ data.own                       → nota.data
+  ├─ state                          → nota.storage   （per-plugin atomic JSON object）
+  └─ mcp.client                     → nota.mcp       （outbound localhost Streamable HTTP only）
 ```
 
 ### Three design judgments that run through this layering
@@ -1202,8 +1211,10 @@ otherwise while the plugin is running (the host holds that lock), the "Back to b
 
 Math rendering now runs through a lazily loaded MathJax 4 engine instead of
 KaTeX. The default output is SVG; a document theme that overrides `--font-math`
-selects CHTML so the theme font can render directly. The engine remains in the
-renderer and does not add a host command.
+selects CHTML so the theme font can render directly. Themes should only set
+`--font-math` when they bundle or reliably resolve a math font; leaving it
+unset keeps the bundled SVG TeX output (Vellum relies on this). The engine
+remains in the renderer and does not add a host command.
 
 WYSIWYG line breaking is a decoration-only ProseMirror plugin. It preserves the
 document tree, stored Markdown and undo history, and can be disabled through

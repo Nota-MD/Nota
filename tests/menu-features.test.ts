@@ -133,6 +133,9 @@ testCase("粘贴优先识别图片，剪贴板快捷键不绕进菜单文本通�
   const menus = read("src/ui/useMenus.ts");
   const capability = read("src-tauri/capabilities/default.json");
   contains(clipboard, "if (await pasteImage()) return;", "菜单粘贴没有先识别图片");
+  contains(clipboard, "readBrowserClipboard()", "菜单粘贴没有读取富文本剪贴板");
+  contains(clipboard, 'run("insertClipboard", rich)', "富文本粘贴近没有走 ProseMirror 剪贴板路径");
+  contains(clipboard, "writeHtml(content.html, content.text)", "富文本复制没有原生 HTML 兜底");
   contains(images, "await readImage()", "没有从宿主读取图片剪贴板");
   contains(images, "dropOneImage({ kind: \"base64\"", "剪贴板图片没有走落盘链");
   contains(images, "new DOMParser()", "image-only clipboard HTML was not parsed");
@@ -142,6 +145,7 @@ testCase("粘贴优先识别图片，剪贴板快捷键不绕进菜单文本通�
   contains(images, 'addEventListener("drop"', "dragged rich images bypassed the copy settings");
   contains(menus, "if (cutPasteBoardKey.has(id)) return;", "快捷键仍被菜单文本粘贴通道截获");
   contains(capability, "clipboard-manager:allow-read-image", "没有开放原生图片剪贴板读取权限");
+  contains(capability, "clipboard-manager:allow-write-html", "没有开放原生 HTML 剪贴板写入权限");
 });
 
 testCase("无定义的其他格式占位已移除，不再伪装成功能", () => {

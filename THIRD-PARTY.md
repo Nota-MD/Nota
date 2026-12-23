@@ -203,7 +203,7 @@ Nota 的应用图标是用户设计、逆向成 `src-tauri/icons/nota.svg` 的�
 
 ⚠️ **`nota-` 前缀的那几枚不在这一节里**：它们是 Nota 自己画的（`nota-quote` /
 `nota-task` / `nota-keys`，2026-09-25 换上去的 `nota-markdown` /
-`nota-doc-theme`，以及后来陆续加的 `nota-force-focus` /
+`nota-doc-theme`，以及后来陆续加的
 `nota-sidebar-toggle` / `nota-sidebar-collapse`（2026-09-30 照 Typora 画的）/
 `nota-spellcheck` / `nota-unfold-more`（同日晚上，状态栏悬停才出现的那两颗）），
 原文件只存在于本仓，**没有"上游那一份"可对照**。

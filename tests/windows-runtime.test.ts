@@ -57,13 +57,6 @@ testCase("Windows filesystem paths keep native separators", () => {
 });
 
 testCase("Utility windows use dedicated HTML entries", () => {
-  for (const [path, marker] of [
-    ["windows/focus-alarm.html", 'data-window="focus-alarm"'],
-  ]) {
-    const html = read(path);
-    contains(html, marker, path);
-    contains(html, 'src="/src/main.tsx"', `${path} shared frontend entry`);
-  }
   const debugLog = read("windows/debug-log.html");
   contains(debugLog, 'data-window="debug-log"', "debug-log.html");
   contains(debugLog, 'src="/src/debug-log.tsx"', "lightweight debug-log entry");
@@ -159,21 +152,19 @@ testCase("Utility windows use dedicated HTML entries", () => {
     "the native close button does not exit the Settings process",
   );
   contains(read("src-tauri/src/settings_watch.rs"), "settings reloaded from external window", "Settings changes do not synchronize back to the main process");
-  const alarm = read("src-tauri/src/focus/alarm.rs");
-  contains(alarm, 'WebviewUrl::App("windows/focus-alarm.html"', "the alarm window must not depend on a fragment");
 });
 
-testCase("the main entry reads the HTML marker before the legacy hash", () => {
+testCase("the main entry has no Force Focus window branch", () => {
   const main = read("src/main.tsx");
-  contains(main, "document.documentElement.dataset.window", "standalone entry marker");
-  contains(main, 'windowEntry === "focus-alarm"', "alarm entry");
+  assertValue(!main.includes("FocusAlarmWindow"), "Force Focus alarm entry remains");
+  assertValue(!main.includes('windowEntry === "focus-alarm"'), "Force Focus window marker remains");
 });
 
 testCase("dynamic modules use relative URLs and avoid Vite preload wrappers", () => {
   const vite = read("vite.config.ts");
   contains(vite, 'base: "./"', "relative asset base");
   contains(vite, "modulePreload: false", "unstable modulepreload is disabled");
-  for (const entry of ["main", "about", "settings", "debugLog", "focusAlarm"]) {
+  for (const entry of ["main", "about", "settings", "debugLog"]) {
     contains(vite, `${entry}:`, `multi-page entry ${entry}`);
   }
   if (vite.includes("help: fileURLToPath")) throw new Error("the help page is still built");

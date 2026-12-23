@@ -32,7 +32,6 @@ const dialog = [
   "src/ui/ConfirmDialog.tsx",
   "src/ui/EmojiDialog.tsx",
   "src/ui/FilePickerDialog.tsx",
-  "src/ui/FocusSummaryDialog.tsx",
   "src/ui/ImageDialog.tsx",
   "src/ui/LicenseDialog.tsx",
   "src/ui/LinkDialog.tsx",

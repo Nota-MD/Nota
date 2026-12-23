@@ -36,7 +36,6 @@ import type { ComponentProps, Dispatch, SetStateAction } from "react";
 
 import type { Document, Settings, ViewMode } from "@/bridge/ipc";
 import type { CommandState } from "@nota-md/core/editor/command-state";
-import type { FocusState } from "@/bridge/types";
 import type { StatusMetric } from "@/bridge/types-settings";
 import type { SelectionSnapshot } from "@nota-md/core/editor/caret-snapshot";
 import { StatusBar } from "@/ui/StatusBar";
@@ -60,7 +59,6 @@ export function useStatusBar(wiring: {
   sidebarOpen: boolean;
   setSidebarOpen: Dispatch<SetStateAction<boolean>>;
 
-  focus: FocusState | null;
 
 
 
@@ -95,7 +93,6 @@ export function useStatusBar(wiring: {
     doc,
     sidebarOpen,
     setSidebarOpen,
-    focus,
     setUi,
     cursor,
     selection,
@@ -112,7 +109,6 @@ export function useStatusBar(wiring: {
     mode: viewMode,
     sidebarOpen,
 
-    focus,
 
 
     readingSpeed: settings?.appearance.reading_speed ?? 382,

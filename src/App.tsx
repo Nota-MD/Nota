@@ -35,7 +35,6 @@ import { useDocuments } from "@/ui/useDocuments";
 import { useExternalChanges } from "@/ui/useExternalChanges";
 import { useClipboard } from "@/ui/useClipboard";
 import { useFindBar } from "@/ui/useFindBar";
-import { useFocusSession } from "@/ui/useFocusSession";
 import { useMenus, zenChromeActive } from "@/ui/useMenus";
 import type { CommandState } from "@nota-md/core/editor/command-state";
 import { useDocTheme, useDocThemeSlot } from "@/ui/useDocTheme";
@@ -362,14 +361,6 @@ export default function App() {
 
   //
 
-  const {
-    focusState,
-    focusRunning,
-    toggleFocusSession,
-    focusSummary,
-    closeFocusSummary,
-  } = useFocusSession({ askConfirm, settings, updateSettings });
-
   //
 
   const {
@@ -388,7 +379,7 @@ export default function App() {
       emojiOpen ||
       dialog.commandPaletteOpen ||
       dialog.aboutOpen ||
-      pandocGate !== null || focusSummary !== null,
+      pandocGate !== null,
     toast,
   });
 
@@ -515,6 +506,7 @@ export default function App() {
     cutPasteBoardCutSplit: cutPasteBoard.cutSplit,
     cutPasteBoardCopy: cutPasteBoard.copy,
     cutPasteBoardPastePaste: cutPasteBoard.pasteFromClipboard,
+    cutPasteBoardPastePlain: cutPasteBoard.pastePlainFromClipboard,
     cutPasteBoardCopyAsMarkdown: cutPasteBoard.copyAsMarkdown,
     cutPasteBoardCopyAsPlainText: cutPasteBoard.copyAsPlainText,
     cutPasteBoardCopyAsHTML: cutPasteBoard.copyAsHTML,
@@ -529,7 +521,6 @@ export default function App() {
     menuBarOpen: menuBarOpen,
     strictCellMode: settings?.strict_markdown ?? false,
     toggleFocusMode,
-    toggleFocusSession,
     toggleFullscreen,
     showWindowId: windowRegistry.showWindowId,
     toggleAlwaysOnTop,
@@ -573,8 +564,6 @@ export default function App() {
       menuBarOpen,
       viewMode,
       focusMode,
-
-      forceFocus: focusRunning,
       typewriter,
       readOnly: menuFeatures.readOnly,
 
@@ -602,7 +591,6 @@ export default function App() {
     doc: activeDoc,
     sidebarOpen,
     setSidebarOpen,
-    focus: focusState,
 
     setUi: setChrome,
     cursor: commandState,
@@ -815,8 +803,6 @@ export default function App() {
           dialog={dialog}
           pandocGate={pandocGate}
           pandocGateActions={pandocGateActions}
-          focusSummary={focusSummary}
-          closeFocusSummary={closeFocusSummary}
           debugMode={settings?.general.debug_mode ?? false}
           windowPresentation={settings?.appearance.settings_window_style ?? "embedded"}
           onSetDebugMode={(enabled) => settings && void updateSettings({ general: { ...settings.general, debug_mode: enabled } })}

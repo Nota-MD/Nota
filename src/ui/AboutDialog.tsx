@@ -230,19 +230,13 @@ export function AboutDialog({
     {
       name3: t("Starting external processes"),
       description: t(
-        "Export formats use pandoc when installed; the Git extension uses git; Force Focus uses a system notification sound when an alarm is triggered (canberra-gtk-play or aplay). These processes are short-lived and do not remain resident.",
+        "Export formats use pandoc when installed, and the Git extension uses git. These processes are short-lived and do not remain resident.",
       ),
     },
     {
       name3: t("Networking (only when you have configured it)"),
       description: t(
         "Only an extension you have enabled that explicitly asks for the nota.http capability, and only to an address that passes its own allowlist, will make a network request. The core features themselves send nothing.",
-      ),
-    },
-    {
-      name3: t("The three things Force Focus uses"),
-      description: t(
-        "① Detecting whether Nota's own window is active; ② displaying a full-screen, always-on-top window; ③ playing a sound. These capabilities are used only after selecting View → Force Focus. Force Focus does not read the keyboard, capture screenshots, or inspect other applications.",
       ),
     },
   ];

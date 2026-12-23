@@ -9,8 +9,11 @@ pub mod git;
 pub mod http;
 pub mod i18n;
 pub mod json;
+pub mod mcp;
+pub mod process;
 pub mod review;
 pub mod settings;
+pub mod storage;
 pub mod time;
 pub mod timer;
 pub mod ui;
@@ -111,12 +114,22 @@ pub fn build(
         )?;
     }
 
+    if manifest.has(Capability::SystemExec) {
+        set(nota.set("process", process::build(lua, ctx)?), lua)?;
+    }
+
     if install_ui_table(manifest) {
         set(nota.set("ui", ui::build(lua, manifest, ctx)?), lua)?;
     }
 
     if manifest.has(Capability::NetworkHttp) {
-        set(nota.set("http", http::build(lua)?), lua)?;
+        set(
+            nota.set(
+                "http",
+                http::build(lua, manifest.allow_insecure_http)?,
+            ),
+            lua,
+        )?;
     }
 
     if manifest.has(Capability::SettingsOwn) {
@@ -128,6 +141,17 @@ pub fn build(
 
     if manifest.has(Capability::DataOwn) {
         set(nota.set("data", data::build(lua, &manifest.meta.id)?), lua)?;
+    }
+
+    if manifest.has(Capability::State) {
+        set(
+            nota.set("storage", storage::build(lua, &manifest.meta.id)?),
+            lua,
+        )?;
+    }
+
+    if manifest.has(Capability::McpClient) {
+        set(nota.set("mcp", mcp::build(lua)?), lua)?;
     }
 
     Ok(nota)

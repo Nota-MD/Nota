@@ -25,6 +25,8 @@ import {
   type FrontMatterBannerHandle,
 } from "@/ui/FrontMatterBanner";
 import { showZoomHud } from "@/ui/zoom-hud-state";
+import { useClipboard } from "@/ui/useClipboard";
+import type { EditorPaneHandle } from "@/ui/EditorPane";
 import { useImeCursorBridge } from "@/ui/useImeCursorBridge";
 import { useZoom } from "@/ui/useZoom";
 import readmeMarkdown from "../README.md?raw";
@@ -54,6 +56,30 @@ function ZoomGestureProbe({ settings }: { settings: Settings }) {
   return null;
 }
 
+function ClipboardProbe({
+  sink,
+}: {
+  sink: { current: ReturnType<typeof useClipboard> | null };
+}) {
+  const editorRef = {
+    current: {
+      selection: () => editor?.selection() ?? null,
+      getMarkdown: () => editor?.getMarkdown() ?? "",
+      runCommand: (name: Parameters<EditorPaneHandle["runCommand"]>[0], payload?: Parameters<EditorPaneHandle["runCommand"]>[1]) =>
+        editor?.runCommand(name, payload) ?? false,
+    } as unknown as EditorPaneHandle,
+  };
+  sink.current = useClipboard({
+    editorRef,
+    run: (name, payload) => {
+      editor?.runCommand(name, payload);
+    },
+    toast: () => {},
+    pasteImage: async () => false,
+  });
+  return null;
+}
+
 const host = document.querySelector<HTMLElement>("#editor");
 const report = document.querySelector<HTMLElement>("#nota-e2e-report");
 if (!host || !report) throw new Error("E2E page is missing its editor or report mount");
@@ -73,6 +99,12 @@ editorHost.addEventListener(
 
 let nativeRequestSequence = 0;
 const nativeWaiters = new Map<string, () => void>();
+let mockClipboardText = "";
+let mockClipboardHtml = "";
+function resetMockClipboard(): void {
+  mockClipboardText = "";
+  mockClipboardHtml = "";
+}
 const imagePreviewReads: string[] = [];
 const webviewZoomValues: number[] = [];
 const imagePreviewDataUrl =
@@ -113,6 +145,19 @@ mockIPC((command, arguments2) => {
       if (path.includes("%20")) throw new Error("escaped path is absent");
     }
     return imagePreviewDataUrl;
+  }
+  if (command === "plugin:clipboard-manager|read_text") return mockClipboardText;
+  if (command === "plugin:clipboard-manager|write_text") {
+    const text = (arguments2 as { text?: unknown } | undefined)?.text;
+    mockClipboardText = typeof text === "string" ? text : "";
+    mockClipboardHtml = "";
+    return null;
+  }
+  if (command === "plugin:clipboard-manager|write_html") {
+    const payload = arguments2 as { html?: unknown; altText?: unknown } | undefined;
+    mockClipboardHtml = typeof payload?.html === "string" ? payload.html : "";
+    mockClipboardText = typeof payload?.altText === "string" ? payload.altText : "";
+    return null;
   }
   if (command === "plugin:webview|set_webview_zoom") {
     const value = (arguments2 as { value?: unknown } | undefined)?.value;
@@ -1360,7 +1405,7 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
-    name: "Shift Enter inserts a hard line break inside the paragraph",
+    name: "Shift Enter inserts one plain newline inside the paragraph",
     async run() {
       const prose = await mount("hello");
       const view = editorView;
@@ -1369,29 +1414,50 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         view.state.tr.setSelection(TextSelection.create(view.state.doc, 6)),
       );
       view.focus();
-      for (let index = 0; index < 2; index += 1) {
-        assert(
-          !press(prose, "Enter", { shiftKey: true, code: "Enter" }),
-          "Shift+Enter was not consumed by the editor",
-        );
-      }
+      assert(
+        !press(prose, "Enter", { shiftKey: true, code: "Enter" }),
+        "Shift+Enter was not consumed by the editor",
+      );
       await nextFrames();
       await typeText("world");
       const paragraph = view.state.doc.firstChild;
       assert(
         paragraph?.type.name === "paragraph" &&
-          paragraph.childCount === 4 &&
+          paragraph.childCount === 3 &&
           paragraph.child(1).type.name === "hardbreak" &&
-          paragraph.child(2).type.name === "hardbreak" &&
+          paragraph.child(1).attrs.isInline === true &&
           Array.from({ length: view.state.doc.childCount }, (_, index) =>
             view.state.doc.child(index),
           ).filter((child) => child.content.size > 0).length === 1,
-        `Shift+Enter split the paragraph instead of inserting a line break: ` +
+        `Shift+Enter split the paragraph instead of inserting a soft line break: ` +
           `markdown=${JSON.stringify(serialized())} doc=${JSON.stringify(view.state.doc.toJSON())}`,
       );
+      assertEqual(
+        serialized(),
+        "hello\nworld",
+        "Shift+Enter did not serialize as one plain newline",
+      );
+      const breaks = prose.querySelectorAll('br[data-type="hardbreak"]');
+      assertEqual(breaks.length, 1, "Shift+Enter did not render one line break");
+    },
+  },
+  {
+    name: "a single newline stays a soft line break inside one paragraph",
+    async run() {
+      const prose = await mount("你好\n\n你好\n你好");
+      await nextFrames();
+      const blocks = contentBlocks(prose);
+      assertEqual(blocks.length, 2, "single newline was split into an extra paragraph");
+      const second = blocks[1];
       assert(
-        /^hello(?:\\\n| {2}\n){2}world$/.test(serialized()),
-        `Shift+Enter produced the wrong Markdown hard break: ${JSON.stringify(serialized())}`,
+        second instanceof HTMLElement &&
+          second.querySelectorAll('br[data-type="hardbreak"]').length === 1,
+        "single newline did not render as one line break in its paragraph",
+      );
+      assertEqual(
+        serialized(),
+        "你好\n\n你好\n你好",
+        "single newline did not round-trip through Markdown",
       );
     },
   },
@@ -2308,6 +2374,27 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "Ctrl+A then Ctrl+B bolds every text block",
+    async run() {
+      await mount("你好\n\nworld");
+      await requestNativeKey("ctrl-a");
+      await nextFrames();
+      await requestNativeKey("ctrl-b");
+      await sleep(60);
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "**你好**\n\n**world**",
+        "Ctrl+B did not format the whole-document selection",
+      );
+      const selected = editor!.selectionRange();
+      assert(
+        selected.anchor !== selected.head,
+        "Ctrl+B collapsed the whole-document selection",
+      );
+    },
+  },
+  {
     name: "Ctrl+B over several paragraphs keeps the paragraph count",
     async run() {
       const lines = [
@@ -2548,6 +2635,113 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
           `bodyAfter=${JSON.stringify(bodyAfter.toJSON())}, ` +
           `emptyAfter=${JSON.stringify(emptyAfter.toJSON())}`,
       );
+    },
+  },
+  {
+    name: "only one editor surface keeps a visible selection",
+    async run() {
+      const source = [
+        "```js",
+        "alpha",
+        "beta",
+        "```",
+        "",
+        "```ts",
+        "gamma",
+        "delta",
+        "```",
+        "",
+        "body",
+      ].join("\n");
+      await mount(source);
+      editor!.restoreSelection({ anchor: 2, head: 2 });
+      await waitFor<HTMLElement>(".nota-code-cm .cm-content", 15000);
+      let secondCodePosition = -1;
+      editorView!.state.doc.forEach((node, offset) => {
+        if (node.type.name === "code_block" && offset > 0 && secondCodePosition < 0) {
+          secondCodePosition = offset + 2;
+        }
+      });
+      assert(secondCodePosition > 0, "second code block position is unavailable");
+      editor!.restoreSelection({
+        anchor: secondCodePosition,
+        head: secondCodePosition,
+      });
+      const deadline = performance.now() + 15000;
+      while (document.querySelectorAll(".ProseMirror .cm-editor").length < 2) {
+        assert(performance.now() < deadline, "second code editor did not load");
+        await sleep(20);
+      }
+      const cmNodes = Array.from(document.querySelectorAll<HTMLElement>(".ProseMirror .cm-editor"));
+      assert(cmNodes.length >= 2, `expected two code editors, got ${cmNodes.length}`);
+      const cmViews = cmNodes
+        .map((node) => CodeMirrorView.findFromDOM(node))
+        .filter((view): view is CodeMirrorView => view !== null);
+      assert(cmViews.length >= 2, "a code block CodeMirror view is unavailable");
+      const visibleParts = (editorIndex: number) =>
+        Array.from(
+          cmNodes[editorIndex]!.querySelectorAll<HTMLElement>(
+            ".cm-selectionLayer .cm-selectionBackground",
+          ),
+        ).filter((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        }).length;
+
+      cmViews[0]!.focus();
+      cmViews[0]!.dispatch({
+        selection: { anchor: 0, head: cmViews[0]!.state.doc.length },
+      });
+      await nextFrames(4);
+      assert(visibleParts(0) > 0, "first code block did not show its selection");
+
+      cmViews[1]!.focus();
+      cmViews[1]!.dispatch({
+        selection: { anchor: 0, head: cmViews[1]!.state.doc.length },
+      });
+      await sleep(60);
+      await nextFrames(4);
+      assertEqual(
+        visibleParts(0),
+        0,
+        "the first code block kept a selection box after focus moved to the second block",
+      );
+      assert(visibleParts(1) > 0, "the focused code editor lost its selection");
+      const activeLine = cmNodes[1]!.querySelector<HTMLElement>(".cm-line.cm-activeLine");
+      if (activeLine) {
+        const background = getComputedStyle(activeLine).backgroundColor;
+        assert(
+          background === "rgba(0, 0, 0, 0)" || background === "transparent",
+          `active-line tint still shows under the selection: ${background}`,
+        );
+      }
+
+      editor!.focusAtStart();
+      const bodyEnd = editorView!.state.doc.content.size - 1;
+      editor!.restoreSelection({ anchor: bodyEnd - 4, head: bodyEnd });
+      await sleep(60);
+      await nextFrames(4);
+      assert(
+        document.querySelectorAll(".nota-text-selection").length > 0,
+        "prose selection did not render after leaving the code block",
+      );
+      assertEqual(
+        visibleParts(1),
+        0,
+        "the code block kept its selection box after returning to prose",
+      );
+      cmViews[1]!.focus();
+      cmViews[1]!.dispatch({
+        selection: { anchor: 0, head: 4 },
+      });
+      await sleep(60);
+      await nextFrames(4);
+      assertEqual(
+        document.querySelectorAll(".nota-text-selection").length,
+        0,
+        "the prose selection box stayed visible while a code block was selected",
+      );
+      assert(visibleParts(1) > 0, "the focused code editor lost its selection");
     },
   },
   {
@@ -5643,6 +5837,359 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "typing __1__ keeps two underscore markers and strong content",
+    async run() {
+      const prose = await mount("你好");
+      press(prose, "End");
+      await nextFrames();
+      await typeText("__1__");
+      await nextFrames();
+      assertEqual(serialized(), "你好__1__", "typed underscore strong changed the source");
+      const strong = prose.querySelector("strong");
+      assert(strong && strong.textContent === "1", "typed underscore strong did not render");
+      const markers = Array.from(
+        prose.querySelectorAll<HTMLElement>(".nota-syntax-marker"),
+      ).map((marker) => marker.textContent ?? "");
+      assert(
+        markers.length >= 4 && markers.every((text) => text === "_"),
+        `underscore strong rendered wrong markers: ${JSON.stringify(markers)}`,
+      );
+    },
+  },
+  {
+    name: "Enter replaces selected text with a paragraph break",
+    async run() {
+      await mount("a你好b");
+      let view = editorView;
+      assert(view, "editor view is unavailable");
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(view.state.doc, 2, 4),
+        ),
+      );
+      view.focus();
+      await nextFrames();
+      await requestNativeKey("enter-replace-selected-text");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "a\n\nb",
+        "Enter did not replace the selection with a paragraph break",
+      );
+
+      await mount("你好");
+      view = editorView;
+      assert(view, "editor view is unavailable");
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(view.state.doc, 1, 3),
+        ),
+      );
+      view.focus();
+      await nextFrames();
+      await requestNativeKey("enter-replace-whole-paragraph");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "",
+        "Enter did not replace a whole-paragraph selection with a break",
+      );
+      assertEqual(
+        editorView!.state.doc.textContent,
+        "",
+        "selected text survived Enter",
+      );
+    },
+  },
+  {
+    name: "Backspace in an empty math block deletes the block",
+    async run() {
+      const prose = await mount("before\n\n$$\n\n$$\n\nafter");
+      editor!.focusAtStart();
+      press(prose, "End");
+      await nextFrames();
+      await requestNativeKey("arrow-down-empty-math-block");
+      const content = await waitFor<HTMLElement>(
+        ".nota-math-source-shell .cm-content",
+        10000,
+      );
+      const view = CodeMirrorView.findFromDOM(content);
+      assert(view, "math block CodeMirror view is missing");
+      view.dispatch({ selection: { anchor: 0 } });
+      view.focus();
+      await nextFrames();
+      await requestNativeKey("backspace-empty-math-block");
+      await nextFrames();
+      assertEqual(
+        document.querySelectorAll(".nota-math-block").length,
+        0,
+        "Backspace in an empty math block did not remove the block",
+      );
+      assertEqual(
+        serialized(),
+        "before\n\nafter",
+        "deleting an empty math block changed neighbouring text",
+      );
+    },
+  },
+  {
+    name: "Backspace in an empty Mermaid block deletes the block",
+    async run() {
+      await mount("before\n\n```mermaid\n\n```\n\nafter");
+      const preview = await waitFor<HTMLElement>(".nota-diagram-preview", 5000);
+      preview.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+        }),
+      );
+      const content = await waitFor<HTMLElement>(".nota-diagram-cm .cm-content", 10000);
+      const view = CodeMirrorView.findFromDOM(content);
+      assert(view, "diagram CodeMirror view is missing");
+      view.dispatch({ selection: { anchor: 0 } });
+      view.focus();
+      await nextFrames();
+      await requestNativeKey("backspace-empty-mermaid-block");
+      await nextFrames();
+      assertEqual(
+        document.querySelectorAll(".nota-diagram").length,
+        0,
+        "Backspace in an empty diagram did not remove the block",
+      );
+      assertEqual(
+        serialized(),
+        "before\n\nafter",
+        "deleting an empty diagram changed neighbouring text",
+      );
+
+      await mount("before\n\n```js\n\n```\n\nafter");
+      const codeContent = await waitFor<HTMLElement>(
+        ".nota-code-cm .cm-content",
+        10000,
+      );
+      const codeView = CodeMirrorView.findFromDOM(codeContent);
+      assert(codeView, "code block CodeMirror view is missing");
+      codeView.dispatch({ selection: { anchor: 0 } });
+      codeView.focus();
+      await nextFrames();
+      await requestNativeKey("backspace-empty-code-block");
+      await nextFrames();
+      assertEqual(
+        document.querySelectorAll(".nota-code-wrap").length,
+        0,
+        "Backspace in an empty code block did not remove the block",
+      );
+      assertEqual(
+        serialized(),
+        "before\n\nafter",
+        "deleting an empty code block changed neighbouring text",
+      );
+    },
+  },
+  {
+    name: "math blocks enter from the paragraph below with ArrowUp and ArrowLeft",
+    async run() {
+      for (const [key, request] of [
+        ["ArrowUp", "arrow-up-math-block-entry"],
+        ["ArrowLeft", "arrow-left-math-block-entry"],
+      ] as const) {
+        await mount("$$\nE=mc^2\n$$\n\nbelow");
+        const view = editorView;
+        assert(view, "editor view is unavailable");
+        const paragraphPosition = view.state.doc.child(0).nodeSize + 1;
+        view.dispatch(
+          view.state.tr.setSelection(
+            TextSelection.create(view.state.doc, paragraphPosition),
+          ),
+        );
+        view.focus();
+        await nextFrames();
+        await requestNativeKey(request);
+        const started = performance.now();
+        let focused = false;
+        while (performance.now() - started < 4000) {
+          const active = document.activeElement;
+          if (
+            active instanceof HTMLElement &&
+            active.closest(".nota-math-block") !== null
+          ) {
+            focused = true;
+            break;
+          }
+          await sleep(20);
+        }
+        assert(
+          focused,
+          `${key} in the paragraph below did not focus the math block source`,
+        );
+        assertEqual(
+          serialized(),
+          "$$\nE=mc^2\n$$\n\nbelow",
+          `${key} entering the math block changed the document`,
+        );
+      }
+    },
+  },
+  {
+    name: "Enter exits an empty code block and Mod-Enter splits adjacent blocks",
+    async run() {
+      await mount("```js\n\n```");
+      const emptyContent = await waitFor<HTMLElement>(
+        ".nota-code-cm .cm-content",
+        10000,
+      );
+      const emptyView = CodeMirrorView.findFromDOM(emptyContent);
+      assert(emptyView, "empty code block CodeMirror view is missing");
+      emptyView.dispatch({ selection: { anchor: 0 } });
+      emptyView.focus();
+      await nextFrames();
+      await requestNativeKey("enter-empty-code-block-exit");
+      await nextFrames();
+      assert(
+        !emptyContent.contains(document.activeElement),
+        "Enter in an empty code block kept focus inside CodeMirror",
+      );
+      assertEqual(
+        editorView!.state.doc.childCount,
+        2,
+        "leaving an empty code block did not insert a following paragraph",
+      );
+      assertEqual(
+        editorView!.state.doc.child(1).type.name,
+        "paragraph",
+        "the block after the empty code block is not a paragraph",
+      );
+
+      await mount("```js\na\n```\n```js\nb\n```");
+      const firstContent = await waitFor<HTMLElement>(
+        ".nota-code-cm .cm-content",
+        10000,
+      );
+      const firstView = CodeMirrorView.findFromDOM(firstContent);
+      assert(firstView, "first adjacent code block CodeMirror view is missing");
+      firstView.dispatch({ selection: { anchor: firstView.state.doc.length } });
+      firstView.focus();
+      await nextFrames();
+      const beforeChildren = editorView!.state.doc.childCount;
+      press(firstContent, "Enter", { ctrlKey: true });
+      await nextFrames();
+      assert(
+        !firstContent.contains(document.activeElement),
+        "Mod-Enter kept focus inside the first adjacent code block",
+      );
+      assertEqual(
+        editorView!.state.doc.childCount,
+        beforeChildren + 1,
+        "leaving adjacent code blocks did not create a paragraph between them",
+      );
+      assertEqual(
+        editorView!.state.doc.child(1).type.name,
+        "paragraph",
+        "the inserted separator between adjacent code blocks is not a paragraph",
+      );
+      assertEqual(
+        editorView!.state.doc.child(1).attrs.transient,
+        true,
+        "the inserted separator between adjacent code blocks is not transient",
+      );
+      assertEqual(
+        serialized(),
+        "```js\na\n```\n\n```js\nb\n```",
+        "adjacent code block separation changed the Markdown",
+      );
+    },
+  },
+  {
+    name: "a transient separator disappears after switching blocks",
+    async run() {
+      await mount("```js\na\n```\n```js\nb\n```");
+      const firstContent = await waitFor<HTMLElement>(".nota-code-cm .cm-content", 10000);
+      const firstView = CodeMirrorView.findFromDOM(firstContent);
+      assert(firstView, "first adjacent code block CodeMirror view is missing");
+      firstView.dispatch({ selection: { anchor: firstView.state.doc.length } });
+      firstView.focus();
+      await nextFrames();
+      const beforeChildren = editorView!.state.doc.childCount;
+      press(firstContent, "Enter", { ctrlKey: true });
+      await nextFrames();
+      assertEqual(
+        editorView!.state.doc.childCount,
+        beforeChildren + 1,
+        "Mod-Enter did not create the transient separator",
+      );
+      const prose = await waitFor<HTMLElement>(".ProseMirror");
+      press(prose, "ArrowDown", { code: "ArrowDown" });
+      await nextFrames(4);
+      assertEqual(
+        editorView!.state.doc.childCount,
+        beforeChildren,
+        "the transient separator survived switching to the next code block",
+      );
+      assertEqual(
+        editorView!.state.doc.child(1).type.name,
+        "code_block",
+        "the second code block did not move back after separator removal",
+      );
+    },
+  },
+  {
+    name: "typing into a transient separator commits the paragraph",
+    async run() {
+      await mount("```js\na\n```\n```js\nb\n```");
+      const firstContent = await waitFor<HTMLElement>(".nota-code-cm .cm-content", 10000);
+      const firstView = CodeMirrorView.findFromDOM(firstContent);
+      assert(firstView, "first adjacent code block CodeMirror view is missing");
+      firstView.dispatch({ selection: { anchor: firstView.state.doc.length } });
+      firstView.focus();
+      await nextFrames();
+      press(firstContent, "Enter", { ctrlKey: true });
+      await nextFrames();
+      await typeText("note");
+      assertEqual(
+        editorView!.state.doc.child(1).attrs.transient,
+        false,
+        "typing did not commit the transient separator",
+      );
+      assertEqual(
+        serialized(),
+        "```js\na\n```\n\nnote\n\n```js\nb\n```",
+        "committed separator did not serialize as a real paragraph",
+      );
+      const prose = await waitFor<HTMLElement>(".ProseMirror");
+      press(prose, "ArrowDown", { code: "ArrowDown" });
+      await nextFrames(4);
+      assertEqual(
+        editorView!.state.doc.child(1).type.name,
+        "paragraph",
+        "typed paragraph disappeared after moving to the next block",
+      );
+    },
+  },
+  {
+    name: "underscore strong and emphasis keep underscore source markers",
+    async run() {
+      const prose = await mount("__bold__ and _italic_");
+      await nextFrames();
+      const markers = Array.from(
+        prose.querySelectorAll<HTMLElement>(".nota-syntax-marker"),
+      ).map((marker) => marker.textContent ?? "");
+      assert(
+        markers.length > 0,
+        "underscore marks did not render source markers",
+      );
+      assert(
+        markers.every((text) => text.length > 0 && /^_+$/.test(text)),
+        `underscore markers were normalized: ${JSON.stringify(markers)}`,
+      );
+      assertEqual(
+        serialized(),
+        "__bold__ and _italic_",
+        "underscore delimiters were rewritten",
+      );
+    },
+  },
+  {
     name: "LaTeX suggestions consume vertical arrows in a math block",
     async run() {
       const prose = await mount("before\n\n$$\nx\n$$");
@@ -7375,6 +7922,31 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "Tab in a fence language suggestion inserts a real tab",
+    async run() {
+      const prose = await mount("");
+      await typeText("```ma");
+      await waitFor<HTMLElement>(".nota-fence-lang-popup");
+      press(prose, "Tab", { code: "Tab" });
+      await nextFrames();
+      assertEqual(
+        document.querySelector(".nota-fence-lang-popup"),
+        null,
+        "Tab left the fence language suggestion open",
+      );
+      assertEqual(
+        editorView!.state.doc.firstChild?.type.name,
+        "paragraph",
+        "Tab committed the language suggestion instead of inserting a tab",
+      );
+      assertEqual(
+        editorView!.state.doc.firstChild?.textContent,
+        "```ma\t",
+        "Tab did not insert a real tab character",
+      );
+    },
+  },
+  {
     name: "four-backtick fence language commits like a three-backtick fence",
     async run() {
       const prose = await mount("");
@@ -7656,6 +8228,36 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         "screen HTML export lost its page padding",
       );
       assert(html.includes("zoom: 1.25;"), "HTML export lost the document zoom");
+    },
+  },
+  {
+    name: "HTML export materializes Knuth-Plass breaks and Liang hyphens",
+    async run() {
+      const { exportHtml } = await import("@nota-md/core/editor/export");
+      const html = await exportHtml(
+        "pneumonoultramicroscopicsilicovolcanoconiosis",
+        {
+          styled: true,
+          title: "KP export",
+          pageLayout: { scale: 1, contentWidth: 320 },
+        },
+      );
+      assert(
+        html.includes('class="nota-kp-export"'),
+        "export did not materialize a Knuth-Plass paragraph",
+      );
+      assert(
+        html.includes('class="nota-kp-break"'),
+        "export did not materialize static line breaks",
+      );
+      assert(
+        html.includes('class="nota-kp-hyphen"'),
+        "export did not materialize a Liang discretionary hyphen",
+      );
+      assert(
+        html.includes("font-kerning: normal"),
+        "export lost the kerning/ligature rendering contract",
+      );
     },
   },
   {
@@ -8244,6 +8846,472 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         null,
         "Knuth-Plass decorations remained after the setting was disabled",
       );
+    },
+  },
+  {
+    name: "copy and paste inside the document keeps rich text",
+    async run() {
+      await mount("你好 **世界**");
+      const view = editorView;
+      assert(view, "editor view is unavailable");
+      view.dispatch(
+        view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 3)),
+      );
+      await nextFrames();
+      const copied = editor!.selection();
+      assert(
+        copied && copied.text.includes("你好"),
+        `selection did not expose the copied text: ${JSON.stringify(copied)}`,
+      );
+      const end = view.state.doc.child(0).nodeSize - 1;
+      view.dispatch(
+        view.state.tr.setSelection(TextSelection.create(view.state.doc, end)),
+      );
+      view.focus();
+      await nextFrames();
+      editor!.runCommand("insertClipboard", copied);
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "你好 **世界**你好",
+        `copy/paste inside the document lost the copied content: copied=${JSON.stringify(copied)} doc=${JSON.stringify(view.state.doc.toJSON())}`,
+      );
+    },
+  },
+  {
+    name: "nested blockquote exit keeps the list item and its content",
+    async run() {
+      await mount("- > quote");
+      const initialNested = JSON.stringify(editorView!.state.doc.toJSON());
+      let quoteStart = -1;
+      editorView!.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === "quote") quoteStart = pos;
+        return true;
+      });
+      assert(quoteStart >= 0, `fixture did not contain quote text: ${initialNested}`);
+      editor!.restoreSelection({ anchor: quoteStart, head: quoteStart });
+      await nextFrames();
+      await requestNativeKey("backspace-exit-quote-in-list");
+      await nextFrames();
+      const afterQuote = editorView!.state.doc;
+      assert(
+        afterQuote.firstChild?.type.name === "bullet_list",
+        `leaving a blockquote removed the enclosing list: initial=${initialNested} after=${JSON.stringify(afterQuote.toJSON())}`,
+      );
+      assertEqual(
+        serialized(),
+        "- quote",
+        `leaving a nested blockquote left unexpected content: source=${JSON.stringify(serialized())}`,
+      );
+    },
+  },
+  {
+    name: "a fenced code block can be created inside a list item",
+    async run() {
+      const prose = await mount("- item");
+      press(prose, "End");
+      await nextFrames();
+      await requestNativeKey("enter-new-list-item");
+      await typeText("```js");
+      await waitFor<HTMLElement>(".nota-fence-lang-popup");
+      press(prose, "Enter");
+      await nextFrames(6);
+      const afterFence = JSON.stringify(editorView!.state.doc.toJSON());
+      let fenceBlock = false;
+      editorView!.state.doc.descendants((node) => {
+        if (node.type.name === "code_block") fenceBlock = true;
+        return true;
+      });
+      assert(
+        fenceBlock,
+        `committing a fence inside a list item did not create a code block: doc=${afterFence} markdown=${JSON.stringify(serialized())}`,
+      );
+      await waitFor<HTMLElement>(".nota-code-cm .cm-content", 10000);
+      await typeText("x");
+      await nextFrames();
+      const view = editorView!;
+      let nestedCode = false;
+      view.state.doc.descendants((node, pos) => {
+        if (node.type.name !== "code_block") return true;
+        const resolved = view.state.doc.resolve(pos);
+        for (let depth = resolved.depth; depth > 0; depth -= 1) {
+          if (resolved.node(depth).type.name === "list_item") nestedCode = true;
+        }
+        return true;
+      });
+      assert(
+        nestedCode,
+        `typing a fenced block inside a list item did not create a nested code block: ${serialized()}`,
+      );
+    },
+  },
+  {
+    name: "native keyboard exits a code block between adjacent code blocks",
+    async run() {
+      await mount("```js\na\n```\n```js\nb\n```");
+      const content = await waitFor<HTMLElement>(".nota-code-cm .cm-content", 10000);
+      const codeView = CodeMirrorView.findFromDOM(content);
+      assert(codeView, "first adjacent code block CodeMirror view is missing");
+      codeView.dispatch({ selection: { anchor: codeView.state.doc.length } });
+      codeView.focus();
+      await nextFrames();
+      await requestNativeKey("arrow-down-adjacent-code");
+      await nextFrames(4);
+      const view = editorView!;
+      assertEqual(
+        view.state.doc.child(1).type.name,
+        "paragraph",
+        "ArrowDown did not create a separator between adjacent code blocks",
+      );
+      await typeText("note");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "```js\na\n```\n\nnote\n\n```js\nb\n```",
+        "typing a separator between adjacent code blocks failed",
+      );
+
+      await mount("```js\n\n```\n```js\nb\n```");
+      const emptyContent = await waitFor<HTMLElement>(".nota-code-cm .cm-content", 10000);
+      const emptyView = CodeMirrorView.findFromDOM(emptyContent);
+      assert(emptyView, "empty adjacent code block CodeMirror view is missing");
+      emptyView.focus();
+      await nextFrames();
+      await requestNativeKey("enter-empty-adjacent-code-block");
+      await nextFrames(4);
+      assertEqual(
+        editorView!.state.doc.child(1).type.name,
+        "paragraph",
+        "Enter in an empty code block did not create a separator before the next block",
+      );
+
+      await mount("```js\na\n```\n```js\nb\n```");
+      const filledContent = await waitFor<HTMLElement>(".nota-code-cm .cm-content", 10000);
+      const filledView = CodeMirrorView.findFromDOM(filledContent);
+      assert(filledView, "filled adjacent code block CodeMirror view is missing");
+      filledView.dispatch({ selection: { anchor: filledView.state.doc.length } });
+      filledView.focus();
+      await nextFrames();
+      await requestNativeKey("enter-code-block-new-line");
+      await nextFrames();
+      await requestNativeKey("enter-code-block-exit-empty-line");
+      await nextFrames(4);
+      const afterDoubleEnter = serialized();
+      const between = editorView!.state.doc.child(1).type.name;
+      assertEqual(
+        between,
+        "paragraph",
+        `pressing Enter twice did not leave a non-empty code block between adjacent blocks: ` +
+          `markdown=${JSON.stringify(afterDoubleEnter)} active=${document.activeElement?.className ?? document.activeElement?.tagName ?? "none"}`,
+      );
+      await typeText("inserted");
+      await nextFrames();
+      assert(
+        serialized().includes("inserted"),
+        `typing between adjacent code blocks after Enter exit failed: ${serialized()}`,
+      );
+    },
+  },
+  {
+    name: "inline code typed in the middle of bold keeps structure and moves the caret",
+    async run() {
+      await mount("**abcd**");
+      const initialInline = JSON.stringify(editorView!.state.doc.toJSON());
+      editor!.restoreSelection({ anchor: 5, head: 5 });
+      await nextFrames();
+      const beforeInline = JSON.stringify({ doc: editorView!.state.doc.toJSON(), range: editor!.selectionRange() });
+      editor!.runCommand("inlineCode");
+      await nextFrames();
+      const afterMark = JSON.stringify({ doc: editorView!.state.doc.toJSON(), range: editor!.selectionRange() });
+      await typeText("x");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "**ab`x`cd**",
+        `typing inline code in the middle of bold produced the wrong Markdown: initial=${initialInline} before=${beforeInline} afterMark=${afterMark} now=${JSON.stringify({doc: editorView!.state.doc.toJSON(), range: editor!.selectionRange()})}`,
+      );
+      const prose = await waitFor<HTMLElement>(".ProseMirror");
+      assert(
+        prose.querySelector("strong code") !== null,
+        `inline code was not nested inside bold: ${JSON.stringify(prose.innerHTML)}`,
+      );
+      const before = editor!.selectionRange();
+      await requestNativeKey("arrow-left-inline-code-in-bold");
+      await nextFrames();
+      const after = editor!.selectionRange();
+      assert(
+        after.anchor < before.anchor,
+        `caret did not move inside nested bold and inline code: ` +
+          `${JSON.stringify({ before, after })}`,
+      );
+      await typeText("Z");
+      await nextFrames();
+      assert(
+        serialized().includes("Z"),
+        `typing after moving the caret inside nested marks failed: ${serialized()}`,
+      );
+
+      await mount("**abcd**");
+      editor!.restoreSelection({ anchor: 5, head: 5 });
+      await nextFrames();
+      await typeText("`x`");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "**ab`x`cd**",
+        "typing literal backticks in the middle of bold produced the wrong Markdown",
+      );
+      const literalProse = await waitFor<HTMLElement>(".ProseMirror");
+      assert(
+        literalProse.querySelector("strong code") !== null,
+        `typed inline code was not nested inside bold: ${JSON.stringify(literalProse.innerHTML)}`,
+      );
+
+      await mount("**abcd**");
+      editor!.restoreSelection({ anchor: 4, head: 6 });
+      await nextFrames();
+      editor!.runCommand("inlineCode");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "**a`bc`d**",
+        "wrapping selected text with inline code inside bold produced the wrong Markdown",
+      );
+      const selectedProse = await waitFor<HTMLElement>(".ProseMirror");
+      assert(
+        selectedProse.querySelector("strong code") !== null,
+        `selected inline code was not nested inside bold: ${JSON.stringify(selectedProse.innerHTML)}`,
+      );
+      const selectedBefore = editor!.selectionRange();
+      await requestNativeKey("arrow-right-inline-code-selection");
+      await nextFrames();
+      const selectedAfter = editor!.selectionRange();
+      assert(
+        selectedAfter.anchor !== selectedBefore.anchor ||
+          selectedAfter.head !== selectedBefore.head,
+        `caret did not move after wrapping inline code in bold: ` +
+          `${JSON.stringify({ selectedBefore, selectedAfter })}`,
+      );
+    },
+  },
+  {
+    name: "underscore emphasis and strong keep underscore markers and move the caret",
+    async run() {
+      await mount("");
+      await typeText("__bold__");
+      await nextFrames();
+      assertEqual(serialized(), "__bold__", "typed underscore strong changed its source");
+      const strongProse = await waitFor<HTMLElement>(".ProseMirror");
+      assert(
+        strongProse.querySelector("strong")?.textContent === "bold",
+        `typed underscore strong did not render a strong element: ${strongProse.innerHTML}`,
+      );
+      const strongMarkers = Array.from(
+        strongProse.querySelectorAll<HTMLElement>(".nota-syntax-marker"),
+      ).map((marker) => marker.textContent ?? "");
+      assert(
+        strongMarkers.length >= 4 && strongMarkers.every((text) => text === "_"),
+        `underscore strong rendered wrong markers: ${JSON.stringify(strongMarkers)}`,
+      );
+      const beforeStrong = editor!.selectionRange();
+      await requestNativeKey("arrow-left-underscore-strong");
+      await nextFrames();
+      const afterStrong = editor!.selectionRange();
+      assert(
+        afterStrong.anchor < beforeStrong.anchor,
+        `caret did not move through underscore strong: ` +
+          `${JSON.stringify({ beforeStrong, afterStrong })}`,
+      );
+
+      await mount("");
+      await typeText("_italic_");
+      await nextFrames();
+      assertEqual(serialized(), "_italic_", "typed underscore emphasis changed its source");
+      const emphasisProse = await waitFor<HTMLElement>(".ProseMirror");
+      assert(
+        emphasisProse.querySelector("em")?.textContent === "italic",
+        `typed underscore emphasis did not render an em element: ${emphasisProse.innerHTML}`,
+      );
+      const emphasisMarkers = Array.from(
+        emphasisProse.querySelectorAll<HTMLElement>(".nota-syntax-marker"),
+      ).map((marker) => marker.textContent ?? "");
+      assert(
+        emphasisMarkers.length >= 2 && emphasisMarkers.every((text) => text === "_"),
+        `underscore emphasis rendered wrong markers: ${JSON.stringify(emphasisMarkers)}`,
+      );
+      const beforeEmphasis = editor!.selectionRange();
+      await requestNativeKey("arrow-left-underscore-emphasis");
+      await nextFrames();
+      const afterEmphasis = editor!.selectionRange();
+      assert(
+        afterEmphasis.anchor < beforeEmphasis.anchor,
+        `caret did not move through underscore emphasis: ` +
+          `${JSON.stringify({ beforeEmphasis, afterEmphasis })}`,
+      );
+
+      await mount("你好");
+      press(await waitFor<HTMLElement>(".ProseMirror"), "End");
+      await nextFrames();
+      await typeText("__粗体__和_斜体_");
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "你好__粗体__和_斜体_",
+        "typing CJK underscore marks changed the source",
+      );
+      const cjkProse = await waitFor<HTMLElement>(".ProseMirror");
+      assert(cjkProse.querySelector("strong")?.textContent === "粗体", "CJK underscore strong missing");
+      assert(cjkProse.querySelector("em")?.textContent === "斜体", "CJK underscore emphasis missing");
+      const textPosition = (needle: string, inside = 1): number => {
+        let found = -1;
+        editorView!.state.doc.descendants((node, pos) => {
+          if (found < 0 && node.isText && node.text?.includes(needle)) {
+            found = pos + node.text.indexOf(needle) + Math.min(inside, needle.length);
+          }
+          return true;
+        });
+        return found;
+      };
+      const strongPos = textPosition("粗体");
+      assert(strongPos >= 0, "CJK underscore strong text position was not found");
+      editor!.restoreSelection({ anchor: strongPos, head: strongPos });
+      await nextFrames();
+      const activeStrongMarkers = Array.from(
+        cjkProse.querySelectorAll<HTMLElement>(".nota-syntax-marker"),
+      ).map((marker) => marker.textContent ?? "");
+      assert(
+        activeStrongMarkers.length > 0 &&
+          activeStrongMarkers.every((text) => /^_+$/.test(text)),
+        `CJK underscore strong active markers used stars or disappeared: ${JSON.stringify(activeStrongMarkers)}`,
+      );
+      const emphasisPos = textPosition("斜体");
+      assert(emphasisPos >= 0, "CJK underscore emphasis text position was not found");
+      editor!.restoreSelection({ anchor: emphasisPos, head: emphasisPos });
+      await nextFrames();
+      const activeEmphasisMarkers = Array.from(
+        cjkProse.querySelectorAll<HTMLElement>(".nota-syntax-marker"),
+      ).map((marker) => marker.textContent ?? "");
+      assert(
+        activeEmphasisMarkers.length > 0 &&
+          activeEmphasisMarkers.every((text) => /^_+$/.test(text)),
+        `CJK underscore emphasis active markers used stars or disappeared: ${JSON.stringify(activeEmphasisMarkers)}`,
+      );
+      const beforeCjkMove = editor!.selectionRange();
+      await requestNativeKey("arrow-left-underscore-cjk");
+      await nextFrames();
+      const afterCjkMove = editor!.selectionRange();
+      assert(
+        afterCjkMove.anchor < beforeCjkMove.anchor,
+        `caret did not move inside CJK underscore emphasis: ` +
+          `${JSON.stringify({ beforeCjkMove, afterCjkMove })}`,
+      );
+
+      await mount("___local___");
+      await nextFrames();
+      assertEqual(serialized(), "___local___", "loaded nested underscore marks changed source");
+      const nestedProse = await waitFor<HTMLElement>(".ProseMirror");
+      assert(
+        nestedProse.querySelector("strong em, em strong") !== null,
+        `nested underscore bold/italic did not render: ${nestedProse.innerHTML}`,
+      );
+      const nestedPos = textPosition("local");
+      assert(nestedPos >= 0, "nested underscore text position was not found");
+      editor!.restoreSelection({ anchor: nestedPos, head: nestedPos });
+      await nextFrames();
+      const nestedMarkers = Array.from(
+        nestedProse.querySelectorAll<HTMLElement>(".nota-syntax-marker"),
+      ).map((marker) => marker.textContent ?? "");
+      assert(
+        nestedMarkers.length > 0 && nestedMarkers.every((text) => /^_+$/.test(text)),
+        `nested underscore active marks showed asterisks: ${JSON.stringify(nestedMarkers)}`,
+      );
+      const beforeNestedMove = editor!.selectionRange();
+      await requestNativeKey("arrow-left-underscore-nested");
+      await nextFrames();
+      const afterNestedMove = editor!.selectionRange();
+      assert(
+        afterNestedMove.anchor < beforeNestedMove.anchor,
+        `caret did not move inside nested underscore marks: ` +
+          `${JSON.stringify({ beforeNestedMove, afterNestedMove })}`,
+      );
+
+      await mount("", { autoPair: true });
+      const autoTrace: string[] = [];
+      for (const char of "_word_") {
+        await typeText(char);
+        autoTrace.push(`${char}:${serialized()}`);
+      }
+      await nextFrames();
+      assertEqual(
+        serialized(),
+        "_word_",
+        `auto-paired underscore emphasis changed the source: ${JSON.stringify(autoTrace)}`,
+      );
+      const autoEmProse = await waitFor<HTMLElement>(".ProseMirror");
+      assert(
+        autoEmProse.querySelector("em")?.textContent === "word",
+        `auto-paired underscore emphasis did not render: ${autoEmProse.innerHTML}`,
+      );
+      const autoEmMarkers = Array.from(
+        autoEmProse.querySelectorAll<HTMLElement>(".nota-syntax-marker"),
+      ).map((marker) => marker.textContent ?? "");
+      assert(
+        autoEmMarkers.length === 0 || autoEmMarkers.every((text) => /^_+$/.test(text)),
+        `auto-paired underscore emphasis showed asterisks: ${JSON.stringify(autoEmMarkers)}`,
+      );
+
+      await mount("", { autoPair: true });
+      await typeText("__bold__");
+      await nextFrames();
+      assertEqual(serialized(), "__bold__", "auto-paired underscore strong changed the source");
+    },
+  },
+  {
+    name: "shell clipboard copies and pastes rich text through the Tauri fallback",
+    async run() {
+      await mount("你好 **世界**。");
+      resetMockClipboard();
+      const sink: { current: ReturnType<typeof useClipboard> | null } = { current: null };
+      const mountPoint = document.createElement("div");
+      document.body.append(mountPoint);
+      const root = createRoot(mountPoint);
+      const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+      try {
+        flushSync(() => root.render(createElement(ClipboardProbe, { sink })));
+        await nextFrames();
+        const clipboard = sink.current;
+        assert(clipboard, "clipboard probe did not mount");
+        Object.defineProperty(navigator, "clipboard", {
+          value: undefined,
+          configurable: true,
+        });
+        editor!.restoreSelection({ anchor: 1, head: 3 });
+        await nextFrames();
+        assert(await clipboard.copy(), "clipboard copy returned false");
+        assert(
+          mockClipboardText === "你好" && mockClipboardHtml.includes("你好"),
+          `copy did not write both text and HTML: text=${JSON.stringify(mockClipboardText)} html=${JSON.stringify(mockClipboardHtml)}`,
+        );
+        const end = editorView!.state.doc.child(0).nodeSize - 1;
+        editor!.restoreSelection({ anchor: end, head: end });
+        await nextFrames();
+        await clipboard.pasteFromClipboard();
+        await nextFrames();
+        assertEqual(
+          serialized(),
+          "你好 **世界**。你好",
+          "shell clipboard paste did not insert the copied text",
+        );
+      } finally {
+        if (originalClipboard) {
+          Object.defineProperty(navigator, "clipboard", originalClipboard);
+        } else {
+          delete (navigator as { clipboard?: unknown }).clipboard;
+        }
+        root.unmount();
+        mountPoint.remove();
+        resetMockClipboard();
+      }
     },
   },
 ];

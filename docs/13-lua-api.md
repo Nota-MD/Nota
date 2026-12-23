@@ -178,7 +178,7 @@ These three items are available without requesting any capability (`api/mod.rs:4
 | Field | Type | Value | Source |
 |---|---|---|---|
 | `nota.version` | string | The version of the **host application**, currently `"0.1.0"` | `env!("CARGO_PKG_VERSION")`, fixed at compile time |
-| `nota.api_version` | string | The **API version**, currently `"v2.7"` | `NOTA_PLUGIN_API_VERSION` |
+| `nota.api_version` | string | The **API version**, currently `"v2.8"` | `NOTA_PLUGIN_API_VERSION` |
 | `nota.plugin_id` | string | The id declared in the manifest **verbatim** (`"nota.git"`, **not normalized**) | Manifest |
 
 ⚠️ Three "versions" need to be distinguished: the `api` field and `nota.api_version` in the manifest are **the same thing** (ABI),
@@ -1163,7 +1163,7 @@ escapes such as `\n` will definitely be wrong (the AI plugin relies on it to rea
 
 | Fence | Rule |
 |---|---|
-| Address | `https://` is unrestricted; `http://` **allows only loopback** (`127.0.0.1` / `localhost` / `::1`, for local large-model services); other plaintext addresses are **rejected directly**. ⚠️ The determination is made by **hostname**; `127.0.0.1.evil.com` does not count as local |
+| Address | `https://` is allowed by `network.http`. Every plain `http://` address is rejected unless `[plugin]` separately declares `allowInsecureHttp = true`. The separate flag is shown in the extension permission list. This is intentionally stricter than the old implicit loopback exception. |
 | Size | Request body 1 MiB, response body 2 MiB (**exceeding counts as failure**, not truncation); at most 5 redirects |
 
 ⚠️ **It is blocking**: the call happens in `spawn_blocking`'s thread (`mlua`'s `send` feature),
@@ -2120,6 +2120,8 @@ end
 -- v.a[1] == 1、v.a[2] == 2、v.a[3] == "三"（⚠️ 数组下标从 1 起）
 ```
 
+`nota.json.encode(value)` is the inverse and is always available. Tables with consecutive numeric keys encode as JSON arrays; other tables encode as JSON objects. Use it when a string field must contain JSON, such as an OpenAI `tool` message or a tool-call argument.
+
 | Parameter | Return |
 |---|---|
 | A piece of **text** | Success: **one value** (table / string / number / boolean); failure: **`nil, "原因"`** (a plain Chinese sentence with the error location) |
@@ -2155,10 +2157,61 @@ and a plugin hand-writing another copy is writing the same thing twice. And **no
 it would be wrong only on some particular escape or some particular nesting, the few test cases would happen not to touch it,
 and the symptom would be "occasionally one answer shows up as garbled text".
 
-⚠️ **Decode only, do not encode.** To **send** JSON outward, go through the §9 route "`body` writes a table, the host sends it as JSON"
-(`content-type` is also filled in by the host). This is intentional: encoding a Lua table into JSON has several places where **a decision must be made**
-(is an empty table `[]` or `{}`? What about `nil`?), and that decision **has no correct answer** —
-better not to do it, and let the author use the already-defined route of "table body as JSON".
+`nota.json.encode` follows the same array/object rule as host request bodies. Empty Lua tables encode as JSON objects, not arrays.
 
 ⚠️ It is a **pure function**: parsing the same text twice yields two unrelated tables, and modifying one
 does not affect the other (no shared state).
+
+---
+
+## 18. `nota.process` — requires `system.exec`
+
+```lua
+local r = nota.process.run({
+  command = "git",
+  args = { "status", "--short" },
+  timeout_ms = 10000,
+})
+```
+
+The only allowed commands are `git`, `pandoc`, and `slidev`. A path or another command is rejected. Arguments are strings, at most 64 entries, 4096 bytes each and 32 KiB together. `stdin` is optional and capped at 1 MiB.
+
+`cwd` is optional. It defaults to the workspace root, or to the saved active document directory when no workspace is open. An explicit cwd may be relative or absolute but must canonicalize inside that same sandbox. Symlink escapes are rejected. The timeout defaults to 30 seconds and clamps at 300 seconds.
+
+Success returns `{ok, command, cwd, stdout, stderr, stdout_truncated, stderr_truncated}`. A nonzero exit code is represented by `ok = false`; a missing executable returns `{ok = false, error}`; a timeout also includes `timed_out = true`.
+
+---
+
+## 19. `nota.storage` — requires `state`
+
+```lua
+nota.storage.set("preferences", { theme = "dark", columns = { 1, 2 } })
+local value = nota.storage.get("preferences", {})
+nota.storage.delete("preferences")
+nota.storage.clear()
+```
+
+Storage belongs to one extension at `plugin-data/<id>/storage.json`. Keys are ASCII letters, digits, `.`, `-`, or `_`, up to 64 bytes. Values use the same JSON conversion as `nota.http` bodies and `nota.json.encode`.
+
+Writes use a private temporary file, `fsync`, and rename. The directory is mode 0700, the file mode 0600, and the complete JSON object is capped at 1 MiB. `get` returns the supplied fallback (or nil) when a key is missing. `delete` and `clear` return whether anything changed.
+
+This is the structured state API. `nota.data` remains available for file-oriented plugins and is not replaced.
+
+---
+
+## 20. `nota.mcp` — requires `mcp.client`
+
+The client is outbound only. It connects to Streamable HTTP MCP servers on `localhost`, `127.0.0.1`, or `::1`; remote hosts are rejected. It does not reopen Nota's removed public MCP server or create a listening socket.
+
+```lua
+local listed = nota.mcp.tools("http://127.0.0.1:3000/mcp")
+if listed.ok then
+  local called = nota.mcp.call("http://127.0.0.1:3000/mcp", "read_file", {
+    path = "README.md",
+  })
+end
+```
+
+The first request performs MCP `initialize`, stores `Mcp-Session-Id` when supplied, and sends `notifications/initialized`. JSON and `text/event-stream` replies are both accepted. Responses are capped at 2 MiB and requests use a 30-second timeout.
+
+`request(url, method, params)` exposes the lower-level JSON-RPC method. `tools(url)` calls `tools/list` and adds the returned `tools` array at the top level. `call(url, name, arguments)` calls `tools/call`. All three return `{ok = true, result = ...}` or `{ok = false, error = ...}` so MCP failures remain structured values for the extension.

@@ -15,6 +15,7 @@ pub struct PluginInfo {
     pub authors: Vec<String>,
     pub license: String,
     pub capabilities: Vec<String>,
+    pub allow_insecure_http: bool,
     pub entry: String,
     pub dir: String,
 
@@ -211,6 +212,7 @@ mod tests {
             authors: Vec::new(),
             license: "BSD-2-Clause".to_owned(),
             capabilities: Vec::new(),
+            allow_insecure_http: false,
             entry: "main.lua".to_owned(),
             dir: String::new(),
             state: "loaded".to_owned(),

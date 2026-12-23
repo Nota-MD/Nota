@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Nota-MD/Nota/releases">
-    <img alt="版本" src="https://img.shields.io/badge/release-v0.23.0--unstable-e95420?style=flat-square">
+    <img alt="版本" src="https://img.shields.io/badge/release-v0.23.1--unstable-e95420?style=flat-square">
   </a>
   <a href="https://www.npmjs.com/package/@nota-md/core">
     <img alt="npm 上的 Nota Core" src="https://img.shields.io/npm/v/@nota-md/core?label=core&style=flat-square">

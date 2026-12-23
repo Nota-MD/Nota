@@ -371,9 +371,9 @@ async function main() {
       `the custom text-selection decoration did not render: ${JSON.stringify(decoratedText)}`,
     );
     assert.ok(
-      decoratedText.paddingTop >= decoratedText.lineHeight * 0.49 &&
+      decoratedText.paddingTop === 0 &&
         decoratedText.backgroundSize.endsWith(`${decoratedText.lineHeight}px`),
-      `the custom text selection does not follow the document line height: ` +
+      `the custom text selection band must match line height without vertical padding: ` +
         JSON.stringify(decoratedText),
     );
     assert.equal(
@@ -856,15 +856,13 @@ async function main() {
       "document.querySelector('.ProseMirror').focus();" +
         "window.__notaWebkitProbe.restoreSelection(6,6);",
     );
-    for (let index = 0; index < 2; index += 1) {
-      await execute(`
-        document.querySelector('.ProseMirror').dispatchEvent(
-          new KeyboardEvent('keydown',{
-            key:'Enter',code:'Enter',shiftKey:true,bubbles:true,cancelable:true
-          })
-        );
-      `);
-    }
+    await execute(`
+      document.querySelector('.ProseMirror').dispatchEvent(
+        new KeyboardEvent('keydown',{
+          key:'Enter',code:'Enter',shiftKey:true,bubbles:true,cancelable:true
+        })
+      );
+    `);
     await press(["w", "o", "r", "l", "d"]);
     await new Promise((resolveWait) => setTimeout(resolveWait, 150));
     current = await state();
@@ -884,17 +882,18 @@ async function main() {
     );
     assert.equal(
       shiftEnterState.breaks,
-      2,
-      `Shift+Enter did not insert two hard line breaks: ${JSON.stringify(shiftEnterState)}`,
+      1,
+      `Shift+Enter did not insert one soft line break: ${JSON.stringify(shiftEnterState)}`,
     );
     assert.equal(
       shiftEnterState.text,
       "helloworld",
       `Shift+Enter changed the surrounding text: ${JSON.stringify(shiftEnterState)}`,
     );
-    assert.ok(
-      /^hello(?:\\\n| {2}\n){2}world$/.test(current.md),
-      `Shift+Enter produced the wrong Markdown hard break: ${JSON.stringify(current.md)}`,
+    assert.equal(
+      current.md,
+      "hello\nworld",
+      `Shift+Enter did not produce one plain newline: ${JSON.stringify(current.md)}`,
     );
 
     editor = await mount("");

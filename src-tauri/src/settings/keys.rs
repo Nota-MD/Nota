@@ -47,20 +47,20 @@ mod tests {
         let mut s = Settings::default();
         s.keys
             .overrides
-            .insert("view.forceFocus".into(), String::new());
+            .insert("file.save".into(), String::new());
         let text = toml::to_string_pretty(&s).unwrap();
         let back: Settings = toml::from_str(&text).unwrap();
 
         assert_eq!(
             back.keys
                 .overrides
-                .get("view.forceFocus")
+                .get("file.save")
                 .map(String::as_str),
             Some(""),
             "空串要能原样存回来（它表示「这条不要快捷键」）"
         );
         assert_eq!(
-            back.keys.overrides.get("file.save"),
+            back.keys.overrides.get("file.saveAs"),
             None,
             "没动过的命令**不能**出现在表里（出现就等于把默认值钉死了）"
         );

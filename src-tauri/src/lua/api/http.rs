@@ -34,12 +34,15 @@ enum RequestOutcome {
     EnvironmentFailure(String),
 }
 
-pub fn build(lua: &Lua) -> NotaResult<Table> {
+pub fn build(lua: &Lua, allow_insecure_http: bool) -> NotaResult<Table> {
     let t = lua.create_table().map_err(mlua_to_nota)?;
 
     let request = lua
         .create_function(move |lua, spec: Table| {
-            request_response_table(lua, execute_request(lua, &spec))
+            request_response_table(
+                lua,
+                execute_request(lua, &spec, allow_insecure_http),
+            )
         })
         .map_err(mlua_to_nota)?;
     t.set("request", request).map_err(mlua_to_nota)?;
@@ -48,7 +51,10 @@ pub fn build(lua: &Lua) -> NotaResult<Table> {
         let f = lua
             .create_function(move |lua, spec: Value| {
                 let spec = normalize_request(lua, spec, http_method)?;
-                request_response_table(lua, execute_request(lua, &spec))
+                request_response_table(
+                    lua,
+                    execute_request(lua, &spec, allow_insecure_http),
+                )
             })
             .map_err(mlua_to_nota)?;
         t.set(name, f).map_err(mlua_to_nota)?;
@@ -56,7 +62,10 @@ pub fn build(lua: &Lua) -> NotaResult<Table> {
 
     let stream = lua
         .create_function(move |lua, (spec, receive_to): (Table, mlua::Function)| {
-            request_response_table(lua, stream_is(lua, &spec, &receive_to))
+            request_response_table(
+                lua,
+                stream_is(lua, &spec, &receive_to, allow_insecure_http),
+            )
         })
         .map_err(mlua_to_nota)?;
     t.set("stream", stream).map_err(mlua_to_nota)?;
@@ -125,11 +134,15 @@ fn write_content_type(headers: &Table) -> bool {
         .any(|(k, _)| k.eq_ignore_ascii_case("content-type"))
 }
 
-fn build_request(lua: &Lua, spec: &Table) -> NotaResult<ureq::http::Request<Vec<u8>>> {
+fn build_request(
+    lua: &Lua,
+    spec: &Table,
+    allow_insecure_http: bool,
+) -> NotaResult<ureq::http::Request<Vec<u8>>> {
     let url: String = spec
         .get("url")
         .map_err(|_| NotaError::other("nota.http requires a `url` field"))?;
-    check_address(&url)?;
+    check_address(&url, allow_insecure_http)?;
 
     let http_method = spec
         .get::<Option<String>>("method")
@@ -226,8 +239,12 @@ fn pending_inner(spec: &Table) -> NotaResult<ureq::Agent> {
     ))
 }
 
-fn execute_request(lua: &Lua, spec: &Table) -> NotaResult<RequestOutcome> {
-    let request_data = build_request(lua, spec)?;
+fn execute_request(
+    lua: &Lua,
+    spec: &Table,
+    allow_insecure_http: bool,
+) -> NotaResult<RequestOutcome> {
+    let request_data = build_request(lua, spec, allow_insecure_http)?;
     let is_thread = overflow_is(spec)?;
 
     let mut resp = match pending_inner(spec)?.run(request_data) {
@@ -290,8 +307,13 @@ fn describe_response_io_error(e: &std::io::Error, is_thread: Duration) -> String
     }
 }
 
-fn stream_is(lua: &Lua, spec: &Table, receive_to: &mlua::Function) -> NotaResult<RequestOutcome> {
-    let request_data = build_request(lua, spec)?;
+fn stream_is(
+    lua: &Lua,
+    spec: &Table,
+    receive_to: &mlua::Function,
+    allow_insecure_http: bool,
+) -> NotaResult<RequestOutcome> {
+    let request_data = build_request(lua, spec, allow_insecure_http)?;
     let is_thread = overflow_is(spec)?;
 
     let mut resp = match pending_inner(spec)?.run(request_data) {
@@ -415,10 +437,10 @@ fn overflow_is(spec: &Table) -> NotaResult<Duration> {
     Ok(Duration::from_millis(ms).min(MAX_REQUEST_TIMEOUT))
 }
 
-fn check_address(url: &str) -> NotaResult<()> {
+fn check_address(url: &str, allow_insecure_http: bool) -> NotaResult<()> {
     let Some((scheme, rest)) = url.split_once("://") else {
         return Err(NotaError::other(format!(
-            "URL `{url}` has no scheme; use `https://...` (local services may use `http://127.0.0.1:...`)"
+            "URL `{url}` has no scheme; use `https://...`"
         )));
     };
 
@@ -426,16 +448,16 @@ fn check_address(url: &str) -> NotaResult<()> {
         "https" => Ok(()),
         "http" => {
             let main_record = request_origin(rest);
-            if is_loopback_host(&main_record) {
+            if allow_insecure_http {
                 Ok(())
             } else {
                 Err(NotaError::other(format!(
-                    "Refusing a plaintext request to `{main_record}`: `http://` is limited to loopback addresses (127.0.0.1, localhost, ::1); use `https://` for other hosts"
+                    "Refusing a plaintext request to `{main_record}`: declare `allowInsecureHttp = true` in plugin.toml and grant `network.http` explicitly before using `http://`"
                 )))
             }
         }
         other => Err(NotaError::other(format!(
-            "Unsupported scheme `{other}://`; use HTTPS or HTTP on a loopback address"
+            "Unsupported scheme `{other}://`; use HTTPS"
         ))),
     }
 }
@@ -455,6 +477,7 @@ fn request_origin(rest: &str) -> String {
     host.split(':').next().unwrap_or(host).to_ascii_lowercase()
 }
 
+#[cfg(test)]
 fn is_loopback_host(host: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "::1")
 }

@@ -2,6 +2,11 @@
 
 > Last synced: 2026-12-20
 
+> **2026-12-23 Force Focus removal:** the Force Focus account, alarm window,
+> settings page, IPC commands, events, status-bar meter and summary dialog were
+> temporarily removed. Historical references below are retained as design
+> history unless explicitly marked current.
+
 **2026-12-20 unified caret and drag feedback batch:** ProseMirror, source
 mode, code blocks and front matter now use the same Nota-drawn caret on every
 platform. All platform-specific native-caret branches are removed. IME
@@ -47,10 +52,13 @@ surfaces restore native selection so whole-document and reverse drag selection
 continue to cross code blocks.
 
 **2026-12-20 hard line break key batch:** `Shift+Enter` now has an explicit
-priority-130 keymap in Core. Consecutive presses always insert `hardbreak` nodes
-inside the same paragraph instead of converting an existing hardbreak into a
-paragraph split. Tables and code blocks retain their own contextual Enter
-handling.
+priority-130 keymap in Core. **2026-12-23 update:** `Shift+Enter` inserts an
+inline soft break that renders as a line break inside the same paragraph and
+serializes as a plain `\n` (no trailing backslash); a single source newline
+stays in one paragraph, and only a blank line creates a new paragraph. Tables
+and code blocks retain their own contextual Enter handling. A transient
+keyboard-only separator between adjacent block surfaces disappears when the
+caret leaves it and becomes a real paragraph only when typed into.
 
 **2026-12-20 export layout batch:** HTML, print, PDF, DOCX, ODT, RTF,
 EPUB and LaTeX exports now receive one shared page-layout object derived from

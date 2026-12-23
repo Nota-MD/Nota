@@ -41,6 +41,23 @@ export default defineConfig({
   base: "./",
 
   resolve: {
+    // Core is consumed as an ESM package and may be linked during development.
+    // Force one state/view/Milkdown instance so CodeMirror instanceof checks
+    // remain valid in source mode and embedded source editors.
+    dedupe: [
+      "@codemirror/state",
+      "@codemirror/view",
+      "@codemirror/language",
+      "@codemirror/commands",
+      "@codemirror/autocomplete",
+      "@codemirror/lang-markdown",
+      "@codemirror/lang-yaml",
+      "@lezer/highlight",
+      "@milkdown/kit",
+      "@milkdown/prose",
+      "@milkdown/plugin-prism",
+      "prosemirror-view",
+    ],
     // `@/...` maps to `src/...`. Keep this aligned with `tsconfig.json` paths.
     alias: [
       {
@@ -88,7 +105,6 @@ export default defineConfig({
         about: fileURLToPath(new URL("./windows/about.html", import.meta.url)),
         settings: fileURLToPath(new URL("./windows/settings.html", import.meta.url)),
         debugLog: fileURLToPath(new URL("./windows/debug-log.html", import.meta.url)),
-        focusAlarm: fileURLToPath(new URL("./windows/focus-alarm.html", import.meta.url)),
       },
     },
   },

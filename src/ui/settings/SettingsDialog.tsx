@@ -83,7 +83,6 @@ import { EditorPane } from "./panes/EditorPane";
 import { ExportPane } from "./panes/ExportPane";
 import { ExtensionsPane } from "./panes/ExtensionsPane";
 import { FilesPane } from "./panes/FilesPane";
-import { FocusPane } from "./panes/FocusPane";
 import { GeneralPane } from "./panes/GeneralPane";
 import { ImagePane } from "./panes/ImagePane";
 import { MarkdownPane } from "./panes/MarkdownPane";
@@ -322,7 +321,6 @@ export function SettingsDialog({
           <>
             <EditorPane {...props} />
             <MarkdownPane {...props} />
-            <FocusPane {...props} />
           </>
         );
       case "appearance":

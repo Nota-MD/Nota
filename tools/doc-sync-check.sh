@@ -164,6 +164,9 @@ PAIRS=(
   "src-tauri/src/lua/api/ui.rs                    13,04"
   "src-tauri/src/lua/api/http.rs                  13,12,02,06"
   "src-tauri/src/lua/api/http/tests.rs           13,12,02,06"
+  "src-tauri/src/lua/api/process.rs              13,11,12"
+  "src-tauri/src/lua/api/storage.rs              13,11,12"
+  "src-tauri/src/lua/api/mcp.rs                  13,11,12"
   "src-tauri/src/lua/api/json.rs 13,11" "src-tauri/src/lua/api/settings.rs 13,12,07"
   "src-tauri/src/lua/api/i18n.rs 13,11,12" "src-tauri/src/lua/api/devserver.rs 13,12,11"
   "src-tauri/src/lua/api/unified_diff.rs 13,11" "src-tauri/src/lua/api/diff.rs 13,11"
@@ -400,7 +403,6 @@ PAIRS=(
   "src/ui/AboutDialog.tsx 02,04" "tests/onboarding.test.ts                        03,04,07A"
   # 2026-10-04：许可证全文那张框（法律信息里那个超链接开的）。
   "src/ui/LicenseDialog.tsx 02,04"
-  "src/ui/useFocusSession.ts 02,04"
   "src/ui/useDocuments.ts 02,04,07"
   "src/ui/useAutosave.ts 02,03,04,07,10"
   "src/ui/useClipboard.ts 02,04,05"
@@ -465,7 +467,6 @@ PAIRS=(
   "src/ui/settings/panes/DocThemePane.tsx           04"
   "src/ui/settings/panes/ShortcutsPane.tsx          04"
   "src/ui/settings/panes/GeneralPane.tsx            04"
-  "src/ui/settings/panes/FocusPane.tsx               04"
   # 2026-09-27：设置里的「扩展」页（装 / 导出 / 卸载）。
   "src/ui/settings/panes/ExtensionsPane.tsx          04"
   "src/ui/settings/panes/PluginSettingsPane.tsx      04,11"
@@ -645,9 +646,6 @@ PAIRS=(
   "src-tauri/src/url_scheme.rs                   01,02,06,10"
   "src-tauri/src/file_move.rs                    02,04,07,10"
   "src-tauri/src/heartbeat.rs                    02,11,12,13"
-  "src-tauri/src/focus/mod.rs                    01,02,06,07,10"
-  "src-tauri/src/focus/alarm.rs                  02,06,07"
-  "src-tauri/src/commands/focus.rs               02,04,10"
   "src-tauri/src/commands/window.rs              02,04,10"
   "src-tauri/src/lua/api/assets.rs               13,11"
   # ── 前端（20）────────────────────────────────────────────────────────
@@ -667,8 +665,6 @@ PAIRS=(
   "src/ui/heatmap.ts                             02,04,06"
   "src/ui/PanelControls.tsx                      04,13"
   "src/ui/ShareCard.tsx                          02,04,06"
-  "src/ui/focus-summary.ts                       02,04,06,07"
-  "src/ui/useFocusTrace.ts                       02,04,07"
   "src/styles/accent.ts                          04,08"
   "src/styles/heatmap.css                        04"
   # ── 测试（15）⚠️ 这一组最要紧：`tests/` 没有任何别的闸看着 ──────────────
@@ -676,7 +672,6 @@ PAIRS=(
   "tests/icon-theme.test.ts                      02,06"
   "tests/doc-typography.test.ts                  02,06"
   "tests/empty-doc-save.test.ts                  02,06"
-  "tests/focus-summary.test.ts                   06,07"
   "tests/heatmap.test.ts                         02,06"
   "tests/keymap.test.ts                          02,06"
   "tests/command-palette.test.ts                 02,06"

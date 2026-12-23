@@ -14,7 +14,6 @@ pub mod draft;
 pub mod editor_window_host;
 pub mod error;
 pub mod file_move;
-pub mod focus;
 pub mod format_keys;
 #[cfg(target_os = "linux")]
 pub mod gtk4_dialogs;
@@ -464,8 +463,6 @@ pub fn run() {
 
 
 
-            app.manage(focus::FocusState::default());
-            focus::spawn_tick_loop(app.handle().clone());
             app.manage(window_registry::WindowRegistry::register());
 
 
@@ -643,13 +640,6 @@ pub fn run() {
             commands::settings::nota_settings_import,
 
 
-            commands::focus::nota_focus_get,
-            commands::focus::nota_focus_start,
-            commands::focus::nota_focus_stop,
-            commands::focus::nota_focus_ack,
-
-            commands::focus::nota_focus_beep,
-            commands::focus::nota_focus_close_alarm,
             commands::theme::nota_doc_themes,
             commands::theme::nota_doc_theme_css,
             commands::theme::nota_doc_themes_open_dir,
@@ -745,14 +735,6 @@ pub fn run() {
 
 
 
-            if let tauri::WindowEvent::Focused(has_call_point) = event {
-                if window.label() == "main" {
-                    if let Some(status_2) = window.try_state::<focus::FocusState>() {
-                        focus::update_window_focus(&status_2, *has_call_point);
-                    }
-                }
-            }
-
             if let tauri::WindowEvent::Destroyed = event {
 
 
@@ -790,12 +772,6 @@ pub fn run() {
 
 
 
-
-                    l if l == focus::alarm::ALARM_LABEL => {
-                        if let Some(status_2) = window.try_state::<focus::FocusState>() {
-                            focus::acknowledge_alarm(&status_2);
-                        }
-                    }
 
                     _ => {}
                 }

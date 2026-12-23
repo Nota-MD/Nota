@@ -10,7 +10,7 @@ import type { PluginInfo } from "@/bridge/ipc";
 import { useT } from "@/i18n";
 import { Icon } from "@/ui/Icon";
 import type { pluginAction } from "@/ui/usePlugins";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Note,
   Range,
@@ -20,6 +20,101 @@ import {
   TextInput,
   Toggle,
 } from "../primitives";
+
+function DebouncedText({
+  value,
+  onCommit,
+  multiline,
+  rows,
+  secret,
+  placeholder,
+  title,
+}: {
+  value: string;
+  onCommit: (value: string) => void;
+  multiline?: boolean;
+  rows?: number;
+  secret?: boolean;
+  placeholder?: string;
+  title?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  const draftRef = useRef(value);
+  const committedRef = useRef(value);
+  const dirtyRef = useRef(false);
+  const timerRef = useRef<number | null>(null);
+  const onCommitRef = useRef(onCommit);
+  onCommitRef.current = onCommit;
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const commit = () => {
+    clearTimer();
+    if (!dirtyRef.current) return;
+    dirtyRef.current = false;
+    committedRef.current = draftRef.current;
+    onCommitRef.current(draftRef.current);
+  };
+
+  useEffect(() => {
+    if (!dirtyRef.current && value !== committedRef.current) {
+      committedRef.current = value;
+      draftRef.current = value;
+      setDraft(value);
+    }
+  }, [value]);
+
+  useEffect(
+    () => () => {
+      clearTimer();
+      if (dirtyRef.current) {
+        dirtyRef.current = false;
+        onCommitRef.current(draftRef.current);
+      }
+    },
+    [],
+  );
+
+  const change = (next: string) => {
+    setDraft(next);
+    draftRef.current = next;
+    dirtyRef.current = true;
+    clearTimer();
+    timerRef.current = window.setTimeout(commit, 350);
+  };
+
+  return multiline ? (
+    <TextArea
+      value={draft}
+      rows={rows}
+      placeholder={placeholder}
+      title={title}
+      onChange={change}
+      onBlur={commit}
+    />
+  ) : (
+    <TextInput
+      value={draft}
+      secret={secret}
+      width="lg"
+      placeholder={placeholder}
+      title={title}
+      onChange={change}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          commit();
+        }
+      }}
+    />
+  );
+}
 
 function SelectManager({
   plugin,
@@ -273,21 +368,25 @@ export function PluginSettingsPane({
                   <SelectManager plugin={plugin} setting={setting} action={action} />
                 </div>
               ) : setting.multiline ? (
-                <TextArea
+                <DebouncedText
                   value={setting.text}
                   rows={6}
                   placeholder={setting.placeholder || undefined}
                   title={setting.help || undefined}
-                  onChange={(value) => void action.settings(plugin.id, setting.key, value)}
+                  multiline
+                  onCommit={(value) =>
+                    void action.settings(plugin.id, setting.key, value)
+                  }
                 />
               ) : (
-                <TextInput
+                <DebouncedText
                   value={setting.text}
                   secret={setting.secret}
-                  width="lg"
                   placeholder={setting.placeholder || undefined}
                   title={setting.help || undefined}
-                  onChange={(value) => void action.settings(plugin.id, setting.key, value)}
+                  onCommit={(value) =>
+                    void action.settings(plugin.id, setting.key, value)
+                  }
                 />
               )}
             </SettingRow>

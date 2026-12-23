@@ -47,7 +47,7 @@ import type { RefObject } from "react";
 
 import type { EditorPaneHandle } from "@/ui/EditorPane";
 import type { CommandPayload, EditorCommand, SelectionContent } from "@nota-md/core/editor/create";
-import { ClipboardImage, readText, writeImage } from "@/bridge/platform";
+import { ClipboardImage, readText, writeHtml, writeImage } from "@/bridge/platform";
 import { writeClipboard } from "@nota-md/core/editor/code-block";
 import { useT } from "@/i18n";
 import type { Toast } from "@/ui/Toasts";
@@ -69,6 +69,7 @@ export interface CutPasteBoardOutputMouth {
   cutSplit: () => Promise<void>;
 
   pasteFromClipboard: () => Promise<void>;
+  pastePlainFromClipboard: () => Promise<void>;
 
   copyAsMarkdown: () => Promise<void>;
 
@@ -107,7 +108,35 @@ async function writeCutPasteBoard(content: SelectionContent): Promise<boolean> {
 
     }
   }
+  if (content.html) {
+    try {
+      await writeHtml(content.html, content.text);
+      return true;
+    } catch {
+
+    }
+  }
   return writeClipboard(content.text);
+}
+
+async function readBrowserClipboard(): Promise<{ text: string; html: string } | null> {
+  if (!navigator.clipboard?.read) return null;
+  try {
+    const items = await navigator.clipboard.read();
+    let text = "";
+    let html = "";
+    for (const item of items) {
+      if (!html && item.types.includes("text/html")) {
+        html = await (await item.getType("text/html")).text();
+      }
+      if (!text && item.types.includes("text/plain")) {
+        text = await (await item.getType("text/plain")).text();
+      }
+    }
+    return text || html ? { text, html } : null;
+  } catch {
+    return null;
+  }
 }
 
 
@@ -171,6 +200,12 @@ export function useClipboard(w: CutPasteBoardWiring): CutPasteBoardOutputMouth {
 
     if (await pasteImage()) return;
 
+    const rich = await readBrowserClipboard();
+    if (rich) {
+      run("insertClipboard", rich);
+      return;
+    }
+
 
 
 
@@ -186,11 +221,25 @@ export function useClipboard(w: CutPasteBoardWiring): CutPasteBoardOutputMouth {
 
     }
     if (text) {
-      run("insertText", { text });
+      run("insertClipboard", { text });
       return;
     }
     toast(t("There is no text or image in the clipboard."), "info");
   }, [pasteImage, run, t, toast]);
+
+  const pastePlainFromClipboard = useCallback(async () => {
+    let text = "";
+    try {
+      text = await readText();
+    } catch {
+
+    }
+    if (text) {
+      run("insertText", { text });
+      return;
+    }
+    toast(t("There is no text in the clipboard."), "info");
+  }, [run, t, toast]);
 
 
 
@@ -310,5 +359,14 @@ export function useClipboard(w: CutPasteBoardWiring): CutPasteBoardOutputMouth {
     [t, toast],
   );
 
-  return { copy, cutSplit, pasteFromClipboard, copyAsMarkdown, copyAsPlainText, copyAsHTML, copyImageSlice };
+  return {
+    copy,
+    cutSplit,
+    pasteFromClipboard,
+    pastePlainFromClipboard,
+    copyAsMarkdown,
+    copyAsPlainText,
+    copyAsHTML,
+    copyImageSlice,
+  };
 }

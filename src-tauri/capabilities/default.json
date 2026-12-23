@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default capability set for the main window. Prefer application commands over plugin permissions.",
-  "windows": ["main", "settings", "about", "debug-log", "focus-alarm"],
+  "windows": ["main", "settings", "about", "debug-log"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
@@ -17,6 +17,7 @@
     "opener:allow-reveal-item-in-dir",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-read-image",
+    "clipboard-manager:allow-write-html",
     "clipboard-manager:allow-write-image",
     "opener:allow-default-urls"
   ]

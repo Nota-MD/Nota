@@ -107,6 +107,7 @@ export function ableForceName(tag: string): string | undefined {
     "fs.write": t("Write workspace files"),
     "process.git": t("Run git"),
     "process.devserver": t("Start a dev server"),
+    "system.exec": t("Run whitelisted tools"),
     "network.http": t("Make network requests"),
     "ai.context.read": t("Read its own AI context"),
     "ai.context.write": t("Write its own AI context"),
@@ -120,6 +121,8 @@ export function ableForceName(tag: string): string | undefined {
 
 
     "data.own": t("Read/write its own data"),
+    state: t("Keep private JSON state"),
+    "mcp.client": t("Connect to local MCP servers"),
   };
   return table2[tag];
 }
@@ -134,8 +137,11 @@ export function capabilityDescription(tag: string): string | undefined {
     "process.devserver": t(
       "Start the local development server declared in the extension manifest.",
     ),
+    "system.exec": t(
+      "Run git, pandoc, or slidev inside the workspace sandbox with a timeout.",
+    ),
     "network.http": t(
-      "Make network requests to origins allowed by the extension.",
+      "Make HTTPS requests. Plain HTTP requires a separate extension declaration.",
     ),
     "ai.context.read": t("Read the extension's own AI context."),
     "ai.context.write": t("Write the extension's own AI context."),
@@ -146,6 +152,12 @@ export function capabilityDescription(tag: string): string | undefined {
     "editor.input": t("Provide an editor input adapter, such as Vim."),
     "settings.own": t("Read and write the extension's own settings."),
     "data.own": t("Read and write the extension's own data folder."),
+    state: t(
+      "Read and write persistent JSON state owned by this extension.",
+    ),
+    "mcp.client": t(
+      "Call tools exposed by MCP servers on localhost, 127.0.0.1, or ::1.",
+    ),
   };
   return table2[tag];
 }

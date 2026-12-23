@@ -142,7 +142,6 @@ const nameTable = [
 
 
 
-  "nota-force-focus-symbolic",
 
 
 

@@ -188,7 +188,7 @@ side, only "how the host reads them" remains, in three sentences:
 
 ⚠️ **The currently empty `resources` is intentional**, not a missing config; directory mapping only needs handling if bundling is decided again.
 
-The cross-repository contract is in the plugin repository's `compatibility.json`: host `api = "v2.7"`, and the official plugins' versions must match their respective
+The cross-repository contract is in the plugin repository's `compatibility.json`: host `api = "v2.8"`, and the official plugins' versions must match their respective
 `plugin.toml`; `Nota-plugins/tools/check-compatibility.sh` and both repositories' CI check this.
 The main repository's verification workflow checks out the sibling plugin repository and runs its `tools/check.sh`.
 
@@ -847,8 +847,9 @@ discovering problems during development (they fail only after writing everything
 | `fs.write` | `nota.fs.write(path, text)` / `.remove(path)` (`lua/api/fs.rs:74-98`) | **Create/overwrite/delete files within the workspace** (writes automatically create parent directories). ⚠️ This is **destructive**: `remove` deletes real files, with no recycle bin |
 | `process.git` | `nota.git.run(argv)` / `.status()` / `.diff(staged)` / `.repo_root()` (`lua/api/git.rs:55-137`) | **Start the single subprocess `git`**, with the working directory locked inside the fence, and reject `-C` / `--git-dir` / `--work-tree` / `--namespace`. ⚠️ **Known boundary (not a vulnerability, but recorded)**: subcommands like `git config --global` that write user global config cannot be blocked — at the argument level they cannot be distinguished from legitimate `git config --get`. So this capability amounts to "**can do to this machine what git can do**", and plugins should be trusted at that scale when installed (`git.rs:25-27`). ⚠️ It is not a general-purpose subprocess; **read this paragraph before adding other processes** |
 | `process.devserver` | `nota.devserver.probe/start/status/open_in_browser/log/stop` (`lua/api/devserver.rs`) | **Start the one command declared in the `[devserver]` section of the manifest** (`cmd` / `args` / `entry` / `probe_args` / `project_marker`…), and embed its `http://localhost:<port>` into the panel's `frame` block. ⚠️ Same criterion as `process.git`: what is allowed is **that one command**, not "arbitrary commands" — `nota.devserver.start` supplies only the document and optional `vars` for manifest-declared argv placeholders; it cannot supply a program name. ⚠️ `start` is **blocking** (up to 180 s), so never call it from `on_load`. ⚠️ `probe` has two modes: `probe{}` does not wait, while `probe{force=true}` waits up to 20 s. Panel `render` may only use the non-waiting mode (`docs/07` BUG-36). ⚠️ Host `state` has four values (`ready` / `missing` / `unknown` / `checking`); `checking` is not a conclusion. The plugin-level `notheme` state is derived from `need`. ⚠️ `probe{need="node_modules/@slidev/theme-default"}` asks whether that relative package is present in the document directory or any parent. `need_found` has three states: not asked (`nil`), found, or missing. ⚠️ A plugin has one managed dev-server session at a time. ⚠️ `process.devserver` without `[devserver]` is a manifest error (`manifest.rs:419`). |
+| `system.exec` | `nota.process.run({ command, args, cwd, timeout_ms, stdin })` (`lua/api/process.rs`) | Run only `git`, `pandoc`, or `slidev`. The command is an exact whitelist match, arguments are bounded, stdout/stderr are capped, and the subprocess ends after a bounded timeout. `cwd` defaults to the workspace (or saved document directory) and must canonicalize inside that sandbox. On Windows the existing hidden-process launcher is used. |
 | `ui.open_url` | `nota.ui.open_url(url)` (`lua/api/ui.rs:101-148`) | **Open the user's system browser to some address** — ⚠️ **this is the only opening through which a plugin can make the user leave Nota**, so the boundary is drawn at the **protocol**: **only `https://` is accepted**, all other schemes are rejected (`file:` / a custom scheme amounts to sending the user elsewhere). Its purpose is "go to the official site to read docs" — ⚠️ **`plugins/slidev` uses it to go to the installation guide** (`https://sli.dev/guide/`, appearing only in the button group of the two tiers where probing says "this machine cannot run it"), **not** "open the preview in a browser": that goes through `nota.devserver.open_in_browser` (for the difference between the two gates see `docs/13` §13.4). To speak inside Nota, still use `nota.ui.notify` |
-| `network.http` | `nota.http.request(spec)` / `.get(url或表)` / `.post(url或表)` / **`.stream(spec, on_chunk)`** (`lua/api/http.rs`) | Declaring it means trusting the plugin to **send document content to arbitrary addresses** — this is the heaviest item in the whole table. **Two fences**: `https://` is unrestricted, `http://` **allows only loopback** (for local LLM services); response body capped at 2 MiB, request body at 1 MiB. ⚠️ **It is blocking on the plugin's own worker** (the UI does not freeze) — if you do not want to wait for it all at once, use `.stream`: read a chunk and hand over a chunk. ⚠️ Chunk boundaries are neither line nor character boundaries (the host handles cross-UTF-8), and `data:` lines can span chunks. To "display while generating", call `nota.ui.stream`; it is a push because the same worker cannot answer a pull until the current command returns. ⚠️ Do not hard-code keys in the plugin — store them with `settings.own` |
+| `network.http` | `nota.http.request(spec)` / `.get(url或表)` / `.post(url或表)` / **`.stream(spec, on_chunk)`** (`lua/api/http.rs`) | Send requests under the HTTP contract. HTTPS is allowed by this capability alone. Any plain `http://` URL is rejected unless `[plugin]` also declares `allowInsecureHttp = true`; that separate flag is shown in extension permissions. Request body: 1 MiB; response body: 2 MiB. The call blocks only the plugin worker. Streaming chunks are UTF-8 safe and are delivered through `nota.ui.stream` for live display. Store keys with `settings.own`. |
 | **`ai.context.write`** | `nota.ai.add_format_context(text)` / `.clear_format_context()` | Register a piece of this plugin's documentation with Nota AI's **appended format context**. The AI plugin reads it on every request and puts it into the system message; the content may only supplement Markdown syntax or formatting conventions, and must not override identity, system rules, evidence priority, or the document modification protocol. Capped at 20,000 bytes per plugin and 80,000 bytes total; registrations are stably sorted by plugin id. ⚠️ This is an independent data channel and **grants no document, network, or settings permissions** |
 | **`ai.context.read`** | `nota.ai.format_context()` | Read the appended format notes registered by all enabled plugins, returning `{ { plugin, text }, ... }`. ⚠️ Contains only appended notes and **never exposes the full system prompt, the current document, or plugin private settings**. This is the one AI plugins request; other extensions usually only need `ai.context.write` |
 | `ui.notify` | `nota.ui.notify(msg, level)` (`lua/api/ui.rs:35-53`) | Pop up a notification bar in the UI. ⚠️ It can **impersonate the host's voice** when speaking to the user (the notification does not show that it came from a plugin), so do not use it for misleading copy. ⚠️ This is the **only one of the three that pushes an event** (`nota:notify`), so **calling it in `on_load`, before the frontend is up, silently drops the notification** (Tauri's `emit` silently succeeds for channels with no listener) |
@@ -857,6 +858,8 @@ discovering problems during development (they fail only after writing everything
 | `editor.input` | The plugin registers the `editor_input_profile` command and emits the `editor_input_profile` event | Declare that it provides an editor input adapter. Nota accepts only `kind = "vim"`, and the host's built-in Vim runtime consumes the profile and vimrc mappings; the adapter takes effect only while the plugin is loaded and enabled, and once disabled or uninstalled the keyboard is immediately returned to the editor. This capability grants no document or file permissions |
 | `settings.own` | `nota.settings.get(k)` / `.set(k, v)` / `.all()` (`lua/api/settings.rs`) | **Read and write its own settings section** (without touching others'): one file per plugin, `~/.config/nota/plugin-settings/<id>.toml`, file 0600, directory 0700. ⚠️ **Plaintext, not encrypted** — for the reason see `docs/12` §"Why plugin settings are not encrypted". ⚠️ `set(k, nil)` means "delete this item". ⚠️ **Since 2026-10-04 this file has two writers**: besides the plugin itself, the **host** also writes to it — provided `[[settings]]` is declared in the manifest (§2.5); the slider the user drags in "Settings → Plugin Settings" goes through the host's command. This is also the origin of the hard rule "declaring `[[settings]]` requires requesting this capability"; both uses can coexist, with separate keys |
 | **`data.own`** | **`nota.data.dir` / `.read(name)` / `.write(name, text)` / `.remove(name)`** (`lua/api/data.rs`, added 2026-09-27) | **Read and write the plugin's own data directory**: `~/.local/share/nota/plugin-data/<id>/`. ⚠️ It is a **third** thing; do not confuse it with the two above: `nota.fs` fences the **user's workspace** (entirely unusable when there is no workspace), and `nota.settings` stores only "text/number/boolean" three kinds, with no arrays. This one allows a **directory** plus a set of text files; the plugin defines its own format, and the host only guarantees "this is yours, others cannot touch it, and it survives restarts". ⚠️ **Three hard boundaries** (`data.rs` file header): names accept only ASCII letters and digits plus `.` `-` `_`, and **no subdirectories**; writes are **atomic** (write `.tmp` first, then rename); a single read or write is capped at **1 MiB** (a guard against mistakes, not against malice). ⚠️ Having it installed **still cannot touch** the user's documents — the two capabilities are two separate doors |
+| `state` | `nota.storage.get/set/delete/clear` (`lua/api/storage.rs`) | Own a persistent JSON object at `plugin-data/<id>/storage.json`. Keys are short ASCII identifiers; values may be JSON scalars, arrays, or objects. Writes are atomic, mode 0600, and the complete JSON object is limited to 1 MiB. This is the newer structured API; `data.own` remains compatible for file-oriented plugins. |
+| `mcp.client` | `nota.mcp.request/tools/call` (`lua/api/mcp.rs`) | Connect only to Streamable HTTP MCP endpoints on `localhost`, `127.0.0.1`, or `::1`. The host performs `initialize`, tracks `Mcp-Session-Id`, accepts JSON or SSE replies, and supports `tools/list` and `tools/call`. It is an outbound client only; Nota's removed public MCP server is not recreated. |
 
 📌 The host subprocesses for `process.git` and `process.devserver` are both started on Windows by
 `proc::background_command` with `CREATE_NO_WINDOW`; when a plugin calls Git or the dev server,
@@ -871,7 +874,7 @@ give them a piece of text and they give back a piece of text):
 | Name | What it is |
 |---|---|
 | `nota.version` | Host version string (`env!("CARGO_PKG_VERSION")`, currently `"0.1.0"`) |
-| `nota.api_version` | API version string, currently `"v2.7"` |
+| `nota.api_version` | API version string, currently `"v2.8"` |
 | `nota.i18n` | `{app_lang, lang, ok, text(s)}` — the plugin's own **copy table** (2026-09-25). ⭐ **No capability required**: the path is assembled by the host from the plugin's own directory, and the plugin supplies only the **key**. The key is "the original sentence the author wrote"; if not found, returns `nil` (standard usage `nota.i18n.text(s) or s`). The contract is §2.4, the code is in `lua/api/i18n.rs` |
 | `nota.plugin_id` | The id this plugin declares in the manifest (**as-is**, e.g. `nota.git` — not normalized) |
 | `nota.log.info/warn/error(msg)` | Print a line to the host stderr (⚠️ **not printed by default**; requires `NOTA_DEBUG=1`, see §6.3), prefixed with `[nota:<插件 id>]` + level |
@@ -896,9 +899,12 @@ This is a two-layer decision, and **the two must not be conflated**:
 | `nota.ui` | `ui.notify` **or** `ui.panel` **or** `ui.menu` **or** `ui.open_url` (**all four** `ui.*` must be listed — see below) |
 | `nota.devserver` | `process.devserver` (**and there must actually be a `[devserver]` section**, otherwise loading reports an error) |
 | `nota.http` | `network.http` |
+| `nota.process` | `system.exec` |
 | `nota.ai` | `ai.context.read` **or** `ai.context.write`; members within the table are then installed separately by capability |
 | `nota.settings` | `settings.own` |
 | `nota.data` | `data.own` (added 2026-09-27, `lua/api/mod.rs`) ⭐ It **has no second layer**: this one table contains exactly four functions (`dir` / `read` / `write` / `remove`), and the four appear and disappear together — because they wrap **the same directory**, unlike `nota.ui` where each of the four capabilities governs a separate thing |
+| `nota.storage` | `state` |
+| `nota.mcp` | `mcp.client` |
 
 **Second layer — which members are installed in the table**: `document.rs` / `fs.rs` / `ui.rs` each **decide again**,
 installing only the functions that were requested (`ui.rs:62` decides `UiNotify`, `ui.rs:83` decides `UiPanel`,
@@ -1068,10 +1074,10 @@ Ctrl+Z" is the worst kind of error.
 ### 4.1 Format and compatibility
 
 ```toml
-api = "v2.7"
+api = "v2.8"
 ```
 
-The host currently supports `v2.7`. A plugin is accepted only when:
+The host currently supports `v2.8`. A plugin is accepted only when:
 
 1. its major version equals the host major version;
 2. its minor version is not newer than the host minor version.
@@ -1111,11 +1117,11 @@ API says "Please contact the developer."
 
 | Name | Where | What it is |
 |---|---|---|
-| `api` field / `nota.api_version` | In the manifest / Lua side | **API version**, currently `"v2.7"` |
+| `api` field / `nota.api_version` | In the manifest / Lua side | **API version**, currently `"v2.8"` |
 | `nota.version` | Lua side | **Host application version** (`0.1.0`, from `Cargo.toml`'s `package.version`) |
 | `version` field / `PluginInfo.version` | In the manifest / frontend | **The plugin's own version**. The comment on `plugin.toml:12` explicitly states: **does not represent the ABI** |
 
-⚠️ So a plugin writing `version = "9.9.9"` while `api = "v2.7"` is **perfectly legal**.
+⚠️ So a plugin writing `version = "9.9.9"` while `api = "v2.8"` is **perfectly legal**.
 
 ---
 

@@ -23,7 +23,6 @@
 import { lazy, Suspense } from "react";
 
 import { api } from "@/bridge/ipc";
-import type { FocusSummary } from "@/ui/focus-summary";
 import type { CommandPaletteWiring } from "@/ui/CommandPalette";
 import type { Dialogs } from "@/ui/useDialogs";
 import type { exportApi, PandocGate } from "@/ui/useExport";
@@ -55,9 +54,6 @@ const LinkDialog = lazy(() =>
 const EmojiDialog = lazy(() =>
   import("@/ui/EmojiDialog").then((m) => ({ default: m.EmojiDialog })),
 );
-const FocusSummaryDialog = lazy(() =>
-  import("@/ui/FocusSummaryDialog").then((m) => ({ default: m.FocusSummaryDialog })),
-);
 const PandocPanel = lazy(() =>
   import("@/ui/PandocPanel").then((m) => ({ default: m.PandocPanel })),
 );
@@ -66,8 +62,6 @@ export function AppDialogs({
   dialog,
   pandocGate,
   pandocGateActions,
-  focusSummary,
-  closeFocusSummary,
   debugMode,
   onSetDebugMode,
   windowPresentation,
@@ -86,10 +80,6 @@ export function AppDialogs({
 
 
 
-
-  focusSummary: { total: FocusSummary; now: Date } | null;
-
-  closeFocusSummary: () => void;
   debugMode: boolean;
   onSetDebugMode: (enabled: boolean) => void;
   windowPresentation: "full" | "embedded" | "external";
@@ -187,13 +177,6 @@ export function AppDialogs({
       {
 
                                         }
-      {focusSummary && (
-        <FocusSummaryDialog
-          total={focusSummary.total}
-          now={focusSummary.now}
-          onClose={closeFocusSummary}
-        />
-      )}
     </Suspense>
   );
 }

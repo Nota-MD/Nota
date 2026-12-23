@@ -316,6 +316,11 @@ testCase("IME composition keeps the shared caret at the preedit endpoint", () =>
     "the shared caret does not measure the active composition text",
   );
   assertValue(
+    blinkSource.includes("Candidate-window IMEs do not put preedit text in the DOM") &&
+      codeCaretSource.includes("Candidate-window IMEs do not expose preedit text in the DOM"),
+    "candidate-window composition hides the caret instead of falling back to editor selection",
+  );
+  assertValue(
     !blinkSource.includes("view.dom.classList.contains(imeComposingClass)") &&
       !codeCaretSource.includes("view.composing || !selection.empty)"),
     "composition still hides the shared caret instead of locating its endpoint",

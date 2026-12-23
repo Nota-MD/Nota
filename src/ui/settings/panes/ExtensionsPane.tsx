@@ -451,6 +451,19 @@ function ExtensionDetails({
                 </span>
               </li>
             ))}
+            {plugin.allow_insecure_http && (
+              <li>
+                <div className="extension-permission-title">
+                  <strong>{t("Allow insecure HTTP")}</strong>
+                  <code>allowInsecureHttp</code>
+                </div>
+                <span>
+                  {t(
+                    "Permits plain HTTP in addition to HTTPS. Only enable this for extensions whose destination you trust.",
+                  )}
+                </span>
+              </li>
+            )}
           </ul>
         </div>
       )}

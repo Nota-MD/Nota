@@ -118,7 +118,6 @@ export interface MenuWiring {
 
 
 
-    forceFocus: boolean;
     typewriter: boolean;
 
     readOnly: boolean;
@@ -240,7 +239,6 @@ export function useMenus(w: MenuWiring): MenuState {
     menuBarOpen,
     viewMode,
     focusMode,
-    forceFocus,
     typewriter,
     readOnly,
     fullscreen,
@@ -328,7 +326,6 @@ export function useMenus(w: MenuWiring): MenuState {
       "view.modeWysiwyg": viewMode === "wysiwyg",
       "view.modeSource": viewMode === "source",
       "view.focusMode": focusMode,
-      "view.forceFocus": forceFocus,
       "view.typewriter": typewriter,
       "view.readOnly": readOnly,
       "view.fullscreen": fullscreen,
@@ -344,7 +341,6 @@ export function useMenus(w: MenuWiring): MenuState {
       menuBarOpen,
       viewMode,
       focusMode,
-      forceFocus,
       typewriter,
       readOnly,
       fullscreen,

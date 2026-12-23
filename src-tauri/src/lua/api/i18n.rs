@@ -136,10 +136,12 @@ mod tests {
                 authors: Vec::new(),
                 license: "BSD-2-Clause".to_owned(),
                 capabilities: Vec::new(),
+                allow_insecure_http: false,
                 langs: langs.iter().map(|s| (*s).to_owned()).collect(),
             },
             dir,
             capabilities: Vec::new(),
+            allow_insecure_http: false,
             devserver: None,
             update: None,
 

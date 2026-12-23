@@ -364,57 +364,6 @@ export interface DocumentSettings {
 
 
 
-export interface FocusSettings {
-
-  total_minutes: number;
-
-  alarm_minutes: number;
-
-  gain_per_minute: number;
-
-  drain_per_minute: number;
-
-  grace_seconds: number;
-
-  sound: boolean;
-
-  introduced: boolean;
-}
-
-
-
-
-
-
-
-export interface FocusState {
-
-  running: boolean;
-
-  balance_ms: number;
-
-  cap_ms: number;
-
-
-
-
-
-
-
-  phase: "focusing" | "away" | "alarm";
-
-  away_ms: number;
-
-  grace_ms: number;
-
-  elapsed_ms: number;
-
-  focused_ms: number;
-
-  away_total_ms: number;
-
-  alarms: number;
-}
 
 
 
@@ -470,7 +419,7 @@ export interface PluginInfo {
   description: string;
   authors: string[];
   license: string;
-  capabilities: string[];
+  capabilities: string[]; allow_insecure_http: boolean;
   entry: string;
   dir: string;
   state: "loaded" | "failed" | "disabled";

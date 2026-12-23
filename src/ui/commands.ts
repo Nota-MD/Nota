@@ -731,7 +731,6 @@ export const MENUS: MenuSpec[] = [
 
 
 
-      { id: "view.forceFocus", label: "Force Focus", checkable: true },
     ],
   },
   {

@@ -252,6 +252,24 @@ The four commands match the "four before commit" in `docs/09` §6. Script compar
 | `build` | `tsc --noEmit && vite build` | Combined version of ②③ |
 | `typecheck` | `tsc --noEmit` | ② |
 | `test:dom` | Chromium E2E followed by WebKitGTK E2E | Browser integration coverage |
+
+Plugin host capability checks can be run independently inside the development
+container:
+
+```sh
+podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev \
+  cargo test --lib --locked lua::api::http::tests
+podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev \
+  cargo test --lib --locked lua::api::process
+podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev \
+  cargo test --lib --locked lua::api::storage
+podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev \
+  cargo test --lib --locked lua::api::mcp
+```
+
+The MCP suite starts a loopback fake server and verifies initialization,
+session handling, JSON replies, and `tools/list`; it does not create an inbound
+Nota listener.
 | `app` | `tauri dev` | ④, tauri starts vite itself per `beforeDevCommand` |
 | `app:build` | `tauri build` | Produce installer packages, see §2.4 |
 

@@ -2,6 +2,11 @@
 
 > Last synced: 2026-12-15
 
+> **2026-12-23 Force Focus removal:** the Force Focus account, alarm window,
+> settings page, IPC commands, events, status-bar meter and summary dialog were
+> temporarily removed. Historical references below are retained as design
+> history unless explicitly marked current.
+
 This file is the **sole authority** for the following: the lock order of `AppState`, the document model (`Document` /
 `DocId` / `DocumentStore`), `Settings` and the four appearance axes, the plugin manifest
 (`Capability` / `PluginMeta` / `Manifest`) and `NOTA_PLUGIN_API_VERSION`,
@@ -1189,11 +1194,16 @@ Defined in `src-tauri/src/plugin/manifest.rs`. The manifest contains **strings**
 | `fs.read` | `FsRead` | Read files **inside the workspace** (anything outside is rejected) |
 | `fs.write` | `FsWrite` | Write files **inside the workspace** |
 | `process.git` | `ProcessGit` | Spawn a subprocess to run `git`. ⚠️ **Only the git command is allowed**, not a general subprocess |
-| `network.http` | `NetworkHttp` | Send HTTP requests. ⚠️ **Not yet implemented on the host side**: a "not yet implemented" table is installed, and calls return "network requests not yet implemented (see docs/07 item 12)" |
+| `process.devserver` | `ProcessDevServer` | Start the manifest-declared local development server through `nota.devserver`. |
+| `system.exec` | `SystemExec` | Run only `git`, `pandoc`, or `slidev` through `nota.process.run`, with bounded arguments, a timeout, output limits, and a canonical workspace cwd fence. |
+| `network.http` | `NetworkHttp` | Install `nota.http`. Requests are HTTPS-only by default. Plain HTTP requires the separate top-level manifest field `allowInsecureHttp = true`. |
 | `ui.notify` | `UiNotify` | `nota.ui.notify` → emits `nota:notify` events (⚠️ the **only one of the three `nota.ui` that pushes events**) |
 | `ui.panel` | `UiPanel` | `nota.ui.register_panel` → **writes to the registry, does not push events** (BUG-13). The frontend calls `nota_plugin_panels` to pull |
 | `ui.menu` | `UiMenu` | `nota.ui.register_menu` → same as above, lands in `nota_menus`, pulled by `nota_plugin_menus` |
 | `settings.own` | `SettingsOwn` | Read and write the plugin's own settings section. ⚠️ **Not yet implemented on the host side**: likewise a "not yet implemented" table (docs/07 item 13) |
+| `data.own` | `DataOwn` | Existing file-oriented per-plugin data directory (`nota.data`). |
+| `state` | `State` | Install `nota.storage`, a bounded atomic JSON key-value store owned by this extension. |
+| `mcp.client` | `McpClient` | Install the outgoing localhost-only MCP client (`nota.mcp`). It does not reopen Nota's removed public MCP server. |
 
 The shape of what is allowed is **"install tables per capability, no empty shells"** (the iron rule of `lua/api/mod.rs`):
 
@@ -1377,11 +1387,11 @@ show "Unknown signer" again without being uninstalled.
 ## 8. `NOTA_PLUGIN_API_VERSION`
 
 ```rust
-pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 7);
+pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 8);
 pub const NOTA_PLUGIN_API_INTRODUCED_VERSION: &str = "0.19.3-beta";
 ```
 
-The current version is `v2.7`. Plugins must use the same major version and may
+The current version is `v2.8`. Plugins must use the same major version and may
 request an older or equal minor version. Legacy integer `api = 2` is read as
 `v2.0`.
 

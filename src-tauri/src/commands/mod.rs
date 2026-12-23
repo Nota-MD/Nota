@@ -10,7 +10,6 @@ pub mod document;
 pub mod draft;
 pub mod export;
 pub mod file_picker;
-pub mod focus;
 pub mod image;
 pub mod image_upload;
 pub mod language_dev;

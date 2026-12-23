@@ -148,7 +148,7 @@ testCase("a typed Mermaid fence stays text until Enter creates the empty diagram
     "typed fence did not become a diagram on Enter",
   );
   assert(
-    next.selection instanceof NodeSelection,
+    next.selection.from === 0 && "node" in next.selection,
     "new diagram did not start with a node selection",
   );
   assert(
@@ -326,8 +326,8 @@ testCase("arrow keys enter a diagram from adjacent paragraphs", () => {
   );
   const view = readFileSync("node_modules/@nota-md/core/src/editor/diagram-view.ts", "utf8");
   assert(
-    view.includes('dom.addEventListener("nota-code-block-focus", focusSource)') &&
-      view.includes('dom.removeEventListener("nota-code-block-focus", focusSource)'),
+    view.includes("dom.addEventListener(blockSurfaceFocusEvent, focusSource)") &&
+      view.includes("dom.removeEventListener(blockSurfaceFocusEvent, focusSource)"),
     "diagram keyboard entry does not focus and clean up its source editor",
   );
   assert(
@@ -384,11 +384,11 @@ testCase("diagram errors use the dedicated Mermaid 11 bomb and never discard inv
     "Mermaid render failure leaks generated nodes or discards the source",
   );
   assert(
-    view.includes("pendingDiagramFlushes.add(firstDispatch)") &&
-      view.includes("export function flushPendingDiagramSources"),
+    view.includes("createBlockSurfaceSourceWriter({") &&
+      view.includes("sourceWriter.schedule(newText)"),
     "pending diagram source cannot be flushed before serialization",
   );
-  const flushAt = create.indexOf("flushPendingDiagramSources();");
+  const flushAt = create.indexOf("flushPendingBlockSurfaceSources();");
   const serializeAt = create.indexOf("serializer(view.state.doc)", flushAt);
   assert(
     flushAt >= 0 && serializeAt > flushAt,

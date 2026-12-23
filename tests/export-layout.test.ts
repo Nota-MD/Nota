@@ -45,8 +45,14 @@ const read = (path: string) => readFileSync(path, "utf8");
 console.log("\n[Export layout]");
 
 testCase("zoom always reaches exports while disabled margins stay unset", () => {
-  const layout = documentExportLayout(settings({ appearance: { zoom: 125 } as Settings["appearance"] }));
+  const layout = documentExportLayout(
+    settings({
+      content_width: 740,
+      appearance: { zoom: 125 } as Settings["appearance"],
+    }),
+  );
   assert(layout.scale === 1.25, "zoom scale is missing");
+  assert(layout.contentWidth === 740, "KP export width is missing");
   assert(layout.margins === undefined, "disabled page margins were exported");
 });
 
@@ -58,10 +64,12 @@ testCase("enabled page margins and zoom form one layout object", () => {
       page_margin_right: 50,
       page_margin_bottom: 60,
       page_margin_left: 70,
+      content_width: 810,
       appearance: { zoom: 150 } as Settings["appearance"],
     }),
   );
   assert(layout.scale === 1.5, "zoom scale is wrong");
+  assert(layout.contentWidth === 810, "KP export width is wrong");
   assert(
     JSON.stringify(layout.margins) === JSON.stringify({ top: 40, right: 50, bottom: 60, left: 70 }),
     "page margins are wrong",
@@ -84,6 +92,17 @@ testCase("out-of-range margins and zoom are clamped before export", () => {
   assert(layout.margins?.right === 400, "large margin was not clamped");
   assert(layout.margins?.bottom === 0, "non-finite margin was not reset");
   assert(layout.margins?.left === 42, "valid margin changed");
+});
+
+testCase("the KP export measure is bounded independently of zoom", () => {
+  const layout = documentExportLayout(
+    settings({
+      content_width: 9999,
+      appearance: { zoom: 200 } as Settings["appearance"],
+    }),
+  );
+  assert(layout.scale === 2, "zoom scale changed");
+  assert(layout.contentWidth === 1200, "KP export width was not clamped");
 });
 
 testCase("browser print receives all four margins in millimeters", () => {

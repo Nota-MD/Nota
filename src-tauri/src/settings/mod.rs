@@ -13,7 +13,6 @@ pub mod download;
 pub mod editor;
 pub mod export;
 pub mod files;
-pub mod focus;
 pub mod general;
 pub mod image;
 pub mod keys;
@@ -26,7 +25,6 @@ pub use download::Download;
 pub use editor::Editor;
 pub use export::Export;
 pub use files::Files;
-pub use focus::Focus;
 pub use general::General;
 pub use image::Image;
 pub use keys::Keys;
@@ -147,8 +145,6 @@ pub struct Settings {
 
     pub updates: Updates,
 
-    pub focus: Focus,
-
     pub document: Document,
 
     pub keys: Keys,
@@ -188,7 +184,6 @@ impl Default for Settings {
             general: General::default(),
             download: Download::default(),
             updates: Updates::default(),
-            focus: Focus::default(),
             document: Document::default(),
             keys: Keys::default(),
         }

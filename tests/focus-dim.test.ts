@@ -54,7 +54,7 @@
  * - **设置页那三颗单选真的点得动**没验：需要一颗 DOM。
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 /* ── 一支极小的测试工装（与 `status-metric.test.ts` 同一套长相）── */
 
@@ -133,13 +133,12 @@ testCase("`Appearance` 上有 `focus_mode_dim` 这一格，默认是标准", () 
   );
 });
 
-testCase("它**不在** `[focus]` 那张表里（那是强制专注那本账）", () => {
+testCase("强制专注移除后焦点压暗不再被重复的 focus 设置表污染", () => {
   // ⚠️ 两件同名不同物的事：`[focus]` 是番茄钟/余额那套记账（`settings/focus.rs`），
   // 这一档是 `F8` 那条写作模式的外观。放进 `[focus]` 会让"改外观"去动一本账。
-  const focusPointTable = read("src-tauri/src/settings/focus.rs");
   assertValue(
-    !/focus_mode_dim/.test(focusPointTable),
-    "`focus.rs` 里不该出现 `focus_mode_dim`（它是 `[appearance]` 的字段）",
+    !existsSync("src-tauri/src/settings/focus.rs"),
+    "强制专注移除后不应重新出现 settings/focus.rs",
   );
 });
 

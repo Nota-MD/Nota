@@ -2,6 +2,9 @@
 
 > Last synced: 2026-12-15
 
+> **2026-12-23 Force Focus removal:** the Force Focus feature is temporarily
+> removed from the current application and its matrix row below is historical.
+
 This document answers two questions: **what features a mature Markdown editor should have**, and **which ones Nota already has**.
 It is the single source of truth for this matter: all **145** feature points, the status of each, and the basis for determining that status.
 

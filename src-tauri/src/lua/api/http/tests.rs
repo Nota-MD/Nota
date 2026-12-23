@@ -1,28 +1,35 @@
 use super::*;
 
 #[test]
-fn only_https_and_loopback_http_allowed() {
+fn https_is_default_and_plain_http_requires_an_explicit_declaration() {
     for ok in [
         "https://api.anthropic.com/v1/messages",
         "https://example.com",
-        "http://127.0.0.1:11434/api/chat",
-        "http://localhost:1234/v1/chat/completions",
-        "http://[::1]:8080/x",
-        "http://LOCALHOST:1/x",
     ] {
-        assert!(check_address(ok).is_ok(), "`{ok}` 该放行，却被挡了");
+        assert!(
+            check_address(ok, false).is_ok(),
+            "`{ok}` should be allowed without an insecure-http declaration"
+        );
     }
 
     for bad in [
         "http://api.anthropic.com/v1/messages",
+        "http://127.0.0.1:11434/api/chat",
+        "http://localhost:1234/v1/chat/completions",
         "http://192.168.1.10:8080/",
         "http://0.0.0.0:8080/",
         "ftp://example.com/x",
         "file:///etc/passwd",
         "api.anthropic.com",
     ] {
-        assert!(check_address(bad).is_err(), "`{bad}` 该被挡，却放行了");
+        assert!(
+            check_address(bad, false).is_err(),
+            "`{bad}` should require an explicit insecure-http declaration"
+        );
     }
+
+    assert!(check_address("http://127.0.0.1:11434/api/chat", true).is_ok());
+    assert!(check_address("http://example.com/v1", true).is_ok());
 }
 
 #[test]
@@ -291,7 +298,7 @@ fn stream_callback_receives_utf8_chunks() {
     spec.set("url", address_2).unwrap();
     spec.set("method", "POST").unwrap();
 
-    let land = stream_is(&lua, &spec, &f).unwrap();
+    let land = stream_is(&lua, &spec, &f, true).unwrap();
     let (package, block_data, middle_segment) = match land {
         super::RequestOutcome::Streamed {
             package,
@@ -348,7 +355,7 @@ fn large_streamed_body_preserves_chunk_count() {
     spec.set("timeout_ms", 600).unwrap();
 
     let start = std::time::Instant::now();
-    let land = stream_is(&lua, &spec, &f).unwrap();
+    let land = stream_is(&lua, &spec, &f, true).unwrap();
     let elapsed = start.elapsed();
     let (package, block_data, middle_segment) = match land {
         super::RequestOutcome::Streamed {
@@ -390,7 +397,7 @@ fn receive_callback_false_stops_stream() {
     spec.set("url", address_2).unwrap();
     spec.set("method", "POST").unwrap();
 
-    let land = stream_is(&lua, &spec, &receive_to).unwrap();
+    let land = stream_is(&lua, &spec, &receive_to, true).unwrap();
     let (package, block_data, middle_segment) = match land {
         super::RequestOutcome::Streamed {
             package,
@@ -503,7 +510,7 @@ fn drops_incomplete_utf8_tail() {
 #[test]
 fn stream_api_requires_url_field() {
     let lua = Lua::new();
-    let http = build(&lua).unwrap();
+    let http = build(&lua, true).unwrap();
     assert!(
         matches!(http.get::<Value>("stream").unwrap(), Value::Function(_)),
         "`nota.http.stream` 该在表里"

@@ -144,54 +144,60 @@ pub fn nota_plugins_open_dir(app: tauri::AppHandle) -> Result<String> {
 }
 
 #[tauri::command]
-pub fn nota_plugin_setting_set(
+pub async fn nota_plugin_setting_set(
     app: tauri::AppHandle,
     plugin: String,
     key: String,
     value: serde_json::Value,
 ) -> Result<()> {
-    use tauri::Emitter;
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Emitter;
 
-    let (declaration_2, client) = {
-        let state = app.state::<AppState>();
-        let host = plugin_lock(&state)?;
-        let declaration = host
-            .get(&plugin)
-            .ok_or_else(|| NotaError::other(format!("Extension not found: {plugin}")))?
-            .manifest
-            .settings
-            .iter()
-            .find(|s| s.key == key)
-            .cloned()
-            .ok_or_else(|| {
-                NotaError::other(format!(
-                    "Extension {plugin} does not declare setting `{key}` in its manifest (see `[[settings]]` in docs/11)"
-                ))
-            })?;
-        let client = host.command_client(&plugin)?;
-        (declaration, client)
-    };
+        let (declaration_2, client) = {
+            let state = app.state::<AppState>();
+            let host = plugin_lock(&state)?;
+            let declaration = host
+                .get(&plugin)
+                .ok_or_else(|| NotaError::other(format!("Extension not found: {plugin}")))?
+                .manifest
+                .settings
+                .iter()
+                .find(|s| s.key == key)
+                .cloned()
+                .ok_or_else(|| {
+                    NotaError::other(format!(
+                        "Extension {plugin} does not declare setting `{key}` in its manifest (see `[[settings]]` in docs/11)"
+                    ))
+                })?;
+            let client = host.command_client(&plugin)?;
+            (declaration, client)
+        };
 
-    let receive_3 = declaration_2.receive_value(&value)?;
-    crate::lua::api::settings::write_plugin_setting(&plugin, &key, receive_3)?;
+        let receive_3 = declaration_2.receive_value(&value)?;
+        crate::lua::api::settings::write_plugin_setting(&plugin, &key, receive_3)?;
 
-    if !declaration_2.change_command.is_empty() {
-        client.call_command(
-            &declaration_2.change_command,
-            serde_json::json!({ "value": value }),
-        )?;
-    }
-    client.refresh_metadata()?;
+        if !declaration_2.change_command.is_empty() {
+            client.call_command(
+                &declaration_2.change_command,
+                serde_json::json!({ "value": value }),
+            )?;
+        }
+        if declaration_2.kind == "select" || !declaration_2.change_command.is_empty() {
+            client.refresh_metadata()?;
+        }
 
-    app.emit(
-        crate::plugin::EVENT_PANEL_DIRTY,
-        serde_json::json!({ "plugin": plugin, "id": serde_json::Value::Null }),
-    )
-    .map_err(|error| {
-        NotaError::other(format!("Could not emit the panel refresh event: {error}"))
-    })?;
+        app.emit(
+            crate::plugin::EVENT_PANEL_DIRTY,
+            serde_json::json!({ "plugin": plugin, "id": serde_json::Value::Null }),
+        )
+        .map_err(|error| {
+            NotaError::other(format!("Could not emit the panel refresh event: {error}"))
+        })?;
 
-    Ok(())
+        Ok(())
+    })
+    .await
+    .map_err(|error| NotaError::other(format!("Could not save the extension setting: {error}")))?
 }
 
 #[tauri::command]

@@ -2,10 +2,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import App from "./App";
-import { api } from "./bridge/ipc";
-import { applyLanguage, t } from "./i18n";
+import { t } from "./i18n";
 import { installErrorHooks } from "./ui/ErrorBoundary";
-import { FocusAlarmWindow } from "./ui/FocusAlarmWindow";
 import { ZoomHud } from "./ui/ZoomHud";
 import adwaitaFontLicense from "./assets/fonts/adwaita/LICENSE.txt?url";
 
@@ -114,7 +112,6 @@ import "./styles/icons.css";
 //
 
 
-import "./styles/focus.css";
 
 
 //
@@ -177,8 +174,6 @@ window.setTimeout(() => {
 
 
 
-const windowEntry = document.documentElement.dataset.window;
-const isWarnReportWindow = windowEntry === "focus-alarm" || location.hash === "#focus-alarm";
 
 
 
@@ -198,23 +193,12 @@ const isWarnReportWindow = windowEntry === "focus-alarm" || location.hash === "#
 
 
 
-
-if (isWarnReportWindow) {
-  document.documentElement.dataset.booted = "true";
-  api.appLang()
-    .then((language) => applyLanguage(language.effective, language.entries))
-    .catch(() => {});
-}
 
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
-    {isWarnReportWindow ? (
-      <FocusAlarmWindow />
-    ) : (
-      <>
-        <App />
-        <ZoomHud />
-      </>
-    )}
+    <>
+      <App />
+      <ZoomHud />
+    </>
   </React.StrictMode>,
 );

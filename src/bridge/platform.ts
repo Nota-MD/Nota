@@ -6,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   readImage,
   readText,
+  writeHtml,
   writeImage,
 } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -19,6 +20,7 @@ export {
   readImage,
   readText,
   revealItemInDir,
+  writeHtml,
   writeImage,
 };
 

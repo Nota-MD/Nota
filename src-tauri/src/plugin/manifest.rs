@@ -13,7 +13,7 @@ use super::settings_decl;
 
 pub use settings_decl::SettingDecl;
 
-pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 7);
+pub const NOTA_PLUGIN_API_VERSION: PluginApiVersion = PluginApiVersion::new(2, 8);
 pub const NOTA_PLUGIN_API_INTRODUCED_VERSION: &str = "0.19.3-beta";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +111,9 @@ pub enum Capability {
     #[serde(rename = "process.devserver")]
     ProcessDevServer,
 
+    #[serde(rename = "system.exec")]
+    SystemExec,
+
     #[serde(rename = "network.http")]
     NetworkHttp,
 
@@ -140,6 +143,12 @@ pub enum Capability {
 
     #[serde(rename = "data.own")]
     DataOwn,
+
+    #[serde(rename = "state")]
+    State,
+
+    #[serde(rename = "mcp.client")]
+    McpClient,
 }
 
 impl Capability {
@@ -151,6 +160,7 @@ impl Capability {
             "fs.write" => Self::FsWrite,
             "process.git" => Self::ProcessGit,
             "process.devserver" => Self::ProcessDevServer,
+            "system.exec" => Self::SystemExec,
             "network.http" => Self::NetworkHttp,
             "ai.context.read" => Self::AiContextRead,
             "ai.context.write" => Self::AiContextWrite,
@@ -161,6 +171,8 @@ impl Capability {
             "editor.input" => Self::EditorInput,
             "settings.own" => Self::SettingsOwn,
             "data.own" => Self::DataOwn,
+            "state" => Self::State,
+            "mcp.client" => Self::McpClient,
             other => {
                 return Err(NotaError::other(format!(
                     "Unknown capability `{other}`; see the capability table in docs/11"
@@ -188,6 +200,8 @@ pub struct PluginMeta {
 
     #[serde(default)]
     pub capabilities: Vec<String>,
+    #[serde(default, rename = "allowInsecureHttp")]
+    pub allow_insecure_http: bool,
 
     #[serde(default)]
     pub langs: Vec<String>,
@@ -268,6 +282,8 @@ pub struct Manifest {
 
     pub dir: PathBuf,
     pub capabilities: Vec<Capability>,
+
+    pub allow_insecure_http: bool,
 
     pub devserver: Option<DevServerSpec>,
 
@@ -399,10 +415,12 @@ impl Manifest {
         }
 
         let settings = settings_decl::check_settings(settings, &capabilities, file)?;
+        let allow_insecure_http = meta.allow_insecure_http;
         Ok(Manifest {
             meta,
             dir,
             capabilities,
+            allow_insecure_http,
             devserver,
             update,
             settings,

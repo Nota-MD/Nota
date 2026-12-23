@@ -43,20 +43,6 @@ export const events = {
 
 
 
-  focusState: "nota:focus-state",
-
-
-
-
-
-
-
-
-
-
-
-  focusBeep: "nota:focus-beep",
-
   updateProgress: "nota:update-progress",
   notify: "nota:notify",
   /** Successful settings write broadcast to every open WebView window. */

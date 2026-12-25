@@ -1,7 +1,7 @@
 {
   "name": "nota",
   "private": true,
-  "version": "0.23.1-unstable",
+  "version": "0.23.2-unstable",
   "type": "module",
   "description": "Nota - a WYSIWYG Markdown editor with Lua extensions (Tauri + ProseMirror)",
   "license": "BSD-2-Clause",
@@ -35,7 +35,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@nota-md/core": "0.23.1-unstable",
+    "@nota-md/core": "0.23.2-unstable",
     "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
     "@codemirror/lang-markdown": "6.5.3",

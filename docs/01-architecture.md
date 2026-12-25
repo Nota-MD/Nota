@@ -1,6 +1,11 @@
 # 01 · Runtime Architecture
 
-> Last synced: 2026-12-20
+> Last synced: 2026-12-25
+
+> **2026-12-25 (0.23.2-unstable):** the shell adopts Nota Core 0.23.2 for
+> Markdown paste soft-break and escape preservation, inline math suggestion
+> navigation and code-block spacing. The built-in macOS interface theme also
+> adopts Puppertino-derived materials and controls.
 
 > **2026-12-23 Force Focus removal:** the Force Focus account, alarm window,
 > settings page, IPC commands, events, status-bar meter and summary dialog were

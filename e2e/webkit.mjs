@@ -10,6 +10,7 @@ const key = {
   escape: "\ue00c",
   left: "\ue012",
   down: "\ue015",
+  up: "\ue013",
   right: "\ue014",
   delete: "\ue017",
   enter: "\ue006",
@@ -478,6 +479,258 @@ async function main() {
       "typing English at the start of a source line was swallowed",
     );
     await execute("window.__notaWebkitProbe.destroySource();");
+
+    const markdownSource = [
+      "* 行首星号优先列表，不是强调",
+      "*foo*bar",
+      "foo_bar_baz",
+      "a_*b*_c",
+      "***triple***",
+      "**a *b* c**",
+      "\\*not italic\\*",
+    ].join("\n");
+    const markdownHtml = `<meta charset="utf-8"><div>${markdownSource}</div>`;
+    await mount("");
+    const pastedMarkdown = await post(`${sessionPath}/execute/async`, {
+      script:
+        "const done=arguments[arguments.length-1];" +
+        "window.__notaWebkitProbe.pasteClipboard(arguments[0],arguments[1])" +
+        ".then(done,e=>done(String(e)));",
+      args: [markdownSource, markdownHtml],
+    });
+    assert.ok(
+      typeof pastedMarkdown === "string" &&
+        pastedMarkdown.includes("\\*not italic\\*") &&
+        pastedMarkdown.includes("a_*b*_c"),
+      `WebKit lost pasted Markdown escapes or stars: ${JSON.stringify(pastedMarkdown)}`,
+    );
+    let pastedState = await state();
+    assert.equal(
+      (pastedState.html.match(/data-type="hardbreak"/g) ?? []).length,
+      6,
+      `WebKit lost pasted Markdown soft breaks: ${JSON.stringify(pastedState.html)}`,
+    );
+    assert.equal(
+      /<em[^>]*>[^<]*not italic/.test(pastedState.html),
+      false,
+      `WebKit turned escaped stars into emphasis: ${JSON.stringify(pastedState.html)}`,
+    );
+    let webkitMarkdown = pastedMarkdown;
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      await execute(
+        "window.__notaWebkitProbe.mountSource(" +
+          JSON.stringify(webkitMarkdown) +
+          ");",
+      );
+      await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+      const fromSource = await execute(
+        "return window.__notaWebkitProbe.sourceMarkdown();",
+      );
+      await execute("window.__notaWebkitProbe.destroySource();");
+      await mount(fromSource);
+      await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+      pastedState = await state();
+      assert.equal(
+        /<em[^>]*>[^<]*not italic/.test(pastedState.html),
+        false,
+        `WebKit cycle ${cycle + 1} turned escaped stars into emphasis: ${JSON.stringify(pastedState)}`,
+      );
+      assert.equal(
+        (pastedState.html.match(/data-type="hardbreak"/g) ?? []).length,
+        6,
+        `WebKit cycle ${cycle + 1} lost soft line breaks: ${JSON.stringify(pastedState)}`,
+      );
+      assert.equal(
+        pastedState.md,
+        webkitMarkdown,
+        `WebKit cycle ${cycle + 1} changed Markdown source`,
+      );
+      webkitMarkdown = pastedState.md;
+    }
+
+    await mount("");
+    const plainPaste = await post(`${sessionPath}/execute/async`, {
+      script:
+        "const done=arguments[arguments.length-1];" +
+        "window.__notaWebkitProbe.pasteClipboard(arguments[0])" +
+        ".then(done,e=>done(String(e)));",
+      args: ["hello\nworld"],
+    });
+    assert.equal(
+      plainPaste,
+      "hello\nworld",
+      `WebKit plain paste turned a soft newline into a hard break: ${JSON.stringify(plainPaste)}`,
+    );
+    assert.equal(
+      await execute(
+        "return document.querySelectorAll('.ProseMirror br[data-type=\"hardbreak\"]').length;",
+      ),
+      1,
+      "WebKit plain paste did not render the soft line break",
+    );
+
+    for (const initial of ["before", ""]) {
+      await mount(initial);
+      await execute("window.__notaWebkitProbe.restoreSelection(1,1);");
+      await post(`${sessionPath}/execute/async`, {
+        script:
+          "const done=arguments[arguments.length-1];" +
+          "window.__notaWebkitProbe.pasteClipboard(arguments[0],arguments[1])" +
+          ".then(done,e=>done(String(e)));",
+        args: [markdownSource, markdownHtml],
+      });
+      await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+      const pastedForUndo = await state();
+      assert.ok(
+        pastedForUndo.md.includes("foo_bar_baz"),
+        `WebKit undo fixture paste did not insert markdown: ${JSON.stringify(pastedForUndo.md)}`,
+      );
+      const undoPrevented = await execute(
+        "return window.__notaWebkitProbe.undoShortcut();",
+      );
+      await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+      const undonePaste = await state();
+      assert.equal(
+        undonePaste.md,
+        initial,
+        `WebKit paste was not undoable in one step (prevented=${undoPrevented}): ${JSON.stringify(undonePaste.md)}`,
+      );
+    }
+
+    const openInlineMath = async (source) => {
+      const opened = await post(`${sessionPath}/execute/async`, {
+        script:
+          "const done=arguments[arguments.length-1];" +
+          "window.__notaWebkitProbe.openInlineMathSource(arguments[0])" +
+          ".then(done,e=>done(String(e)));",
+        args: [source],
+      });
+      assert.equal(opened, true, `WebKit did not focus the inline math source: ${JSON.stringify(opened)}`);
+    };
+    for (const scenario of [
+      { source: "above\n$\\LaTeX$\nbelow", upLine: 0, downLine: 2 },
+      { source: "above\n\n$\\LaTeX$\n\nbelow", upLine: 0, downLine: 4 },
+    ]) {
+      for (const [moveKey, line] of [
+        [key.up, scenario.upLine],
+        [key.down, scenario.downLine],
+      ]) {
+        await openInlineMath(scenario.source);
+        await press([moveKey]);
+        await new Promise((resolveWait) => setTimeout(resolveWait, 120));
+        const focus = await execute(
+          "return {source:document.activeElement?.classList.contains('nota-math-source')||false," +
+            "prose:document.activeElement===document.querySelector('.ProseMirror')," +
+            "editing:document.querySelector('.nota-math-inline.nota-math-editing')!==null," +
+            "selection:window.__notaWebkitProbe.selectionRange()};",
+        );
+        assert.equal(focus.source, false, `WebKit kept focus in the inline math source: ${JSON.stringify(focus)}`);
+        assert.equal(focus.prose, true, `WebKit did not move focus to the document: ${JSON.stringify(focus)}`);
+        assert.equal(focus.editing, false, `WebKit left the inline math editor open: ${JSON.stringify(focus)}`);
+        assert.ok(
+          focus.selection && Number.isInteger(focus.selection.anchor),
+          `WebKit lost the destination selection: ${JSON.stringify(focus)}`,
+        );
+        await press(["z"]);
+        await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+        const moved = await state();
+        const lines = moved.md.split("\n");
+        assert.ok(
+          lines[line]?.includes("z"),
+          `WebKit did not move to line ${line}: ${JSON.stringify({ focus, md: moved.md })}`,
+        );
+        assert.equal(
+          moved.md.replace("z", ""),
+          scenario.source,
+          `WebKit changed the document while moving: ${JSON.stringify(moved.md)}`,
+        );
+      }
+    }
+
+    const asyncProbe = (method, args = []) =>
+      post(`${sessionPath}/execute/async`, {
+        script:
+          "const done=arguments[arguments.length-1];" +
+          "window.__notaWebkitProbe[arguments[0]]" +
+          ".apply(null,Array.prototype.slice.call(arguments,1,arguments.length-1))" +
+          ".then(done,e=>done(String(e)));",
+        args: [method, ...args],
+      });
+    const openInline = await asyncProbe("openInlineMathSource", [
+      "above\n$1$\nbelow",
+      { autoPair: true, keyboardExperience: true },
+    ]);
+    assert.equal(openInline, true, `WebKit did not focus inline math: ${JSON.stringify(openInline)}`);
+    const fSuggestions = await asyncProbe("setInlineMathSource", ["\\f", 2]);
+    assert.equal(fSuggestions.hidden, false, `WebKit did not open \\f suggestions: ${JSON.stringify(fSuggestions)}`);
+    assert.ok(fSuggestions.names.length >= 2, `WebKit showed too few \\f suggestions: ${JSON.stringify(fSuggestions)}`);
+    const beforeSuggestionMove = fSuggestions.markdown;
+    await press([key.down]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    const selectedAfterDown = await execute(
+      "const input=document.querySelector('.nota-math-inline .nota-math-source');" +
+        "return {focus:document.activeElement===input," +
+        "selected:document.querySelector('.nota-math-suggest-on .nota-math-suggest-name')?.textContent||''," +
+        "activeId:input?.getAttribute('aria-activedescendant')||null," +
+        "md:window.__notaWebkitProbe.markdown()};",
+    );
+    assert.equal(selectedAfterDown.focus, true, `WebKit moved focus out while selecting a suggestion: ${JSON.stringify(selectedAfterDown)}`);
+    assert.notEqual(selectedAfterDown.selected, fSuggestions.selected, "WebKit ArrowDown did not select the next suggestion");
+    assert.notEqual(selectedAfterDown.activeId, fSuggestions.activeId, "WebKit did not update aria-activedescendant");
+    assert.equal(selectedAfterDown.md, beforeSuggestionMove, "WebKit suggestion navigation changed the document");
+    const latexSuggestions = await asyncProbe("setInlineMathSource", ["\\LaTeX", 6]);
+    assert.equal(latexSuggestions.hidden, false, `WebKit did not show the \\LaTeX suggestion: ${JSON.stringify(latexSuggestions)}`);
+    assert.ok(latexSuggestions.names.includes("\\LaTeX"), `WebKit \\LaTeX suggestion is missing: ${JSON.stringify(latexSuggestions)}`);
+    await press([key.down]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    const afterLatexDown = await execute(
+      "const input=document.querySelector('.nota-math-inline .nota-math-source');" +
+        "return {focus:document.activeElement===input," +
+        "md:window.__notaWebkitProbe.markdown()};",
+    );
+    assert.equal(afterLatexDown.focus, true, `WebKit ArrowDown left the input despite the \\LaTeX suggestion: ${JSON.stringify(afterLatexDown)}`);
+    assert.equal(afterLatexDown.md, latexSuggestions.markdown, "WebKit changed the document while selecting \\LaTeX");
+    const noSuggestions = await asyncProbe("setInlineMathSource", ["\\zzz", 4]);
+    assert.equal(noSuggestions.hidden, true, `WebKit kept an unknown command popup open: ${JSON.stringify(noSuggestions)}`);
+    await press([key.down]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    const afterUnknownDown = await execute(
+      "return {source:document.activeElement?.classList.contains('nota-math-source')||false," +
+        "prose:document.activeElement===document.querySelector('.ProseMirror')," +
+        "editing:document.querySelector('.nota-math-inline.nota-math-editing')!==null};",
+    );
+    assert.equal(afterUnknownDown.source, false, `WebKit kept focus in input after unknown-command ArrowDown: ${JSON.stringify(afterUnknownDown)}`);
+    assert.equal(afterUnknownDown.prose, true, `WebKit did not move to the document after unknown-command ArrowDown: ${JSON.stringify(afterUnknownDown)}`);
+    assert.equal(afterUnknownDown.editing, false, `WebKit left math editing open after unknown-command ArrowDown: ${JSON.stringify(afterUnknownDown)}`);
+    await press(["z"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    const movedWithoutSuggestions = await state();
+    assert.ok(
+      movedWithoutSuggestions.md.split("\n")[2]?.includes("z"),
+      `WebKit did not move to the next line without suggestions: ${JSON.stringify(movedWithoutSuggestions.md)}`,
+    );
+
+    await mount("before\n\n```js\nconst value = 42;\n```\n\nafter");
+    await new Promise((resolveWait) => setTimeout(resolveWait, 200));
+    const spacing = await execute(`
+      const prose=document.querySelector('.ProseMirror');
+      const paragraphs=[...prose.children].filter((element)=>element.tagName==='P');
+      const pre=prose.querySelector('pre');
+      const beforeParagraph=paragraphs.find((element)=>element.textContent==='before');
+      const afterParagraph=paragraphs.find((element)=>element.textContent==='after');
+      const before=beforeParagraph.getBoundingClientRect();
+      const after=afterParagraph.getBoundingClientRect();
+      const box=pre.getBoundingClientRect();
+      const style=getComputedStyle(pre);
+      return {marginTop:style.marginTop,marginBottom:style.marginBottom,
+        topGap:box.top-before.bottom,bottomGap:after.top-box.bottom};
+    `);
+    assert.equal(spacing.marginTop, "30px", JSON.stringify(spacing));
+    assert.equal(spacing.marginBottom, "30px", JSON.stringify(spacing));
+    assert.ok(
+      Math.abs(spacing.topGap - spacing.bottomGap) <= 1,
+      `WebKit code block spacing differs: ${JSON.stringify(spacing)}`,
+    );
 
     let editor = await mount("abcdefghijklmnopqrstuvwxyz");
     const previousSmoothCaret = await execute(
@@ -1341,7 +1594,7 @@ async function main() {
     );
     assert.ok(caretFrameRate.smooth.fps >= 30);
 
-    console.log("WebKit E2E: 26/26 passed");
+    console.log("WebKit E2E: 31/31 passed");
   } finally {
     await request(sessionPath, { method: "DELETE" }).catch(() => undefined);
   }

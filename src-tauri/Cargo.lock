@@ -2716,7 +2716,7 @@ dependencies = [
 
 [[package]]
 name = "nota"
-version = "0.23.1-unstable"
+version = "0.23.2-unstable"
 dependencies = [
  "argon2",
  "ashpd",

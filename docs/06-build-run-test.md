@@ -4465,6 +4465,24 @@ checks that `bdo` / `cite` / `dfn` / `rp` / `rt` / `ruby` / `strike` / `time` /
 `tt` / `wbr` survive together with their `dir` and `datetime` attributes.
 Result: **1/1 passed**.
 
+**2026-12-25 inline-math arrow and code-spacing smoke:**
+`NOTA_E2E_ONLY='ArrowUp and ArrowDown move from inline math' npm run test:e2e`
+opens inline math on both soft-break lines and separate paragraphs, presses
+ArrowUp/ArrowDown, and verifies focus returns to ProseMirror on the expected
+line. `NOTA_E2E_ONLY='code blocks keep equal top and bottom spacing' npm run
+test:e2e` mounts a code block between paragraphs and verifies `30px` top and
+bottom margins with equal measured gaps in the default, Adwaita, and GitHub
+document themes. Both focused Chromium runs pass **1/1**. The full WebKit E2E
+passes **31/31**, covering the same two scenarios plus Markdown paste with
+soft newlines, escape roundtrips through source mode, plain-text soft newlines,
+keyboard undo of paste, `\LaTeX` suggestion availability, and suggestion arrow
+selection before line movement. Focused
+`NOTA_E2E_ONLY='inline LaTeX suggestions consume arrows before moving lines'`
+and `NOTA_E2E_ONLY='the LaTeX limits suggestion renders an operator example'`
+pass **1/1** in Chromium. ⚠️ After rebuilding and syncing
+`node_modules/@nota-md/core`, restart the Vite dev server: its module graph
+caches Core CSS/JS transforms and can keep serving the old code block margin.
+
 **2026-11-14 large-document export fixture:** `tests/fixtures/cathedral-bazaar/`
 contains the complete official Markdown conversion of *The Cathedral and the
 Bazaar* (630 lines, about 104 KB), including its title, author, version,

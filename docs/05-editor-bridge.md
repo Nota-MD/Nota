@@ -1080,6 +1080,7 @@ The preview is cached by source and not redrawn when unchanged. Left at the star
 Right at the end are determined by `math-inline-input.ts` and prevent the same key from continuing to bubble; by default
 the ProseMirror selection is not subsequently overwritten. When the input box is focused, an internal focus class is also added to the body root,
 and the blinking cursor overlay stops drawing accordingly, avoiding ghosting between the body cursor and the LaTeX cursor.
+- 📌 **2026-12-25**: ArrowUp/ArrowDown in the focused inline formula source consume the visible LaTeX suggestion list first (moving the selected row and staying in the source); when no suggestion list is open they leave editing instead of falling through to the native single-line input. `math-view.ts` calls `plugin-vim-text.ts::verticalMove` from the formula position at the source box's horizontal center, selects the nearest column on the previous/next visual line (soft-break lines inside the paragraph first, then adjacent text blocks), and restores ProseMirror focus. With no adjacent line, the key is consumed and focus stays in the input instead of jumping to the input start/end. Shift+arrows and IME composition remain native. Covered by Chromium and WebKit E2E for suggestion selection, no-suggestion line movement, soft-break lines, paragraphs, and math inline with surrounding text.
 - The body overlay cursor detects internal `input` / `textarea` / CodeMirror focus; when the formula source box or
 the code block's own cursor has focus, the overlay is hidden, avoiding two cursors at one position.
 - **Read-only instances (split-view right preview / export) draw the upstream `toDOM` tree**, so the output in those two places is
@@ -1187,15 +1188,14 @@ sorted by `命令.length` then `localeCompare` and truncated. ⚠️ **No fuzzy 
 `{}` (`indexOf("{}") + 1`) — typing `\fr` + Enter yields `\frac{}{}` with the cursor in the first hole; then type
 the numerator, press Tab, then type the denominator — this is where completion really saves effort.
 
-**⑤ `候选上限 = 10`**, **deliberately equal to the number of entries in `常用名`**: if the limit were smaller, the later entries in `常用`
-would be **silently truncated** (this really happened while writing this batch: the limit was originally 8, and `常用` has 10 entries).
+**⑤ `候选上限`**: **10 on 2026-10-04, raised to 20 on 2026-12-25** — the bare-`\` common set remains 10 entries, while a typed prefix may show up to 20 matches so longer commands such as `\LaTeX`, `\lambda`, and `\limits` are not pushed out by shorter prefixes.
 ⚠️ **This number is recorded in only one place in the code** (changed on 2026-10-04 during visual inspection in a real window, see `docs/07` BUG-63). At the time
 the CSS side also had a `max-height: 220px`, with a comment saying "about 21px each ⇒ ten fit" —
 **measured in a real window, one entry is 24.7px** (one row = 4px top/bottom padding + the height of the preview cell, and the preview cell's
 `font-size: 12px` is a **hard-coded px value**, essentially unrelated to the UI font size) ⇒ only **nine** fit: the tenth `\theta`
 is clipped outside the box, and when the selection moves out of view **the list does not scroll along**, so pressing ↓ nine times selects an invisible candidate. That pixel
 limit **has been removed**, and the height is left to the content (`overflow-y: auto` remains as a fallback). 📌 **Recording the same number in two places is**
-the pitfall hit this time — one place, `候选上限`, is enough for the row limit.
+the pitfall hit this time — one place, `候选上限`, is enough for the row limit. 📌 **2026-12-25**: the hand-written command set now includes `\LaTeX`, `\TeX`, common math fonts, function names, relations, arrows, and delimiters; vertical arrows select rows while the popup is open and move to the previous/next line only when no suggestions are shown.
 
 ⚠️ **Samples must "stand on their own"** (BUG-64 caught during the same day's visual inspection): when a candidate's `样本` is left as an empty string, it uses
 `手写候选`'s fallback "**an empty string means the same as the name**". That fallback holds only for commands that **stand on their own** like `\alpha`;
@@ -2766,6 +2766,12 @@ Upstream `clipboard`'s `parser(text)` **is** the Markdown parser, so pasting a p
 is naturally rich text. ⚠️ `paste.ts` left a note on that branch—when later readers see "pasting in gives rich text,"
 they should not think something is missing and go wire up another set themselves (that would compete with upstream for the same paste).
 
+📌 **2026-12-25**:
+- `looksLikeMarkdownSource` combines block signals (headings, quotes, list items, links) with inline signals (backslash escapes, inline code, strong, emphasis) and requires at least two signals in total. Markdown source therefore still goes through the Markdown parser when the clipboard also carries HTML; ordinary code with arithmetic stars stays plain. Criteria in `tests/paste-clean.test.ts`.
+- Soft newlines stay `hardbreak(isInline: true)` and serialize as one plain newline. `hardbreakSchemaWithSoftBreak` declares `parseDOM` for `br[data-is-inline="true"]` and `span[data-type="hardbreak"]`, so HTML/clipboard roundtrips no longer turn soft breaks into hard breaks.
+- `remarkLineBreak` is removed from the commonmark bundle and mounted after inline escape preservation, because it replaces positioned text nodes with position-less ones. Escape preservation skips container continuation prefixes (`\n  `, `\n> `) by aligning raw source with mdast values, and `serializeInlineBlock` writes `notaEscape` atoms back as `\\<symbol>`. Covered by `tests/inline-escape-roundtrip.test.ts`, `tests/inline-escape-editing.test.ts`, and the source ↔ WYSIWYG roundtrip E2E.
+- Every paste path dispatches a normal ProseMirror transaction (history enabled). Chromium E2E verifies one-step undo via `Ctrl+Z` and the `edit.undo` command for Markdown paste into empty and non-empty documents; WebKit E2E verifies clipboard paste, soft newlines, source roundtrips, and keyboard undo.
+
 #### ④ Cleaning HTML: why not use `DOMParser`
 
 `paste-clean.ts` **scans tags itself**. Reason: this repository has no jsdom, and using `DOMParser` would make it not a pure function and
@@ -3802,7 +3808,9 @@ are all measured in the window half (`docs/06` §5.67).
   paragraph. It renders as a line break with no paragraph gap and serializes
   as one plain newline, never as a trailing backslash. A single newline in
   Markdown stays inside its paragraph; only a blank line creates a new
-  paragraph. Tables and code blocks keep their contextual behavior.
+  paragraph. `parseDOM` reads the `data-is-inline` marker back, so DOM and
+  clipboard roundtrips preserve soft breaks. Tables and code blocks keep
+  their contextual behavior.
 - **Backspace on an empty blockquote line**: any empty body line anywhere in the blockquote is an exit point. When there's only one empty paragraph,
 replace the whole blockquote with a normal paragraph; when there's already blockquote body text before it, just move this empty line outside the blockquote,
 keeping the written body in the blockquote.

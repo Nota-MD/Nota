@@ -265,9 +265,10 @@ async function typeText(text: string): Promise<void> {
   await nextFrames();
 }
 
-async function pasteText(text: string): Promise<void> {
+async function pasteText(text: string, html = ""): Promise<void> {
   const data = new DataTransfer();
   data.setData("text/plain", text);
+  if (html) data.setData("text/html", html);
   const event = new ClipboardEvent("paste", {
     bubbles: true,
     cancelable: true,
@@ -4480,6 +4481,181 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "ArrowUp and ArrowDown move from inline math source to adjacent lines",
+    async run() {
+      const scenarios = [
+        { source: "above\n$\\LaTeX$\nbelow", upLine: 0, downLine: 2 },
+        { source: "above\n\n$\\LaTeX$\n\nbelow", upLine: 0, downLine: 4 },
+        { source: "above\n\nbefore $\\LaTeX$ after\n\nbelow", upLine: 0, downLine: 4 },
+      ] as const;
+      for (const scenario of scenarios) {
+        for (const move of [
+          { key: "ArrowUp", line: scenario.upLine },
+          { key: "ArrowDown", line: scenario.downLine },
+        ] as const) {
+          await mount(scenario.source, { autoPair: true, keyboardExperience: true });
+          const input = await openInlineMath();
+          input.setSelectionRange(input.value.length, input.value.length);
+          assertEqual(
+            press(input, move.key),
+            false,
+            `${move.key} was not consumed by the inline math source`,
+          );
+          await nextFrames();
+          assertEqual(
+            document.activeElement,
+            editorView?.dom,
+            `${move.key} did not return focus to the document`,
+          );
+          assert(
+            !document.querySelector(".nota-math-inline.nota-math-editing"),
+            `${move.key} left the inline math source editor open for ${JSON.stringify(scenario.source)}`,
+          );
+          editor!.insertAtCursorPlace("Z");
+          await nextFrames();
+          const after = serialized();
+          const lines = after.split("\n");
+          assert(
+            lines[move.line]?.includes("Z"),
+            `${move.key} did not land on line ${move.line}: ${JSON.stringify(lines)}`,
+          );
+          assertEqual(
+            after.replace("Z", ""),
+            scenario.source,
+            `${move.key} changed the document while moving`,
+          );
+        }
+      }
+      await mount("$\\LaTeX$", { autoPair: true, keyboardExperience: true });
+      let input = await openInlineMath();
+      input.setSelectionRange(2, 2);
+      assertEqual(
+        press(input, "ArrowUp"),
+        false,
+        "ArrowUp was not consumed when no previous line exists",
+      );
+      await nextFrames();
+      assertEqual(
+        document.activeElement,
+        input,
+        "ArrowUp moved focus out when no previous line exists",
+      );
+      assertEqual(
+        input.selectionStart,
+        2,
+        "ArrowUp jumped to the input edge when no previous line exists",
+      );
+
+      await mount("$\\LaTeX$", { autoPair: true, keyboardExperience: true });
+      input = await openInlineMath();
+      input.setSelectionRange(2, 2);
+      assertEqual(
+        press(input, "ArrowDown"),
+        false,
+        "ArrowDown was not consumed for the trailing line",
+      );
+      await nextFrames();
+      assertEqual(
+        document.activeElement,
+        editorView?.dom,
+        "ArrowDown did not move to the trailing line",
+      );
+      assert(
+        !document.querySelector(".nota-math-inline.nota-math-editing"),
+        "ArrowDown left the inline math editor open when moving to the trailing line",
+      );
+    },
+  },
+  {
+    name: "inline LaTeX suggestions consume arrows before moving lines",
+    async run() {
+      await mount("above\n$1$\nbelow", { autoPair: true, keyboardExperience: true });
+      const input = await openInlineMath();
+      input.value = "\\f";
+      input.setSelectionRange(2, 2);
+      input.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertText", data: "f" }),
+      );
+      await nextFrames(2);
+      const popup = await waitFor<HTMLElement>(".nota-math-suggest");
+      assert(!popup.hidden, "suggestions did not open for \\f");
+      const selectedName = () =>
+        popup.querySelector<HTMLElement>(".nota-math-suggest-on .nota-math-suggest-name")
+          ?.textContent ?? "";
+      assert(
+        popup.querySelectorAll(".nota-math-suggest-item").length >= 2,
+        "expected multiple \\f suggestions",
+      );
+      const beforeNavigation = serialized();
+      const firstSelected = selectedName();
+      assertEqual(
+        press(input, "ArrowDown"),
+        false,
+        "ArrowDown was not consumed by inline suggestions",
+      );
+      await nextFrames();
+      assertEqual(document.activeElement, input, "ArrowDown left the inline math source");
+      assert(
+        selectedName() !== firstSelected,
+        "ArrowDown did not move the suggestion selection",
+      );
+      assertEqual(
+        serialized(),
+        beforeNavigation,
+        "suggestion navigation changed the document",
+      );
+
+      input.value = "\\LaTeX";
+      input.setSelectionRange(6, 6);
+      input.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertText", data: "X" }),
+      );
+      await nextFrames(2);
+      assert(!popup.hidden, "the \\LaTeX suggestion did not open");
+      const names = Array.from(
+        popup.querySelectorAll<HTMLElement>(".nota-math-suggest-name"),
+      ).map((item) => item.textContent ?? "");
+      assert(names.includes("\\LaTeX"), `\\LaTeX candidate is missing: ${JSON.stringify(names)}`);
+      assertEqual(
+        press(input, "ArrowDown"),
+        false,
+        "ArrowDown was not consumed for the \\LaTeX candidate",
+      );
+      await nextFrames();
+      assertEqual(
+        document.activeElement,
+        input,
+        "ArrowDown left the inline math source while suggestions were open",
+      );
+
+      input.value = "\\zzz";
+      input.setSelectionRange(4, 4);
+      input.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertText", data: "z" }),
+      );
+      await nextFrames(2);
+      assert(popup.hidden, "suggestions stayed open for an unknown command");
+      assertEqual(
+        press(input, "ArrowDown"),
+        false,
+        "ArrowDown was not consumed without suggestions",
+      );
+      await nextFrames();
+      assertEqual(
+        document.activeElement,
+        editorView?.dom,
+        "ArrowDown did not return focus to the document without suggestions",
+      );
+      editor!.insertAtCursorPlace("Z");
+      await nextFrames();
+      const lines = serialized().split("\n");
+      assert(
+        lines[2]?.includes("Z"),
+        `ArrowDown did not move to the next line without suggestions: ${JSON.stringify(lines)}`,
+      );
+    },
+  },
+  {
     name: "Backspace after inline math removes only the closing delimiter",
     async run() {
       await mount("$\\LaTeX$");
@@ -4980,6 +5156,50 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
         editorRect.width > 0 && editorRect.width <= blockRect.width,
         `CodeMirror surface has an invalid width: ${editorRect.width} vs ${blockRect.width}`,
       );
+    },
+  },
+  {
+    name: "code blocks keep equal top and bottom spacing",
+    async run() {
+      for (const [label, theme] of [
+        ["default", null],
+        ["Adwaita", adwaitaThemeCss],
+        ["GitHub", githubThemeCss],
+      ] as const) {
+        applyDocTheme(theme);
+        try {
+          await mount("before\n\n```js\nconst value = 42;\n```\n\nafter");
+          await waitFor<HTMLElement>(".nota-code-cm .cm-content", 10000);
+          await nextFrames(2);
+          const prose = await waitFor<HTMLElement>(".ProseMirror");
+          const paragraphs = Array.from(prose.children).filter(
+            (element) => element.tagName === "P",
+          );
+          const beforeParagraph = paragraphs.find(
+            (element) => element.textContent === "before",
+          );
+          const afterParagraph = paragraphs.find(
+            (element) => element.textContent === "after",
+          );
+          assert(beforeParagraph, `${label}: before paragraph is missing`);
+          assert(afterParagraph, `${label}: after paragraph is missing`);
+          const pre = await waitFor<HTMLElement>(".ProseMirror pre");
+          const before = beforeParagraph.getBoundingClientRect();
+          const after = afterParagraph.getBoundingClientRect();
+          const box = pre.getBoundingClientRect();
+          const topGap = box.top - before.bottom;
+          const bottomGap = after.top - box.bottom;
+          const style = getComputedStyle(pre);
+          assertEqual(style.marginTop, "30px", `${label}: code block top margin`);
+          assertEqual(style.marginBottom, "30px", `${label}: code block bottom margin`);
+          assert(
+            Math.abs(topGap - bottomGap) <= 1,
+            `${label}: code block spacing differs: top=${topGap}px bottom=${bottomGap}px`,
+          );
+        } finally {
+          applyDocTheme(null);
+        }
+      }
     },
   },
   {
@@ -6247,8 +6467,8 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
       const view = CodeMirrorView.findFromDOM(content);
       assert(view, "math fence CodeMirror view is missing");
       view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: "\\l" },
-        selection: { anchor: 2 },
+        changes: { from: 0, to: view.state.doc.length, insert: "\\li" },
+        selection: { anchor: 3 },
       });
       view.focus();
       await nextFrames();
@@ -8879,6 +9099,172 @@ const tests: Array<{ name: string; run: () => Promise<void> }> = [
     },
   },
   {
+    name: "pasting Markdown source keeps every soft newline and escape",
+    async run() {
+      const source = [
+        "* 行首星号优先列表，不是强调",
+        "*foo*bar",
+        "foo_bar_baz",
+        "a_*b*_c",
+        "***triple***",
+        "**a *b* c**",
+        "\\*not italic\\*",
+      ].join("\n");
+      await mount("");
+      await pasteText(
+        source,
+        `<meta charset="utf-8"><div>${source}</div>`,
+      );
+      await nextFrames();
+      const prose = await waitFor<HTMLElement>(".ProseMirror");
+      const view = editorView;
+      assert(view, "editor view is unavailable");
+      assert(
+        view.state.doc.firstChild?.type.name === "bullet_list",
+        `pasted Markdown did not become a list: doc=${JSON.stringify(view.state.doc.toJSON())}`,
+      );
+      let listBreaks = 0;
+      view.state.doc.descendants((node) => {
+        if (node.type.name === "hardbreak") listBreaks += 1;
+        return true;
+      });
+      assertEqual(
+        listBreaks,
+        6,
+        `pasted Markdown lost soft line breaks: markdown=${JSON.stringify(serialized())} doc=${JSON.stringify(view.state.doc.toJSON())}`,
+      );
+      assertEqual(
+        prose.querySelectorAll('br[data-type="hardbreak"]').length,
+        6,
+        "pasted Markdown did not render six soft line breaks",
+      );
+      const escapeNodes = Array.from(
+        prose.querySelectorAll<HTMLElement>(".nota-escape-char"),
+      );
+      assertEqual(escapeNodes.length, 2, "pasted Markdown lost escaped punctuation");
+      assert(
+        !Array.from(prose.querySelectorAll("em")).some((node) =>
+          node.textContent?.includes("not italic"),
+        ),
+        `escaped stars became emphasis: html=${prose.innerHTML}`,
+      );
+      const firstMarkdown = serialized();
+      assert(
+        firstMarkdown.includes("a_*b*_c"),
+        `pasted Markdown rewrote a_*b*_c: ${JSON.stringify(firstMarkdown)}`,
+      );
+      assert(
+        firstMarkdown.includes("\\*not italic\\*"),
+        `pasted Markdown lost escaped stars: ${JSON.stringify(firstMarkdown)}`,
+      );
+      let current = firstMarkdown;
+      for (let cycle = 0; cycle < 3; cycle += 1) {
+        const host = document.createElement("div");
+        document.body.append(host);
+        const sourceEditor = createSourceEditor({
+          root: host,
+          initialMarkdown: current,
+          sourceOverflow: "wrap",
+        });
+        const sourceMarkdown = sourceEditor.getMarkdown();
+        sourceEditor.destroy();
+        host.remove();
+        await mount(sourceMarkdown);
+        const roundProse = await waitFor<HTMLElement>(".ProseMirror");
+        assert(
+          !Array.from(roundProse.querySelectorAll("em")).some((node) =>
+            node.textContent?.includes("not italic"),
+          ),
+          `source/WYSIWYG cycle ${cycle + 1} turned escaped stars into emphasis: markdown=${JSON.stringify(serialized())} html=${roundProse.innerHTML}`,
+        );
+        assertEqual(
+          roundProse.querySelectorAll('br[data-type="hardbreak"]').length,
+          6,
+          `source/WYSIWYG cycle ${cycle + 1} lost line breaks`,
+        );
+        assertEqual(
+          serialized(),
+          firstMarkdown,
+          `source/WYSIWYG cycle ${cycle + 1} changed the Markdown source`,
+        );
+        current = serialized();
+      }
+
+      await mount("before");
+      const undoSource = [
+        "* 行首星号优先列表，不是强调",
+        "*foo*bar",
+        "foo_bar_baz",
+        "a_*b*_c",
+        "***triple***",
+        "**a *b* c**",
+        "\\*not italic\\*",
+      ].join("\n");
+      editor!.restoreSelection({ anchor: 7, head: 7 });
+      await pasteText(
+        undoSource,
+        `<meta charset="utf-8"><div>${undoSource}</div>`,
+      );
+      await nextFrames();
+      assert(
+        serialized().includes("foo_bar_baz"),
+        `undo fixture paste did not insert markdown: ${JSON.stringify(serialized())}`,
+      );
+      const undoProse = await waitFor<HTMLElement>(".ProseMirror");
+      press(undoProse, "z", { ctrlKey: true, code: "KeyZ" });
+      await nextFrames(2);
+      assertEqual(
+        serialized(),
+        "before",
+        "one Ctrl+Z did not undo pasted Markdown",
+      );
+
+      await mount("");
+      await pasteText(
+        undoSource,
+        `<meta charset="utf-8"><div>${undoSource}</div>`,
+      );
+      await nextFrames();
+      assert(serialized().length > 0, "empty-document undo fixture paste failed");
+      press(await waitFor<HTMLElement>(".ProseMirror"), "z", {
+        ctrlKey: true,
+        code: "KeyZ",
+      });
+      await nextFrames(2);
+      assertEqual(serialized(), "", "one Ctrl+Z did not undo pasted Markdown in an empty document");
+
+      await mount("before");
+      editor!.restoreSelection({ anchor: 7, head: 7 });
+      await pasteText(
+        undoSource,
+        `<meta charset="utf-8"><div>${undoSource}</div>`,
+      );
+      await nextFrames();
+      editor!.runCommand("undo");
+      await nextFrames(2);
+      assertEqual(
+        serialized(),
+        "before",
+        "the edit.undo command did not undo pasted Markdown",
+      );
+    },
+  },
+  {
+    name: "pasted plain text keeps a single soft newline through clipboard DOM parsing",
+    async run() {
+      await mount("");
+      await pasteText("hello\nworld");
+      await nextFrames();
+      assertEqual(serialized(), "hello\nworld", "plain text paste changed the soft newline");
+      const prose = await waitFor<HTMLElement>(".ProseMirror");
+      assertEqual(
+        prose.querySelectorAll('br[data-type="hardbreak"]').length,
+        1,
+        "plain text paste lost its rendered line break",
+      );
+    },
+  },
+  {
     name: "nested blockquote exit keeps the list item and its content",
     async run() {
       await mount("- > quote");
@@ -9372,6 +9758,60 @@ if (new URLSearchParams(window.location.search).get("webkitProbe") === "1") {
       async mount(markdown = "", options: Parameters<typeof mount>[1] = {}) {
         await mount(markdown, options);
         return serialized();
+      },
+      async pasteClipboard(text: string, html = "") {
+        await pasteText(text, html);
+        return serialized();
+      },
+      async openInlineMathSource(markdown = "$x$", options = {}) {
+        await mount(markdown, options);
+        const input = await openInlineMath();
+        input.setSelectionRange(input.value.length, input.value.length);
+        return document.activeElement === input;
+      },
+      async setInlineMathSource(value: string, cursor = value.length) {
+        const input = document.querySelector<HTMLInputElement>(
+          ".nota-math-inline .nota-math-source",
+        );
+        if (!input) return null;
+        input.focus();
+        input.value = value;
+        input.setSelectionRange(cursor, cursor);
+        input.dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+            inputType: "insertText",
+            data: value.slice(-1),
+          }),
+        );
+        await nextFrames(2);
+        const popup = document.querySelector<HTMLElement>(".nota-math-suggest");
+        return {
+          hidden: popup?.hidden ?? true,
+          names: Array.from(
+            document.querySelectorAll<HTMLElement>(".nota-math-suggest-name"),
+          ).map((item) => item.textContent ?? ""),
+          selected:
+            popup?.querySelector<HTMLElement>(
+              ".nota-math-suggest-on .nota-math-suggest-name",
+            )?.textContent ?? "",
+          activeId: input.getAttribute("aria-activedescendant"),
+          focus: document.activeElement === input,
+          markdown: serialized(),
+        };
+      },
+      undoShortcut() {
+        const target = document.querySelector<HTMLElement>(".ProseMirror");
+        if (!target) return false;
+        const event = new KeyboardEvent("keydown", {
+          key: "z",
+          code: "KeyZ",
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
       },
       async prepareLiteralParagraphForPointerPromotion() {
         await mount("Target paragraph");

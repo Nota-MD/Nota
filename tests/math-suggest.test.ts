@@ -186,12 +186,12 @@ testCase("接着敲字母：列表收窄，选中退回第一条", () => {
 
 testCase("⚠️ 列表**没变**时不重画（接着敲不许刷一下屏）", () => {
   const box2 = create();
-  // ⚠️ `\fr` 与 `\fra` 挑出来的是**同一批**（这一族只有 `\frac`），
+  // ⚠️ `\fra` 与 `\frac` 挑出来的是**同一批**（这一族只有 `\frac`），
   //    所以第二次喂进来的列表一样——那一行元素必须还是原来那颗。
-  box2.feed("\\fr", 3);
+  box2.feed("\\fra", 4);
   const headOnce = rows(box2)[0];
   equal(lineName(headOnce as fakeElement), "\\frac", "先确认这条词挑到的确实是 `\\frac`");
-  box2.feed("\\fra", 4);
+  box2.feed("\\frac", 5);
   assertion(rows(box2)[0] === headOnce, "列表没变就不该重建（元素该还是原来那颗）");
 });
 

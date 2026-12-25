@@ -2563,6 +2563,14 @@ system-gray sidebar surfaces, and 12px menus with 24px rows. macbetter is
 Apache-2.0; this uses its published design values, not a runtime dependency or
 copied component bundle.
 
+📌 **2026-12-25 Puppertino layer:** the macOS branch now also adapts Puppertino
+2.0 (MIT) macOS 27 tokens and rule patterns: system fills and separators,
+menu/select edge rims, material blur at 20px/180%, 510-weight push buttons,
+3.5px focus bands, 16px window radius and capsule scrollbars. The material
+alphas stay near opaque because WebKitGTK reports backdrop-filter support
+without actually blurring; this preserves text legibility while keeping the
+Puppertino geometry and hierarchy.
+
 `src/styles/app.css` (and `menubar.css` / `tabs-status.css` / `home.css` / `toast.css` / `sidebar.css` / `bars.css` / `editor.css` split out from it /
 `settings.css` (+ `settings-controls.css` / `settings-widgets.css` split out from it) /
 `editor.css` (+ `editor-inline.css` / `editor-blocks.css` split out from it) /

@@ -107,7 +107,11 @@
   --toolbar-height: 40px;
   --statusbar-height: 24px;
   --toolbar-shadow: none;
-  --btn-font-weight: 500;
+  --btn-font-weight: 510;
+  --window-radius: 16px;
+  --menu-radius: 12px;
+  --focus-ring-width: 3.5px;
+  --focus-ring-inner: 1px;
   --font-ui: "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont,
     "PingFang SC", "Helvetica Neue", "Noto Sans CJK SC", sans-serif;
   --ui-font-size: 13px;

@@ -32,6 +32,8 @@ which material was consulted and whether source code was copied.
 | [Textus](https://github.com/CatVinci-Studio/Textus) | Concrete implementation and performance reference for local-first editing, link-source reveal, Vim input, large-document rendering and test strategy | [CatVinci-Studio/Textus](https://github.com/CatVinci-Studio/Textus) at the reviewed revision `915edf972d756a2a135e5a8ddd00a959c713f5a7` | Selected MIT-licensed patterns were adapted where sections 13 and 14 below say so. Other performance work is an independent implementation against the same benchmark corpus | MIT License. Copyright and permission text are retained below. Nota's schema integration, comments, fixes and tests remain Nota-specific |
 | [BSD](https://www.bsd.org/) | Freedom-oriented software culture and the engineering ethos behind Nota's BSD-2-Clause distribution | [FreeBSD source](https://github.com/freebsd/freebsd-src), [NetBSD source](https://github.com/NetBSD/src), [OpenBSD source](https://github.com/openbsd/src) | No BSD operating-system source code or mascot artwork is bundled | Reference and spirit only. Nota's own source license is the BSD 2-Clause text in `LICENSE`; no third-party BSD-project endorsement is implied |
 | [AT&T Unix](https://www.tuhs.org/) | Unix-philosophy reference: small composable mechanisms, plain-text ownership, clear boundaries and tooling that remains inspectable | [Unix Heritage Society archive](https://www.tuhs.org/Archive/), [Research Unix source tree](https://www.tuhs.org/cgi-bin/utree.pl?file=V7) | No historical AT&T Unix source code is included or adapted | Historical and conceptual reference only. The archive's source has its own historical licensing constraints and is not redistributed by Nota |
+| [Puppertino](https://github.com/codedgar/Puppertino) | macOS 27-style interface theme reference: system color, material, focus-ring and control tokens and selected CSS rule patterns | [codedgar/Puppertino](https://github.com/codedgar/Puppertino) at `@codedgar/puppertino@2.0.0` | Selected token values and CSS rule patterns adapted for Nota's own macOS theme selectors; no JavaScript or full framework bundle is shipped | MIT License. Copyright and permission text are retained in section 15 below |
+
 
 `BSD` and `AT&T Unix` are not additional dependencies. They are recorded because
 Nota's public license, portability choices and preference for transparent local
@@ -556,3 +558,37 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
 AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## 15. Puppertino macOS theme tokens
+
+The macOS interface theme adapts selected design tokens and CSS rule patterns
+from Puppertino 2.0 (`@codedgar/puppertino@2.0.0`). No JavaScript, component
+markup or full framework stylesheet is distributed with Nota.
+
+| Item | Source | Version | License |
+|---|---|---|---|
+| Puppertino | [codedgar/Puppertino](https://github.com/codedgar/Puppertino) | 2.0.0 | MIT |
+
+```text
+MIT License
+
+Copyright (c) 2019 Edgar Pérez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

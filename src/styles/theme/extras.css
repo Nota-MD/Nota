@@ -235,3 +235,140 @@ html[data-ui-style="macos"] {
     backdrop-filter: none;
   }
 }
+
+/* Puppertino 2.0 macOS 27-derived materials, controls and focus rings.
+   Design tokens and rule patterns adapted from Puppertino (MIT). */
+[data-ui-style="macos"] :is(.menu-popup, .menu-sub, .context-menu, .stg-select-popup) {
+  background: var(--material-bg);
+  border-color: transparent;
+  border-radius: var(--menu-radius);
+  box-shadow: var(--menu-edge), var(--popup-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+@supports ((-webkit-backdrop-filter: blur(4px)) or (backdrop-filter: blur(4px))) {
+  [data-ui-style="macos"] :is(.toolbar, .tabbar, .statusbar, .sidebar) {
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+}
+
+[data-ui-style="macos"] .sidebar {
+  background: var(--sidebar-surface);
+  border-color: var(--border);
+}
+
+[data-ui-style="macos"] .tabbar {
+  gap: 2px;
+  padding: 3px 4px;
+  background: var(--bg-subtle);
+  border-color: var(--border);
+}
+
+[data-ui-style="macos"] .tab {
+  height: calc(var(--tabbar-height) - 6px);
+  margin-block: 3px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+}
+
+[data-ui-style="macos"] .tab-active {
+  background: var(--bg-raised);
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.12), 0 0 0 0.5px var(--border);
+}
+
+[data-ui-style="macos"] .tab-close {
+  border-radius: 5px;
+}
+
+[data-ui-style="macos"] .btn {
+  border-color: transparent;
+  border-radius: 6px;
+  background: var(--btn-bg);
+  box-shadow: none;
+  transition: background 120ms ease-out, transform 110ms var(--ease-out), color 120ms ease-out;
+}
+
+[data-ui-style="macos"] .btn:hover:not(:disabled) {
+  background: var(--btn-bg-hover);
+}
+
+[data-ui-style="macos"] .btn:active:not(:disabled) {
+  background: var(--btn-bg-active);
+  transform: scale(var(--press-scale));
+}
+
+[data-ui-style="macos"] .btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+[data-ui-style="macos"] .stg-switch-knob {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+[data-ui-style="macos"] .stg-input {
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background: var(--select-bg);
+  box-shadow: 0 0 0 1px var(--select-border);
+}
+
+[data-ui-style="macos"] .stg-input:hover {
+  background: var(--select-bg-hover);
+}
+
+[data-ui-style="macos"] :is(.btn, .stg-input, .stg-select-trigger, .stg-switch, .stg-radio-item input):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color), inset 0 0 0 var(--focus-ring-inner) var(--focus-ring-color);
+}
+
+[data-ui-style="macos"] ::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+  background: transparent;
+}
+
+[data-ui-style="macos"] ::-webkit-scrollbar-track,
+[data-ui-style="macos"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+[data-ui-style="macos"] ::-webkit-scrollbar-thumb {
+  min-width: 29px;
+  min-height: 29px;
+  border: 4px solid transparent;
+  border-radius: 7px;
+  background-color: var(--scrollbar-thumb);
+  background-clip: padding-box;
+  box-shadow: none;
+}
+
+[data-ui-style="macos"] ::-webkit-scrollbar-thumb:hover,
+[data-ui-style="macos"] ::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-hover);
+  box-shadow: none;
+}
+
+[data-ui-style="macos"] :is(.settings-shell, .settings-export-dialog) {
+  border-radius: var(--window-radius);
+  background: var(--settings-window-bg);
+  box-shadow: var(--window-shadow);
+}
+
+[data-ui-style="macos"] .confirm-dialog {
+  border-radius: var(--window-radius);
+  background: var(--settings-window-bg);
+  box-shadow: var(--window-shadow);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-ui-style="macos"] :is(.toolbar, .tabbar, .statusbar, .sidebar, .menu-popup, .menu-sub, .context-menu, .stg-select-popup) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--bg-raised);
+  }
+}

@@ -70,6 +70,31 @@ testCase("macOS follows the macbetter system-theme scale", () => {
     /\[data-ui-style="macos"\] :is\(\.menu-popup, \.menu-sub\)[\s\S]*?border-radius: 12px/.test(extras),
     "macOS menus do not use the 12px system radius",
   );
+  check(macShape.includes("--btn-font-weight: 510"), "macOS buttons should use the SF Pro 510 weight");
+  check(macShape.includes("--window-radius: 16px"), "macOS windows should use the 16px system radius");
+  const macLight = macColors.find((block) => block.includes("--bg: #f2f2f7")) ?? "";
+  const macDark = macColors.find((block) => block.includes("--bg: #1c1c1e")) ?? "";
+  check(
+    macLight.includes("--material-bg: rgba(240, 240, 240, 0.97)"),
+    "macOS light menu material does not follow Puppertino",
+  );
+  check(
+    macDark.includes("--material-bg: rgba(58, 58, 62, 0.97)"),
+    "macOS dark menu material does not follow Puppertino",
+  );
+  check(
+    macLight.includes("--focus-ring-color: rgba(0, 136, 255, 0.5)"),
+    "macOS light focus ring does not follow Puppertino",
+  );
+  check(
+    extras.includes("Puppertino 2.0 macOS 27-derived"),
+    "macOS theme lost its Puppertino material layer",
+  );
+  check(
+    extras.includes("box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color)"),
+    "macOS controls lost the outer focus band",
+  );
+  check(extras.includes("border-radius: 7px"), "macOS scrollbar thumb does not use the capsule shape");
 });
 
 testCase("GitHub light and dark document themes are bundled", () => {
